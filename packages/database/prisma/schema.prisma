@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum UserRole { TEACHER STUDENT ORGANIZATION_ADMIN PIL_ADMIN }
+enum RelationshipStatus { PENDING ACTIVE ENDED REVOKED }
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  displayName String?
+  email String?
+  status String @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  identities ExternalIdentity[]
+  memberships Membership[]
+  teacherLinks TeachingRelationship[] @relation("Teacher")
+  studentLinks TeachingRelationship[] @relation("Student")
+  assignmentsCreated Assignment[] @relation("AssignmentCreator")
+}
+model ExternalIdentity {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  issuer String
+  subject String
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([issuer, subject])
+  @@index([userId])
+}
+model Organization {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  kind String
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  relationships TeachingRelationship[]
+}
+model Membership {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  organizationId String @db.Uuid
+  role UserRole
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([userId, organizationId, role])
+  @@index([organizationId, role])
+}
+model TeachingRelationship {
+  id String @id @default(uuid()) @db.Uuid
+  teacherId String @db.Uuid
+  studentId String @db.Uuid
+  organizationId String? @db.Uuid
+  status RelationshipStatus @default(PENDING)
+  startsAt DateTime?
+  endsAt DateTime?
+  createdAt DateTime @default(now())
+  teacher User @relation("Teacher", fields: [teacherId], references: [id])
+  student User @relation("Student", fields: [studentId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  assignments Assignment[]
+  @@index([teacherId, status])
+  @@index([studentId, status])
+}
+model Piece {
+  id String @id @default(uuid()) @db.Uuid
+  title String
+  composer String?
+  createdAt DateTime @default(now())
+  versions PieceVersion[]
+}
+model PieceVersion {
+  id String @id @default(uuid()) @db.Uuid
+  pieceId String @db.Uuid
+  version Int @default(1)
+  sourceKind String
+  sourceRef String?
+  checksum String?
+  createdAt DateTime @default(now())
+  piece Piece @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
+  @@unique([pieceId, version])
+}
+model Assignment {
+  id String @id @default(uuid()) @db.Uuid
+  relationshipId String @db.Uuid
+  pieceVersionId String @db.Uuid
+  createdById String @db.Uuid
+  title String
+  instructions String?
+  dueAt DateTime?
+  createdAt DateTime @default(now())
+  relationship TeachingRelationship @relation(fields: [relationshipId], references: [id])
+  pieceVersion PieceVersion @relation(fields: [pieceVersionId], references: [id])
+  createdBy User @relation("AssignmentCreator", fields: [createdById], references: [id])
+  passages AssignmentPassage[]
+  steps PracticeStep[]
+  sessions PracticeSession[]
+}
+model AssignmentPassage {
+  id String @id @default(uuid()) @db.Uuid
+  assignmentId String @db.Uuid
+  anchor Json
+  hand String?
+  tempoBpm Int?
+  instruction String?
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+}
+model PracticeStep {
+  id String @id @default(uuid()) @db.Uuid
+  assignmentId String @db.Uuid
+  position Int
+  title String
+  instruction String?
+  anchor Json?
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  @@unique([assignmentId, position])
+}
+model PracticeSession {
+  id String @id @default(uuid()) @db.Uuid
+  assignmentId String @db.Uuid
+  studentId String @db.Uuid
+  startedAt DateTime @default(now())
+  endedAt DateTime?
+  reflection String?
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  progress StepProgress[]
+  @@index([studentId, startedAt])
+}
+model StepProgress {
+  id String @id @default(uuid()) @db.Uuid
+  sessionId String @db.Uuid
+  stepId String @db.Uuid
+  completed Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  session PracticeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, stepId])
+}
+model AuditEvent {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String? @db.Uuid
+  action String
+  resource String
+  resourceId String?
+  occurredAt DateTime @default(now())
+  metadata Json?
+  @@index([actorId, occurredAt])
+  @@index([resource, resourceId])
+}
