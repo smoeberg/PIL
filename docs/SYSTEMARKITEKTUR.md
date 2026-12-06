@@ -91,3 +91,19 @@ Reference-lyd og elevoptagelser har forskellige formål, rettigheder, adgangsreg
 7. Først senere: vurdering af kontrolleret modeltilpasning.
 
 Se [containerarkitektur](architecture/container-architecture.md), [system context](architecture/system-context.md), [dataflows](architecture/dataflows.md) og [ADR 0004](ADR/0004-muse-mistral-og-empiri.md).
+
+
+## 8. Elev- og læreroplevelser samt niveauprogression
+Pil har to rollebaserede arbejdsflader på samme domæne og datagrundlag.
+
+### Lærerens arbejdsplads
+Læreren skal kunne se elevoversigt, elevens aktuelle niveau og målniveau, status pr. fagområde, aktive lektier og seneste udvikling. Læreren opretter lektier ved at vælge noder/stykker, markere passager, tilføje skalaer/tekniske øvelser, angive tempo og instruktion samt knytte reference-lyd. Lærerens flow skal kunne gennemføres hurtigt og uden dobbeltregistrering.
+
+### Elevens øverum
+Eleven lander på dagens øveplan og kan se, hvordan hver opgave bidrager til målet for næste niveau. Nodevisning, reference-lyd, trinvis øveplan, optagelse, elevnoter og vejledende Muse/Pil-feedback samles i samme øveflow. Eleven kan se egen progression pr. fagområde uden at blive mødt af en misvisende samlet karakter.
+
+### Niveauprogression
+PianoLevel og LevelArea er produktdata, som Pil ejer. EPTA's offentligt beskrevne otte gradsniveauer er inspiration/reference; Pil kræver ikke EPTA-login, medlemskab, API eller partnerskab. Modellen må ikke fremstilles som officiel EPTA-prøveadministration eller certificering. Se `docs/pedagogy/eight-level-progression.md`.
+
+### Arkitektonisk konsekvens
+Niveauer og fagområder er uafhængige af Assignment. En lektie eller PracticeStep kan knyttes til ét eller flere LevelGoals, så samme stykke kan understøtte forskellige læringsmål for forskellige elever. Elevens progression opdateres gennem eksplicit evidens og lærerens vurdering; den må ikke automatisk afledes af gennemførte opgaver eller AI-score.
