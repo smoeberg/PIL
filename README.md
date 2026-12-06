@@ -1,30 +1,61 @@
 # Pil – Piano Learning
 
-Pil er en digital læringsplatform, der forbinder klaverundervisningen med elevens selvstændige øvning mellem lektionerne.
+Pil er en online læringsplatform, der forbinder klaverundervisningen med elevens selvstændige øvning mellem lektionerne.
 
-Platformens kerne er at gøre lærerens instruktioner til en konkret øveplan, som eleven kan følge trin for trin – og give læreren et bedre grundlag for næste lektion.
-
-## Produktets centrale arbejdsgang
-
-1. Læreren vælger et musikstykke eller en passage.
-2. Læreren markerer, hvad eleven skal arbejde med, og angiver hånd, tempo og øvemål.
-3. Eleven følger en trinvis øveplan knyttet til noderne.
-4. Eleven øver og kan få vejledende feedback fra Pils lydanalyse.
-5. Eleven registrerer, hvordan øvningen gik.
+## Den centrale arbejdsgang
+1. Læreren vælger noder fra Musicalion eller importerer egne MusicXML/MXL-filer.
+2. Læreren markerer passager og angiver hånd, tempo, fokus og øvemål.
+3. Pil omsætter instruktionerne til en trinvis øveplan.
+4. Eleven øver i en samlet node- og øveplansvisning.
+5. Eleven registrerer øvning og kan få vejledende feedback fra lydanalyse.
 6. Læreren får overblik før næste lektion.
 
+## Grundprincipper
+- **Uni-Login:** Elever og lærere i skolesammenhæng logger ind via Uni-Login. Ingen særskilt forældrekonto er en del af grundmodellen.
+- **Roller og relationer:** Adgang styres af roller, organisationstilknytning og aktive undervisningsrelationer.
+- **Musicalion:** Primær nodekilde, forudsat at integrations- og licensvilkår tillader den planlagte brug.
+- **Åbne importveje:** MusicXML/MXL fra egne kilder skal fungere uafhængigt af Musicalion. PDF/OMR er en kontrolleret fallback.
+- **Musikalske koordinater:** Markeringer knyttes til takt, slag, stemme og nodeidentitet – ikke skærmpixels.
+- **Originalen bevares:** Kildematerialet er uforanderligt; musikalsk struktur og undervisningsdata ligger separat.
+- **Online-first:** Internetadgang er en forudsætning i første version.
+- **Lydanalyse er vejledende:** Systemet skal kunne afstå fra feedback, når sikkerheden er for lav.
+
+## Teknisk fundament
+- Web: Next.js og React med TypeScript.
+- API: Fastify og TypeScript.
+- Data: PostgreSQL og Prisma.
+- Workspace: pnpm.
+- CI: GitHub Actions.
+- Senere analysekomponenter: separate workers, forventeligt Python-baserede.
+
+Teknologivalgene er første arbejdsbeslutninger og skal valideres med proof-of-concepts. Uni-Login, Musicalion, nodevisning, OMR og lydanalyse er endnu ikke implementeret.
+
+## Lokal udvikling
+Forudsætter Node.js 22+, pnpm 10+ og Docker.
+
+```bash
+cp .env.example .env
+docker compose up -d postgres
+pnpm install
+pnpm db:generate
+pnpm dev:api
+```
+
+I en separat terminal:
+
+```bash
+pnpm dev:web
+```
+
+API'ets health endpoint: `http://localhost:4000/health`  
+Webklient: `http://localhost:3000`
+
 ## Dokumentation
-
-- [Fuld løsningsskitse og produktarkitektur](docs/PIL-LOESNINGSSKITSE.md)
-
-## Centrale principper
-
-- **MusicXML/MXL først:** Strukturerede nodedata er det primære grundlag. PDF kan importeres via OMR, når resultatet kan kontrolleres.
-- **Originalen bevares:** Den oprindelige nodefil ændres ikke. Musikalsk struktur og undervisningsmarkeringer håndteres i separate lag.
-- **Øveplanen er integreret med noderne:** Eleven skal ikke opleve nodevisning og øveplan som to adskilte systemer.
-- **Lydanalyse er vejledende:** Usikre resultater skal kunne afvises; feedback er hjælp, ikke en dom.
-- **Lærerens arbejdsgang styrer designet:** Det skal være hurtigere at give en god lektie i Pil end at skrive den i en besked.
+- [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
+- [Systemarkitektur – fundament](docs/SYSTEMARKITEKTUR.md)
+- [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
+- [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
+- [ADR 0002 – Teknologistak](docs/ADR/0002-teknologistak.md)
 
 ## Projektstatus
-
-Dette repository indeholder på nuværende tidspunkt produkt- og løsningsdokumentation. Teknologivalg, integrationer, licenser og MVP-afgrænsning skal valideres gennem tekniske tests og pilotforløb, før de betragtes som endeligt besluttet.
+Repositoryet er i etableringsfasen. Der findes et første teknisk skelet, men endnu ingen produktionsfunktionalitet. Integrationer, databeskyttelse, licenser og teknologivalg skal valideres før pilot og produktionsbrug. Projektet er ikke-kommercielt i denne fase.
