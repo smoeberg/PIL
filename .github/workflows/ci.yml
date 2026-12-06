@@ -6,6 +6,8 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://pil:pil_ci_password@localhost:5432/pil?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

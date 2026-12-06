@@ -20,10 +20,42 @@ Pil er en online læringsplatform, der forbinder klaverundervisningen med eleven
 - **Online-first:** Internetadgang er en forudsætning i første version.
 - **Lydanalyse er vejledende:** Systemet skal kunne afstå fra feedback, når sikkerheden er for lav.
 
+## Teknisk fundament
+- Web: Next.js og React med TypeScript.
+- API: Fastify og TypeScript.
+- Data: PostgreSQL og Prisma.
+- Workspace: pnpm.
+- CI: GitHub Actions.
+- Senere analysekomponenter: separate workers, forventeligt Python-baserede.
+
+Teknologivalgene er første arbejdsbeslutninger og skal valideres med proof-of-concepts. Uni-Login, Musicalion, nodevisning, OMR og lydanalyse er endnu ikke implementeret.
+
+## Lokal udvikling
+Forudsætter Node.js 22+, pnpm 10+ og Docker.
+
+```bash
+cp .env.example .env
+docker compose up -d postgres
+pnpm install
+pnpm db:generate
+pnpm dev:api
+```
+
+I en separat terminal:
+
+```bash
+pnpm dev:web
+```
+
+API'ets health endpoint: `http://localhost:4000/health`  
+Webklient: `http://localhost:3000`
+
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
 - [Systemarkitektur – fundament](docs/SYSTEMARKITEKTUR.md)
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
+- [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
+- [ADR 0002 – Teknologistak](docs/ADR/0002-teknologistak.md)
 
 ## Projektstatus
-Repositoryet er i etableringsfasen. Dokumenterne er et arkitektur- og produktgrundlag, ikke en færdig kravspecifikation eller implementeret løsning. Integrationer, databeskyttelse, licenser og teknologivalg skal valideres før produktionsbrug. Projektet er ikke-kommercielt i denne fase.
+Repositoryet er i etableringsfasen. Der findes et første teknisk skelet, men endnu ingen produktionsfunktionalitet. Integrationer, databeskyttelse, licenser og teknologivalg skal valideres før pilot og produktionsbrug. Projektet er ikke-kommercielt i denne fase.
