@@ -19,6 +19,9 @@ Platformens kerne er at gøre lærerens instruktioner til en konkret øveplan, s
 
 ## Centrale principper
 
+- **Uni-Login og danske skolevilkår:** Elever og lærere logger ind via Uni-Login. Børn under 15 forvaltes gennem en forældreprofil; øveoptagelser kan ses af barnet selv.
+- **Online-first:** Pil udvikles som online-platform til dansk skole- og musikskolekontekst.
+- **Musicalion som indholdsbasis:** Ca. 76.000 noder via den tilknyttede Musicalion-integration, hvoraf flertallet findes som MusicXML.
 - **MusicXML/MXL først:** Strukturerede nodedata er det primære grundlag. PDF kan importeres via OMR, når resultatet kan kontrolleres.
 - **Originalen bevares:** Den oprindelige nodefil ændres ikke. Musikalsk struktur og undervisningsmarkeringer håndteres i separate lag.
 - **Øveplanen er integreret med noderne:** Eleven skal ikke opleve nodevisning og øveplan som to adskilte systemer.
@@ -27,4 +30,4 @@ Platformens kerne er at gøre lærerens instruktioner til en konkret øveplan, s
 
 ## Projektstatus
 
-Dette repository indeholder på nuværende tidspunkt produkt- og løsningsdokumentation. Teknologivalg, integrationer, licenser og MVP-afgrænsning skal valideres gennem tekniske tests og pilotforløb, før de betragtes som endeligt besluttet.
+Dette repository indeholder på nuværende tidspunkt produkt- og løsningsdokumentation. Projektet er ikke-kommercielt. Platformen udvikles som helhed med Musicalion som primær nodekilde og Uni-Login som login for elever og lærere; teknologivalg og licenser valideres løbende gennem tekniske tests og pilotforløb.
