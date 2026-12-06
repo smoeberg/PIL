@@ -1,1 +1,14 @@
-{"name":"pil-platform","private":true,"packageManager":"pnpm@10.6.5","engines":{"node":">=22"},"scripts":{"dev:web":"pnpm --filter @pil/web dev","dev:api":"pnpm --filter @pil/api dev","typecheck":"pnpm -r typecheck","test":"pnpm -r test","build":"pnpm -r build"}}
+{
+  "name": "pil-platform",
+  "private": true,
+  "packageManager": "pnpm@10.6.5",
+  "engines": { "node": ">=22.0.0" },
+  "scripts": {
+    "dev:web": "pnpm --filter @pil/web dev",
+    "dev:api": "pnpm --filter @pil/api dev",
+    "db:generate": "pnpm --filter @pil/database generate",
+    "typecheck": "pnpm db:generate && pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "build": "pnpm db:generate && pnpm -r build"
+  }
+}
