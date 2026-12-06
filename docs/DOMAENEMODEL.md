@@ -7,7 +7,9 @@
 - Eksterne id'er fra Uni-Login og Musicalion gemmes som eksterne referencer.
 - Elevadgang styres af eksplicitte undervisningsrelationer.
 - Kildemateriale, musikalsk struktur og undervisningsdata er adskilte.
+- Reference-lyd og elevoptagelser er separate aktivtyper og må ikke blandes.
 - Lydobservationer er adskilt fra elevens egen registrering.
+- Empiriske observationer, feedbackforslag og dokumenterede resultater er adskilte data.
 - Vigtige ændringer og tidsafhængige relationer kan spores.
 
 ## 2. Centrale entiteter
@@ -29,60 +31,60 @@
 | PracticeSession | Elevens øvesession | Elev + Assignment |
 | StepProgress | Status for øveplantrin | PracticeSession + PracticeStep |
 | StudentNote | Elevens private note | Elev + eventuelt passage/lektie |
-| AudioAsset | Elevens lydoptagelse | Elev, formål, retention og storage |
-| AnalysisJob | Analyseforsøg | AudioAsset + PieceVersion + modelversion |
-| AnalysisObservation | Strukturerede analysefund | AnalysisJob + musikalske ankre |
+| AudioAsset | Reference-lyd eller elevoptagelse | Ejer, formål, storage, rettigheder og retention |
+| AudioAnalysisJob | Analyse af elevoptagelse | AudioAsset + Muse-version + status |
+| AnalysisObservation | Strukturerede fund | Analysejob + musikalske ankre + konfidens |
+| AIInterpretation | Mistral-fortolkning | Observationer + prompt/modelversion + feedbackforslag |
+| EmpiricalEvent | Hændelse i øve-/feedbackforløb | Pseudonymiseret kontekst, handling og tidspunkt |
+| LearningOutcome | Målt eller vurderet udvikling | EmpiricalEvent + evalueringsmetode |
+| EmpiricalKnowledge | Kvalitetssikret aggregeret mønster | Kildegrundlag, evidensstyrke og godkendelse |
 | Feedback | Pædagogisk feedback | Elev, lektie og delingsstatus |
 | AuditEvent | Sikkerheds-/administrationshændelse | Aktør, handling, mål og tidspunkt |
 
-## 3. Musikalske ankre
-Et undervisningsanker bør som minimum kunne identificere:
-- piece_version_id
-- part_id eller stemme
-- intern measure-id og visningsnummer
-- position i takten som rationel beat-position
-- event-id, når et konkret node-/lyd-event er kendt
+## 3. Lydaktiver
 
-Ankeret kan suppleres med start/slutposition og hånd. Hånd er undervisningsmetadata og er ikke nødvendigvis lig med en MusicXML-stemme.
+Pil skal som minimum skelne mellem:
 
-PDF-only materiale har ikke nødvendigvis semantiske node-events. Et anker kan derfor bestå af side, område og eventuelt taktinterval. Det skal markeres som visuelt/approksimativt og må ikke bruges til præcis automatisk nodeanalyse uden verificering.
+- **Reference-lyd:** lærerens egen indspilning, licenseret/professionel lyd eller genereret lyd fra MIDI/MusicXML.
+- **Elevoptagelse:** elevens egen optagelse til øvning, refleksion eller analyse med Muse.
 
-## 4. Forenklet relationsdiagram
+Metadata bør omfatte aktivtype, uploader/ejer, lektie, nodeversion, passageanker, filformat, varighed, checksum, objektlagerreference, kilde/proveniens, rettighedsstatus, delingsscope og retention. Alignment mellem lydtid og musikalske ankre er en separat, versionsstyret mapping; den må ikke antages at være til stede.
+
+## 4. Empirisk datamodel
+
+Empirien skal skelne mellem:
+1. **Observation:** hvad Muse eller Pil registrerede, inkl. modelversion og konfidens.
+2. **Fortolkning:** hvad Mistral foreslog, inkl. prompt-/modelversion og evidensreferencer.
+3. **Menneskelig vurdering:** hvad elev eller lærer accepterede, afviste eller rettede.
+4. **Handling:** hvad eleven faktisk gjorde efter feedback.
+5. **Resultat:** hvad der senere kunne måles eller vurderes, inkl. evalueringsmetode.
+
+Disse kategorier må ikke sammenblandes. Et AI-forslag er ikke i sig selv dokumentation for læring.
+
+## 5. Forenklet relationsdiagram
+
 ~~~mermaid
 erDiagram
-  USER ||--o{ EXTERNAL_IDENTITY : authenticates_with
-  USER ||--o{ MEMBERSHIP : belongs_to
-  ORGANIZATION ||--o{ MEMBERSHIP : contains
-  USER ||--o{ TEACHING_RELATIONSHIP : teacher
-  USER ||--o{ TEACHING_RELATIONSHIP : student
-  PIECE ||--o{ PIECE_VERSION : has
-  PIECE_VERSION ||--o{ SOURCE_ASSET : sourced_from
-  PIECE_VERSION ||--|| MUSIC_STRUCTURE : normalized_as
-  MUSIC_STRUCTURE ||--o{ MUSICAL_EVENT : contains
-  TEACHING_RELATIONSHIP ||--o{ ASSIGNMENT : contextualizes
-  PIECE_VERSION ||--o{ ASSIGNMENT : assigned_version
-  ASSIGNMENT ||--o{ ASSIGNMENT_PASSAGE : selects
-  ASSIGNMENT ||--o{ PRACTICE_STEP : guides
-  ASSIGNMENT ||--o{ PRACTICE_SESSION : practiced_in
-  PRACTICE_SESSION ||--o{ STEP_PROGRESS : records
-  USER ||--o{ AUDIO_ASSET : records
-  AUDIO_ASSET ||--o{ ANALYSIS_JOB : analyzed_by
-  ANALYSIS_JOB ||--o{ ANALYSIS_OBSERVATION : produces
+  USER ||--o{ AUDIO_ASSET : owns_or_uploads
+  ASSIGNMENT ||--o{ AUDIO_ASSET : references
+  PIECE_VERSION ||--o{ AUDIO_ASSET : contextualizes
+  AUDIO_ASSET ||--o{ AUDIO_ANALYSIS_JOB : analyzed_by
+  AUDIO_ANALYSIS_JOB ||--o{ ANALYSIS_OBSERVATION : produces
+  ANALYSIS_OBSERVATION ||--o{ AI_INTERPRETATION : interpreted_in
+  AI_INTERPRETATION ||--o{ EMPIRICAL_EVENT : informs
+  EMPIRICAL_EVENT ||--o{ LEARNING_OUTCOME : evaluates
 ~~~
 
-## 5. Adgangsregler
+## 6. Adgang, databeskyttelse og kvalitet
 - Elevens noter og optagelser er private for eleven som standard.
 - Læreren får adgang via aktiv undervisningsrelation og konkret delingsformål.
-- Når relationen afsluttes, ophører almindelig adgang; historik følger særskilt retention-/aftalepolitik.
-- Organisationsadministratorers adgang er begrænset til aftalte administrative funktioner.
-- Supportadgang er ikke standardadgang til indhold og skal være tidsbegrænset og auditeret.
-- Forældre er ikke en standardrolle i Pil. Eventuelle lovpligtige samtykke-/informationsprocesser håndteres uden forældrebruger, medmindre et senere særskilt produktkrav begrunder andet.
+- Reference-lyd har rettigheds- og licensmetadata; adgang må følge kildevilkår.
+- Rå elevoptagelser får særskilt og kort retention; afledte data skal have dokumenteret retention.
+- Elevoptagelser er ikke automatisk træningsdata.
+- Empiriske datasæt skal formålsbegrænses, minimeres og så vidt muligt pseudonymiseres/aggregeres.
+- Lærerens vurdering og dokumenterede elevresultater vægtes i kvalitetsevaluering.
+- Analyseobservationer må ikke automatisk omskrive elevens egen status.
+- Forældre er ikke en standardrolle i Pil; informations- og samtykkeprocesser afklares særskilt.
 
-## 6. Hændelser og status
-Skeln mellem:
-- **Brugerhandlinger:** Eleven markerer et trin gennemført.
-- **Systemhændelser:** Importjob afsluttes.
-- **Analyseobservationer:** Modellen estimerer tone eller timing.
-- **Feedback:** Pil vælger at vise en pædagogisk kommentar.
-
-En analyseobservation må ikke automatisk omskrive elevens status eller registreres som en sikker brugerhandling. Gem modelnavn, modelversion, konfidens og tidspunkt.
+## 7. Hændelser og status
+Skeln mellem brugerhandlinger, systemhændelser, analyseobservationer, AI-fortolkninger, feedback, menneskelig vurdering og læringsresultater. Gem kilde, modelnavn, modelversion, promptversion, konfidens og tidspunkt, hvor relevant.

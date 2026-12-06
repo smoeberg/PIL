@@ -3,22 +3,31 @@
 Pil er en online læringsplatform, der forbinder klaverundervisningen med elevens selvstændige øvning mellem lektionerne.
 
 ## Den centrale arbejdsgang
-1. Læreren vælger noder fra Musicalion eller importerer egne MusicXML/MXL-filer.
+1. Læreren vælger eller importerer noder.
 2. Læreren markerer passager og angiver hånd, tempo, fokus og øvemål.
-3. Pil omsætter instruktionerne til en trinvis øveplan.
-4. Eleven øver i en samlet node- og øveplansvisning.
-5. Eleven registrerer øvning og kan få vejledende feedback fra lydanalyse.
-6. Læreren får overblik før næste lektion.
+3. Læreren knytter reference-lyd til lektien.
+4. Pil omsætter instruktionerne til en trinvis øveplan.
+5. Eleven lytter, øver, optager sig selv og registrerer status.
+6. Muse analyserer elevens klaverspil; Pil sammenholder analysen med node- og undervisningskonteksten.
+7. Mistral AI hjælper med at fortolke resultater og formulere feedback.
+8. Pil opsamler empiri om feedback, øvehandlinger og dokumenteret udvikling.
+
+## Pils intelligens
+- **Muse:** central lytte- og transskriptionsmotor.
+- **Pil:** ejer noder, musikalsk struktur, undervisningskontekst, adgang og pædagogiske regler.
+- **Mistral AI:** fortolker strukturerede observationer via en adapter.
+- **Pil Empirical Learning:** opsamler og evaluerer erfaringer; første version bruger kvalitetssikret viden/retrieval, ikke automatisk modeltræning.
+
+## Musikalske materialer
+En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagelser. Reference-lyd og elevoptagelser er separate aktiver med forskellige rettigheder, adgangsregler og retention.
 
 ## Grundprincipper
-- **Uni-Login:** Elever og lærere i skolesammenhæng logger ind via Uni-Login. Ingen særskilt forældrekonto er en del af grundmodellen.
-- **Roller og relationer:** Adgang styres af roller, organisationstilknytning og aktive undervisningsrelationer.
-- **Musicalion:** Primær nodekilde, forudsat at integrations- og licensvilkår tillader den planlagte brug.
-- **Åbne importveje:** MusicXML/MXL fra egne kilder skal fungere uafhængigt af Musicalion. PDF/OMR er en kontrolleret fallback.
-- **Musikalske koordinater:** Markeringer knyttes til takt, slag, stemme og nodeidentitet – ikke skærmpixels.
-- **Originalen bevares:** Kildematerialet er uforanderligt; musikalsk struktur og undervisningsdata ligger separat.
-- **Online-first:** Internetadgang er en forudsætning i første version.
-- **Lydanalyse er vejledende:** Systemet skal kunne afstå fra feedback, når sikkerheden er for lav.
+- Uni-Login er loginfundament i relevante skolekontekster; Pil ejer autorisationen.
+- Musicalion er en mulig nodekilde under forudsætning af skriftlig afklaring af vilkår.
+- MusicXML/MXL-import skal fungere uafhængigt af Musicalion; PDF/OMR er kontrolleret fallback.
+- Musikalske markeringer knyttes til stabile musikalske koordinater, ikke skærmpixels.
+- Lyd- og AI-feedback er vejledende og skal kunne afstå fra vurdering ved lav sikkerhed.
+- Elevoptagelser er ikke automatisk træningsdata.
 
 ## Teknisk fundament
 - Web: Next.js og React med TypeScript.
@@ -26,9 +35,8 @@ Pil er en online læringsplatform, der forbinder klaverundervisningen med eleven
 - Data: PostgreSQL og Prisma.
 - Workspace: pnpm.
 - CI: GitHub Actions.
-- Senere analysekomponenter: separate workers, forventeligt Python-baserede.
-
-Teknologivalgene er første arbejdsbeslutninger og skal valideres med proof-of-concepts. Uni-Login, Musicalion, nodevisning, OMR og lydanalyse er endnu ikke implementeret.
+- Muse-bridge og lydbehandling forventes Python-baseret, men skal valideres.
+- Objektlager, jobkø, hosting og Mistral-driftsform er ikke endeligt valgt.
 
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
@@ -53,9 +61,14 @@ Webklient: `http://localhost:3000`
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
 - [Systemarkitektur – fundament](docs/SYSTEMARKITEKTUR.md)
+- [System context](docs/architecture/system-context.md)
+- [Containerarkitektur](docs/architecture/container-architecture.md)
+- [Dataflows](docs/architecture/dataflows.md)
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
 - [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
 - [ADR 0002 – Teknologistak](docs/ADR/0002-teknologistak.md)
+- [ADR 0003 – Musikalske passageankre](docs/ADR/0003-format-for-musikalske-passageankre.md)
+- [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
 ## Projektstatus
-Repositoryet er i etableringsfasen. Der findes et første teknisk skelet, men endnu ingen produktionsfunktionalitet. Integrationer, databeskyttelse, licenser og teknologivalg skal valideres før pilot og produktionsbrug. Projektet er ikke-kommercielt i denne fase.
+Repositoryet indeholder et første teknisk skelet og et arkitekturgrundlag. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.

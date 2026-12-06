@@ -5,15 +5,15 @@
 **Projektstatus:** Ikke-kommercielt i denne fase
 
 ## 1. Formål og pædagogisk kerne
-Pil forbinder lærerens undervisning med elevens øvning mellem lektionerne. Eleven skal vide præcis, hvad der skal øves, hvordan det skal øves, og kunne følge en overskuelig plan uden konstant voksenhjælp. Læreren skal kunne se elevens arbejde frem mod næste lektion.
+Pil forbinder lærerens undervisning med elevens øvning mellem lektionerne. Eleven skal vide præcis, hvad der skal øves, hvordan det skal øves, kunne lytte til et musikalsk referenceeksempel og følge en overskuelig plan. Læreren skal kunne se elevens arbejde frem mod næste lektion.
 
-**Central cyklus:** Læreren vælger noder og passager, tilføjer hånd, tempo og instruktion; Pil opretter en trinvis øveplan; eleven øver og registrerer status; læreren får overblik før næste lektion.
+**Central cyklus:** Læreren vælger noder og passager, tilføjer hånd, tempo og instruktion, knytter reference-lyd til lektien; Pil opretter en trinvis øveplan; eleven lytter, øver og registrerer status; elevens optagelser kan analyseres; læreren får overblik før næste lektion.
 
 **Designregel:** Det skal være hurtigere at give en god lektie i Pil end at skrive den i en besked. Lektieoprettelse sigter mod under tre minutter.
 
 ## 2. Målgrupper, roller og login
-- **Lærer:** Opretter elevrelationer, vælger noder, giver lektier og følger elevens aktivitet.
-- **Elev:** Ser egne lektier, øveplaner, noter, optagelser og analyser.
+- **Lærer:** Opretter elevrelationer, vælger noder, tilknytter reference-lyd, giver lektier og følger elevens aktivitet.
+- **Elev:** Ser egne lektier, noder, reference-lyd, øveplaner, noter, optagelser og analyser.
 - **Organisationsadministrator:** Kan administrere organisationstilknytning og aftalte administrative funktioner.
 - **Pil-support:** Teknisk drift med begrænset, logget adgang efter behov.
 
@@ -22,8 +22,8 @@ Pil forbinder lærerens undervisning med elevens øvning mellem lektionerne. Ele
 Der etableres **ikke en særskilt forældrekonto eller forældreprofil som standardfunktion**. Eventuel information eller samtykke fra forældre/værge håndteres gennem skolens processer eller en særskilt samtykkefunktion uden almindelig Pil-bruger. Uni-Login fjerner ikke krav til behandlingsgrundlag, information, dataansvar eller eventuelt samtykke. Dette afklares med pilotorganisationen og juridisk rådgivning.
 
 ## 3. Nodekilder og import
-### 3.1 Musicalion – primær nodekilde
-Musicalion er tænkt som primær katalog- og indholdskilde med en oplyst samling på ca. 76.000 stykker. Læreren søger og autentificerer sig via Musicalions godkendte flow. Pil bruger kun det indhold, som integration og licens udtrykkeligt tillader.
+### 3.1 Musicalion – mulig primær nodekilde
+Musicalion er tænkt som katalog- og indholdskilde. Pil bruger kun det indhold, som integration og licens udtrykkeligt tillader.
 
 **Forudsætning:** Ingen antagelse om ret til at kopiere, cache, vise, transformere eller dele noder, før dette er skriftligt afklaret. Elevadgang, lagring, eksport, undervisningsmarkeringer og eventuelle abonnementskrav afklares med Musicalion. Pil skal kunne fungere uden Musicalion.
 
@@ -31,67 +31,76 @@ Musicalion er tænkt som primær katalog- og indholdskilde med en oplyst samling
 Lærere kan importere egne MusicXML- og MXL-filer. Denne vej skal fungere uafhængigt af Musicalion.
 
 ### 3.3 PDF og OMR – kontrolleret fallback
-PDF kan vises med visuelle markeringer. OMR kan udlede strukturerede nodedata, men resultatet skal kvalitetskontrolleres og godkendes af læreren. Ved utilstrækkelig kvalitet bliver Pil i PDF-visning med visuelt overlay. OMR-motoren skal kunne udskiftes. Licenser for kode, modeller, vægte og datasæt kontrolleres særskilt.
+PDF kan vises med visuelle markeringer. OMR kan udlede strukturerede nodedata, men resultatet skal kvalitetskontrolleres og godkendes af læreren. Ved utilstrækkelig kvalitet bliver Pil i PDF-visning med visuelt overlay.
 
-## 4. Musikalsk og pædagogisk datagrundlag
+## 4. Musikalsk materiale: noder, noter og lyd
+Elevens lektiemateriale består af sammenhængende, men særskilte aktiver:
+
+1. **Noder:** MusicXML/MXL eller PDF, knyttet til en præcis PieceVersion.
+2. **Undervisningsnoter:** Lærerens instruktioner, fingersætning, markeringer, tempo, øvemål og elevens egne noter.
+3. **Reference-lyd:** Lærerens egen indspilning, licenseret/professionel indspilning eller genereret lyd fra MIDI/MusicXML.
+4. **Elevoptagelser:** Elevens egne øveoptagelser, der kan analyseres af Muse.
+
+Reference-lyd og elevoptagelser må ikke blandes. De har forskelligt formål, ejerskab, rettighedsgrundlag, delingsscope og retention. Lydfiler ligger i privat objektlager; PostgreSQL gemmer metadata og relationer. En mapping mellem lydtid og musikalske ankre kan synkronisere lyd og noder, men skal have eksplicit kvalitet/usikkerhed.
+
+Eleven skal kunne afspille reference-lyd for hele stykket eller en passage. Loop, tempoændring, separat håndspor og node-synkronisering understøttes, når kilden og dens rettigheder tillader det.
+
+## 5. Musikalsk og pædagogisk datagrundlag
 Pil arbejder med tre adskilte lag:
-1. **Kildelag:** Original MusicXML/MXL eller PDF, bevaret uændret med checksum, kilde og versionsoplysninger.
+1. **Kildelag:** Original nodefil og lydaktiver, bevaret med checksum, kilde og versionsoplysninger.
 2. **Musikalsk struktur:** Normaliseret intern repræsentation af værk, dele, takter, stemmer, toner, rytmer og nodepositioner.
 3. **Undervisningslag:** Lærerens markeringer, fingersætning, kommentarer, tempo, øvemål, øveplaner samt elevens status, noter og analyser.
 
-Undervisningsdata refererer til stabile musikalske ankre (værk/version, takt, slag, stemme og om muligt node-/event-id). Skærmkoordinater må aldrig være eneste identitet for en markering.
+Undervisningsdata refererer til stabile musikalske ankre – aldrig kun skærmkoordinater.
 
-## 5. Elevens øveoplevelse
-Nodevisning og øveplan er én samlet oplevelse. Nodebilledet viser lærerens markeringer; øveplanen viser korte trin; eleven kan hoppe direkte til passagen, se tempo/hånd/fokus, markere trin gennemført og give en kort tilbagemelding. Hjælp skal forklare, hvordan en passage kan øves.
+## 6. Pils musikalske intelligens: Muse, Pil og Mistral
+### Muse – lytteforståelse
+Muse er den centrale lytte- og transskriptionsmotor. Den tiltænkte pipeline beskrives som Demucs → Transkun V2 → PM2S, med strukturerede node-events som output. Outputfelter, API/bridge, licens, modelversioner og ydeevne skal verificeres mod Muse-projektet. Muse-resultater er estimater med konfidens, ikke en objektiv dom.
 
-## 6. Lydanalyse – gradvis og udskiftelig
-Lydanalyse understøtter hjemmeøvning, men må aldrig udstede bastante domme. En separat analysekomponent returnerer tone-events, konfidens, modelversion og diagnostik. En kontrollerbar sammenligningskomponent sammenholder resultatet med nodegrundlaget. Feedback vises kun, når kvaliteten er tilstrækkelig.
+### Pil – musikalsk og undervisningsmæssig kontekst
+Pil ejer nodegrundlaget, lærerens intention, passageankre, tempo, øveplan og elevens progression. Pil validerer Muse-resultater og sammenholder dem med det, eleven skulle øve.
 
-- Niveau 1: Tonekorrekthed.
-- Niveau 2: Timing og tempo.
-- Niveau 3: Betoning og dynamik.
+### Mistral AI – fortolkning og dialog
+Mistral modtager afgrænsede, strukturerede observationer fra Muse/Pil og hjælper med at forklare musikalske udfordringer, formulere elevvenlig feedback, foreslå øvetrin og assistere læreren. Mistral skal ikke gætte på, hvad eleven spillede; den fortolker evidens, som Pil sender. Integration sker gennem en adapter, så model/leverandør kan skiftes.
 
-Transkun V2 er kandidat til afprøvning, ikke et fastlagt produktionsvalg. Test skal omfatte akustiske klaverer, forskellige mikrofoner og rum. Systemet skal kunne svare utilstrækkeligt grundlag. MIDI-input kan være et supplement.
+## 7. Empiri og løbende forbedring
+Pil skal opsamle et empirisk grundlag om, hvad der hjælper elever med at øve og lære. Det er ikke nok at registrere AI-svar; Pil skal også registrere lærerens vurdering, elevens efterfølgende handling og senere resultat.
 
-## 7. Platformprincipper
+Empirien skelner mellem:
+- Muse-observationer og konfidens.
+- Mistral-fortolkning, model- og promptversion.
+- Feedback vist til eleven.
+- Elevens/lærerens accept, afvisning eller rettelse.
+- Øvehandlinger og senere målte/vurderede resultater.
+
+Første forbedringsmekanisme er et kvalitetssikret, aggregeret videnslag, som Mistral kan hente relevant viden fra. Automatisk online-læring og modeltræning er ikke en del af første version. Rå elevoptagelser er ikke automatisk træningsdata.
+
+## 8. Platformprincipper
 - Online-first og webbaseret lærer-/elevoplevelse.
 - Uni-Login via relevant broker/protokol, når Pil er godkendt og tilsluttet.
 - Intern brugeridentitet og adgangsstyring adskilt fra ekstern autentifikation.
 - API-baseret backend med tydelige domænegrænser.
-- Originale nodefiler, normaliseret musik og undervisningsdata holdes adskilt.
-- Lydanalyse og OMR er isolerede, udskiftelige komponenter.
-- Integrationer har fallback, så Pil ikke afhænger af én leverandør.
+- Originale nodefiler, reference-lyd, elevoptagelser, normaliseret musik og undervisningsdata holdes adskilt.
+- Muse er central lyttekomponent; Mistral er fortolkningsadapter; Pil ejer empiri og pædagogisk beslutning.
 - Dataminimering, sletning, adgangslogning og gennemsigtighed bygges ind fra starten.
 
-## 8. Platformens moduler og rækkefølge
-| # | Modul | Omfang |
-|---|---|---|
-| 1 | Identitet og adgang | Uni-Login, interne brugere, roller, organisationer og undervisningsrelationer |
-| 2 | Nodebibliotek og import | Musicalion, MusicXML/MXL, PDF-visning og OMR-fallback |
-| 3 | Musikalsk domænemodel | Værker, versioner, takt-/nodeankre og normaliserede events |
-| 4 | Undervisningslag | Markeringer, fingersætning, kommentarer, tempo og øvemål |
-| 5 | Lektier og øveplan | Lærerens oprettelse, elevens trin og status |
-| 6 | Lydanalyse | Optagelse, analysejob, sammenligning og sikker feedback |
-| 7 | Lærerens overblik | Aktivitet, gennemførte trin og delte analyser |
-| 8 | Administration og compliance | Organisationstilknytning, samtykke-/informationsprocesser, audit og retention |
-
-Modul 1–3 udgør fundamentet. Modul 4–5 realiserer produktets kerne. Modul 6 afprøves parallelt, men aktiveres først, når kvalitet og databeskyttelse er godkendt. Modul 7–8 færdiggøres til pilot.
-
-## 9. Pilotens arbejdshypoteser
-- Læreren kan oprette en lektie med øveplan på under tre minutter.
-- Eleven kan forklare, hvad der skal øves, uden voksenhjælp.
-- Eleven bruger øveplanens trin regelmæssigt.
-- Læreren bruger aktivitetsoversigten før næste lektion.
-- Musicalion- og direkte MusicXML-import fungerer på aftalt pilotrepertoire.
-- Lydanalyse giver kun feedback ved tilstrækkelig målt præcision.
-
-Måltal som 70 % ugentlig aktivitet eller brug af oversigten før fire ud af fem lektioner er hypoteser, der fastlægges og måles i pilotens evalueringsdesign.
+## 9. MVP-retning
+- Lærer-/elevkonti og undervisningsrelationer.
+- MusicXML/MXL-import og PDF-visning/OMR-fallback.
+- Nodepassager, fingersætning, kommentarer, tempo og øvemål.
+- Reference-lyd knyttet til nodeversion, lektie og passage.
+- Elevafspilning af reference-lyd og elevens egne optagelser.
+- Elevens øveplan, noter, status og refleksion.
+- Lærerens overblik.
+- Muse-baseret lydanalyse-beta efter teknisk validering.
+- Mistral-fortolkning af strukturerede resultater med validering og fallback.
+- Empirisk hændelsesopsamling og første evalueringsdashboard.
 
 ## 10. Åbne beslutninger
 - Musicalions API-, visnings-, lagrings- og elevadgangsvilkår.
-- Uni-Login-tilslutning, brugerattributter, organisationsmodel og adgang for private lærere/musikskoler uden for skolekontekst.
-- Pilotorganisationens dataansvar, databehandlerrolle og behandlingsgrundlag for børns data og lyd.
-- Intern musikalsk model og stabil identitet for node-events.
-- OMR-motor, kvalitetsmål og licenser.
-- Lydanalyseplacering, retention, deling og sletteflow.
-- Endelig teknologistak, hosting og driftssetup.
+- Uni-Login-tilslutning og login for private lærere/musikskoler uden for skolekontekst.
+- Muse-kodebase, licens, integrationsform, outputkontrakt, hardwarebehov og kvalitet på reelle klaveroptagelser.
+- Mistral-model, API kontra selvhosting, databehandleraftale, region, retention og omfang af dataoverførsel.
+- Reference-lydens licenser, download-/streamingrettigheder og mulighed for tempoændring/afspilning af spor.
+- Objektlager, jobkø, hosting og retention.
+- Empirisk evalueringsdesign, pseudonymisering, samtykke/information og senere modeludvikling.
