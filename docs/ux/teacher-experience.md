@@ -43,15 +43,19 @@ Et sammenhængende flow:
 
 Målet er, at en almindelig lektie kan oprettes på under 2–3 minutter, uden at læreren skal udfylde unødvendige felter.
 
-### 5. Progressionsvurdering
-- Vis elevens øveaktivitet og relevante evidens.
-- Vis Muse-observationer med konfidens og tydelig usikkerhed.
-- Giv læreren mulighed for at acceptere, afvise eller rette feedback.
-- Læreren kan markere et læringsmål som opnået og begrunde vurderingen.
-- Niveauskift kræver en eksplicit lærerbeslutning.
+### 5. Progressionsvurdering – AI-forslag og lærerens afgørelse
+Lærerens visning er stedet, hvor AI'ens foreløbige progression gennemgås. Den skal samle:
+- AI'ens vurdering pr. læringsmål og fagområde baseret på elevens optagelser, Muse-observationer, øvehistorik og svar på relevante faglige/refleksive spørgsmål.
+- Konkrete evidensreferencer: hvilke optagelser, passager, observationer og elevsvar forslaget bygger på.
+- Konfidens, usikkerhed, datamangler og model-/prompt-/pipelineversioner.
+- Udvikling over tid frem for at konkludere ud fra én enkelt optagelse.
+- Handlinger til at godkende, afvise, rette eller udsætte forslaget og eventuelt bede eleven om mere dokumentation.
+
+Læreren kan markere et læringsmål som opnået og begrunde vurderingen. Niveauskift kræver altid en særskilt, eksplicit lærerbeslutning. AI-forslaget er ikke i sig selv en vurdering, som eleven ser som gældende progression.
 
 ## UX-principper
 - Lærerens faglige dømmekraft er styrende.
+- AI-progression og lærer-godkendt progression vises som to forskellige statusser; kun læreren kan ændre den godkendte status.
 - Niveauvisning må ikke blive en konkurrence eller en misvisende samlet karakter.
 - Skjul tekniske detaljer, men gør evidens og usikkerhed tilgængelig.
 - Genbrug elevens eksisterende materialer og mål; undgå dobbeltindtastning.

@@ -78,7 +78,14 @@ Progression pr. område kan have status som:
 
 Status er et pædagogisk arbejdsredskab, ikke en officiel karakter. Pil kan vise øveaktivitet og evidens, men gennemførte opgaver er ikke automatisk lig med opnået kompetence.
 
-Læreren har den pædagogiske beslutningsret ved niveauskift. Muse kan levere observationer med konfidens og musikalske ankre; systemet skal afstå fra konklusion ved lav sikkerhed. Mistral kan hjælpe med at formulere feedback, men må ikke selv godkende et niveau.
+**Programmet viser progressionen; kun læreren godkender den.** Pil har to adskilte progressionsspor:
+
+1. **AI-analyseret progression (lærerens visning):** Et foreløbigt forslag pr. fagområde og læringsmål baseret på elevens optagelser, Muse-observationer, øvehistorik og elevens svar på relevante spørgsmål. Forslaget viser evidens, konfidens, usikkerhed og eventuelle mangler. Udvikling over flere optagelser vægtes højere end en enkeltstående præstation.
+2. **Lærer-godkendt progression (elevens visning):** Den gældende status, som læreren eksplicit har godkendt. Eleven ser denne progression, lærerens delte kommentarer og næste mål – ikke AI'ens interne forslag eller uafklarede vurderinger.
+
+Læreren kan godkende, afvise, rette eller udsætte et AI-forslag og bede om mere dokumentation. En AI-analyse, en gennemført øveopgave eller en høj score må aldrig automatisk markere et mål som opnået eller flytte elevens niveau. Niveauskift kræver altid en særskilt eksplicit lærerbeslutning. Muse leverer observationer med konfidens og musikalske ankre; systemet skal afstå fra konklusion ved lav sikkerhed. Mistral kan hjælpe med at formulere og forklare forslag, men må ikke godkende progression.
+
+AI-forslag, lærerens afgørelse og elevens efterfølgende øvehandlinger gemmes separat, så beslutningshistorik og grundlag kan efterprøves.
 
 ## 7. Materialer, kilder og rettigheder
 
