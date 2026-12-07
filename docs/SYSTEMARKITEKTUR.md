@@ -106,4 +106,10 @@ Eleven lander på dagens øveplan og kan se, hvordan hver opgave bidrager til m�
 PianoLevel og LevelArea er produktdata, som Pil ejer. EPTA's offentligt beskrevne otte gradsniveauer er inspiration/reference; Pil kræver ikke EPTA-login, medlemskab, API eller partnerskab. Modellen må ikke fremstilles som officiel EPTA-prøveadministration eller certificering. Se `docs/pedagogy/eight-level-progression.md`.
 
 ### Arkitektonisk konsekvens
-Niveauer og fagområder er uafhængige af Assignment. En lektie eller PracticeStep kan knyttes til ét eller flere LevelGoals, så samme stykke kan understøtte forskellige læringsmål for forskellige elever. Elevens progression opdateres gennem eksplicit evidens og lærerens vurdering; den må ikke automatisk afledes af gennemførte opgaver eller AI-score.
+Niveauer og fagområder er uafhængige af Assignment. En lektie eller PracticeStep kan knyttes til ét eller flere LevelGoals, så samme stykke kan understøtte forskellige læringsmål for forskellige elever.
+
+**Progression har to adskilte statusspor:**
+- `AI-progression` er et foreløbigt maskinelt forslag fra Pil/Muse/Mistral baseret på elevens optagelser, strukturerede musikalske observationer, øvehistorik og elevens svar på spørgsmål. Forslaget indeholder evidensreferencer, konfidens/usikkerhed samt model-, prompt- og pipelineversioner.
+- `Godkendt progression` er den status, læreren eksplicit har vurderet og godkendt. Det er den eneste progression, elevportalen må præsentere som opnået eller gældende niveau.
+
+Pil gemmer AI-forslag og lærerbeslutninger separat. AI'en kan foreslå, prioritere og forklare; den kan aldrig godkende et læringsmål eller flytte elevens godkendte niveau. Læreren kan godkende, afvise, rette eller bede om mere evidens. En godkendelse registrerer lærer, tidspunkt, omfang og eventuel begrundelse. Elevens visning opdateres først efter lærerens godkendelse.
