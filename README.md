@@ -15,6 +15,8 @@ Pil er en online læringsplatform, der forbinder klaverundervisningen med eleven
 ## Niveau- og progressionsmodel
 Pil bruger en otte-trins klaverfaglig niveaumodel inspireret af den offentligt beskrevne EPTA-gradsstruktur. Eleven har et aktuelt niveau og arbejder mod det næste. Hvert niveau består af fagområder som skalaer/teknik, etuder, repertoire, bladspil, sammenspil, hørelære og teori. Læreren vælger konkrete skalaer, øvelser og stykker; Pil følger progressionen pr. fagområde og viser næste læringsmål.
 
+**Progression godkendes altid af læreren.** AI'en analyserer elevens optagelser, øvehistorik og svar på spørgsmål og viser læreren en foreløbig, evidensbaseret progressionsvurdering. Læreren kan godkende, afvise eller bede om mere dokumentation. Eleven ser kun den progression og de mål, læreren har godkendt. Programmet visualiserer progressionen – det træffer ikke den pædagogiske afgørelse.
+
 Dette er Pils egen lærings- og progressionsfunktion – ikke EPTA-certificering, officiel prøveadministration eller en teknisk EPTA-integration. Se [niveau- og progressionsmodellen](docs/pedagogy/eight-level-progression.md).
 
 ## Pils intelligens
@@ -85,6 +87,7 @@ Elevportal: `http://localhost:3000/student`
 - [Dataflows](docs/architecture/dataflows.md)
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
 - [Niveau- og progressionsmodel](docs/pedagogy/eight-level-progression.md)
+- [ADR 0005 – Lærerens godkendelse af progression](docs/ADR/0005-laerer-godkender-progression.md)
 - [Lærerens arbejdsplads](docs/ux/teacher-experience.md)
 - [Elevens øverum](docs/ux/student-experience.md)
 - [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
