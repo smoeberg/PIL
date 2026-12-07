@@ -93,4 +93,4 @@ Elevportal: `http://localhost:3000/student`
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
 ## Projektstatus
-Repositoryet indeholder et første teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. Webvisningerne er endnu ikke forbundet til login, API eller database og anvender kun eksempeldata. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
+Repositoryet indeholder et første teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. Webvisningerne er endnu ikke forbundet til login eller database og anvender kun eksempeldata. API'et har første læseendpoints for niveaukataloget: `GET /levels` og `GET /levels/:level`. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
