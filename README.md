@@ -47,7 +47,7 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 - Muse-bridge og lydbehandling forventes Python-baseret, men skal valideres.
 - Objektlager, jobkø, hosting og Mistral-driftsform er ikke endeligt valgt.
 
-## Lokal udvikling
+## Første webprototype\n\nWebprototypen indeholder en indgangsside samt to rollebaserede visninger:\n- `/teacher` – lærerens arbejdsplads med elevoversigt, fokusområder og en lokal lektiekladde.\n- `/student` – elevens øverum med dagens opgaver, niveauprogression og refleksion.\n\nVisningerne bruger bevidst eksempeldata og lokal komponenttilstand. Login, API-/databasepersistens, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.\n\n## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
 
 ```bash
@@ -65,7 +65,7 @@ pnpm dev:web
 ```
 
 API'ets health endpoint: `http://localhost:4000/health`  
-Webklient: `http://localhost:3000`
+Webklient: `http://localhost:3000`  \nLærerportal: `http://localhost:3000/teacher`  \nElevportal: `http://localhost:3000/student`
 
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
@@ -83,4 +83,4 @@ Webklient: `http://localhost:3000`
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
 ## Projektstatus
-Repositoryet indeholder et første teknisk skelet og et arkitekturgrundlag. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Niveau- og GUI-beskrivelserne er produkt-/arkitekturspecifikationer, ikke færdige brugerflader. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
+Repositoryet indeholder et første teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. Webvisningerne er endnu ikke forbundet til login, API eller database og anvender kun eksempeldata. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
