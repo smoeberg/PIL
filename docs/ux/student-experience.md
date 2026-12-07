@@ -32,7 +32,7 @@ Muse kan analysere elevens optagelse og levere strukturerede observationer med k
 Feedback skal være konkret, venlig og handlingsorienteret. Ved lav sikkerhed eller utilstrækkeligt grundlag skal Pil sige, at den ikke kan vurdere det sikkert. AI-feedback er vejledende og erstatter ikke lærerens vurdering.
 
 ## Progression
-Eleven kan se udvikling pr. fagområde og forstå, hvad der mangler eller er næste skridt. Statusord skal være forståelige, fx:
+Eleven kan se udvikling pr. fagområde og forstå, hvad der mangler eller er næste skridt. Eleven ser udelukkende den senest lærer-godkendte progression – aldrig AI'ens foreløbige forslag som en opnået eller gældende status. Statusord skal være forståelige, fx:
 - Ikke påbegyndt
 - Arbejdes med
 - Under udvikling
@@ -40,7 +40,7 @@ Eleven kan se udvikling pr. fagområde og forstå, hvad der mangler eller er næ
 - Opnået
 - Skal vedligeholdes
 
-Eleven skal ikke presses til at opnå en samlet procent eller karakter. Læreren afgør, hvornår et mål er opnået, og hvornår eleven skifter niveau.
+Eleven skal ikke presses til at opnå en samlet procent eller karakter. Læreren afgør, hvornår et mål er opnået, og hvornår eleven skifter niveau. Programmet visualiserer og formidler status; det godkender ikke progressionen. AI'ens analyse og forslag hører til lærerens arbejdsplads.
 
 ## UX-principper
 - Vis én tydelig næste handling ad gangen.
@@ -48,4 +48,5 @@ Eleven skal ikke presses til at opnå en samlet procent eller karakter. Læreren
 - Knyt altid opgaven til et musikalsk mål og en forklaring på, hvorfor den er valgt.
 - Hold reference-lyd og elevens egne optagelser tydeligt adskilt.
 - Giv eleven ejerskab over egne noter og refleksioner.
-- Vis AI-usikkerhed ærligt; opfind ikke fejl eller succeser.
+- Vis AI-usikkerhed ærligt i den feedback, eleven eventuelt får under øvning; opfind ikke fejl eller succeser.
+- Vis kun lærer-godkendte mål som opnået progression. Skeln tydeligt mellem øvefeedback og formel progressionsgodkendelse.
