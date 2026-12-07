@@ -101,13 +101,23 @@ Skeln mellem brugerhandlinger, systemhændelser, analyseobservationer, AI-fortol
 | StudentAreaProgress | Elevens progression i ét fagområde | Profil + LevelArea + evidens/status |
 | LearningResource | Skala, øvelse, etude, stykke eller andet materiale | Kan knyttes til LevelGoal og Piece/PieceVersion |
 | LevelAssessment | Lærerens vurdering af elevens parathed | Profil + område + kriterier + vurderer |
+| ProgressionProposal | AI'ens foreløbige forslag til status/ændring | Analysegrundlag + mål + model-/promptversion + konfidens |
+| ProgressionDecision | Lærerens eksplicitte afgørelse | Forslag/vurdering + lærer + afgørelse + begrundelse + tidspunkt |
+| ProgressionSnapshot | Den aktuelt offentliggjorte, lærer-godkendte progression | Elevprofil + godkendte mål/statusser + versionshistorik |
 | ProgressEvidence | Evidens for udvikling | Lærerobservation, elevrefleksion, øvesession eller Muse-observation |
 
 ### Progressionsregler
 - Et niveau er et arbejds- og læringsmål i Pil, ikke automatisk en officiel prøve eller certificering.
 - Aktuelt niveau og målniveau gemmes særskilt.
 - Progression registreres pr. fagområde; én samlet procent må ikke skjule ujævn udvikling.
-- Læreren har den pædagogiske beslutningsret ved niveauskift.
-- Muse kan levere evidens med konfidens, men kan ikke selv erklære eleven klar eller bestået.
+- **Programmet viser progressionen; det godkender den ikke.** AI-/systemberegnet progression er et forslag til lærerens vurdering, aldrig en autoritativ elevstatus.
+- AI-forslag og lærer-godkendt progression gemmes separat og må ikke overskrive hinanden.
+- Læreren har den eksklusive pædagogiske beslutningsret til at godkende, afvise eller udsætte et mål og til at ændre elevens godkendte niveau.
+- Elevens visning læser kun den senest lærer-godkendte progression og lærerens delte kommentarer. AI-forslag og ikke-godkendte statusændringer vises ikke som opnået progression.
+- Lærerens visning viser AI'ens foreløbige progression med evidens, konfidens, usikkerhed og mulighed for at gennemgå relevante optagelser og elevsvar.
+- AI-forslag kan baseres på elevoptagelser, Muse-observationer, øvehistorik og elevens svar på faglige/refleksive spørgsmål. Hvert forslag skal kunne spores til sit grundlag og sine model-/promptversioner.
+- Ved utilstrækkelig evidens skal systemet kunne undlade at foreslå en vurdering eller markere den som usikker.
+- Et mål bliver først synligt som opnået for eleven, når læreren eksplicit har godkendt det. Niveauskift kræver en særskilt eksplicit lærerbeslutning.
+- AI-forslag, lærerbeslutninger og elevens efterfølgende handlinger gemmes som separate, auditerbare hændelser.
 - Læringsressourcer kan være lærerens egne, elevens, åbent tilgængelige eller licenserede; proveniens og rettigheder registreres.
 - Officielle EPTA-lister, nodeudgaver, detaljerede pensumtekster og grafiske kendetegn må ikke kopieres uden afklaring af rettigheder og vilkår.
