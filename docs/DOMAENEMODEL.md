@@ -88,3 +88,26 @@ erDiagram
 
 ## 7. Hændelser og status
 Skeln mellem brugerhandlinger, systemhændelser, analyseobservationer, AI-fortolkninger, feedback, menneskelig vurdering og læringsresultater. Gem kilde, modelnavn, modelversion, promptversion, konfidens og tidspunkt, hvor relevant.
+
+
+## 8. Niveauer, kompetenceområder og progression
+
+| Entitet | Formål | Vigtige relationer |
+|---|---|---|
+| PianoLevel | Pils otte interne niveauer | Har LevelArea og LevelGoal |
+| LevelArea | Kompetenceområde på et niveau | Fx skalaer/teknik, etuder, repertoire, bladspil, sammenspil, hørelære, teori |
+| LevelGoal | Konkret læringsmål/kriterium | Tilhører LevelArea; kan versionsstyres |
+| StudentLevelProfile | Elevens aktuelle niveau og målniveau | Elev + lærer/undervisningsrelation + status |
+| StudentAreaProgress | Elevens progression i ét fagområde | Profil + LevelArea + evidens/status |
+| LearningResource | Skala, øvelse, etude, stykke eller andet materiale | Kan knyttes til LevelGoal og Piece/PieceVersion |
+| LevelAssessment | Lærerens vurdering af elevens parathed | Profil + område + kriterier + vurderer |
+| ProgressEvidence | Evidens for udvikling | Lærerobservation, elevrefleksion, øvesession eller Muse-observation |
+
+### Progressionsregler
+- Et niveau er et arbejds- og læringsmål i Pil, ikke automatisk en officiel prøve eller certificering.
+- Aktuelt niveau og målniveau gemmes særskilt.
+- Progression registreres pr. fagområde; én samlet procent må ikke skjule ujævn udvikling.
+- Læreren har den pædagogiske beslutningsret ved niveauskift.
+- Muse kan levere evidens med konfidens, men kan ikke selv erklære eleven klar eller bestået.
+- Læringsressourcer kan være lærerens egne, elevens, åbent tilgængelige eller licenserede; proveniens og rettigheder registreres.
+- Officielle EPTA-lister, nodeudgaver, detaljerede pensumtekster og grafiske kendetegn må ikke kopieres uden afklaring af rettigheder og vilkår.

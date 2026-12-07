@@ -104,3 +104,22 @@ Første forbedringsmekanisme er et kvalitetssikret, aggregeret videnslag, som Mi
 - Reference-lydens licenser, download-/streamingrettigheder og mulighed for tempoændring/afspilning af spor.
 - Objektlager, jobkø, hosting og retention.
 - Empirisk evalueringsdesign, pseudonymisering, samtykke/information og senere modeludvikling.
+
+
+## 11. Niveau- og progressionsmodel (otte niveauer)
+Pil skal have en gennemgående progression i otte klaverfaglige niveauer, inspireret af den offentligt beskrevne EPTA-gradsstruktur. Formålet er at give eleven et tydeligt næste mål og læreren et fælles planlægningsgrundlag – ikke at administrere EPTA-prøver eller udstede EPTA-certifikater.
+
+Eleven har:
+- Et aktuelt arbejdsniveau.
+- Et målniveau, normalt næste niveau.
+- Individuel progression pr. fagområde.
+- En portefølje af skalaer, tekniske øvelser, etuder og repertoirestykker.
+- Lærerens vurderinger og konkrete kriterier for, hvornår et mål er opnået.
+
+Fagområderne modelleres særskilt: skalaer og teknik, etuder, repertoire/solospil, bladspil, sammenspil, hørelære og teori. Fagområder kan udvides eller tilpasses i Pils egen model. Niveauetiketter er ikke i sig selv en detaljeret officiel pensumoversigt.
+
+**Læreren vælger indholdet.** Pil skal ikke automatisk påstå, at et bestemt stykke eller en bestemt skala er et officielt krav, medmindre det er verificeret og lovligt at gengive. Læreren kan knytte egne materialer, åbent tilgængelige oplysninger eller licenserede nodeudgaver til et læringsmål.
+
+Progression er ikke én samlet procent. Eleven kan være stærk i repertoire og stadig have et udviklingsbehov i bladspil eller skalaer. UI viser derfor status pr. område, seneste evidens, lærerens vurdering og næste konkrete handling. Muse-analyse kan bidrage med observationer, men kan ikke alene erklære et niveau bestået.
+
+Se `docs/pedagogy/eight-level-progression.md` for datakoncept, progression og afgrænsninger.

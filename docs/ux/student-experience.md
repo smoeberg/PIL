@@ -1,0 +1,51 @@
+# Pil – elevens øverum
+
+**Status:** UX- og funktionsspecifikation; ikke implementeret GUI.
+
+## Formål
+
+Elevens øverum skal gøre det tydeligt, hvad eleven skal øve i dag, hvordan opgaven udføres, og hvordan den bidrager til elevens næste klaverniveau. Det skal føles som en sammenhængende øveoplevelse – ikke som et administrationssystem.
+
+## Startside
+Eleven ser:
+- aktuelt niveau og målniveau
+- et enkelt overblik over progression pr. fagområde
+- dagens og ugens øveopgaver
+- lærerens beskeder og fokus for næste lektion
+- seneste øvning og egne refleksioner.
+
+## Øveopgaven
+En øveopgave kan indeholde:
+- nodevisning med passage- og taktreferencer
+- lærerens instruktion og fingersætning
+- tempo og øvemål
+- reference-lyd for hele stykket eller den valgte passage
+- trinvis øveplan
+- mulighed for at optage elevens egen udførelse
+- elevens private noter og refleksion.
+
+Eleven skal kunne se, hvilket læringsmål opgaven understøtter – fx en skala, en teknisk færdighed, bladspil eller et repertoiremål.
+
+## Feedback
+Muse kan analysere elevens optagelse og levere strukturerede observationer med konfidens. Pil sammenholder observationerne med nodeversion, passage og lærerens instruktion. Mistral kan hjælpe med at forklare observationerne i et elevvenligt sprog.
+
+Feedback skal være konkret, venlig og handlingsorienteret. Ved lav sikkerhed eller utilstrækkeligt grundlag skal Pil sige, at den ikke kan vurdere det sikkert. AI-feedback er vejledende og erstatter ikke lærerens vurdering.
+
+## Progression
+Eleven kan se udvikling pr. fagområde og forstå, hvad der mangler eller er næste skridt. Statusord skal være forståelige, fx:
+- Ikke påbegyndt
+- Arbejdes med
+- Under udvikling
+- Klar til lærerens vurdering
+- Opnået
+- Skal vedligeholdes
+
+Eleven skal ikke presses til at opnå en samlet procent eller karakter. Læreren afgør, hvornår et mål er opnået, og hvornår eleven skifter niveau.
+
+## UX-principper
+- Vis én tydelig næste handling ad gangen.
+- Gør øveplanen kort, konkret og overskuelig.
+- Knyt altid opgaven til et musikalsk mål og en forklaring på, hvorfor den er valgt.
+- Hold reference-lyd og elevens egne optagelser tydeligt adskilt.
+- Giv eleven ejerskab over egne noter og refleksioner.
+- Vis AI-usikkerhed ærligt; opfind ikke fejl eller succeser.
