@@ -47,7 +47,15 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 - Muse-bridge og lydbehandling forventes Python-baseret, men skal valideres.
 - Objektlager, jobkø, hosting og Mistral-driftsform er ikke endeligt valgt.
 
-## Første webprototype\n\nWebprototypen indeholder en indgangsside samt to rollebaserede visninger:\n- `/teacher` – lærerens arbejdsplads med elevoversigt, fokusområder og en lokal lektiekladde.\n- `/student` – elevens øverum med dagens opgaver, niveauprogression og refleksion.\n\nVisningerne bruger bevidst eksempeldata og lokal komponenttilstand. Login, API-/databasepersistens, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.\n\n## Lokal udvikling
+## Første webprototype
+
+Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
+- `/teacher` – lærerens arbejdsplads med elevoversigt, fokusområder og en lokal lektiekladde.
+- `/student` – elevens øverum med dagens opgaver, niveauprogression og refleksion.
+
+Visningerne bruger bevidst eksempeldata og lokal komponenttilstand. Login, API-/databasepersistens, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
+
+## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
 
 ```bash
@@ -65,7 +73,9 @@ pnpm dev:web
 ```
 
 API'ets health endpoint: `http://localhost:4000/health`  
-Webklient: `http://localhost:3000`  \nLærerportal: `http://localhost:3000/teacher`  \nElevportal: `http://localhost:3000/student`
+Webklient: `http://localhost:3000`  
+Lærerportal: `http://localhost:3000/teacher`  
+Elevportal: `http://localhost:3000/student`
 
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
