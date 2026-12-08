@@ -1,0 +1,106 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+
+export type ProgressionActor = {
+  userId: string;
+  role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN" | "AI";
+};
+
+export type TeacherDecisionInput = {
+  goalId: string;
+  assessmentId?: string;
+  decision: "APPROVE_GOAL" | "REJECT_AI_SUGGESTION" | "REQUEST_MORE_EVIDENCE" | "SET_GOAL_STATUS";
+  approvedStatus?: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED";
+  reason?: string;
+  evidenceIds?: string[];
+};
+
+export type ProgressionRepository = {
+  getStudentView(studentId: string): Promise<unknown | null>;
+  getTeacherView(studentId: string, teacherId: string): Promise<unknown | null>;
+  createTeacherDecision(input: {
+    studentId: string;
+    teacherId: string;
+    decision: TeacherDecisionInput;
+  }): Promise<unknown>;
+};
+
+export type ProgressionRouteDependencies = {
+  authenticate: (request: FastifyRequest) => Promise<ProgressionActor | null>;
+  repository: ProgressionRepository;
+};
+
+const decisionTypes = new Set([
+  "APPROVE_GOAL",
+  "REJECT_AI_SUGGESTION",
+  "REQUEST_MORE_EVIDENCE",
+  "SET_GOAL_STATUS",
+]);
+
+export async function registerProgressionRoutes(
+  app: FastifyInstance,
+  dependencies: ProgressionRouteDependencies,
+) {
+  app.get<{ Params: { studentId: string } }>(
+    "/students/:studentId/progression",
+    async (request, reply) => {
+      const actor = await dependencies.authenticate(request);
+      if (!actor) return reply.code(401).send({ error: "Authentication required." });
+      if (actor.role !== "STUDENT" || actor.userId !== request.params.studentId) {
+        return reply.code(403).send({ error: "Student progression is only available to that student." });
+      }
+
+      const progression = await dependencies.repository.getStudentView(request.params.studentId);
+      if (!progression) return reply.code(404).send({ error: "Progression not found." });
+      return { progression };
+    },
+  );
+
+  app.get<{ Params: { studentId: string } }>(
+    "/teacher/students/:studentId/progression",
+    async (request, reply) => {
+      const actor = await dependencies.authenticate(request);
+      if (!actor) return reply.code(401).send({ error: "Authentication required." });
+      if (actor.role !== "TEACHER") return reply.code(403).send({ error: "Teacher role required." });
+
+      const progression = await dependencies.repository.getTeacherView(
+        request.params.studentId,
+        actor.userId,
+      );
+      if (!progression) return reply.code(404).send({ error: "Active teaching relationship not found." });
+      return { progression };
+    },
+  );
+
+  app.post<{ Params: { studentId: string }; Body: TeacherDecisionInput }>(
+    "/teacher/students/:studentId/progression-decisions",
+    async (request, reply) => {
+      const actor = await dependencies.authenticate(request);
+      if (!actor) return reply.code(401).send({ error: "Authentication required." });
+      if (actor.role !== "TEACHER") return reply.code(403).send({ error: "Only a teacher can decide progression." });
+
+      const body = request.body;
+      if (!body || !decisionTypes.has(body.decision) || typeof body.goalId !== "string" || !body.goalId) {
+        return reply.code(400).send({ error: "A valid goalId and teacher decision are required." });
+      }
+      if (body.decision === "APPROVE_GOAL" && !body.approvedStatus) {
+        return reply.code(400).send({ error: "approvedStatus is required when approving a goal." });
+      }
+      if (body.decision !== "APPROVE_GOAL" && body.decision !== "SET_GOAL_STATUS" && body.approvedStatus) {
+        return reply.code(400).send({ error: "This decision type cannot set an approved status." });
+      }
+
+      const teacherView = await dependencies.repository.getTeacherView(
+        request.params.studentId,
+        actor.userId,
+      );
+      if (!teacherView) return reply.code(404).send({ error: "Active teaching relationship not found." });
+
+      const decision = await dependencies.repository.createTeacherDecision({
+        studentId: request.params.studentId,
+        teacherId: actor.userId,
+        decision: body,
+      });
+      return reply.code(201).send({ decision });
+    },
+  );
+}
