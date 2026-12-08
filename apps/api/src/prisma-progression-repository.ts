@@ -1,0 +1,101 @@
+import { PrismaClient } from "../../../packages/database/src/index.js";
+import type { ProgressionRepository, TeacherDecisionInput } from "./progression-routes.js";
+
+export function createPrismaProgressionRepository(prisma: PrismaClient): ProgressionRepository {
+  return {
+    async getStudentView(studentId) {
+      const profile = await prisma.studentLevelProfile.findFirst({
+        where: { relationship: { studentId, status: "ACTIVE" } },
+        include: {
+          currentLevel: true,
+          targetLevel: true,
+          areaProgress: { include: { area: true, goal: true }, orderBy: { updatedAt: "desc" } },
+        },
+      });
+      // AI assessments and unapproved proposals are deliberately excluded from this projection.
+      return profile;
+    },
+
+    async getTeacherView(studentId, teacherId) {
+      return prisma.studentLevelProfile.findFirst({
+        where: { relationship: { studentId, teacherId, status: "ACTIVE" } },
+        include: {
+          relationship: true,
+          currentLevel: true,
+          targetLevel: true,
+          areaProgress: { include: { area: true, goal: true }, orderBy: { updatedAt: "desc" } },
+          assessments: {
+            include: { goal: { include: { area: true } }, evidence: { include: { evidence: true } } },
+            orderBy: { createdAt: "desc" },
+          },
+          decisions: { include: { goal: true, evidence: { include: { evidence: true } } }, orderBy: { createdAt: "desc" } },
+          evidence: { orderBy: { capturedAt: "desc" } },
+        },
+      });
+    },
+
+    async createTeacherDecision({ studentId, teacherId, decision }) {
+      return prisma.$transaction(async (tx) => {
+        const profile = await tx.studentLevelProfile.findFirst({
+          where: { relationship: { studentId, teacherId, status: "ACTIVE" } },
+        });
+        if (!profile) throw new Error("ACTIVE_TEACHING_RELATIONSHIP_REQUIRED");
+
+        const goal = await tx.levelGoal.findFirst({
+          where: {
+            id: decision.goalId,
+            area: { levelId: { in: [profile.currentLevelId, profile.targetLevelId] } },
+          },
+          include: { area: true },
+        });
+        if (!goal) throw new Error("GOAL_NOT_IN_STUDENT_PROGRESS");
+
+        if (decision.assessmentId) {
+          const assessment = await tx.aIProgressAssessment.findFirst({
+            where: { id: decision.assessmentId, profileId: profile.id, goalId: goal.id },
+          });
+          if (!assessment) throw new Error("ASSESSMENT_NOT_FOUND_FOR_GOAL");
+        }
+
+        const evidenceIds = decision.evidenceIds ?? [];
+        if (evidenceIds.length) {
+          const evidenceCount = await tx.progressEvidence.count({
+            where: { id: { in: evidenceIds }, profileId: profile.id },
+          });
+          if (evidenceCount !== new Set(evidenceIds).size) throw new Error("EVIDENCE_NOT_FOUND_FOR_STUDENT");
+        }
+
+        const created = await tx.teacherProgressDecision.create({
+          data: {
+            profileId: profile.id,
+            goalId: goal.id,
+            assessmentId: decision.assessmentId,
+            teacherId,
+            decision: decision.decision,
+            approvedStatus: decision.approvedStatus,
+            reason: decision.reason,
+            evidence: evidenceIds.length
+              ? { create: evidenceIds.map((evidenceId) => ({ evidenceId })) }
+              : undefined,
+          },
+        });
+
+        if (decision.decision === "APPROVE_GOAL" || decision.decision === "SET_GOAL_STATUS") {
+          if (!decision.approvedStatus) throw new Error("APPROVED_STATUS_REQUIRED");
+          await tx.studentAreaProgress.upsert({
+            where: { profileId_goalId: { profileId: profile.id, goalId: goal.id } },
+            create: {
+              profileId: profile.id,
+              areaId: goal.areaId,
+              goalId: goal.id,
+              status: decision.approvedStatus,
+            },
+            update: { status: decision.approvedStatus },
+          });
+        }
+
+        return created;
+      });
+    },
+  };
+}
