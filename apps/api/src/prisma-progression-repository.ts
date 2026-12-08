@@ -40,6 +40,38 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
         });
         if (!profile) throw new Error("ACTIVE_TEACHING_RELATIONSHIP_REQUIRED");
 
+        if (decision.decision === "ADVANCE_LEVEL") {
+          const [current, target] = await Promise.all([
+            tx.pianoLevel.findUnique({ where: { id: profile.currentLevelId } }),
+            tx.pianoLevel.findUnique({ where: { id: decision.targetLevelId } }),
+          ]);
+          if (!current || !target || target.id !== profile.targetLevelId || target.number !== current.number + 1) {
+            throw new Error("INVALID_LEVEL_ADVANCE");
+          }
+          const evidenceIds = decision.evidenceIds ?? [];
+          if (evidenceIds.length) {
+            const evidenceCount = await tx.progressEvidence.count({ where: { id: { in: evidenceIds }, profileId: profile.id } });
+            if (evidenceCount !== new Set(evidenceIds).size) throw new Error("EVIDENCE_NOT_FOUND_FOR_STUDENT");
+          }
+          const next = await tx.pianoLevel.findUnique({ where: { number: Math.min(target.number + 1, 8) } });
+          const created = await tx.teacherProgressDecision.create({
+            data: {
+              profileId: profile.id,
+              teacherId,
+              decision: "ADVANCE_LEVEL",
+              fromLevelId: current.id,
+              toLevelId: target.id,
+              reason: decision.reason,
+              evidence: evidenceIds.length ? { create: evidenceIds.map((evidenceId: string) => ({ evidenceId })) } : undefined,
+            },
+          });
+          await tx.studentLevelProfile.update({
+            where: { id: profile.id },
+            data: { currentLevelId: target.id, targetLevelId: next?.id ?? target.id },
+          });
+          return created;
+        }
+
         const goal = await tx.levelGoal.findFirst({
           where: {
             id: decision.goalId,
