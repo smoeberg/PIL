@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { registerProgressionRoutes, type ProgressionRouteDependencies } from "./progression-routes.js";
 
 export type PianoLevel = {
   number: number;
@@ -18,7 +19,7 @@ export const pianoLevels: PianoLevel[] = [
   { number: 8, title: "Modenhed", summary: "Konsolidér et højt niveau af teknisk, musikalsk og selvstændig kunnen.", focusAreas: ["Skalaer & teknik", "Etuder", "Repertoire", "Bladspil", "Sammenspil", "Hørelære & teori"] },
 ];
 
-export function buildServer() {
+export function buildServer(options: { progression?: ProgressionRouteDependencies } = {}) {
   const app = Fastify({ logger: true });
 
   app.get("/health", async () => ({ status: "ok", service: "pil-api" }));
@@ -38,6 +39,8 @@ export function buildServer() {
     const level = pianoLevels.find((item) => item.number === number);
     return level ?? reply.code(404).send({ error: "Level not found." });
   });
+
+  if (options.progression) registerProgressionRoutes(app, options.progression);
 
   return app;
 }
