@@ -10,6 +10,8 @@
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/jwt": "^10.2.9",
     "@pil/database": "workspace:*",
     "fastify": "^5.2.1"
   },

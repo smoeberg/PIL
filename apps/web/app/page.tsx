@@ -5,7 +5,7 @@ const areas = ["Skalaer & teknik", "Etuder", "Repertoire", "Bladspil", "Sammensp
 export default function Home() {
   return (
     <main className="landing">
-      <nav className="topbar"><Link className="brand" href="/">pil<span>.</span></Link><span className="topnote">PIANO LEARNING</span><span className="demo-pill">INTERAKTIV PROTOTYPE</span></nav>
+      <nav className="topbar"><Link className="brand" href="/">pil<span>.</span></Link><span className="topnote">PIANO LEARNING</span><span className="demo-pill">INTERAKTIV PROTOTYPE</span><Link className="text-link" href="/login">Log ind</Link></nav>
       <section className="hero">
         <p className="eyebrow">MERE RETNING I KLAVERUNDERVISNINGEN</p>
         <h1>God øvning.<br/><em>Større musikglæde.</em></h1>

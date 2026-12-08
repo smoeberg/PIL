@@ -4,12 +4,19 @@ import { pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
 
 const ids = {
-  teacher: "11111111-1111-4111-8111-111111111111",
-  student: "22222222-2222-4222-8222-222222222222",
-  relationship: "33333333-3333-4333-8333-333333333333",
-  piece: "44444444-4444-4444-8444-444444444444",
-  pieceVersion: "45454545-4545-4545-8545-454545454545",
+  teacher: "a1111111-a111-4a11-8a11-a11111111111",
+  student: "b2222222-b222-4b22-8b22-b22222222222",
+  relationship: "c3333333-c333-4c33-8c33-c33333333333",
+  piece: "d4444444-d444-4d44-8d44-d44444444444",
+  pieceVersion: "e4545454-e545-4e45-8e45-e45454545454",
 };
+
+const emails = {
+  teacher: "teacher@test.test",
+  student: "student@test.test",
+};
+
+type App = Awaited<ReturnType<typeof buildServer>>;
 
 async function canConnect() {
   if (!process.env.DATABASE_URL) return false;
@@ -22,6 +29,12 @@ async function canConnect() {
   } finally {
     await prisma.$disconnect();
   }
+}
+
+async function login(app: App, email: string) {
+  const response = await app.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+  assert.equal(response.statusCode, 200);
+  return response.json().token as string;
 }
 
 test("endpoints work against a real database", async (t) => {
@@ -48,13 +61,13 @@ test("endpoints work against a real database", async (t) => {
 
   await prisma.user.upsert({
     where: { id: ids.teacher },
-    update: {},
-    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: "teacher@test.test" },
+    update: { email: emails.teacher },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
   });
   await prisma.user.upsert({
     where: { id: ids.student },
-    update: {},
-    create: { id: ids.student, displayName: "Testelev", email: "student@test.test" },
+    update: { email: emails.student },
+    create: { id: ids.student, displayName: "Testelev", email: emails.student },
   });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
@@ -72,20 +85,27 @@ test("endpoints work against a real database", async (t) => {
     create: { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" },
   });
 
-  const app = buildServer({ prisma });
+  const app = await buildServer({ prisma });
 
   const levels = await app.inject({ method: "GET", url: "/levels" });
   assert.equal(levels.statusCode, 200);
   assert.equal(levels.json().levels.length, 8);
   assert.ok(levels.json().levels[0].focusAreas.length > 0);
 
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const me = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(me.statusCode, 200);
+  assert.equal(me.json().teacherOf.length, 1);
+
   const created = await app.inject({
     method: "POST",
     url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
     payload: {
       relationshipId: ids.relationship,
       pieceVersionId: ids.pieceVersion,
-      createdById: ids.teacher,
       title: "Integrationstest-lektie",
       steps: [{ title: "Trin 1" }, { title: "Trin 2" }],
     },
@@ -93,14 +113,19 @@ test("endpoints work against a real database", async (t) => {
   assert.equal(created.statusCode, 201);
   const assignmentId = created.json().id as string;
 
-  const persisted = await app.inject({ method: "GET", url: `/assignments/${assignmentId}` });
+  const persisted = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
   assert.equal(persisted.statusCode, 200);
   assert.equal(persisted.json().steps.length, 2);
 
   const session = await app.inject({
     method: "POST",
     url: "/practice-sessions",
-    payload: { assignmentId, studentId: ids.student },
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
   });
   assert.equal(session.statusCode, 201);
   const sessionId = session.json().id as string;
@@ -109,6 +134,7 @@ test("endpoints work against a real database", async (t) => {
   const progress = await app.inject({
     method: "PUT",
     url: `/practice-sessions/${sessionId}/progress`,
+    headers: { authorization: `Bearer ${studentToken}` },
     payload: { stepId, completed: true },
   });
   assert.equal(progress.statusCode, 200);

@@ -2,6 +2,9 @@ import { pianoLevelCatalog, type PrismaClient } from "@pil/database";
 
 type LevelAreaRow = { id: string; levelId: number; position: number; name: string };
 type LevelRow = { id: number; title: string; summary: string; areas: LevelAreaRow[] };
+type UserRow = { id: string; displayName: string; email: string };
+type RelationshipRow = { id: string; status: string; teacherId: string; studentId: string };
+type PieceRow = { id: string; title: string; composer: string; versions: { id: string; pieceId: string; version: number }[] };
 type AssignmentRow = {
   id: string;
   relationshipId: string;
@@ -36,14 +39,26 @@ export function createFakePrisma() {
     })),
   }));
 
-  const relationships: Record<string, { id: string; status: string; studentId: string }> = {};
+  const users: Record<string, UserRow> = {};
+  const relationships: Record<string, RelationshipRow> = {};
+  const pieces: Record<string, PieceRow> = {};
   const pieceVersions: Record<string, { id: string; pieceId: string; version: number }> = {};
-  const users: Record<string, { id: string }> = {};
   const assignments: AssignmentRow[] = [];
   const steps: AssignmentRow["steps"] = [];
   const sessions: SessionRow[] = [];
   const stepProgress: { id: string; sessionId: string; stepId: string; completed: boolean; updatedAt: Date }[] = [];
   const auditEvents: { actorId: string | null; action: string; resource: string; resourceId: string | null }[] = [];
+
+  const assignmentIncludes = (row: AssignmentRow) => ({
+    ...row,
+    passages: [...row.passages],
+    steps: [...row.steps].sort((a, b) => a.position - b.position),
+    relationship: relationships[row.relationshipId],
+    pieceVersion: {
+      ...pieceVersions[row.pieceVersionId],
+      piece: pieces[pieceVersions[row.pieceVersionId]?.pieceId ?? ""] ?? { title: "Menuet i G", composer: "Christian Petzold" },
+    },
+  });
 
   const prisma = {
     $disconnect: async () => {},
@@ -56,16 +71,34 @@ export function createFakePrisma() {
       },
     },
 
+    user: {
+      findFirst: async ({ where }: { where: { email: string } }) =>
+        Object.values(users).find((user) => user.email === where.email) ?? null,
+      findUnique: async ({ where }: { where: { id: string } }) => users[where.id] ?? null,
+    },
+
     teachingRelationship: {
       findUnique: async ({ where }: { where: { id: string } }) => relationships[where.id] ?? null,
+      findMany: async ({ where }: { where: { status: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
+        const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
+        return Object.values(relationships)
+          .filter((link) => link.status === where.status)
+          .filter((link) => link.teacherId === teacherFilter || link.studentId === studentFilter)
+          .map((link) => ({
+            ...link,
+            teacher: users[link.teacherId] ? { id: link.teacherId, displayName: users[link.teacherId].displayName } : null,
+            student: users[link.studentId] ? { id: link.studentId, displayName: users[link.studentId].displayName } : null,
+          }));
+      },
+    },
+
+    piece: {
+      findMany: async () => Object.values(pieces).map((piece) => ({ ...piece, versions: [...piece.versions] })),
     },
 
     pieceVersion: {
       findUnique: async ({ where }: { where: { id: string } }) => pieceVersions[where.id] ?? null,
-    },
-
-    user: {
-      findUnique: async ({ where }: { where: { id: string } }) => users[where.id] ?? null,
     },
 
     assignment: {
@@ -102,23 +135,20 @@ export function createFakePrisma() {
         assignments.push(row);
         return { ...row, passages: [...row.passages], steps: [...row.steps] };
       },
-      findMany: async () =>
-        assignments.map((row) => ({
-          ...row,
-          passages: [...row.passages],
-          steps: [...row.steps].sort((a, b) => a.position - b.position),
-          pieceVersion: { ...pieceVersions[row.pieceVersionId], piece: { title: "Menuet i G", composer: "Christian Petzold" } },
-        })),
+      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string } }[] } } = {}) => {
+        const teacherFilter = where?.OR?.find((clause) => clause.relationship?.teacherId)?.relationship?.teacherId;
+        const studentFilter = where?.OR?.find((clause) => clause.relationship?.studentId)?.relationship?.studentId;
+        return assignments
+          .filter((row) => {
+            if (!teacherFilter && !studentFilter) return true;
+            const link = relationships[row.relationshipId];
+            return link && (link.teacherId === teacherFilter || link.studentId === studentFilter);
+          })
+          .map(assignmentIncludes);
+      },
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = assignments.find((item) => item.id === where.id);
-        if (!row) return null;
-        return {
-          ...row,
-          passages: [...row.passages],
-          steps: [...row.steps].sort((a, b) => a.position - b.position),
-          relationship: relationships[row.relationshipId],
-          pieceVersion: { ...pieceVersions[row.pieceVersionId], piece: { title: "Menuet i G", composer: "Christian Petzold" } },
-        };
+        return row ? assignmentIncludes(row) : null;
       },
     },
 
@@ -139,16 +169,26 @@ export function createFakePrisma() {
         sessions.push(row);
         return { ...row };
       },
-      findMany: async ({ where }: { where?: { studentId?: string } }) =>
-        sessions
-          .filter((session) => !where?.studentId || session.studentId === where.studentId)
+      findMany: async ({ where }: { where?: { OR?: { studentId?: string; assignment?: { relationship?: { teacherId?: string } } }[] } } = {}) => {
+        const studentFilter = where?.OR?.find((clause) => clause.studentId)?.studentId;
+        const teacherFilter = where?.OR?.find((clause) => clause.assignment?.relationship?.teacherId)?.assignment?.relationship
+          ?.teacherId;
+        return sessions
+          .filter((session) => {
+            if (!studentFilter && !teacherFilter) return true;
+            if (session.studentId === studentFilter) return true;
+            const assignment = assignments.find((item) => item.id === session.assignmentId);
+            const link = assignment ? relationships[assignment.relationshipId] : undefined;
+            return link?.teacherId === teacherFilter;
+          })
           .map((session) => ({
             ...session,
             progress: stepProgress.filter((item) => item.sessionId === session.id),
             assignment: {
               steps: steps.filter((step) => step.assignmentId === session.assignmentId),
             },
-          })),
+          }));
+      },
       findUnique: async ({ where }: { where: { id: string } }) => sessions.find((session) => session.id === where.id) ?? null,
       update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string } }) => {
         const row = sessions.find((session) => session.id === where.id);
@@ -198,9 +238,7 @@ export function createFakePrisma() {
   };
 
   return {
-    prisma: prisma as unknown as PrismaClient & {
-      assignment: { findUnique: any; findMany: any };
-    },
-    state: { relationships, pieceVersions, users, assignments, steps, sessions, stepProgress, auditEvents },
+    prisma: prisma as unknown as PrismaClient,
+    state: { users, relationships, pieces, pieceVersions, assignments, steps, sessions, stepProgress, auditEvents },
   };
 }

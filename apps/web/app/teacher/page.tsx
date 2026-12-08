@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import LevelsOverview from "../levels-overview";
+import { apiFetch, getToken, type Assignment, type Me, type Piece } from "../../lib/auth";
 
 type Student = { name: string; initials: string; level: number; target: number; area: string; progress: number; status: "I god udvikling" | "Kræver opmærksomhed" | "Stabil"; last: string };
 const initialStudents: Student[] = [
@@ -19,6 +20,35 @@ export default function TeacherPage() {
   const [composer,setComposer]=useState(false);
   const [saved,setSaved]=useState(false);
   const [showLevels,setShowLevels]=useState(false);
+  const [me,setMe]=useState<Me|null>(null);
+  const [apiAssignments,setApiAssignments]=useState<Assignment[]|null>(null);
+  const [pieces,setPieces]=useState<Piece[]>([]);
+  const [relationshipId,setRelationshipId]=useState("");
+  const [pieceVersionId,setPieceVersionId]=useState("");
+  const [title,setTitle]=useState("");
+  const [stepsText,setStepsText]=useState("");
+  const [apiNote,setApiNote]=useState<string|null>(null);
+
+  useEffect(()=>{
+    if(!getToken())return;
+    apiFetch<Me>("/me").then(setMe).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
+    apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
+    apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
+  },[]);
+
+  async function createAssignment(){
+    if(!me||!relationshipId||!pieceVersionId||!title.trim())return;
+    try{
+      const created=await apiFetch<Assignment>("/assignments",{method:"POST",body:JSON.stringify({
+        relationshipId,
+        pieceVersionId,
+        title,
+        steps:stepsText.split("\n").map(step=>step.trim()).filter(Boolean).map(step=>({title:step})),
+      })});
+      setApiAssignments(current=>[created,...(current??[])]);
+      setTitle("");setStepsText("");setApiNote("Lektien er gemt i databasen.");
+    }catch{setApiNote("Kunne ikke oprette lektien i API'et.");}
+  }
   const visible=useMemo(()=>filter==="Alle"?students:students.filter(s=>s.status===filter),[filter,students]);
   return <div className="app-shell">
     <aside className="sidebar">
@@ -49,6 +79,19 @@ export default function TeacherPage() {
           <div className="progress-cell"><div className="progress-caption"><span>{s.area}</span><span>{s.progress}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:s.progress+"%"}}/></div></div>
           <div className="status-text"><span className="status-dot"/>{s.status}</div>
         </div>)}{visible.length===0&&<div className="empty-state">Ingen elever i denne kategori.</div>}</div>
+      </section>
+      <section className="panel" id="lektier-api">
+        <div className="panel-head"><div><h2 className="panel-title">Lektier fra databasen</h2><p className="panel-hint">{me?"Dine lektier, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+        {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}><span>{a.title}</span><span>{a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin</span></div>)}</div>}
+        {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
+        {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
+          <label>Elev<select required value={relationshipId} onChange={e=>setRelationshipId(e.target.value)}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
+          <label>Stykke<select required value={pieceVersionId} onChange={e=>setPieceVersionId(e.target.value)}><option value="" disabled>Vælg stykke</option>{pieces.flatMap(p=>p.versions.map(v=><option key={v.id} value={v.id}>{p.title} · v{v.version}</option>))}</select></label>
+          <label>Opgavetitel<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
+          <label>Øvetrin (ét pr. linje)<textarea value={stepsText} onChange={e=>setStepsText(e.target.value)} placeholder={"Skala opad\nSkala nedad"}/></label>
+          <button className="primary-small" type="submit">Opret lektie i databasen</button>
+        </form>}
+        {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
       {composer&&<section className="panel" id="lektier"><div className="panel-head"><div><h2 className="panel-title">Opret en lektie</h2><p className="panel-hint">En enkel prototype af lærerens lektieflow.</p></div><button className="icon-button" onClick={()=>setComposer(false)} aria-label="Luk">×</button></div>
         {saved?<div className="feedback-card"><strong>Lektiekladde oprettet i demoen.</strong><p>Den er ikke gemt på en server endnu. Næste trin er at forbinde formularen til Pils API og database.</p></div>:<form onSubmit={e=>{e.preventDefault();setSaved(true)}} className="composer-form">
