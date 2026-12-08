@@ -22,18 +22,18 @@ enum RelationshipStatus {
 }
 
 model User {
-  id                String                 @id @default(uuid()) @db.Uuid
-  displayName       String?
-  email             String?
-  status            String                 @default("ACTIVE")
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
-  identities        ExternalIdentity[]
-  memberships       Membership[]
-  teacherLinks      TeachingRelationship[] @relation("Teacher")
-  studentLinks      TeachingRelationship[] @relation("Student")
-  assignmentsCreated Assignment[]          @relation("AssignmentCreator")
-  practiceSessions  PracticeSession[]      @relation("PracticeStudent")
+  id                 String                 @id @default(uuid()) @db.Uuid
+  displayName        String?
+  email              String?
+  status             String                 @default("ACTIVE")
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  identities         ExternalIdentity[]
+  memberships        Membership[]
+  teacherLinks       TeachingRelationship[] @relation("Teacher")
+  studentLinks       TeachingRelationship[] @relation("Student")
+  assignmentsCreated Assignment[]           @relation("AssignmentCreator")
+  practiceSessions   PracticeSession[]      @relation("PracticeStudent")
 }
 
 model ExternalIdentity {
@@ -90,10 +90,10 @@ model TeachingRelationship {
 }
 
 model Piece {
-  id        String        @id @default(uuid()) @db.Uuid
+  id        String         @id @default(uuid()) @db.Uuid
   title     String
   composer  String?
-  createdAt DateTime      @default(now())
+  createdAt DateTime       @default(now())
   versions  PieceVersion[]
 }
 
@@ -152,14 +152,14 @@ model PracticeStep {
 }
 
 model PracticeSession {
-  id           String          @id @default(uuid()) @db.Uuid
-  assignmentId String          @db.Uuid
-  studentId    String          @db.Uuid
-  startedAt    DateTime        @default(now())
+  id           String         @id @default(uuid()) @db.Uuid
+  assignmentId String         @db.Uuid
+  studentId    String         @db.Uuid
+  startedAt    DateTime       @default(now())
   endedAt      DateTime?
   reflection   String?
-  assignment   Assignment      @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  student      User             @relation("PracticeStudent", fields: [studentId], references: [id])
+  assignment   Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      User           @relation("PracticeStudent", fields: [studentId], references: [id])
   progress     StepProgress[]
 
   @@index([studentId, startedAt])
@@ -175,6 +175,34 @@ model StepProgress {
   step      PracticeStep    @relation(fields: [stepId], references: [id], onDelete: Cascade)
 
   @@unique([sessionId, stepId])
+}
+
+model PianoLevel {
+  id      Int         @id
+  title   String
+  summary String
+  areas   LevelArea[]
+}
+
+model LevelArea {
+  id       String      @id @default(uuid()) @db.Uuid
+  levelId  Int
+  position Int
+  name     String
+  level    PianoLevel  @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  goals    LevelGoal[]
+
+  @@unique([levelId, position])
+  @@index([levelId])
+}
+
+model LevelGoal {
+  id     String    @id @default(uuid()) @db.Uuid
+  areaId String    @db.Uuid
+  title  String
+  area   LevelArea @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@index([areaId])
 }
 
 model AuditEvent {

@@ -7,7 +7,10 @@
     "dev:web": "pnpm --filter @pil/web dev",
     "dev:api": "pnpm --filter @pil/api dev",
     "db:generate": "pnpm --filter @pil/database generate",
-    "typecheck": "pnpm db:generate && pnpm -r typecheck",
+    "db:migrate:deploy": "pnpm --filter @pil/database migrate:deploy",
+    "db:seed": "pnpm --filter @pil/database seed",
+    "db:build": "pnpm --filter @pil/database build",
+    "typecheck": "pnpm db:generate && pnpm db:build && pnpm -r typecheck",
     "test": "pnpm -r test",
     "build": "pnpm db:generate && pnpm -r build"
   }
