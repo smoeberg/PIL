@@ -71,6 +71,7 @@ cp .env.example .env
 docker compose up -d postgres
 pnpm install
 pnpm db:generate
+pnpm --filter @pil/database seed
 pnpm dev:api
 ```
 
