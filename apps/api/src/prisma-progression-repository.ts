@@ -72,6 +72,8 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
           return created;
         }
 
+        if (!decision.goalId) throw new Error("GOAL_ID_REQUIRED");
+
         const goal = await tx.levelGoal.findFirst({
           where: {
             id: decision.goalId,
