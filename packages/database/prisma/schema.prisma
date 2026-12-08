@@ -64,7 +64,7 @@ model User {
   assignmentsCreated Assignment[]           @relation("AssignmentCreator")
   practiceSessions   PracticeSession[]       @relation("PracticeStudent")
   progressEvidence   ProgressEvidence[]      @relation("EvidenceStudent")
-  aiAssessments      AIProgressAssessment[]  @relation("AssessmentActor")
+  aiAssessments      AiProgressAssessment[]  @relation("AssessmentActor")
   teacherDecisions   TeacherProgressDecision[] @relation("DecisionTeacher")
 }
 
@@ -244,7 +244,7 @@ model LevelGoal {
   area        LevelArea              @relation(fields: [areaId], references: [id], onDelete: Cascade)
   progress    StudentAreaProgress[]
   evidence    ProgressEvidence[]
-  assessments AIProgressAssessment[]
+  assessments AiProgressAssessment[]
   decisions   TeacherProgressDecision[]
 
   @@unique([areaId, code])
@@ -263,7 +263,7 @@ model StudentLevelProfile {
   targetLevel   PianoLevel            @relation("TargetLevel", fields: [targetLevelId], references: [id])
   areaProgress  StudentAreaProgress[]
   evidence      ProgressEvidence[]
-  assessments   AIProgressAssessment[]
+  assessments   AiProgressAssessment[]
   decisions     TeacherProgressDecision[]
 
   @@index([currentLevelId, targetLevelId])
@@ -306,7 +306,7 @@ model ProgressEvidence {
   @@index([studentId, type])
 }
 
-model AIProgressAssessment {
+model AiProgressAssessment {
   id             String                 @id @default(uuid()) @db.Uuid
   profileId      String                 @db.Uuid
   goalId         String                 @db.Uuid
@@ -333,7 +333,7 @@ model AIProgressAssessment {
 model AIProgressEvidence {
   assessmentId String               @db.Uuid
   evidenceId   String               @db.Uuid
-  assessment   AIProgressAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  assessment   AiProgressAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   evidence     ProgressEvidence     @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
 
   @@id([assessmentId, evidenceId])
@@ -353,7 +353,7 @@ model TeacherProgressDecision {
   createdAt       DateTime           @default(now())
   profile         StudentLevelProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   goal            LevelGoal?          @relation(fields: [goalId], references: [id])
-  assessment      AIProgressAssessment? @relation(fields: [assessmentId], references: [id])
+  assessment      AiProgressAssessment? @relation(fields: [assessmentId], references: [id])
   teacher         User               @relation("DecisionTeacher", fields: [teacherId], references: [id])
   evidence        TeacherDecisionEvidence[]
 
