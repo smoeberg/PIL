@@ -1,7 +1,6 @@
-import { PrismaClient } from "../../../packages/database/src/index.js";
 import type { ProgressionRepository, TeacherDecisionInput } from "./progression-routes.js";
 
-export function createPrismaProgressionRepository(prisma: PrismaClient): ProgressionRepository {
+export function createPrismaProgressionRepository(prisma: any): ProgressionRepository {
   return {
     async getStudentView(studentId) {
       const profile = await prisma.studentLevelProfile.findFirst({
@@ -51,7 +50,7 @@ export function createPrismaProgressionRepository(prisma: PrismaClient): Progres
         if (!goal) throw new Error("GOAL_NOT_IN_STUDENT_PROGRESS");
 
         if (decision.assessmentId) {
-          const assessment = await tx.aIProgressAssessment.findFirst({
+          const assessment = await tx.aiProgressAssessment.findFirst({
             where: { id: decision.assessmentId, profileId: profile.id, goalId: goal.id },
           });
           if (!assessment) throw new Error("ASSESSMENT_NOT_FOUND_FOR_GOAL");
