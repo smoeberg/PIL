@@ -9,7 +9,7 @@ export type TeacherDecisionInput = {
   goalId?: string;
   targetLevelId?: string;
   assessmentId?: string;
-  decision: "APPROVE_GOAL" | "REJECT_AI_SUGGESTION" | "REQUEST_MORE_EVIDENCE" | "SET_GOAL_STATUS";
+  decision: "APPROVE_GOAL" | "REJECT_AI_SUGGESTION" | "REQUEST_MORE_EVIDENCE" | "SET_GOAL_STATUS" | "ADVANCE_LEVEL";
   approvedStatus?: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED";
   reason?: string;
   evidenceIds?: string[];
