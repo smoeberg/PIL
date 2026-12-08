@@ -6,7 +6,8 @@ export type ProgressionActor = {
 };
 
 export type TeacherDecisionInput = {
-  goalId: string;
+  goalId?: string;
+  targetLevelId?: string;
   assessmentId?: string;
   decision: "APPROVE_GOAL" | "REJECT_AI_SUGGESTION" | "REQUEST_MORE_EVIDENCE" | "SET_GOAL_STATUS";
   approvedStatus?: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED";
@@ -34,6 +35,7 @@ const decisionTypes = new Set([
   "REJECT_AI_SUGGESTION",
   "REQUEST_MORE_EVIDENCE",
   "SET_GOAL_STATUS",
+  "ADVANCE_LEVEL",
 ]);
 
 export function registerProgressionRoutes(
@@ -79,8 +81,11 @@ export function registerProgressionRoutes(
       if (actor.role !== "TEACHER") return reply.code(403).send({ error: "Only a teacher can decide progression." });
 
       const body = request.body;
-      if (!body || !decisionTypes.has(body.decision) || typeof body.goalId !== "string" || !body.goalId) {
-        return reply.code(400).send({ error: "A valid goalId and teacher decision are required." });
+      if (!body || !decisionTypes.has(body.decision)) {
+        return reply.code(400).send({ error: "A valid teacher decision is required." });
+      }
+      if (body.decision === "ADVANCE_LEVEL" ? !body.targetLevelId : !body.goalId) {
+        return reply.code(400).send({ error: body.decision === "ADVANCE_LEVEL" ? "targetLevelId is required for a level advance." : "goalId is required for a goal decision." });
       }
       if ((body.decision === "APPROVE_GOAL" || body.decision === "SET_GOAL_STATUS") && !body.approvedStatus) {
         return reply.code(400).send({ error: "approvedStatus is required when approving or updating a goal." });
