@@ -5,7 +5,6 @@ import {
   registerProgressionRoutes,
   type ProgressionActor,
   type ProgressionRepository,
-  type TeacherDecisionInput,
 } from "./progression-routes.js";
 
 function setup(actor: ProgressionActor | null, overrides: Partial<ProgressionRepository> = {}) {
@@ -91,6 +90,33 @@ test("a goal cannot be approved without an explicit approved status", async () =
     payload: { goalId: "goal-1", decision: "APPROVE_GOAL" },
   });
   assert.equal(response.statusCode, 400);
+  assert.equal(calls.length, 0);
+  await app.close();
+});
+
+test("a teacher can explicitly approve a level advance", async () => {
+  const { app, calls } = setup({ userId: "teacher-1", role: "TEACHER" });
+  const response = await app.inject({
+    method: "POST",
+    url: "/teacher/students/student-1/progression-decisions",
+    payload: { decision: "ADVANCE_LEVEL", targetLevelId: "level-4", reason: "Alle mål er gennemgået." },
+  });
+  assert.equal(response.statusCode, 201);
+  assert.equal(calls.length, 1);
+  await app.close();
+});
+
+test("a teacher without an active teaching relationship cannot submit a decision", async () => {
+  const { app, calls } = setup(
+    { userId: "teacher-2", role: "TEACHER" },
+    { getTeacherView: async () => null },
+  );
+  const response = await app.inject({
+    method: "POST",
+    url: "/teacher/students/student-1/progression-decisions",
+    payload: { goalId: "goal-1", decision: "APPROVE_GOAL", approvedStatus: "ACHIEVED" },
+  });
+  assert.equal(response.statusCode, 404);
   assert.equal(calls.length, 0);
   await app.close();
 });
