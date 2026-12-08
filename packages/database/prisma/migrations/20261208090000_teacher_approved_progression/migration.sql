@@ -146,3 +146,6 @@ CREATE TABLE "TeacherDecisionEvidence" (
 );
 ALTER TABLE "TeacherDecisionEvidence" ADD CONSTRAINT "TeacherDecisionEvidence_decisionId_fkey" FOREIGN KEY ("decisionId") REFERENCES "TeacherProgressDecision"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "TeacherDecisionEvidence" ADD CONSTRAINT "TeacherDecisionEvidence_evidenceId_fkey" FOREIGN KEY ("evidenceId") REFERENCES "ProgressEvidence"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "TeacherProgressDecision" ADD CONSTRAINT "TeacherProgressDecision_fromLevelId_fkey" FOREIGN KEY ("fromLevelId") REFERENCES "PianoLevel"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "TeacherProgressDecision" ADD CONSTRAINT "TeacherProgressDecision_toLevelId_fkey" FOREIGN KEY ("toLevelId") REFERENCES "PianoLevel"("id") ON DELETE SET NULL ON UPDATE CASCADE;
