@@ -55,7 +55,7 @@ Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
 - `/teacher` – lærerens arbejdsplads med elevoversigt, fokusområder og en lokal lektiekladde.
 - `/student` – elevens øverum med dagens opgaver, niveauprogression og refleksion.
 
-Visningerne bruger bevidst eksempeldata og lokal komponenttilstand. Login, API-/databasepersistens, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
+Visningerne bruger bevidst eksempeldata og lokal komponenttilstand. Lærerportalen henter otte-trins niveaukataloget fra API'et. Login, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
 
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
@@ -65,6 +65,8 @@ cp .env.example .env
 docker compose up -d postgres
 pnpm install
 pnpm db:generate
+pnpm db:migrate:deploy
+pnpm db:seed
 pnpm dev:api
 ```
 
@@ -96,4 +98,4 @@ Elevportal: `http://localhost:3000/student`
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
 ## Projektstatus
-Repositoryet indeholder et første teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. Webvisningerne er endnu ikke forbundet til login eller database og anvender kun eksempeldata. API'et har første læseendpoints for niveaukataloget: `GET /levels` og `GET /levels/:level`. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
+Repositoryet indeholder et teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. API'et persisterer nu i PostgreSQL via Prisma med migrationer og seed. Niveaukataloget serveres fra databasen via `GET /levels` og `GET /levels/:level`. Lektier og øvesessioner kan oprettes og læses via `/assignments` og `/practice-sessions` (inkl. trinstatus og refleksion), og webklienten henter niveaukataloget fra API'et. Login/autorisation, rigtige noder, reference-lyd, optagelser, Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.

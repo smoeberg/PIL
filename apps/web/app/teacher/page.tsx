@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import LevelsOverview from "../levels-overview";
 
 type Student = { name: string; initials: string; level: number; target: number; area: string; progress: number; status: "I god udvikling" | "Kræver opmærksomhed" | "Stabil"; last: string };
 const initialStudents: Student[] = [
@@ -17,6 +18,7 @@ export default function TeacherPage() {
   const [students]=useState(initialStudents);
   const [composer,setComposer]=useState(false);
   const [saved,setSaved]=useState(false);
+  const [showLevels,setShowLevels]=useState(false);
   const visible=useMemo(()=>filter==="Alle"?students:students.filter(s=>s.status===filter),[filter,students]);
   return <div className="app-shell">
     <aside className="sidebar">
@@ -57,9 +59,9 @@ export default function TeacherPage() {
         </form>}
       </section>}
       <div className="two-col">
-        <section className="panel" id="niveauer"><div className="panel-head"><div><h2 className="panel-title">Fokus denne uge</h2><p className="panel-hint">Områder, hvor eleverne arbejder mod næste niveau.</p></div><span className="text-link">Se niveauer ↗</span></div><div className="goal-list">
+        <section className="panel" id="niveauer"><div className="panel-head"><div><h2 className="panel-title">Fokus denne uge</h2><p className="panel-hint">Områder, hvor eleverne arbejder mod næste niveau.</p></div><button className="text-link" onClick={()=>setShowLevels(v=>!v)}>{showLevels?"Skjul niveauer":"Se niveauer ↗"}</button></div><div className="goal-list">
           {[["Skalaer & teknik","7 elever"],["Repertoire","6 elever"],["Bladspil","4 elever"],["Hørelære & teori","3 elever"]].map(([a,b])=><div className="goal-item" key={a}><span>{a}</span><span>{b}</span></div>)}
-        </div></section>
+        </div>{showLevels&&<LevelsOverview/>}</section>
         <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Seneste aktivitet</h2><p className="panel-hint">Fra elevens øverum.</p></div></div><div className="activity-list">
           <div className="activity-item"><div className="activity-mark">♪</div><div className="activity-copy"><strong>Freja har øvet sit repertoire</strong><small>12 min. · I dag kl. 08.42</small></div></div>
           <div className="activity-item"><div className="activity-mark">✓</div><div className="activity-copy"><strong>Alma har gennemført en øveopgave</strong><small>Skalaer · I går kl. 17.15</small></div></div>
