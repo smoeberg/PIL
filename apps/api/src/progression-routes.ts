@@ -82,8 +82,8 @@ export function registerProgressionRoutes(
       if (!body || !decisionTypes.has(body.decision) || typeof body.goalId !== "string" || !body.goalId) {
         return reply.code(400).send({ error: "A valid goalId and teacher decision are required." });
       }
-      if (body.decision === "APPROVE_GOAL" && !body.approvedStatus) {
-        return reply.code(400).send({ error: "approvedStatus is required when approving a goal." });
+      if ((body.decision === "APPROVE_GOAL" || body.decision === "SET_GOAL_STATUS") && !body.approvedStatus) {
+        return reply.code(400).send({ error: "approvedStatus is required when approving or updating a goal." });
       }
       if (body.decision !== "APPROVE_GOAL" && body.decision !== "SET_GOAL_STATUS" && body.approvedStatus) {
         return reply.code(400).send({ error: "This decision type cannot set an approved status." });
