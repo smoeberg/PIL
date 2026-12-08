@@ -1,1 +1,19 @@
-{"name":"@pil/database","private":true,"scripts":{"generate":"prisma generate","migrate:dev":"prisma migrate dev","typecheck":"tsc --noEmit","test":"node -e \"console.log('No database tests configured yet')\"","build":"prisma generate"},"dependencies":{"@prisma/client":"^6.5.0"},"devDependencies":{"prisma":"^6.5.0","typescript":"^5.8.2"}}
+{
+  "name": "@pil/database",
+  "private": true,
+  "scripts": {
+    "generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "typecheck": "tsc --noEmit",
+    "test": "node -e \"console.log('No database tests configured yet')\"",
+    "build": "prisma generate",
+    "seed": "node prisma/seed.cjs"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0"
+  },
+  "devDependencies": {
+    "prisma": "^6.5.0",
+    "typescript": "^5.8.2"
+  }
+}
