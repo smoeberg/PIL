@@ -218,6 +218,8 @@ model PianoLevel {
   areas       LevelArea[]
   currentFor  StudentLevelProfile[] @relation("CurrentLevel")
   targetFor   StudentLevelProfile[] @relation("TargetLevel")
+  decisionsFrom TeacherProgressDecision[] @relation("DecisionFromLevel")
+  decisionsTo   TeacherProgressDecision[] @relation("DecisionToLevel")
 }
 
 model LevelArea {
@@ -355,6 +357,8 @@ model TeacherProgressDecision {
   goal            LevelGoal?          @relation(fields: [goalId], references: [id])
   assessment      AiProgressAssessment? @relation(fields: [assessmentId], references: [id])
   teacher         User               @relation("DecisionTeacher", fields: [teacherId], references: [id])
+  fromLevel       PianoLevel?        @relation("DecisionFromLevel", fields: [fromLevelId], references: [id])
+  toLevel         PianoLevel?        @relation("DecisionToLevel", fields: [toLevelId], references: [id])
   evidence        TeacherDecisionEvidence[]
 
   @@index([profileId, createdAt])
