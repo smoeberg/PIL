@@ -36,7 +36,7 @@ const decisionTypes = new Set([
   "SET_GOAL_STATUS",
 ]);
 
-export async function registerProgressionRoutes(
+export function registerProgressionRoutes(
   app: FastifyInstance,
   dependencies: ProgressionRouteDependencies,
 ) {
