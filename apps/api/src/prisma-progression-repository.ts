@@ -34,7 +34,7 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
     },
 
     async createTeacherDecision({ studentId, teacherId, decision }) {
-      return prisma.$transaction(async (tx) => {
+      return prisma.$transaction(async (tx: any) => {
         const profile = await tx.studentLevelProfile.findFirst({
           where: { relationship: { studentId, teacherId, status: "ACTIVE" } },
         });
