@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node -e \"console.log('No database tests configured yet')\"",
     "build": "prisma generate",
-    "seed": "node prisma/seed.cjs"
+    "seed": "node prisma/seed.cjs",
+    "migrate:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0"
