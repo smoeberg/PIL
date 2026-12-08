@@ -21,19 +21,51 @@ enum RelationshipStatus {
   REVOKED
 }
 
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  ACHIEVED
+}
+
+enum EvidenceType {
+  RECORDING
+  PRACTICE_SESSION
+  STUDENT_RESPONSE
+  MUSIC_OBSERVATION
+  TEACHER_NOTE
+}
+
+enum AiRecommendationStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  ACHIEVED
+  NEEDS_REVIEW
+}
+
+enum TeacherDecisionType {
+  APPROVE_GOAL
+  REJECT_AI_SUGGESTION
+  REQUEST_MORE_EVIDENCE
+  SET_GOAL_STATUS
+  ADVANCE_LEVEL
+}
+
 model User {
-  id                String                 @id @default(uuid()) @db.Uuid
-  displayName       String?
-  email             String?
-  status            String                 @default("ACTIVE")
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
-  identities        ExternalIdentity[]
-  memberships       Membership[]
-  teacherLinks      TeachingRelationship[] @relation("Teacher")
-  studentLinks      TeachingRelationship[] @relation("Student")
-  assignmentsCreated Assignment[]          @relation("AssignmentCreator")
-  practiceSessions  PracticeSession[]      @relation("PracticeStudent")
+  id                 String                 @id @default(uuid()) @db.Uuid
+  displayName        String?
+  email              String?
+  status             String                 @default("ACTIVE")
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  identities         ExternalIdentity[]
+  memberships        Membership[]
+  teacherLinks       TeachingRelationship[] @relation("Teacher")
+  studentLinks       TeachingRelationship[] @relation("Student")
+  assignmentsCreated Assignment[]           @relation("AssignmentCreator")
+  practiceSessions   PracticeSession[]       @relation("PracticeStudent")
+  progressEvidence   ProgressEvidence[]      @relation("EvidenceStudent")
+  aiAssessments      AIProgressAssessment[]  @relation("AssessmentActor")
+  teacherDecisions   TeacherProgressDecision[] @relation("DecisionTeacher")
 }
 
 model ExternalIdentity {
@@ -72,18 +104,19 @@ model Membership {
 }
 
 model TeachingRelationship {
-  id             String             @id @default(uuid()) @db.Uuid
-  teacherId      String             @db.Uuid
-  studentId      String             @db.Uuid
-  organizationId String?            @db.Uuid
-  status         RelationshipStatus @default(PENDING)
+  id             String                 @id @default(uuid()) @db.Uuid
+  teacherId      String                 @db.Uuid
+  studentId      String                 @db.Uuid
+  organizationId String?                @db.Uuid
+  status         RelationshipStatus     @default(PENDING)
   startsAt       DateTime?
   endsAt         DateTime?
-  createdAt      DateTime           @default(now())
-  teacher        User               @relation("Teacher", fields: [teacherId], references: [id])
-  student        User               @relation("Student", fields: [studentId], references: [id])
-  organization   Organization?      @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime               @default(now())
+  teacher        User                   @relation("Teacher", fields: [teacherId], references: [id])
+  student        User                   @relation("Student", fields: [studentId], references: [id])
+  organization   Organization?          @relation(fields: [organizationId], references: [id])
   assignments    Assignment[]
+  levelProfile   StudentLevelProfile?
 
   @@index([teacherId, status])
   @@index([studentId, status])
@@ -175,6 +208,167 @@ model StepProgress {
   step      PracticeStep    @relation(fields: [stepId], references: [id], onDelete: Cascade)
 
   @@unique([sessionId, stepId])
+}
+
+model PianoLevel {
+  id          String          @id @default(uuid()) @db.Uuid
+  number      Int             @unique
+  title       String
+  description String
+  areas       LevelArea[]
+  currentFor  StudentLevelProfile[] @relation("CurrentLevel")
+  targetFor   StudentLevelProfile[] @relation("TargetLevel")
+}
+
+model LevelArea {
+  id        String      @id @default(uuid()) @db.Uuid
+  levelId   String      @db.Uuid
+  code      String
+  title     String
+  position  Int
+  level     PianoLevel  @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  goals     LevelGoal[]
+  progress  StudentAreaProgress[]
+
+  @@unique([levelId, code])
+  @@unique([levelId, position])
+}
+
+model LevelGoal {
+  id          String                 @id @default(uuid()) @db.Uuid
+  areaId      String                 @db.Uuid
+  code        String
+  title       String
+  description String?
+  position    Int
+  area        LevelArea              @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  progress    StudentAreaProgress[]
+  evidence    ProgressEvidence[]
+  assessments AIProgressAssessment[]
+  decisions   TeacherProgressDecision[]
+
+  @@unique([areaId, code])
+  @@unique([areaId, position])
+}
+
+model StudentLevelProfile {
+  id             String               @id @default(uuid()) @db.Uuid
+  relationshipId String               @unique @db.Uuid
+  currentLevelId String               @db.Uuid
+  targetLevelId  String               @db.Uuid
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  relationship  TeachingRelationship @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+  currentLevel  PianoLevel            @relation("CurrentLevel", fields: [currentLevelId], references: [id])
+  targetLevel   PianoLevel            @relation("TargetLevel", fields: [targetLevelId], references: [id])
+  areaProgress  StudentAreaProgress[]
+  evidence      ProgressEvidence[]
+  assessments   AIProgressAssessment[]
+  decisions     TeacherProgressDecision[]
+
+  @@index([currentLevelId, targetLevelId])
+}
+
+model StudentAreaProgress {
+  id        String         @id @default(uuid()) @db.Uuid
+  profileId String         @db.Uuid
+  areaId    String         @db.Uuid
+  goalId    String         @db.Uuid
+  status    ProgressStatus @default(NOT_STARTED)
+  teacherNote String?
+  updatedAt DateTime       @updatedAt
+  profile   StudentLevelProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  area      LevelArea      @relation(fields: [areaId], references: [id])
+  goal      LevelGoal      @relation(fields: [goalId], references: [id])
+
+  @@unique([profileId, goalId])
+  @@index([profileId, status])
+}
+
+model ProgressEvidence {
+  id          String       @id @default(uuid()) @db.Uuid
+  profileId   String       @db.Uuid
+  studentId   String       @db.Uuid
+  goalId      String?      @db.Uuid
+  type        EvidenceType
+  storageKey  String?
+  sourceRef   String?
+  description String?
+  metadata    Json?
+  capturedAt  DateTime     @default(now())
+  profile     StudentLevelProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  student     User         @relation("EvidenceStudent", fields: [studentId], references: [id])
+  goal        LevelGoal?   @relation(fields: [goalId], references: [id])
+  aiLinks     AIProgressEvidence[]
+  decisionLinks TeacherDecisionEvidence[]
+
+  @@index([profileId, capturedAt])
+  @@index([studentId, type])
+}
+
+model AIProgressAssessment {
+  id             String                 @id @default(uuid()) @db.Uuid
+  profileId      String                 @db.Uuid
+  goalId         String                 @db.Uuid
+  actorId        String?                @db.Uuid
+  recommendation AiRecommendationStatus
+  confidence     Float?
+  rationale      String
+  uncertainty    String?
+  provider       String
+  modelVersion   String?
+  promptVersion  String?
+  pipelineVersion String?
+  createdAt      DateTime               @default(now())
+  profile        StudentLevelProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  goal           LevelGoal              @relation(fields: [goalId], references: [id])
+  actor          User?                  @relation("AssessmentActor", fields: [actorId], references: [id])
+  evidence       AIProgressEvidence[]
+  decisions      TeacherProgressDecision[]
+
+  @@index([profileId, createdAt])
+  @@index([goalId, createdAt])
+}
+
+model AIProgressEvidence {
+  assessmentId String               @db.Uuid
+  evidenceId   String               @db.Uuid
+  assessment   AIProgressAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  evidence     ProgressEvidence     @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@id([assessmentId, evidenceId])
+}
+
+model TeacherProgressDecision {
+  id              String             @id @default(uuid()) @db.Uuid
+  profileId       String             @db.Uuid
+  goalId          String?            @db.Uuid
+  assessmentId    String?            @db.Uuid
+  teacherId       String             @db.Uuid
+  decision        TeacherDecisionType
+  approvedStatus  ProgressStatus?
+  fromLevelId     String?            @db.Uuid
+  toLevelId       String?            @db.Uuid
+  reason          String?
+  createdAt       DateTime           @default(now())
+  profile         StudentLevelProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  goal            LevelGoal?          @relation(fields: [goalId], references: [id])
+  assessment      AIProgressAssessment? @relation(fields: [assessmentId], references: [id])
+  teacher         User               @relation("DecisionTeacher", fields: [teacherId], references: [id])
+  evidence        TeacherDecisionEvidence[]
+
+  @@index([profileId, createdAt])
+  @@index([teacherId, createdAt])
+  @@index([goalId, createdAt])
+}
+
+model TeacherDecisionEvidence {
+  decisionId String                 @db.Uuid
+  evidenceId String                 @db.Uuid
+  decision   TeacherProgressDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  evidence   ProgressEvidence        @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+
+  @@id([decisionId, evidenceId])
 }
 
 model AuditEvent {
