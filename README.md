@@ -19,6 +19,12 @@ Pil bruger en otte-trins klaverfaglig niveaumodel inspireret af den offentligt b
 
 Dette er Pils egen lærings- og progressionsfunktion – ikke EPTA-certificering, officiel prøveadministration eller en teknisk EPTA-integration. Se [niveau- og progressionsmodellen](docs/pedagogy/eight-level-progression.md).
 
+## Progressionsbackend
+
+Datamodellen for Pils otte niveauer, fagområder, læringsmål, elevprofiler, evidens, AI-vurderinger og lærerbeslutninger ligger i Prisma-schemaet. PostgreSQL-migrationen opretter de tilhørende tabeller. API-ruterne er forberedt til at blive monteret med en betroet autentificeringsfunktion og et Prisma-repository. Elevens læseprojektion indeholder ikke AI-forslag; lærerens projektion indeholder AI-vurderinger og evidens. Serverens loginintegration er endnu ikke implementeret, så ruterne er ikke aktiveret i standardserveren.
+
+Se [ADR 0006 – Datamodel og API for progression](docs/ADR/0006-datamodel-og-api-for-progression.md).
+
 ## Pils intelligens
 - **Muse:** central lytte- og transskriptionsmotor.
 - **Pil:** ejer noder, musikalsk struktur, undervisningskontekst, adgang og pædagogiske regler.
@@ -88,6 +94,7 @@ Elevportal: `http://localhost:3000/student`
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
 - [Niveau- og progressionsmodel](docs/pedagogy/eight-level-progression.md)
 - [ADR 0005 – Lærerens godkendelse af progression](docs/ADR/0005-laerer-godkender-progression.md)
+- [ADR 0006 – Datamodel og API for progression](docs/ADR/0006-datamodel-og-api-for-progression.md)
 - [Lærerens arbejdsplads](docs/ux/teacher-experience.md)
 - [Elevens øverum](docs/ux/student-experience.md)
 - [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
