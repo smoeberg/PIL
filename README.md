@@ -15,6 +15,8 @@ Pil er en online læringsplatform, der forbinder klaverundervisningen med eleven
 ## Niveau- og progressionsmodel
 Pil bruger en otte-trins klaverfaglig niveaumodel inspireret af den offentligt beskrevne EPTA-gradsstruktur. Eleven har et aktuelt niveau og arbejder mod det næste. Hvert niveau består af fagområder som skalaer/teknik, etuder, repertoire, bladspil, sammenspil, hørelære og teori. Læreren vælger konkrete skalaer, øvelser og stykker; Pil følger progressionen pr. fagområde og viser næste læringsmål.
 
+**Progression godkendes altid af læreren.** AI'en analyserer elevens optagelser, øvehistorik og svar på spørgsmål og viser læreren en foreløbig, evidensbaseret progressionsvurdering. Læreren kan godkende, afvise eller bede om mere dokumentation. Eleven ser kun den progression og de mål, læreren har godkendt. Programmet visualiserer progressionen – det træffer ikke den pædagogiske afgørelse.
+
 Dette er Pils egen lærings- og progressionsfunktion – ikke EPTA-certificering, officiel prøveadministration eller en teknisk EPTA-integration. Se [niveau- og progressionsmodellen](docs/pedagogy/eight-level-progression.md).
 
 ## Pils intelligens
@@ -47,6 +49,14 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 - Muse-bridge og lydbehandling forventes Python-baseret, men skal valideres.
 - Objektlager, jobkø, hosting og Mistral-driftsform er ikke endeligt valgt.
 
+## Første webprototype
+
+Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
+- `/teacher` – lærerens arbejdsplads med elevoversigt, fokusområder og en lokal lektiekladde.
+- `/student` – elevens øverum med dagens opgaver, niveauprogression og refleksion.
+
+Visningerne bruger bevidst eksempeldata og lokal komponenttilstand. Login, API-/databasepersistens, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
+
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
 
@@ -65,7 +75,9 @@ pnpm dev:web
 ```
 
 API'ets health endpoint: `http://localhost:4000/health`  
-Webklient: `http://localhost:3000`
+Webklient: `http://localhost:3000`  
+Lærerportal: `http://localhost:3000/teacher`  
+Elevportal: `http://localhost:3000/student`
 
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
@@ -75,6 +87,7 @@ Webklient: `http://localhost:3000`
 - [Dataflows](docs/architecture/dataflows.md)
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
 - [Niveau- og progressionsmodel](docs/pedagogy/eight-level-progression.md)
+- [ADR 0005 – Lærerens godkendelse af progression](docs/ADR/0005-laerer-godkender-progression.md)
 - [Lærerens arbejdsplads](docs/ux/teacher-experience.md)
 - [Elevens øverum](docs/ux/student-experience.md)
 - [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
@@ -83,4 +96,4 @@ Webklient: `http://localhost:3000`
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
 ## Projektstatus
-Repositoryet indeholder et første teknisk skelet og et arkitekturgrundlag. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Niveau- og GUI-beskrivelserne er produkt-/arkitekturspecifikationer, ikke færdige brugerflader. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
+Repositoryet indeholder et første teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. Webvisningerne er endnu ikke forbundet til login eller database og anvender kun eksempeldata. API'et har første læseendpoints for niveaukataloget: `GET /levels` og `GET /levels/:level`. Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
