@@ -382,3 +382,256 @@ test("updating a missing practice session returns 404", async () => {
   assert.equal(response.statusCode, 404);
   await app.close();
 });
+
+test("students manage their own notes", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const anonymous = await app.inject({ method: "GET", url: "/notes" });
+  assert.equal(anonymous.statusCode, 401);
+
+  const note = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId, content: "H\u00f8jre h\u00e5nd skal v\u00e6re rolig.", anchor: { measure: 4 } },
+  });
+  assert.equal(note.statusCode, 201);
+
+  const list = await app.inject({ method: "GET", url: "/notes", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.equal(list.statusCode, 200);
+  assert.equal(list.json().length, 1);
+  assert.equal(list.json()[0].assignment.title, "Skala");
+
+  const outsiderList = await app.inject({ method: "GET", url: "/notes", headers: { authorization: `Bearer ${outsiderToken}` } });
+  assert.equal(outsiderList.statusCode, 200);
+  assert.equal(outsiderList.json().length, 0);
+
+  const foreignAssignmentNote = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { assignmentId, content: "Elevfremmed note" },
+  });
+  assert.equal(foreignAssignmentNote.statusCode, 403);
+
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {},
+  });
+  assert.equal(invalid.statusCode, 400);
+  await app.close();
+});
+
+test("audio assets and analysis jobs follow ownership and relationship rules", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {
+      kind: "STUDENT_RECORDING",
+      assignmentId,
+      pieceVersionId: ids.pieceVersion,
+      format: "audio/webm",
+      durationSec: 95,
+      sharingScope: "TEACHER",
+    },
+  });
+  assert.equal(recording.statusCode, 201);
+
+  const foreignAsset = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { kind: "REFERENCE", assignmentId, format: "audio/mpeg" },
+  });
+  assert.equal(foreignAsset.statusCode, 403);
+
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "REFERENCE", format: "audio/mpeg", durationSec: 99999 },
+  });
+  assert.equal(invalid.statusCode, 400);
+
+  const studentList = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentList.statusCode, 200);
+  assert.equal(studentList.json().length, 1);
+
+  const teacherList = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherList.statusCode, 200);
+  assert.equal(teacherList.json().length, 1);
+
+  const outsiderList = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderList.statusCode, 200);
+  assert.equal(outsiderList.json().length, 0);
+
+  const assetId = recording.json().id as string;
+
+  const foreignJob = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: {},
+  });
+  assert.equal(foreignJob.statusCode, 403);
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  assert.equal(job.statusCode, 202);
+  assert.equal(job.json().status, "PENDING");
+  const jobId = job.json().id as string;
+
+  const jobDetail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(jobDetail.statusCode, 200);
+  assert.equal(jobDetail.json().audioAsset.id, assetId);
+
+  const outsiderJobDetail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderJobDetail.statusCode, 403);
+
+  const missingJob = await app.inject({
+    method: "GET",
+    url: "/analysis-jobs/77777777-7777-4777-8777-777777777777",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(missingJob.statusCode, 404);
+  await app.close();
+});
+
+test("reference audio cannot be analyzed", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+
+  const reference = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { kind: "REFERENCE", pieceVersionId: ids.pieceVersion, format: "audio/mpeg", provenance: "MIDI-genereret" },
+  });
+  assert.equal(reference.statusCode, 201);
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${reference.json().id}/analysis-jobs`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {},
+  });
+  assert.equal(job.statusCode, 409);
+  await app.close();
+});
+
+test("teacher feedback is visible to the student only", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const asStudent = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { content: "Elev kan ikke give l\u00e6rerfeedback" },
+  });
+  assert.equal(asStudent.statusCode, 403);
+
+  const missing = await app.inject({
+    method: "POST",
+    url: "/assignments/77777777-7777-4777-8777-777777777777/feedback",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Uden lektie" },
+  });
+  assert.equal(missing.statusCode, 404);
+
+  const feedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Godt fremskridt p\u00e5 skalaen i dag." },
+  });
+  assert.equal(feedback.statusCode, 201);
+  assert.equal(feedback.json().source, "TEACHER");
+
+  const studentList = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentList.statusCode, 200);
+  assert.equal(studentList.json().length, 1);
+  assert.equal(studentList.json()[0].createdBy.displayName, "Maria Lorenzen");
+
+  const teacherList = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherList.statusCode, 200);
+  assert.equal(teacherList.json().length, 1);
+
+  const outsiderList = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderList.statusCode, 200);
+  assert.equal(outsiderList.json().length, 0);
+  await app.close();
+});

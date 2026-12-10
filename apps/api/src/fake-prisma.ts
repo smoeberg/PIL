@@ -25,6 +25,49 @@ type SessionRow = {
   endedAt: Date | null;
   reflection: string | null;
 };
+type NoteRow = {
+  id: string;
+  studentId: string;
+  assignmentId: string | null;
+  anchor: unknown;
+  content: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type AudioAssetRow = {
+  id: string;
+  kind: string;
+  uploaderId: string;
+  assignmentId: string | null;
+  pieceVersionId: string | null;
+  anchor: unknown;
+  format: string;
+  durationSec: number | null;
+  checksum: string | null;
+  storageKey: string | null;
+  provenance: string | null;
+  rightsStatus: string;
+  sharingScope: string;
+  createdAt: Date;
+};
+type AnalysisJobRow = {
+  id: string;
+  audioAssetId: string;
+  engineName: string | null;
+  engineVersion: string | null;
+  status: string;
+  createdAt: Date;
+};
+type FeedbackRow = {
+  id: string;
+  studentId: string;
+  assignmentId: string | null;
+  createdById: string;
+  source: string;
+  content: string;
+  status: string;
+  createdAt: Date;
+};
 
 export function createFakePrisma() {
   const areaCodeByName: Record<string, string> = {
@@ -59,6 +102,10 @@ export function createFakePrisma() {
   const sessions: SessionRow[] = [];
   const stepProgress: { id: string; sessionId: string; stepId: string; completed: boolean; updatedAt: Date }[] = [];
   const auditEvents: { actorId: string | null; action: string; resource: string; resourceId: string | null }[] = [];
+  const notes: NoteRow[] = [];
+  const audioAssets: AudioAssetRow[] = [];
+  const analysisJobs: AnalysisJobRow[] = [];
+  const feedback: FeedbackRow[] = [];
 
   const assignmentIncludes = (row: AssignmentRow) => ({
     ...row,
@@ -90,6 +137,18 @@ export function createFakePrisma() {
 
     teachingRelationship: {
       findUnique: async ({ where }: { where: { id: string } }) => relationships[where.id] ?? null,
+      findFirst: async ({ where }: { where: { status: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
+        const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
+        return (
+          Object.values(relationships).find(
+            (link) =>
+              link.status === where.status &&
+              (!teacherFilter || link.teacherId === teacherFilter) &&
+              (!studentFilter || link.studentId === studentFilter),
+          ) ?? null
+        );
+      },
       findMany: async ({ where }: { where: { status: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
         const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
         const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
@@ -246,10 +305,173 @@ export function createFakePrisma() {
         return { id: crypto.randomUUID(), ...data, occurredAt: new Date(), metadata: null };
       },
     },
+
+    studentNote: {
+      create: async ({ data }: { data: { studentId: string; assignmentId?: string; anchor?: unknown; content: string } }) => {
+        const row: NoteRow = {
+          id: crypto.randomUUID(),
+          studentId: data.studentId,
+          assignmentId: data.assignmentId ?? null,
+          anchor: data.anchor ?? null,
+          content: data.content,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        notes.push(row);
+        return { ...row };
+      },
+      findMany: async ({ where }: { where: { studentId: string } }) =>
+        notes
+          .filter((note) => note.studentId === where.studentId)
+          .map((note) => ({
+            ...note,
+            assignment: note.assignmentId
+              ? ((assignment) => assignment && { id: assignment.id, title: assignment.title })(
+                  assignments.find((item) => item.id === note.assignmentId),
+                )
+              : null,
+          })),
+    },
+
+    audioAsset: {
+      create: async ({ data }: { data: Record<string, any> }) => {
+        const row: AudioAssetRow = {
+          id: crypto.randomUUID(),
+          kind: data.kind,
+          uploaderId: data.uploaderId,
+          assignmentId: data.assignmentId ?? null,
+          pieceVersionId: data.pieceVersionId ?? null,
+          anchor: data.anchor ?? null,
+          format: data.format,
+          durationSec: data.durationSec ?? null,
+          checksum: data.checksum ?? null,
+          storageKey: data.storageKey ?? null,
+          provenance: data.provenance ?? null,
+          rightsStatus: data.rightsStatus ?? "UNKNOWN",
+          sharingScope: data.sharingScope ?? "PRIVATE",
+          createdAt: new Date(),
+        };
+        audioAssets.push(row);
+        return { ...row };
+      },
+      findMany: async ({
+        where,
+      }: {
+        where?: { OR?: { uploaderId?: string; assignment?: { relationship?: { teacherId?: string; studentId?: string } } }[] };
+      } = {}) =>
+        audioAssets
+          .filter((asset) => {
+            if (!where?.OR) return true;
+            const uploaderFilter = where.OR.find((clause) => clause.uploaderId)?.uploaderId;
+            const teacherFilter = where.OR.find((clause) => clause.assignment?.relationship?.teacherId)?.assignment
+              ?.relationship?.teacherId;
+            const studentFilter = where.OR.find((clause) => clause.assignment?.relationship?.studentId)?.assignment
+              ?.relationship?.studentId;
+            if (asset.uploaderId === uploaderFilter) return true;
+            const link = asset.assignmentId
+              ? relationships[assignments.find((item) => item.id === asset.assignmentId)?.relationshipId ?? ""]
+              : undefined;
+            if (link && teacherFilter && link.teacherId === teacherFilter) return true;
+            if (link && studentFilter && link.studentId === studentFilter) return true;
+            return false;
+          })
+          .map((asset) => ({
+            ...asset,
+            assignment: asset.assignmentId
+              ? ((assignment) => assignment && { id: assignment.id, title: assignment.title })(
+                  assignments.find((item) => item.id === asset.assignmentId),
+                )
+              : null,
+            pieceVersion: asset.pieceVersionId
+              ? {
+                  ...pieceVersions[asset.pieceVersionId],
+                  piece: pieces[pieceVersions[asset.pieceVersionId]?.pieceId ?? ""] ?? null,
+                }
+              : null,
+          })),
+      findUnique: async ({ where }: { where: { id: string } }) => audioAssets.find((asset) => asset.id === where.id) ?? null,
+    },
+
+    audioAnalysisJob: {
+      create: async ({ data }: { data: { audioAssetId: string; engineName?: string; engineVersion?: string } }) => {
+        const row: AnalysisJobRow = {
+          id: crypto.randomUUID(),
+          audioAssetId: data.audioAssetId,
+          engineName: data.engineName ?? null,
+          engineVersion: data.engineVersion ?? null,
+          status: "PENDING",
+          createdAt: new Date(),
+        };
+        analysisJobs.push(row);
+        return { ...row };
+      },
+      findUnique: async ({
+        where,
+      }: {
+        where: { id: string };
+      }) => {
+        const job = analysisJobs.find((item) => item.id === where.id);
+        if (!job) return null;
+        return {
+          ...job,
+          audioAsset: audioAssets.find((asset) => asset.id === job.audioAssetId) ?? null,
+          observations: [],
+          interpretations: [],
+        };
+      },
+    },
+
+    feedback: {
+      create: async ({ data }: { data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string } }) => {
+        const row: FeedbackRow = {
+          id: crypto.randomUUID(),
+          studentId: data.studentId,
+          assignmentId: data.assignmentId ?? null,
+          createdById: data.createdById,
+          source: "TEACHER",
+          content: data.content,
+          status: data.status ?? "SHARED",
+          createdAt: new Date(),
+        };
+        feedback.push(row);
+        return { ...row };
+      },
+      findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string }[] } }) => {
+        const studentFilter = where.OR.find((clause) => clause.studentId)?.studentId;
+        const creatorFilter = where.OR.find((clause) => clause.createdById)?.createdById;
+        return feedback
+          .filter((item) => item.studentId === studentFilter || item.createdById === creatorFilter)
+          .map((item) => ({
+            ...item,
+            assignment: item.assignmentId
+              ? ((assignment) => assignment && { id: assignment.id, title: assignment.title })(
+                  assignments.find((row) => row.id === item.assignmentId),
+                )
+              : null,
+            createdBy: users[item.createdById]
+              ? { id: item.createdById, displayName: users[item.createdById].displayName }
+              : null,
+          }));
+      },
+    },
   };
 
   return {
     prisma: prisma as unknown as PrismaClient,
-    state: { users, relationships, pieces, pieceVersions, assignments, steps, sessions, stepProgress, auditEvents },
+    state: {
+      users,
+      relationships,
+      pieces,
+      pieceVersions,
+      assignments,
+      steps,
+      sessions,
+      stepProgress,
+      auditEvents,
+      notes,
+      audioAssets,
+      analysisJobs,
+      feedback,
+    },
   };
 }
