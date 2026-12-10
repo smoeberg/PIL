@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { apiFetch, getToken, type Assignment } from "../../lib/auth";
 
 const initialTasks=[
  {id:1,title:"G-dur skala",desc:"Spil med begge hænder. Lyt efter jævn puls og afslappede håndled.",area:"Skalaer & teknik",time:"5 min",done:false},
@@ -14,6 +15,13 @@ export default function StudentPage(){
  const [reflection,setReflection]=useState("");
  const [saved,setSaved]=useState(false);
  const [showFeedback,setShowFeedback]=useState(false);
+ const [myAssignments,setMyAssignments]=useState<Assignment[]|null>(null);
+ const [apiNote,setApiNote]=useState<string|null>(null);
+
+ useEffect(()=>{
+  if(!getToken())return;
+  apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
+ },[]);
  const done=useMemo(()=>tasks.filter(t=>t.done).length,[tasks]);
  const toggle=(id:number)=>setTasks(current=>current.map(t=>t.id===id?{...t,done:!t.done}:t));
  return <div className="app-shell">
@@ -25,6 +33,10 @@ export default function StudentPage(){
   <main className="main-area">
    <header className="page-head"><div><span className="demo-note">DEMO · EKSEMPELDATA</span><h1>Hej, Alma!</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions"><div className="avatar">AJ</div></div></header>
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>Du arbejder mod niveau 4.</h2><p>Du er på niveau 3. Fortsæt med dine mål – du er godt på vej.</p></div><div className="level-badge"><strong>3 → 4</strong><span>DIT NÆSTE MÅL</span></div></section>
+   <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+    {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=><div className="task-card" key={a.id}><div className="task-content"><div className="task-title">{a.title}</div>{a.instructions&&<div className="task-desc">{a.instructions}</div>}<div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div></div></div>)}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
+    {apiNote&&<p className="task-desc">{apiNote}</p>}
+   </section>
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Dagens øveopgaver</div><div className="stat-value">{done}/{tasks.length}</div><div className="stat-foot">Gennemført</div></div>
     <div className="stat-card"><div className="stat-label">Denne uge</div><div className="stat-value">4</div><div className="stat-foot">Øvedage registreret</div></div>

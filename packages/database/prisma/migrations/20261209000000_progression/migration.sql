@@ -1,3 +1,8 @@
+-- Katalogtabellerne fra grundmigrationen erstattes af progressionsmodellens katalog.
+DROP TABLE "LevelGoal";
+DROP TABLE "LevelArea";
+DROP TABLE "PianoLevel";
+
 CREATE TYPE "ProgressStatus" AS ENUM ('NOT_STARTED', 'IN_PROGRESS', 'ACHIEVED');
 CREATE TYPE "EvidenceType" AS ENUM ('RECORDING', 'PRACTICE_SESSION', 'STUDENT_RESPONSE', 'MUSIC_OBSERVATION', 'TEACHER_NOTE');
 CREATE TYPE "AiRecommendationStatus" AS ENUM ('NOT_STARTED', 'IN_PROGRESS', 'ACHIEVED', 'NEEDS_REVIEW');

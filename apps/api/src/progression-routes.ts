@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 
 export type ProgressionActor = {
   userId: string;
-  role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN" | "AI";
+  role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN" | "AI" | "OTHER";
 };
 
 export type TeacherDecisionInput = {
@@ -26,7 +26,7 @@ export type ProgressionRepository = {
 };
 
 export type ProgressionRouteDependencies = {
-  authenticate: (request: FastifyRequest) => Promise<ProgressionActor | null>;
+  authenticate: (request: FastifyRequest, studentId: string) => Promise<ProgressionActor | null>;
   repository: ProgressionRepository;
 };
 
@@ -38,6 +38,15 @@ const decisionTypes = new Set([
   "ADVANCE_LEVEL",
 ]);
 
+const domainErrors = new Set([
+  "INVALID_LEVEL_ADVANCE",
+  "EVIDENCE_NOT_FOUND_FOR_STUDENT",
+  "GOAL_ID_REQUIRED",
+  "GOAL_NOT_IN_STUDENT_PROGRESS",
+  "ASSESSMENT_NOT_FOUND_FOR_GOAL",
+  "APPROVED_STATUS_REQUIRED",
+]);
+
 export function registerProgressionRoutes(
   app: FastifyInstance,
   dependencies: ProgressionRouteDependencies,
@@ -45,7 +54,7 @@ export function registerProgressionRoutes(
   app.get<{ Params: { studentId: string } }>(
     "/students/:studentId/progression",
     async (request, reply) => {
-      const actor = await dependencies.authenticate(request);
+      const actor = await dependencies.authenticate(request, request.params.studentId);
       if (!actor) return reply.code(401).send({ error: "Authentication required." });
       if (actor.role !== "STUDENT" || actor.userId !== request.params.studentId) {
         return reply.code(403).send({ error: "Student progression is only available to that student." });
@@ -60,7 +69,7 @@ export function registerProgressionRoutes(
   app.get<{ Params: { studentId: string } }>(
     "/teacher/students/:studentId/progression",
     async (request, reply) => {
-      const actor = await dependencies.authenticate(request);
+      const actor = await dependencies.authenticate(request, request.params.studentId);
       if (!actor) return reply.code(401).send({ error: "Authentication required." });
       if (actor.role !== "TEACHER") return reply.code(403).send({ error: "Teacher role required." });
 
@@ -76,7 +85,7 @@ export function registerProgressionRoutes(
   app.post<{ Params: { studentId: string }; Body: TeacherDecisionInput }>(
     "/teacher/students/:studentId/progression-decisions",
     async (request, reply) => {
-      const actor = await dependencies.authenticate(request);
+      const actor = await dependencies.authenticate(request, request.params.studentId);
       if (!actor) return reply.code(401).send({ error: "Authentication required." });
       if (actor.role !== "TEACHER") return reply.code(403).send({ error: "Only a teacher can decide progression." });
 
@@ -100,12 +109,23 @@ export function registerProgressionRoutes(
       );
       if (!teacherView) return reply.code(404).send({ error: "Active teaching relationship not found." });
 
-      const decision = await dependencies.repository.createTeacherDecision({
-        studentId: request.params.studentId,
-        teacherId: actor.userId,
-        decision: body,
-      });
-      return reply.code(201).send({ decision });
+      try {
+        const decision = await dependencies.repository.createTeacherDecision({
+          studentId: request.params.studentId,
+          teacherId: actor.userId,
+          decision: body,
+        });
+        return reply.code(201).send({ decision });
+      } catch (error) {
+        const code = error instanceof Error ? error.message : undefined;
+        if (code === "ACTIVE_TEACHING_RELATIONSHIP_REQUIRED") {
+          return reply.code(404).send({ error: "Active teaching relationship not found." });
+        }
+        if (code && domainErrors.has(code)) {
+          return reply.code(409).send({ error: code });
+        }
+        throw error;
+      }
     },
   );
 }

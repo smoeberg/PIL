@@ -106,6 +106,20 @@ test("a teacher can explicitly approve a level advance", async () => {
   await app.close();
 });
 
+test("an invalid level advance is rejected as a conflict", async () => {
+  const { app } = setup(
+    { userId: "teacher-1", role: "TEACHER" },
+    { createTeacherDecision: async () => { throw new Error("INVALID_LEVEL_ADVANCE"); } },
+  );
+  const response = await app.inject({
+    method: "POST",
+    url: "/teacher/students/student-1/progression-decisions",
+    payload: { decision: "ADVANCE_LEVEL", targetLevelId: "level-4" },
+  });
+  assert.equal(response.statusCode, 409);
+  await app.close();
+});
+
 test("a teacher without an active teaching relationship cannot submit a decision", async () => {
   const { app, calls } = setup(
     { userId: "teacher-2", role: "TEACHER" },
