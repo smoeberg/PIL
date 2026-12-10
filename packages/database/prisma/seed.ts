@@ -11,40 +11,48 @@ const demoIds = {
   assignment: "55555555-5555-4555-8555-555555555555",
 };
 
+const areaCodeByName: Record<string, string> = {
+  "Skalaer & teknik": "SCALES_TECHNIQUE",
+  Etuder: "ETUDES",
+  Repertoire: "REPERTOIRE",
+  Bladspil: "SIGHT_READING",
+  Sammenspil: "ENSEMBLE",
+  "Hørelære & teori": "AURAL_THEORY",
+};
+
+function levelIdForNumber(number: number): string {
+  return `00000000-0000-4000-8000-00000000000${number}`;
+}
+
 async function seedLevels() {
   for (const level of pianoLevelCatalog) {
+    const id = levelIdForNumber(level.number);
     await prisma.pianoLevel.upsert({
-      where: { id: level.number },
-      update: { title: level.title, summary: level.summary },
+      where: { number: level.number },
+      update: { id, title: level.title, description: level.summary },
       create: {
-        id: level.number,
+        id,
+        number: level.number,
         title: level.title,
-        summary: level.summary,
-        areas: {
-          create: level.focusAreas.map((name, index) => ({
-            position: index + 1,
-            name,
-          })),
-        },
+        description: level.summary,
       },
     });
 
-    const existing = await prisma.levelArea.findMany({
-      where: { levelId: level.number },
-    });
     for (const [index, name] of level.focusAreas.entries()) {
-      const position = index + 1;
-      const area = existing.find((item) => item.name === name);
-      if (area) {
-        await prisma.levelArea.update({
-          where: { id: area.id },
-          data: { position },
-        });
-      } else {
-        await prisma.levelArea.create({
-          data: { levelId: level.number, position, name },
-        });
+      const code = areaCodeByName[name];
+      if (!code) {
+        throw new Error(`Ukendt fokusemraade i kataloget: ${name}`);
       }
+      await prisma.levelArea.upsert({
+        where: { levelId_code: { levelId: id, code } },
+        update: { title: name, position: index + 1 },
+        create: {
+          levelId: id,
+          code,
+          title: name,
+          position: index + 1,
+        },
+      });
     }
   }
 }

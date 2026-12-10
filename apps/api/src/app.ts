@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cors from "@fastify/cors";
 import fastifyJwt from "@fastify/jwt";
 import { frameworkDescription, Prisma, PrismaClient } from "@pil/database";
+import { registerProgressionRoutes } from "./progression-routes.js";
+import { createPrismaProgressionRepository } from "./prisma-progression-repository.js";
 
 export type BuildServerOptions = {
   prisma?: PrismaClient;
@@ -192,17 +194,17 @@ export async function buildServer(options: BuildServerOptions = {}) {
   // Pils internal learning framework; not an official EPTA syllabus or certification.
   app.get("/levels", async () => {
     const levels = await prisma.pianoLevel.findMany({
-      orderBy: { id: "asc" },
+      orderBy: { number: "asc" },
       include: { areas: { orderBy: { position: "asc" } } },
     });
     return {
       framework: "pil-eight-levels",
       description: frameworkDescription,
       levels: levels.map((level) => ({
-        number: level.id,
+        number: level.number,
         title: level.title,
-        summary: level.summary,
-        focusAreas: level.areas.map((area) => area.name),
+        summary: level.description,
+        focusAreas: level.areas.map((area) => area.title),
       })),
     };
   });
@@ -213,17 +215,17 @@ export async function buildServer(options: BuildServerOptions = {}) {
       return reply.code(400).send({ error: "Level must be an integer from 1 to 8." });
     }
     const level = await prisma.pianoLevel.findUnique({
-      where: { id: number },
+      where: { number },
       include: { areas: { orderBy: { position: "asc" } } },
     });
     if (!level) {
       return reply.code(404).send({ error: "Level not found." });
     }
     return {
-      number: level.id,
+      number: level.number,
       title: level.title,
-      summary: level.summary,
-      focusAreas: level.areas.map((area) => area.name),
+      summary: level.description,
+      focusAreas: level.areas.map((area) => area.title),
     };
   });
 
@@ -485,6 +487,28 @@ export async function buildServer(options: BuildServerOptions = {}) {
       });
     },
   );
+
+  registerProgressionRoutes(app, {
+    authenticate: async (request, studentId) => {
+      try {
+        await request.jwtVerify();
+      } catch {
+        return null;
+      }
+      const userId = request.user.sub;
+      if (userId === studentId) {
+        return { userId, role: "STUDENT" };
+      }
+      const relationship = await prisma.teachingRelationship.findFirst({
+        where: { teacherId: userId, studentId, status: "ACTIVE" },
+      });
+      if (relationship) {
+        return { userId, role: "TEACHER" };
+      }
+      return { userId, role: "OTHER" };
+    },
+    repository: createPrismaProgressionRepository(prisma),
+  });
 
   return app;
 }

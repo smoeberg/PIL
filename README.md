@@ -91,6 +91,7 @@ Elevportal: `http://localhost:3000/student`
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
 - [Niveau- og progressionsmodel](docs/pedagogy/eight-level-progression.md)
 - [ADR 0005 – Lærerens godkendelse af progression](docs/ADR/0005-laerer-godkender-progression.md)
+- [ADR 0006 – Datamodel og API for progression](docs/ADR/0006-datamodel-og-api-for-progression.md)
 - [Lærerens arbejdsplads](docs/ux/teacher-experience.md)
 - [Elevens øverum](docs/ux/student-experience.md)
 - [ADR 0001 – Modulær monolit](docs/ADR/0001-modulaer-monolit.md)
@@ -98,5 +99,8 @@ Elevportal: `http://localhost:3000/student`
 - [ADR 0003 – Musikalske passageankre](docs/ADR/0003-format-for-musikalske-passageankre.md)
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
+## Progressionsflow
+Progressionen er datamodel og API iht. ADR 0005 og 0006: hver aktiv undervisningsrelation har én `StudentLevelProfile` med nuværende og målrettet niveau. Læreren kan godkende mål (`APPROVE_GOAL`/`SET_GOAL_STATUS`), anmode om mere empiri (`REQUEST_MORE_EVIDENCE`) og flytte eleven op (`ADVANCE_LEVEL`) via `POST /teacher/students/:studentId/progression-decisions`. Eleven ser sin godkendte progression på `GET /students/:studentId/progression`, læreren ser den fulde oversigt med AI-vurderinger på `GET /teacher/students/:studentId/progression`. Kun læreren på relationen kan træffe beslutninger, og kun eleven kan se sin egen elevvisning. Beslutninger og empiri (`ProgressEvidence`) auditlogges i datamodelen; AI-forslag (`AiProgressAssessment`) er endnu ikke koblet til Muse/Mistral.
+
 ## Projektstatus
-Repositoryet indeholder et teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. API'et persisterer i PostgreSQL via Prisma med migrationer og seed, har dev-login med JWT, CORS og rollebaseret autorisation via undervisningsrelationer, og serverer niveaukatalog (`GET /levels`), lektier (`/assignments`), øvesessioner (`/practice-sessions`), profil (`GET /me`) og stykker (`GET /pieces`). Webklienten logger ind, henter niveaukatalog og lektier og opretter lektier i databasen. Uni-Login, rigtige noder, reference-lyd, optagelser, Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
+Repositoryet indeholder et teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. API'et persisterer i PostgreSQL via Prisma med migrationer og seed, har dev-login med JWT, CORS og rollebaseret autorisation via undervisningsrelationer, og serverer niveaukatalog (`GET /levels`), lektier (`/assignments`), øvesessioner (`/practice-sessions`), progression (`/students/:studentId/progression` og lærerendepunkterne fra ADR 0006), profil (`GET /me`) og stykker (`GET /pieces`). Webklienten logger ind, henter niveaukatalog og lektier og opretter lektier i databasen. Uni-Login, rigtige noder, reference-lyd, optagelser, Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.

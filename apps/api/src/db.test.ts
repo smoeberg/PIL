@@ -16,6 +16,19 @@ const emails = {
   student: "student@test.test",
 };
 
+const areaCodeByName: Record<string, string> = {
+  "Skalaer & teknik": "SCALES_TECHNIQUE",
+  Etuder: "ETUDES",
+  Repertoire: "REPERTOIRE",
+  Bladspil: "SIGHT_READING",
+  Sammenspil: "ENSEMBLE",
+  "Hørelære & teori": "AURAL_THEORY",
+};
+
+function levelIdForNumber(number: number): string {
+  return `00000000-0000-4000-8000-00000000000${number}`;
+}
+
 type App = Awaited<ReturnType<typeof buildServer>>;
 
 async function canConnect() {
@@ -45,18 +58,19 @@ test("endpoints work against a real database", async (t) => {
   const prisma = new PrismaClient();
 
   for (const level of pianoLevelCatalog) {
+    const levelId = levelIdForNumber(level.number);
     await prisma.pianoLevel.upsert({
-      where: { id: level.number },
-      update: { title: level.title, summary: level.summary },
-      create: {
-        id: level.number,
-        title: level.title,
-        summary: level.summary,
-        areas: {
-          create: level.focusAreas.map((name, index) => ({ position: index + 1, name })),
-        },
-      },
+      where: { number: level.number },
+      update: { id: levelId, title: level.title, description: level.summary },
+      create: { id: levelId, number: level.number, title: level.title, description: level.summary },
     });
+    for (const [index, name] of level.focusAreas.entries()) {
+      await prisma.levelArea.upsert({
+        where: { levelId_code: { levelId, code: areaCodeByName[name] } },
+        update: { title: name, position: index + 1 },
+        create: { levelId, code: areaCodeByName[name], title: name, position: index + 1 },
+      });
+    }
   }
 
   await prisma.user.upsert({
@@ -143,6 +157,94 @@ test("endpoints work against a real database", async (t) => {
     where: { sessionId_stepId: { sessionId, stepId } },
   });
   assert.equal(sessionProgress?.completed, true);
+
+  const levelOneId = levelIdForNumber(1);
+  const levelTwoId = levelIdForNumber(2);
+  const levelThreeId = levelIdForNumber(3);
+  const area = await prisma.levelArea.upsert({
+    where: { levelId_code: { levelId: levelOneId, code: "SCALES_TECHNIQUE" } },
+    update: {},
+    create: { levelId: levelOneId, code: "SCALES_TECHNIQUE", title: "Skalaer & teknik", position: 1 },
+  });
+  const goal = await prisma.levelGoal.upsert({
+    where: { areaId_code: { areaId: area.id, code: "G_DUR_SKALA" } },
+    update: {},
+    create: {
+      areaId: area.id,
+      code: "G_DUR_SKALA",
+      title: "G-dur skala over to oktaver",
+      description: "Jævn puls og ensartet klang i begge hænder.",
+      position: 1,
+    },
+  });
+  const profile = await prisma.studentLevelProfile.upsert({
+    where: { relationshipId: ids.relationship },
+    update: { currentLevelId: levelOneId, targetLevelId: levelTwoId },
+    create: { relationshipId: ids.relationship, currentLevelId: levelOneId, targetLevelId: levelTwoId },
+  });
+  await prisma.progressEvidence.create({
+    data: {
+      profileId: profile.id,
+      studentId: ids.student,
+      goalId: goal.id,
+      type: "PRACTICE_SESSION",
+      description: "Elevens seneste øvesession med G-dur skala.",
+    },
+  });
+
+  const anonymousProgression = await app.inject({
+    method: "GET",
+    url: `/students/${ids.student}/progression`,
+  });
+  assert.equal(anonymousProgression.statusCode, 401);
+
+  const studentProgression = await app.inject({
+    method: "GET",
+    url: `/students/${ids.student}/progression`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentProgression.statusCode, 200);
+
+  const studentTeacherView = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/progression`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentTeacherView.statusCode, 403);
+
+  const teacherProgression = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/progression`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherProgression.statusCode, 200);
+
+  const approve = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/progression-decisions`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { goalId: goal.id, decision: "APPROVE_GOAL", approvedStatus: "ACHIEVED", reason: "Skalaen s\u00e5 spilles roligt og stabilt." },
+  });
+  assert.equal(approve.statusCode, 201);
+
+  const areaProgress = await prisma.studentAreaProgress.findUnique({
+    where: { profileId_goalId: { profileId: profile.id, goalId: goal.id } },
+  });
+  assert.equal(areaProgress?.status, "ACHIEVED");
+
+  const advance = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/progression-decisions`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { decision: "ADVANCE_LEVEL", targetLevelId: levelTwoId, reason: "Alle mål i niveau 1 er opfyldt." },
+  });
+  assert.equal(advance.statusCode, 201);
+
+  const advancedProfile = await prisma.studentLevelProfile.findUnique({
+    where: { relationshipId: ids.relationship },
+  });
+  assert.equal(advancedProfile?.currentLevelId, levelTwoId);
+  assert.equal(advancedProfile?.targetLevelId, levelThreeId);
 
   await app.close();
   await prisma.$disconnect();

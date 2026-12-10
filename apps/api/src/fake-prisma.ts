@@ -1,7 +1,7 @@
 import { pianoLevelCatalog, type PrismaClient } from "@pil/database";
 
-type LevelAreaRow = { id: string; levelId: number; position: number; name: string };
-type LevelRow = { id: number; title: string; summary: string; areas: LevelAreaRow[] };
+type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
+type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
 type UserRow = { id: string; displayName: string; email: string };
 type RelationshipRow = { id: string; status: string; teacherId: string; studentId: string };
 type PieceRow = { id: string; title: string; composer: string; versions: { id: string; pieceId: string; version: number }[] };
@@ -27,15 +27,26 @@ type SessionRow = {
 };
 
 export function createFakePrisma() {
+  const areaCodeByName: Record<string, string> = {
+    "Skalaer & teknik": "SCALES_TECHNIQUE",
+    Etuder: "ETUDES",
+    Repertoire: "REPERTOIRE",
+    Bladspil: "SIGHT_READING",
+    Sammenspil: "ENSEMBLE",
+    "Hørelære & teori": "AURAL_THEORY",
+  };
+
   const levels: LevelRow[] = pianoLevelCatalog.map((level) => ({
-    id: level.number,
+    id: `00000000-0000-4000-8000-00000000000${level.number}`,
+    number: level.number,
     title: level.title,
-    summary: level.summary,
+    description: level.summary,
     areas: level.focusAreas.map((name, index) => ({
-      id: `${level.number}-${index + 1}`,
-      levelId: level.number,
+      id: `00000000-0000-4000-8000-000000000${level.number}${String(index + 1).padStart(2, "0")}`,
+      levelId: `00000000-0000-4000-8000-00000000000${level.number}`,
+      code: areaCodeByName[name],
       position: index + 1,
-      name,
+      title: name,
     })),
   }));
 
@@ -65,8 +76,8 @@ export function createFakePrisma() {
 
     pianoLevel: {
       findMany: async () => levels.map((level) => ({ ...level, areas: [...level.areas] })),
-      findUnique: async ({ where }: { where: { id: number } }) => {
-        const level = levels.find((item) => item.id === where.id);
+      findUnique: async ({ where }: { where: { number: number } }) => {
+        const level = levels.find((item) => item.number === where.number);
         return level ? { ...level, areas: [...level.areas] } : null;
       },
     },
