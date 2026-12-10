@@ -50,6 +50,63 @@ enum TeacherDecisionType {
   ADVANCE_LEVEL
 }
 
+enum SourceAssetKind {
+  MUSICXML
+  MXL
+  PDF
+  EXTERNAL_REF
+}
+
+enum RightsStatus {
+  UNKNOWN
+  OWN_WORK
+  LICENSED
+  THIRD_PARTY
+}
+
+enum AudioAssetKind {
+  REFERENCE
+  STUDENT_RECORDING
+}
+
+enum AudioSharingScope {
+  PRIVATE
+  TEACHER
+  ASSIGNMENT
+}
+
+enum AnalysisJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum InterpretationStatus {
+  SUGGESTED
+  ACCEPTED
+  ADJUSTED
+  REJECTED
+}
+
+enum KnowledgeStatus {
+  DRAFT
+  UNDER_REVIEW
+  APPROVED
+  RETIRED
+}
+
+enum FeedbackSource {
+  TEACHER
+  AI_SUGGESTION
+}
+
+enum FeedbackStatus {
+  DRAFT
+  SHARED
+  ACKNOWLEDGED
+}
+
 model User {
   id                 String                    @id @default(uuid()) @db.Uuid
   displayName        String?
@@ -66,6 +123,10 @@ model User {
   progressEvidence   ProgressEvidence[]        @relation("EvidenceStudent")
   aiAssessments      AiProgressAssessment[]    @relation("AssessmentActor")
   teacherDecisions   TeacherProgressDecision[] @relation("DecisionTeacher")
+  notes              StudentNote[]             @relation("StudentNoteAuthor")
+  uploadedAudio      AudioAsset[]              @relation("AudioUploader")
+  feedbackGiven      Feedback[]                @relation("FeedbackCreator")
+  feedbackReceived   Feedback[]                @relation("FeedbackStudent")
 }
 
 model ExternalIdentity {
@@ -131,15 +192,18 @@ model Piece {
 }
 
 model PieceVersion {
-  id          String       @id @default(uuid()) @db.Uuid
-  pieceId     String       @db.Uuid
-  version     Int          @default(1)
-  sourceKind  String
-  sourceRef   String?
-  checksum    String?
-  createdAt   DateTime     @default(now())
-  piece       Piece        @relation(fields: [pieceId], references: [id], onDelete: Cascade)
-  assignments Assignment[]
+  id             String          @id @default(uuid()) @db.Uuid
+  pieceId        String          @db.Uuid
+  version        Int             @default(1)
+  sourceKind     String
+  sourceRef      String?
+  checksum       String?
+  createdAt      DateTime        @default(now())
+  piece          Piece           @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  assignments    Assignment[]
+  sourceAssets   SourceAsset[]
+  musicStructure MusicStructure?
+  audioAssets    AudioAsset[]
 
   @@unique([pieceId, version])
 }
@@ -159,6 +223,9 @@ model Assignment {
   passages       AssignmentPassage[]
   steps          PracticeStep[]
   sessions       PracticeSession[]
+  notes          StudentNote[]
+  audioAssets    AudioAsset[]
+  feedback       Feedback[]
 }
 
 model AssignmentPassage {
@@ -373,6 +440,172 @@ model TeacherDecisionEvidence {
   evidence   ProgressEvidence        @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
 
   @@id([decisionId, evidenceId])
+}
+
+model SourceAsset {
+  id             String          @id @default(uuid()) @db.Uuid
+  pieceVersionId String          @db.Uuid
+  kind           SourceAssetKind
+  storageKey     String?
+  sourceRef      String?
+  checksum       String?
+  rightsStatus   RightsStatus    @default(UNKNOWN)
+  createdAt      DateTime        @default(now())
+  pieceVersion   PieceVersion    @relation(fields: [pieceVersionId], references: [id], onDelete: Cascade)
+
+  @@index([pieceVersionId])
+}
+
+model MusicStructure {
+  id             String       @id @default(uuid()) @db.Uuid
+  pieceVersionId String       @unique @db.Uuid
+  version        Int          @default(1)
+  measures       Json
+  createdAt      DateTime     @default(now())
+  pieceVersion   PieceVersion @relation(fields: [pieceVersionId], references: [id], onDelete: Cascade)
+}
+
+model StudentNote {
+  id           String      @id @default(uuid()) @db.Uuid
+  studentId    String      @db.Uuid
+  assignmentId String?     @db.Uuid
+  anchor       Json?
+  content      String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  student      User        @relation("StudentNoteAuthor", fields: [studentId], references: [id], onDelete: Cascade)
+  assignment   Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, updatedAt])
+}
+
+model AudioAsset {
+  id             String             @id @default(uuid()) @db.Uuid
+  kind           AudioAssetKind
+  uploaderId     String             @db.Uuid
+  assignmentId   String?            @db.Uuid
+  pieceVersionId String?            @db.Uuid
+  anchor         Json?
+  format         String
+  durationSec    Int?
+  checksum       String?
+  storageKey     String?
+  provenance     String?
+  rightsStatus   RightsStatus       @default(UNKNOWN)
+  sharingScope   AudioSharingScope  @default(PRIVATE)
+  retentionUntil DateTime?
+  createdAt      DateTime           @default(now())
+  uploader       User               @relation("AudioUploader", fields: [uploaderId], references: [id])
+  assignment     Assignment?        @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  pieceVersion   PieceVersion?      @relation(fields: [pieceVersionId], references: [id], onDelete: SetNull)
+  analysisJobs   AudioAnalysisJob[]
+
+  @@index([uploaderId, kind])
+  @@index([assignmentId])
+}
+
+model AudioAnalysisJob {
+  id              String                @id @default(uuid()) @db.Uuid
+  audioAssetId    String                @db.Uuid
+  engineName      String?
+  engineVersion   String?
+  status          AnalysisJobStatus     @default(PENDING)
+  error           String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  audioAsset      AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)
+  observations    AnalysisObservation[]
+  interpretations AIInterpretation[]
+
+  @@index([audioAssetId, status])
+}
+
+model AnalysisObservation {
+  id              String             @id @default(uuid()) @db.Uuid
+  jobId           String             @db.Uuid
+  kind            String
+  anchor          Json?
+  confidence      Float?
+  payload         Json?
+  createdAt       DateTime           @default(now())
+  job             AudioAnalysisJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  interpretations AIInterpretation[]
+
+  @@index([jobId])
+}
+
+model AIInterpretation {
+  id              String                @id @default(uuid()) @db.Uuid
+  jobId           String                @db.Uuid
+  modelVersion    String?
+  promptVersion   String?
+  suggestion      String
+  status          InterpretationStatus  @default(SUGGESTED)
+  confidence      Float?
+  createdAt       DateTime              @default(now())
+  job             AudioAnalysisJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  observations    AnalysisObservation[]
+  empiricalEvents EmpiricalEvent[]
+  feedback        Feedback[]
+
+  @@index([jobId, status])
+}
+
+model EmpiricalEvent {
+  id               String            @id @default(uuid()) @db.Uuid
+  studentRef       String
+  action           String
+  context          Json?
+  sourceRef        String?
+  occurredAt       DateTime
+  createdAt        DateTime          @default(now())
+  interpretationId String?           @db.Uuid
+  interpretation   AIInterpretation? @relation(fields: [interpretationId], references: [id], onDelete: SetNull)
+  outcomes         LearningOutcome[]
+
+  @@index([studentRef, occurredAt])
+}
+
+model LearningOutcome {
+  id               String         @id @default(uuid()) @db.Uuid
+  eventId          String         @db.Uuid
+  evaluationMethod String
+  measuredValue    Json?
+  measuredAt       DateTime
+  event            EmpiricalEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+}
+
+model EmpiricalKnowledge {
+  id               String          @id @default(uuid()) @db.Uuid
+  pattern          String
+  sourceSummary    Json?
+  evidenceStrength String?
+  status           KnowledgeStatus @default(DRAFT)
+  approvedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([status])
+}
+
+model Feedback {
+  id               String            @id @default(uuid()) @db.Uuid
+  studentId        String            @db.Uuid
+  assignmentId     String?           @db.Uuid
+  createdById      String            @db.Uuid
+  source           FeedbackSource    @default(TEACHER)
+  content          String
+  status           FeedbackStatus    @default(SHARED)
+  interpretationId String?           @db.Uuid
+  createdAt        DateTime          @default(now())
+  student          User              @relation("FeedbackStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  createdBy        User              @relation("FeedbackCreator", fields: [createdById], references: [id])
+  assignment       Assignment?       @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  interpretation   AIInterpretation? @relation(fields: [interpretationId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, createdAt])
 }
 
 model AuditEvent {

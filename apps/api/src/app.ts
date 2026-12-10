@@ -60,6 +60,36 @@ type DevLoginBody = {
   email: string;
 };
 
+type CreateNoteBody = {
+  assignmentId?: string;
+  anchor?: unknown;
+  content: string;
+};
+
+type CreateAudioAssetBody = {
+  kind: "REFERENCE" | "STUDENT_RECORDING";
+  assignmentId?: string;
+  pieceVersionId?: string;
+  anchor?: unknown;
+  format: string;
+  durationSec?: number;
+  checksum?: string;
+  storageKey?: string;
+  provenance?: string;
+  rightsStatus?: "UNKNOWN" | "OWN_WORK" | "LICENSED" | "THIRD_PARTY";
+  sharingScope?: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
+};
+
+type CreateAnalysisJobBody = {
+  engineName?: string;
+  engineVersion?: string;
+};
+
+type CreateFeedbackBody = {
+  content: string;
+  status?: "DRAFT" | "SHARED" | "ACKNOWLEDGED";
+};
+
 const uuid = { type: "string", format: "uuid" } as const;
 
 const createAssignmentSchema = {
@@ -145,6 +175,63 @@ const devLoginSchema = {
     required: ["email"],
     additionalProperties: false,
     properties: { email: { type: "string", format: "email", maxLength: 200 } },
+  },
+} as const;
+
+const createNoteSchema = {
+  body: {
+    type: "object",
+    required: ["content"],
+    additionalProperties: false,
+    properties: {
+      assignmentId: uuid,
+      anchor: { type: "object" },
+      content: { type: "string", minLength: 1, maxLength: 4000 },
+    },
+  },
+} as const;
+
+const createAudioAssetSchema = {
+  body: {
+    type: "object",
+    required: ["kind", "format"],
+    additionalProperties: false,
+    properties: {
+      kind: { enum: ["REFERENCE", "STUDENT_RECORDING"] },
+      assignmentId: uuid,
+      pieceVersionId: uuid,
+      anchor: { type: "object" },
+      format: { type: "string", minLength: 1, maxLength: 20 },
+      durationSec: { type: "integer", minimum: 1, maximum: 7200 },
+      checksum: { type: "string", maxLength: 128 },
+      storageKey: { type: "string", maxLength: 500 },
+      provenance: { type: "string", maxLength: 200 },
+      rightsStatus: { enum: ["UNKNOWN", "OWN_WORK", "LICENSED", "THIRD_PARTY"] },
+      sharingScope: { enum: ["PRIVATE", "TEACHER", "ASSIGNMENT"] },
+    },
+  },
+} as const;
+
+const createAnalysisJobSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      engineName: { type: "string", maxLength: 100 },
+      engineVersion: { type: "string", maxLength: 50 },
+    },
+  },
+} as const;
+
+const createFeedbackSchema = {
+  body: {
+    type: "object",
+    required: ["content"],
+    additionalProperties: false,
+    properties: {
+      content: { type: "string", minLength: 1, maxLength: 4000 },
+      status: { enum: ["DRAFT", "SHARED", "ACKNOWLEDGED"] },
+    },
   },
 } as const;
 
@@ -484,6 +571,218 @@ export async function buildServer(options: BuildServerOptions = {}) {
         where: { sessionId_stepId: { sessionId: session.id, stepId: body.stepId } },
         update: { completed },
         create: { sessionId: session.id, stepId: body.stepId, completed },
+      });
+    },
+  );
+
+  app.get(
+    "/notes",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.studentNote.findMany({
+        where: { studentId: request.user.sub },
+        include: { assignment: { select: { id: true, title: true } } },
+        orderBy: { updatedAt: "desc" },
+      });
+    },
+  );
+
+  app.post(
+    "/notes",
+    { preHandler: [app.authenticate], schema: createNoteSchema },
+    async (request, reply) => {
+      const body = request.body as CreateNoteBody;
+      if (body.assignmentId) {
+        const assignment = await prisma.assignment.findUnique({
+          where: { id: body.assignmentId },
+          include: { relationship: true },
+        });
+        if (!assignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (assignment.relationship.studentId !== request.user.sub) {
+          return reply.code(403).send({ error: "Only the assigned student can attach a note to this assignment." });
+        }
+      }
+      const note = await prisma.studentNote.create({
+        data: {
+          studentId: request.user.sub,
+          assignmentId: body.assignmentId,
+          anchor: body.anchor === undefined ? undefined : (body.anchor as Prisma.InputJsonValue),
+          content: body.content,
+        },
+      });
+      return reply.code(201).send(note);
+    },
+  );
+
+  app.get(
+    "/audio-assets",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.audioAsset.findMany({
+        where: {
+          OR: [
+            { uploaderId: request.user.sub },
+            { assignment: { relationship: { teacherId: request.user.sub } } },
+            { assignment: { relationship: { studentId: request.user.sub } } },
+          ],
+        },
+        include: {
+          assignment: { select: { id: true, title: true } },
+          pieceVersion: { include: { piece: { select: { id: true, title: true } } } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+
+  app.post(
+    "/audio-assets",
+    { preHandler: [app.authenticate], schema: createAudioAssetSchema },
+    async (request, reply) => {
+      const body = request.body as CreateAudioAssetBody;
+      if (body.assignmentId) {
+        const assignment = await prisma.assignment.findUnique({
+          where: { id: body.assignmentId },
+          include: { relationship: true },
+        });
+        if (!assignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (
+          assignment.relationship.teacherId !== request.user.sub &&
+          assignment.relationship.studentId !== request.user.sub
+        ) {
+          return reply.code(403).send({ error: "You are not part of this assignment." });
+        }
+      }
+      const asset = await prisma.audioAsset.create({
+        data: {
+          kind: body.kind,
+          uploaderId: request.user.sub,
+          assignmentId: body.assignmentId,
+          pieceVersionId: body.pieceVersionId,
+          anchor: body.anchor === undefined ? undefined : (body.anchor as Prisma.InputJsonValue),
+          format: body.format,
+          durationSec: body.durationSec,
+          checksum: body.checksum,
+          storageKey: body.storageKey,
+          provenance: body.provenance,
+          rightsStatus: body.rightsStatus,
+          sharingScope: body.sharingScope,
+        },
+      });
+      return reply.code(201).send(asset);
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/audio-assets/:id/analysis-jobs",
+    { preHandler: [app.authenticate], schema: createAnalysisJobSchema },
+    async (request, reply) => {
+      const body = (request.body ?? {}) as CreateAnalysisJobBody;
+      const asset = await prisma.audioAsset.findUnique({
+        where: { id: request.params.id },
+      });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (asset.uploaderId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the uploader can start an analysis." });
+      }
+      if (asset.kind !== "STUDENT_RECORDING") {
+        return reply.code(409).send({ error: "Only student recordings can be analyzed." });
+      }
+      const job = await prisma.audioAnalysisJob.create({
+        data: {
+          audioAssetId: asset.id,
+          engineName: body.engineName,
+          engineVersion: body.engineVersion,
+        },
+      });
+      return reply.code(202).send(job);
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/analysis-jobs/:id",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const job = await prisma.audioAnalysisJob.findUnique({
+        where: { id: request.params.id },
+        include: {
+          audioAsset: true,
+          observations: { orderBy: { createdAt: "asc" } },
+          interpretations: { orderBy: { createdAt: "asc" } },
+        },
+      });
+      if (!job) {
+        return reply.code(404).send({ error: "Analysis job not found." });
+      }
+      const uploaderId = job.audioAsset.uploaderId;
+      if (uploaderId !== request.user.sub) {
+        const link = await prisma.teachingRelationship.findFirst({
+          where: {
+            status: "ACTIVE",
+            OR: [
+              { teacherId: request.user.sub, studentId: uploaderId },
+              { studentId: request.user.sub, teacherId: uploaderId },
+            ],
+          },
+        });
+        if (!link) {
+          return reply.code(403).send({ error: "You are not part of this analysis." });
+        }
+      }
+      return job;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/assignments/:id/feedback",
+    { preHandler: [app.authenticate], schema: createFeedbackSchema },
+    async (request, reply) => {
+      const body = request.body as CreateFeedbackBody;
+      const assignment = await prisma.assignment.findUnique({
+        where: { id: request.params.id },
+        include: { relationship: true },
+      });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (assignment.relationship.teacherId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the assignment's teacher can give feedback." });
+      }
+      const feedback = await prisma.feedback.create({
+        data: {
+          studentId: assignment.relationship.studentId,
+          assignmentId: assignment.id,
+          createdById: request.user.sub,
+          content: body.content,
+          status: body.status,
+        },
+      });
+      return reply.code(201).send(feedback);
+    },
+  );
+
+  app.get(
+    "/feedback",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.feedback.findMany({
+        where: {
+          OR: [
+            { studentId: request.user.sub },
+            { createdById: request.user.sub },
+          ],
+        },
+        include: {
+          assignment: { select: { id: true, title: true } },
+          createdBy: { select: { id: true, displayName: true } },
+        },
+        orderBy: { createdAt: "desc" },
       });
     },
   );
