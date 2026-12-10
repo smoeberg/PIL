@@ -37,7 +37,7 @@ Ankere gemmes som JSON med et eksplicit `formatVersion`-felt og følgende strukt
 | `hand` | `"RH"` \| `"LH"` \| `"both"` \| null | Kun vejledende – noder skal ikke filtreres efter hånd, det styrer øveplanens formulering. |
 | `voice` | int \| null | Stemmenummer fra MusicXML, når relevant. |
 
-**Opløsningsregel:** Et anker opløses mod Lag 2 (den normaliserede musikalske model). Kan ankeret ikke opløses (takten findes ikke, slakpositionen overskrider takten), degraderes brugeroplevelsen kontrolleret: øvetrinnet vises uden node-markering, og læreren kan rette ankeret. Der gættes aldrig.
+**Opløsningsregel:** Et anker opløses mod Lag 2 (den normaliserede musikalske model). Kan ankeret ikke opløses (takten findes ikke, slagpositionen overskrider takten), degraderes brugeroplevelsen kontrolleret: øvetrinnet vises uden node-markering, og læreren kan rette ankeret. Der gættes aldrig.
 
 **PDF-fallback:** PDF-import med visuelt overlay (inden OMR-kvalitetstærsklen er opnået) bruger et separat anker-format med visuelle koordinater (`kind: "pdf-overlay"`, side og position). Visuelle ankre kan ikke konverteres til musikalske ankre automatisk og markeres som lave-evne-data.
 
