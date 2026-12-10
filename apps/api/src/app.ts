@@ -1,14 +1,29 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import cors from "@fastify/cors";
+import fastifyJwt from "@fastify/jwt";
 import { frameworkDescription, Prisma, PrismaClient } from "@pil/database";
 
 export type BuildServerOptions = {
   prisma?: PrismaClient;
+  jwtSecret?: string;
 };
+
+declare module "@fastify/jwt" {
+  interface FastifyJWT {
+    payload: { sub: string; displayName?: string | null };
+    user: { sub: string; displayName?: string | null };
+  }
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}
 
 type CreateAssignmentBody = {
   relationshipId: string;
   pieceVersionId: string;
-  createdById: string;
   title: string;
   instructions?: string;
   dueAt?: string;
@@ -25,13 +40,8 @@ type CreateAssignmentBody = {
   }[];
 };
 
-type ListAssignmentsQuery = {
-  relationshipId?: string;
-};
-
 type CreateSessionBody = {
   assignmentId: string;
-  studentId: string;
 };
 
 type UpdateSessionBody = {
@@ -44,17 +54,20 @@ type UpdateProgressBody = {
   completed?: boolean;
 };
 
+type DevLoginBody = {
+  email: string;
+};
+
 const uuid = { type: "string", format: "uuid" } as const;
 
 const createAssignmentSchema = {
   body: {
     type: "object",
-    required: ["relationshipId", "pieceVersionId", "createdById", "title"],
+    required: ["relationshipId", "pieceVersionId", "title"],
     additionalProperties: false,
     properties: {
       relationshipId: uuid,
       pieceVersionId: uuid,
-      createdById: uuid,
       title: { type: "string", minLength: 1, maxLength: 200 },
       instructions: { type: "string", maxLength: 2000 },
       dueAt: { type: "string", format: "date-time" },
@@ -91,20 +104,12 @@ const createAssignmentSchema = {
   },
 } as const;
 
-const listAssignmentsSchema = {
-  querystring: {
-    type: "object",
-    additionalProperties: false,
-    properties: { relationshipId: uuid },
-  },
-} as const;
-
 const createSessionSchema = {
   body: {
     type: "object",
-    required: ["assignmentId", "studentId"],
+    required: ["assignmentId"],
     additionalProperties: false,
-    properties: { assignmentId: uuid, studentId: uuid },
+    properties: { assignmentId: uuid },
   },
 } as const;
 
@@ -132,15 +137,57 @@ const updateProgressSchema = {
   },
 } as const;
 
-export function buildServer(options: BuildServerOptions = {}) {
+const devLoginSchema = {
+  body: {
+    type: "object",
+    required: ["email"],
+    additionalProperties: false,
+    properties: { email: { type: "string", format: "email", maxLength: 200 } },
+  },
+} as const;
+
+export async function buildServer(options: BuildServerOptions = {}) {
   const prisma = options.prisma ?? new PrismaClient();
+  const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET ?? "pil-dev-secret-change-me";
+  const devLoginEnabled = process.env.DEV_LOGIN_ENABLED !== "false" && process.env.NODE_ENV !== "production";
+
   const app = Fastify({ logger: true });
+
+  await app.register(cors, {
+    origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
+    credentials: true,
+  });
+  await app.register(fastifyJwt, { secret: jwtSecret });
 
   app.addHook("onClose", async () => {
     await prisma.$disconnect();
   });
 
+  app.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      return reply.code(401).send({ error: "Missing or invalid token." });
+    }
+  });
+
   app.get("/health", async () => ({ status: "ok", service: "pil-api" }));
+
+  app.post("/auth/dev-login", { schema: devLoginSchema }, async (request, reply) => {
+    if (!devLoginEnabled) {
+      return reply.code(404).send({ error: "Dev login is disabled." });
+    }
+    const body = request.body as DevLoginBody;
+    const user = await prisma.user.findFirst({
+      where: { email: body.email },
+      select: { id: true, displayName: true, email: true },
+    });
+    if (!user) {
+      return reply.code(404).send({ error: "No user with that email." });
+    }
+    const token = app.jwt.sign({ sub: user.id, displayName: user.displayName });
+    return { token, user };
+  });
 
   // Pils internal learning framework; not an official EPTA syllabus or certification.
   app.get("/levels", async () => {
@@ -180,9 +227,53 @@ export function buildServer(options: BuildServerOptions = {}) {
     };
   });
 
+  app.get(
+    "/me",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const user = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { id: true, displayName: true, email: true },
+      });
+      if (!user) {
+        return reply.code(404).send({ error: "User not found." });
+      }
+      const relationships = await prisma.teachingRelationship.findMany({
+        where: {
+          status: "ACTIVE",
+          OR: [{ teacherId: user.id }, { studentId: user.id }],
+        },
+        include: {
+          teacher: { select: { id: true, displayName: true } },
+          student: { select: { id: true, displayName: true } },
+        },
+      });
+      return {
+        user,
+        teacherOf: relationships
+          .filter((link) => link.teacherId === user.id)
+          .map((link) => ({ relationshipId: link.id, student: link.student })),
+        studentOf: relationships
+          .filter((link) => link.studentId === user.id)
+          .map((link) => ({ relationshipId: link.id, teacher: link.teacher })),
+      };
+    },
+  );
+
+  app.get(
+    "/pieces",
+    { preHandler: [app.authenticate] },
+    async () => {
+      return prisma.piece.findMany({
+        include: { versions: { orderBy: { version: "asc" } } },
+        orderBy: { createdAt: "asc" },
+      });
+    },
+  );
+
   app.post(
     "/assignments",
-    { schema: createAssignmentSchema },
+    { preHandler: [app.authenticate], schema: createAssignmentSchema },
     async (request, reply) => {
       const body = request.body as CreateAssignmentBody;
 
@@ -191,6 +282,9 @@ export function buildServer(options: BuildServerOptions = {}) {
       });
       if (!relationship) {
         return reply.code(404).send({ error: "Teaching relationship not found." });
+      }
+      if (relationship.teacherId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the assigned teacher can create assignments." });
       }
       if (relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
@@ -203,16 +297,11 @@ export function buildServer(options: BuildServerOptions = {}) {
         return reply.code(404).send({ error: "Piece version not found." });
       }
 
-      const creator = await prisma.user.findUnique({ where: { id: body.createdById } });
-      if (!creator) {
-        return reply.code(404).send({ error: "Creating user not found." });
-      }
-
       const assignment = await prisma.assignment.create({
         data: {
           relationshipId: body.relationshipId,
           pieceVersionId: body.pieceVersionId,
-          createdById: body.createdById,
+          createdById: request.user.sub,
           title: body.title,
           instructions: body.instructions,
           dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
@@ -241,7 +330,7 @@ export function buildServer(options: BuildServerOptions = {}) {
 
       await prisma.auditEvent.create({
         data: {
-          actorId: body.createdById,
+          actorId: request.user.sub,
           action: "assignment.created",
           resource: "Assignment",
           resourceId: assignment.id,
@@ -252,14 +341,17 @@ export function buildServer(options: BuildServerOptions = {}) {
     },
   );
 
-  app.get<{ Querystring: ListAssignmentsQuery }>(
+  app.get(
     "/assignments",
-    { schema: listAssignmentsSchema },
+    { preHandler: [app.authenticate] },
     async (request) => {
       return prisma.assignment.findMany({
-        where: request.query.relationshipId
-          ? { relationshipId: request.query.relationshipId }
-          : undefined,
+        where: {
+          OR: [
+            { relationship: { teacherId: request.user.sub } },
+            { relationship: { studentId: request.user.sub } },
+          ],
+        },
         include: {
           pieceVersion: { include: { piece: true } },
           passages: true,
@@ -270,24 +362,35 @@ export function buildServer(options: BuildServerOptions = {}) {
     },
   );
 
-  app.get<{ Params: { id: string } }>("/assignments/:id", async (request, reply) => {
-    const assignment = await prisma.assignment.findUnique({
-      where: { id: request.params.id },
-      include: {
-        pieceVersion: { include: { piece: true } },
-        passages: true,
-        steps: { orderBy: { position: "asc" } },
-      },
-    });
-    if (!assignment) {
-      return reply.code(404).send({ error: "Assignment not found." });
-    }
-    return assignment;
-  });
+  app.get<{ Params: { id: string } }>(
+    "/assignments/:id",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const assignment = await prisma.assignment.findUnique({
+        where: { id: request.params.id },
+        include: {
+          relationship: true,
+          pieceVersion: { include: { piece: true } },
+          passages: true,
+          steps: { orderBy: { position: "asc" } },
+        },
+      });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (
+        assignment.relationship.teacherId !== request.user.sub &&
+        assignment.relationship.studentId !== request.user.sub
+      ) {
+        return reply.code(403).send({ error: "You are not part of this assignment." });
+      }
+      return assignment;
+    },
+  );
 
   app.post(
     "/practice-sessions",
-    { schema: createSessionSchema },
+    { preHandler: [app.authenticate], schema: createSessionSchema },
     async (request, reply) => {
       const body = request.body as CreateSessionBody;
 
@@ -298,34 +401,32 @@ export function buildServer(options: BuildServerOptions = {}) {
       if (!assignment) {
         return reply.code(404).send({ error: "Assignment not found." });
       }
-      if (assignment.relationship.studentId !== body.studentId) {
-        return reply.code(403).send({ error: "Student is not part of this assignment." });
+      if (assignment.relationship.studentId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the assigned student can start a practice session." });
       }
 
       const session = await prisma.practiceSession.create({
-        data: { assignmentId: body.assignmentId, studentId: body.studentId },
+        data: { assignmentId: body.assignmentId, studentId: request.user.sub },
       });
       return reply.code(201).send(session);
     },
   );
 
-  app.get<{ Querystring: { studentId?: string } }>(
+  app.get(
     "/practice-sessions",
-    {
-      schema: {
-        querystring: {
-          type: "object",
-          additionalProperties: false,
-          properties: { studentId: uuid },
-        },
-      },
-    },
+    { preHandler: [app.authenticate] },
     async (request) => {
       return prisma.practiceSession.findMany({
-        where: request.query.studentId
-          ? { studentId: request.query.studentId }
-          : undefined,
-        include: { progress: true, assignment: { include: { steps: { orderBy: { position: "asc" } } } } },
+        where: {
+          OR: [
+            { studentId: request.user.sub },
+            { assignment: { relationship: { teacherId: request.user.sub } } },
+          ],
+        },
+        include: {
+          progress: true,
+          assignment: { include: { steps: { orderBy: { position: "asc" } } } },
+        },
         orderBy: { startedAt: "desc" },
       });
     },
@@ -333,7 +434,7 @@ export function buildServer(options: BuildServerOptions = {}) {
 
   app.patch<{ Params: { id: string } }>(
     "/practice-sessions/:id",
-    { schema: updateSessionSchema },
+    { preHandler: [app.authenticate], schema: updateSessionSchema },
     async (request, reply) => {
       const body = request.body as UpdateSessionBody;
       const existing = await prisma.practiceSession.findUnique({
@@ -341,6 +442,9 @@ export function buildServer(options: BuildServerOptions = {}) {
       });
       if (!existing) {
         return reply.code(404).send({ error: "Practice session not found." });
+      }
+      if (existing.studentId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the session's student can update it." });
       }
       return prisma.practiceSession.update({
         where: { id: request.params.id },
@@ -354,7 +458,7 @@ export function buildServer(options: BuildServerOptions = {}) {
 
   app.put<{ Params: { id: string } }>(
     "/practice-sessions/:id/progress",
-    { schema: updateProgressSchema },
+    { preHandler: [app.authenticate], schema: updateProgressSchema },
     async (request, reply) => {
       const body = request.body as UpdateProgressBody;
       const completed = body.completed ?? true;
@@ -364,6 +468,9 @@ export function buildServer(options: BuildServerOptions = {}) {
       });
       if (!session) {
         return reply.code(404).send({ error: "Practice session not found." });
+      }
+      if (session.studentId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the session's student can update progress." });
       }
 
       const step = await prisma.practiceStep.findUnique({ where: { id: body.stepId } });

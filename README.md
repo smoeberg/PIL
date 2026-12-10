@@ -52,10 +52,11 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 ## Første webprototype
 
 Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
-- `/teacher` – lærerens arbejdsplads med elevoversigt, fokusområder og en lokal lektiekladde.
-- `/student` – elevens øverum med dagens opgaver, niveauprogression og refleksion.
+- `/login` – dev-login med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Dev-login deaktiveres automatisk i produktion og erstattes senere af Uni-Login.
+- `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog og lektier hentet fra og oprettet i API'et.
+- `/student` – elevens øverum med dagens opgaver og egne lektier fra API'et.
 
-Visningerne bruger bevidst eksempeldata og lokal komponenttilstand. Lærerportalen henter otte-trins niveaukataloget fra API'et. Login, rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
+Visningerne bruger delvist eksempeldata og lokal komponenttilstand. Login (dev-login med JWT), API-/databasepersistens for lektier og niveaukatalog samt CORS er forbundet. Rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
 
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
@@ -98,4 +99,4 @@ Elevportal: `http://localhost:3000/student`
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 
 ## Projektstatus
-Repositoryet indeholder et teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. API'et persisterer nu i PostgreSQL via Prisma med migrationer og seed. Niveaukataloget serveres fra databasen via `GET /levels` og `GET /levels/:level`. Lektier og øvesessioner kan oprettes og læses via `/assignments` og `/practice-sessions` (inkl. trinstatus og refleksion), og webklienten henter niveaukataloget fra API'et. Login/autorisation, rigtige noder, reference-lyd, optagelser, Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.
+Repositoryet indeholder et teknisk skelet, et arkitekturgrundlag og en første webprototype af lærer- og elevoplevelsen. API'et persisterer i PostgreSQL via Prisma med migrationer og seed, har dev-login med JWT, CORS og rollebaseret autorisation via undervisningsrelationer, og serverer niveaukatalog (`GET /levels`), lektier (`/assignments`), øvesessioner (`/practice-sessions`), profil (`GET /me`) og stykker (`GET /pieces`). Webklienten logger ind, henter niveaukatalog og lektier og opretter lektier i databasen. Uni-Login, rigtige noder, reference-lyd, optagelser, Muse, Mistral, lydlagring, empirisk læring og eksterne integrationer er endnu ikke implementeret. Tekniske, juridiske, licensmæssige og pædagogiske forhold skal valideres før pilot og produktionsbrug.

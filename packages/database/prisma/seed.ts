@@ -52,13 +52,13 @@ async function seedLevels() {
 async function seedDemoData() {
   await prisma.user.upsert({
     where: { id: demoIds.teacher },
-    update: { displayName: "Maria Lorenzen" },
+    update: { displayName: "Maria Lorenzen", email: "maria@example.test" },
     create: { id: demoIds.teacher, displayName: "Maria Lorenzen", email: "maria@example.test" },
   });
 
   await prisma.user.upsert({
     where: { id: demoIds.student },
-    update: { displayName: "Alma Jensen" },
+    update: { displayName: "Alma Jensen", email: "alma@example.test" },
     create: { id: demoIds.student, displayName: "Alma Jensen", email: "alma@example.test" },
   });
 
