@@ -30,6 +30,7 @@ declare module "fastify" {
 type CreateAssignmentBody = {
   relationshipId: string;
   pieceVersionId: string;
+  levelGoalId?: string;
   title: string;
   instructions?: string;
   dueAt?: string;
@@ -165,6 +166,7 @@ const createAssignmentSchema = {
     properties: {
       relationshipId: uuid,
       pieceVersionId: uuid,
+      levelGoalId: uuid,
       title: { type: "string", minLength: 1, maxLength: 200 },
       instructions: { type: "string", maxLength: 2000 },
       dueAt: { type: "string", format: "date-time" },
@@ -309,6 +311,7 @@ const updateAssignmentSchema = {
       title: { type: "string", minLength: 1, maxLength: 200 },
       instructions: { type: ["string", "null"], maxLength: 2000 },
       dueAt: { type: ["string", "null"], format: "date-time" },
+      levelGoalId: { type: ["string", "null"], format: "uuid" },
     },
   },
 } as const;
@@ -817,10 +820,30 @@ export async function buildServer(options: BuildServerOptions = {}) {
         return reply.code(404).send({ error: "Piece version not found." });
       }
 
+      if (body.levelGoalId) {
+        const goal = await prisma.levelGoal.findUnique({
+          where: { id: body.levelGoalId },
+          include: { area: { select: { levelId: true } } },
+        });
+        if (!goal) {
+          return reply.code(404).send({ error: "Level goal not found." });
+        }
+        const profile = await prisma.studentLevelProfile.findUnique({
+          where: { relationshipId: body.relationshipId },
+        });
+        if (!profile) {
+          return reply.code(409).send({ error: "The student has no progression profile yet." });
+        }
+        if (goal.area.levelId !== profile.currentLevelId && goal.area.levelId !== profile.targetLevelId) {
+          return reply.code(409).send({ error: "Level goal is not within the student's current or target level." });
+        }
+      }
+
       const assignment = await prisma.assignment.create({
         data: {
           relationshipId: body.relationshipId,
           pieceVersionId: body.pieceVersionId,
+          levelGoalId: body.levelGoalId,
           createdById: request.user.sub,
           title: body.title,
           instructions: body.instructions,
@@ -845,6 +868,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
         include: {
           passages: true,
           steps: { orderBy: { position: "asc" } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
         },
       });
 
@@ -874,6 +898,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
         },
         include: {
           pieceVersion: { include: { piece: true } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
           passages: true,
           steps: { orderBy: { position: "asc" } },
         },
@@ -891,6 +916,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
         include: {
           relationship: true,
           pieceVersion: { include: { piece: true } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
           passages: true,
           steps: { orderBy: { position: "asc" } },
         },
@@ -915,7 +941,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     "/assignments/:id",
     { preHandler: [app.authenticate], schema: { ...updateAssignmentSchema, params: idParams } },
     async (request, reply) => {
-      const body = request.body as { title?: string; instructions?: string | null; dueAt?: string | null };
+      const body = request.body as { title?: string; instructions?: string | null; dueAt?: string | null; levelGoalId?: string | null };
       const assignment = await prisma.assignment.findUnique({
         where: { id: request.params.id },
         include: { relationship: true },
@@ -929,16 +955,36 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (assignment.relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
+      if (body.levelGoalId) {
+        const goal = await prisma.levelGoal.findUnique({
+          where: { id: body.levelGoalId },
+          include: { area: { select: { levelId: true } } },
+        });
+        if (!goal) {
+          return reply.code(404).send({ error: "Level goal not found." });
+        }
+        const profile = await prisma.studentLevelProfile.findUnique({
+          where: { relationshipId: assignment.relationshipId },
+        });
+        if (!profile) {
+          return reply.code(409).send({ error: "The student has no progression profile yet." });
+        }
+        if (goal.area.levelId !== profile.currentLevelId && goal.area.levelId !== profile.targetLevelId) {
+          return reply.code(409).send({ error: "Level goal is not within the student's current or target level." });
+        }
+      }
       const updated = await prisma.assignment.update({
         where: { id: assignment.id },
         data: {
           title: body.title,
           instructions: body.instructions,
           dueAt: body.dueAt === undefined ? undefined : body.dueAt === null ? null : new Date(body.dueAt),
+          levelGoalId: body.levelGoalId,
         },
         include: {
           relationship: true,
           pieceVersion: { include: { piece: true } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
           passages: true,
           steps: { orderBy: { position: "asc" } },
         },

@@ -17,6 +17,7 @@ export type Assignment = {
   title: string;
   instructions: string | null;
   pieceVersion: { piece: { title: string; composer: string | null } };
+  levelGoal: { id: string; code: string; title: string; area: { id: string; code: string; title: string } } | null;
   steps: { id: string; position: number; title: string; instruction: string | null }[];
 };
 

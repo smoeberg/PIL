@@ -225,12 +225,16 @@ model Assignment {
   relationship   TeachingRelationship @relation(fields: [relationshipId], references: [id])
   pieceVersion   PieceVersion         @relation(fields: [pieceVersionId], references: [id])
   createdBy      User                 @relation("AssignmentCreator", fields: [createdById], references: [id])
+  levelGoalId    String?              @db.Uuid
+  levelGoal      LevelGoal?           @relation(fields: [levelGoalId], references: [id], onDelete: SetNull)
   passages       AssignmentPassage[]
   steps          PracticeStep[]
   sessions       PracticeSession[]
   notes          StudentNote[]
   audioAssets    AudioAsset[]
   feedback       Feedback[]
+
+  @@index([levelGoalId])
 }
 
 model AssignmentPassage {
@@ -316,6 +320,7 @@ model LevelGoal {
   description String?
   position    Int
   area        LevelArea                 @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
   progress    StudentAreaProgress[]
   evidence    ProgressEvidence[]
   assessments AiProgressAssessment[]

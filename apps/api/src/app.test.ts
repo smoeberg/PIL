@@ -1825,3 +1825,75 @@ test("feedback drafts can be edited, published and deleted", async () => {
   assert.equal(deleteShared.statusCode, 409);
   await app.close();
 });
+
+test("assignments can be linked to a level goal from the student's current or target level", async () => {
+  const { prisma, state } = setupFake();
+  const level1Id = "00000000-0000-4000-8000-000000000001";
+  const level2Id = "00000000-0000-4000-8000-000000000002";
+  const level3Id = "00000000-0000-4000-8000-000000000003";
+  const areaId = "00000000-0000-4000-8000-000000000101";
+  state.profiles["99999999-9999-4999-8999-999999999999"] = {
+    id: "99999999-9999-4999-8999-999999999999",
+    relationshipId: ids.relationship,
+    currentLevelId: level1Id,
+    targetLevelId: level2Id,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  state.levelGoals["77777777-7777-4777-8777-777777777701"] = {
+    id: "77777777-7777-4777-8777-777777777701",
+    code: "SK1",
+    title: "Spille C-dur skala",
+    areaId,
+    area: { id: areaId, code: "SCALES_TECHNIQUE", title: "Skalaer & teknik", levelId: level1Id },
+  };
+  state.levelGoals["77777777-7777-4777-8777-777777777703"] = {
+    id: "77777777-7777-4777-8777-777777777703",
+    code: "SK3",
+    title: "Spille a-mol skala",
+    areaId,
+    area: { id: areaId, code: "SCALES_TECHNIQUE", title: "Skalaer & teknik", levelId: level3Id },
+  };
+
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+
+  const missing = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, levelGoalId: "66666666-6666-4666-8666-666666666666", title: "Ukendt m\u00e5l", steps: [{ title: "Trin" }] },
+  });
+  assert.equal(missing.statusCode, 404);
+
+  const wrongLevel = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, levelGoalId: "77777777-7777-4777-8777-777777777703", title: "Forkert niveau", steps: [{ title: "Trin" }] },
+  });
+  assert.equal(wrongLevel.statusCode, 409);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, levelGoalId: "77777777-7777-4777-8777-777777777701", title: "Skalalektie", steps: [{ title: "Trin" }] },
+  });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.json().levelGoal.title, "Spille C-dur skala");
+  const assignmentId = created.json().id as string;
+
+  const list = await app.inject({ method: "GET", url: "/assignments", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.ok(list.json().some((row: { id: string; levelGoal: { title: string } | null }) => row.id === assignmentId && row.levelGoal?.title === "Spille C-dur skala"));
+
+  const cleared = await app.inject({
+    method: "PATCH",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { levelGoalId: null },
+  });
+  assert.equal(cleared.statusCode, 200);
+  assert.equal(cleared.json().levelGoal, null);
+  await app.close();
+});
