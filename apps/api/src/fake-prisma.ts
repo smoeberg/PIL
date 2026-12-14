@@ -161,6 +161,17 @@ export function createFakePrisma() {
   const empiricalEvents: EmpiricalEventRow[] = [];
   const feedback: FeedbackRow[] = [];
 
+  const assertSingleActiveTeacher = (studentId: string, exceptId: string) => {
+    const clash = Object.values(relationships).some(
+      (link) => link.studentId === studentId && link.status === "ACTIVE" && link.id !== exceptId,
+    );
+    if (clash) {
+      const error = new Error("Unique constraint failed on the fields: (`TeachingRelationship_one_active_per_student`)") as Error & { code: string };
+      error.code = "P2002";
+      throw error;
+    }
+  };
+
   const assignmentIncludes = (row: AssignmentRow) => ({
     ...row,
     levelGoal: row.levelGoalId ? levelGoals[row.levelGoalId] ?? null : null,
@@ -251,6 +262,7 @@ export function createFakePrisma() {
           startsAt: null,
           endsAt: null,
         };
+        if (row.status === "ACTIVE") assertSingleActiveTeacher(row.studentId, row.id);
         relationships[row.id] = row;
         return {
           ...row,
@@ -262,6 +274,7 @@ export function createFakePrisma() {
         const row = relationships[where.id];
         if (!row) throw new Error("Record not found");
         if (data.status !== undefined) row.status = data.status;
+        if (row.status === "ACTIVE") assertSingleActiveTeacher(row.studentId, row.id);
         if (data.startsAt !== undefined) row.startsAt = data.startsAt;
         if (data.endsAt !== undefined) row.endsAt = data.endsAt;
         return {

@@ -320,6 +320,56 @@ test("teachers invite students and the relationship lifecycle is enforced", asyn
   await app.close();
 });
 
+test("a student can only have one active teacher", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const secondTeacherToken = await login(app, emails.outsider);
+  const studentToken = await login(app, emails.student);
+
+  const blockedInvite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${secondTeacherToken}` },
+    payload: { studentEmail: emails.student },
+  });
+  assert.equal(blockedInvite.statusCode, 409);
+
+  const ended = await app.inject({
+    method: "POST",
+    url: `/relationships/${ids.relationship}/end`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+
+  const invited = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${secondTeacherToken}` },
+    payload: { studentEmail: emails.student },
+  });
+  assert.equal(invited.statusCode, 201);
+  const secondRelationshipId = invited.json().id as string;
+
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${secondRelationshipId}/accept`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().status, "ACTIVE");
+
+  const blockedAgain = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: emails.student },
+  });
+  assert.equal(blockedAgain.statusCode, 409);
+
+  await app.close();
+});
+
 test("accepting an invitation creates a progression profile the teacher can retarget", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });

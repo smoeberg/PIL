@@ -166,6 +166,8 @@ model Membership {
 }
 
 model TeachingRelationship {
+  // Højst én aktiv relation pr. elev håndhæves af et delvist unikt indeks i
+  // migration 20261215130000_single_active_teacher (kan ikke udtrykkes her).
   id             String               @id @default(uuid()) @db.Uuid
   teacherId      String               @db.Uuid
   studentId      String               @db.Uuid
