@@ -380,6 +380,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
   const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
   const audioStorage = options.audioStorage ?? createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
+  const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
 
   const app = Fastify({ logger: true });
 
@@ -410,7 +411,57 @@ export async function buildServer(options: BuildServerOptions = {}) {
     } catch {
       return reply.code(401).send({ error: "Missing or invalid token." });
     }
+    const user = await prisma.user.findUnique({
+      where: { id: request.user.sub },
+      select: { status: true },
+    });
+    if (!user || user.status !== "ACTIVE") {
+      return reply.code(401).send({ error: "Missing or invalid token." });
+    }
   });
+
+  app.delete(
+    "/me",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (!user || user.status !== "ACTIVE") {
+        return reply.code(404).send({ error: "User not found." });
+      }
+
+      const ownAssets = await prisma.audioAsset.findMany({
+        where: { uploaderId: userId },
+        select: { id: true, storageKey: true },
+      });
+
+      await prisma.$transaction(async (tx) => {
+        const now = new Date();
+        await tx.teachingRelationship.updateMany({
+          where: { status: "ACTIVE", OR: [{ teacherId: userId }, { studentId: userId }] },
+          data: { status: "ENDED", endsAt: now },
+        });
+        await tx.audioAsset.deleteMany({ where: { uploaderId: userId } });
+        await tx.empiricalEvent.deleteMany({ where: { studentRef: userId } });
+        await tx.studentNote.deleteMany({ where: { studentId: userId } });
+        await tx.user.update({
+          where: { id: userId },
+          data: { status: "DELETED", displayName: null, email: null },
+        });
+        await tx.auditEvent.create({
+          data: { actorId: userId, action: "user.deleted", resource: "User", resourceId: userId },
+        });
+      });
+
+      for (const asset of ownAssets) {
+        if (asset.storageKey) {
+          await audioStorage.remove(asset.storageKey);
+        }
+      }
+
+      return reply.code(200).send({ status: "DELETED" });
+    },
+  );
 
   app.get("/health", async () => ({ status: "ok", service: "pil-api" }));
 
@@ -426,7 +477,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     }
     const body = request.body as DevLoginBody;
     const user = await prisma.user.findFirst({
-      where: { email: body.email },
+      where: { email: body.email, status: "ACTIVE" },
       select: { id: true, displayName: true, email: true },
     });
     if (!user) {
@@ -1381,6 +1432,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
           provenance: body.provenance,
           rightsStatus: body.rightsStatus,
           sharingScope: body.sharingScope,
+          retentionUntil: new Date(Date.now() + audioRetentionDays * 24 * 60 * 60 * 1000),
         },
       });
       await prisma.auditEvent.create({

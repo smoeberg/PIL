@@ -1963,3 +1963,100 @@ test("assignments can be linked to a level goal from the student's current or ta
   assert.equal(cleared.json().levelGoal, null);
   await app.close();
 });
+
+test("a user can delete their own account", async () => {
+  const { prisma, state } = setupFake();
+  const { storage, files } = memoryStorage();
+  files.set("11111111-1111-4111-8111-000000000001", Buffer.from("elev-lyd"));
+  files.set("11111111-1111-4111-8111-000000000002", Buffer.from("underviser-lyd"));
+  const now = new Date("2026-12-14T09:00:00Z");
+  state.notes.push({
+    id: "99999999-9999-4999-8999-999999999991",
+    studentId: ids.student,
+    assignmentId: null,
+    anchor: null,
+    content: "Elevens note",
+    createdAt: now,
+    updatedAt: now,
+  });
+  state.audioAssets.push(
+    {
+      id: "99999999-9999-4999-8999-999999999992",
+      kind: "PRACTICE",
+      uploaderId: ids.student,
+      assignmentId: null,
+      pieceVersionId: null,
+      anchor: null,
+      format: "audio/webm",
+      durationSec: 30,
+      checksum: null,
+      storageKey: "11111111-1111-4111-8111-000000000001",
+      provenance: null,
+      rightsStatus: "OWN",
+      sharingScope: "PRIVATE",
+      retentionUntil: new Date("2027-03-14T09:00:00Z"),
+      createdAt: now,
+    },
+    {
+      id: "99999999-9999-4999-8999-999999999993",
+      kind: "REFERENCE",
+      uploaderId: ids.teacher,
+      assignmentId: null,
+      pieceVersionId: null,
+      anchor: null,
+      format: "audio/mpeg",
+      durationSec: 45,
+      checksum: null,
+      storageKey: "11111111-1111-4111-8111-000000000002",
+      provenance: null,
+      rightsStatus: "OWN",
+      sharingScope: "SHARED",
+      retentionUntil: new Date("2027-03-14T09:00:00Z"),
+      createdAt: now,
+    },
+  );
+  state.empiricalEvents.push({
+    id: "99999999-9999-4999-8999-999999999994",
+    studentRef: ids.student,
+    action: "practice.session_started",
+    context: null,
+    sourceRef: null,
+    occurredAt: now,
+    interpretationId: null,
+    createdAt: now,
+  });
+
+  const app = await buildServer({ prisma, audioStorage: storage });
+  const token = await login(app, emails.student);
+
+  const deleted = await app.inject({ method: "DELETE", url: "/me", headers: { authorization: `Bearer ${token}` } });
+  assert.equal(deleted.statusCode, 200);
+  assert.equal(deleted.json().status, "DELETED");
+
+  const user = state.users[ids.student];
+  assert.equal(user.status, "DELETED");
+  assert.equal(user.displayName, null);
+  assert.equal(user.email, null);
+
+  assert.equal(state.relationships[ids.relationship].status, "ENDED");
+  assert.ok(state.relationships[ids.relationship].endsAt);
+
+  assert.equal(state.notes.length, 0);
+  assert.equal(state.empiricalEvents.length, 0);
+  assert.deepEqual(state.audioAssets.map((asset) => asset.uploaderId), [ids.teacher]);
+  assert.equal(files.has("11111111-1111-4111-8111-000000000001"), false);
+  assert.equal(files.has("11111111-1111-4111-8111-000000000002"), true);
+
+  assert.ok(state.auditEvents.some((event) => event.action === "user.deleted" && event.actorId === ids.student));
+
+  const oldToken = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${token}` } });
+  assert.equal(oldToken.statusCode, 401);
+
+  const relogin = await app.inject({ method: "POST", url: "/auth/dev-login", payload: { email: emails.student } });
+  assert.equal(relogin.statusCode, 404);
+
+  const teacherToken = await login(app, emails.teacher);
+  const me = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(me.statusCode, 200);
+  await app.close();
+});
