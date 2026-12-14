@@ -532,6 +532,13 @@ export async function buildServer(options: BuildServerOptions = {}) {
           .send({ error: existing.status === "ACTIVE" ? "An active relationship already exists." : "An invitation is already pending." });
       }
 
+      const studentActive = await prisma.teachingRelationship.findFirst({
+        where: { studentId: student.id, status: "ACTIVE" },
+      });
+      if (studentActive) {
+        return reply.code(409).send({ error: "The student already has an active teacher." });
+      }
+
       const relationship = await prisma.teachingRelationship.create({
         data: { teacherId: request.user.sub, studentId: student.id, status: "PENDING" },
         include: {
@@ -605,14 +612,28 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (link.status !== "PENDING") {
         return reply.code(409).send({ error: "This invitation is no longer pending." });
       }
-      const updated = await prisma.teachingRelationship.update({
-        where: { id: link.id },
-        data: { status: "ACTIVE", startsAt: new Date() },
-        include: {
-          teacher: { select: { id: true, displayName: true, email: true } },
-          student: { select: { id: true, displayName: true, email: true } },
-        },
+      const active = await prisma.teachingRelationship.findFirst({
+        where: { studentId: link.studentId, status: "ACTIVE" },
       });
+      if (active) {
+        return reply.code(409).send({ error: "The student already has an active teacher." });
+      }
+      let updated;
+      try {
+        updated = await prisma.teachingRelationship.update({
+          where: { id: link.id },
+          data: { status: "ACTIVE", startsAt: new Date() },
+          include: {
+            teacher: { select: { id: true, displayName: true, email: true } },
+            student: { select: { id: true, displayName: true, email: true } },
+          },
+        });
+      } catch (error) {
+        if ((error as { code?: string }).code === "P2002") {
+          return reply.code(409).send({ error: "The student already has an active teacher." });
+        }
+        throw error;
+      }
       await prisma.auditEvent.create({
         data: {
           actorId: request.user.sub,

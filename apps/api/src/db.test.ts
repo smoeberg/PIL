@@ -414,6 +414,86 @@ test("relationship lifecycle works against a real database", async (t) => {
   await prisma.$disconnect();
 });
 
+test("a student can only have one active teacher against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+
+  const indexes = await prisma.$queryRaw<{ indexname: string }[]>`
+    SELECT indexname FROM pg_indexes
+    WHERE tablename = 'TeachingRelationship' AND indexname = 'TeachingRelationship_one_active_per_student'
+  `;
+  assert.equal(indexes.length, 1);
+
+  const secondTeacherId = "f6666666-f666-4f66-8f66-f66666666666";
+  const secondTeacherEmail = "teacher2@test.test";
+  await prisma.user.upsert({
+    where: { id: secondTeacherId },
+    update: { email: secondTeacherEmail },
+    create: { id: secondTeacherId, displayName: "Anden Testl\u00e6rer", email: secondTeacherEmail },
+  });
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const secondTeacherToken = await login(app, secondTeacherEmail);
+
+  const inviteEmail = `en-underviser-elev-${Date.now()}@test.test`;
+  const invited = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: inviteEmail },
+  });
+  assert.equal(invited.statusCode, 201);
+  const firstId = invited.json().id as string;
+
+  const studentToken = await login(app, inviteEmail);
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${firstId}/accept`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+
+  const blockedInvite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${secondTeacherToken}` },
+    payload: { studentEmail: inviteEmail },
+  });
+  assert.equal(blockedInvite.statusCode, 409);
+
+  const ended = await app.inject({
+    method: "POST",
+    url: `/relationships/${firstId}/end`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+
+  const secondInvite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${secondTeacherToken}` },
+    payload: { studentEmail: inviteEmail },
+  });
+  assert.equal(secondInvite.statusCode, 201);
+  const secondId = secondInvite.json().id as string;
+
+  const reaccepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${secondId}/accept`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(reaccepted.statusCode, 200);
+
+  await prisma.studentLevelProfile.deleteMany({ where: { relationshipId: { in: [firstId, secondId] } } });
+  await prisma.teachingRelationship.deleteMany({ where: { id: { in: [firstId, secondId] } } });
+  await prisma.user.delete({ where: { email: inviteEmail } });
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("piece creation and scoping work against a real database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");
