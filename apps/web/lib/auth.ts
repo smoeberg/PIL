@@ -83,6 +83,43 @@ export type PracticeSession = {
   studentId: string;
 };
 
+export type AudioAsset = {
+  id: string;
+  kind: "REFERENCE" | "STUDENT_RECORDING";
+  uploaderId: string;
+  assignmentId: string | null;
+  pieceVersionId: string | null;
+  anchor: unknown;
+  format: string;
+  durationSec: number | null;
+  checksum: string | null;
+  provenance: string | null;
+  rightsStatus: "UNKNOWN" | "OWN_WORK" | "LICENSED" | "THIRD_PARTY";
+  sharingScope: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
+  retentionUntil: string | null;
+  createdAt: string;
+  assignment: { id: string; title: string } | null;
+  pieceVersion: { id: string; version: number; piece: { id: string; title: string } } | null;
+};
+
+export type AnalysisJob = {
+  id: string;
+  audioAssetId: string;
+  engineName: string | null;
+  engineVersion: string | null;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  createdAt: string;
+};
+
+export type AudioAssetInput = {
+  kind: "REFERENCE" | "STUDENT_RECORDING";
+  assignmentId?: string;
+  format: string;
+  durationSec?: number;
+  provenance?: string;
+  sharingScope: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
+};
+
 export type TeacherDecisionInput = {
   decision: "APPROVE_GOAL" | "ADVANCE_LEVEL";
   goalId?: string;
@@ -191,5 +228,26 @@ export async function postFeedback(assignmentId: string, content: string): Promi
   return apiFetch<Feedback>(`/assignments/${assignmentId}/feedback`, {
     method: "POST",
     body: JSON.stringify({ content }),
+  });
+}
+
+export async function fetchAudioAssets(): Promise<AudioAsset[]> {
+  return apiFetch<AudioAsset[]>("/audio-assets");
+}
+
+export async function postAudioAsset(input: AudioAssetInput): Promise<AudioAsset> {
+  return apiFetch<AudioAsset>("/audio-assets", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function postAnalysisJob(
+  audioAssetId: string,
+  input: { engineName?: string; engineVersion?: string } = {},
+): Promise<AnalysisJob> {
+  return apiFetch<AnalysisJob>(`/audio-assets/${audioAssetId}/analysis-jobs`, {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }

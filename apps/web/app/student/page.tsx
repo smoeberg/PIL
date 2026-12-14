@@ -4,17 +4,34 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   apiFetch,
+  fetchAudioAssets,
   fetchFeedback,
   fetchNotes,
   fetchStudentProgression,
   getToken,
+  postAnalysisJob,
+  postAudioAsset,
   postNote,
+  type AnalysisJob,
   type Assignment,
+  type AudioAsset,
   type Feedback,
   type Me,
   type Note,
   type StudentProgression,
 } from "../../lib/auth";
+
+const audioKindLabels: Record<string, string> = {
+  REFERENCE: "Reference fra l\u00e6reren",
+  STUDENT_RECORDING: "Min optagelse",
+};
+
+const analysisStatusLabels: Record<string, string> = {
+  PENDING: "Analyse i k\u00f8",
+  RUNNING: "Analyse k\u00f8rer",
+  COMPLETED: "Analyse gennemf\u00f8rt",
+  FAILED: "Analyse fejlede",
+};
 
 const statusLabels: Record<string, string> = {
   NOT_STARTED: "Ikke påbegyndt",
@@ -38,6 +55,12 @@ export default function StudentPage(){
  const [notes,setNotes]=useState<Note[]>([]);
  const [noteText,setNoteText]=useState("");
  const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
+ const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
+ const [recordingAssignmentId,setRecordingAssignmentId]=useState("");
+ const [recordingFormat,setRecordingFormat]=useState("audio/webm");
+ const [recordingDuration,setRecordingDuration]=useState("");
+ const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
+ const [analysisJobs,setAnalysisJobs]=useState<AnalysisJob[]>([]);
 
  useEffect(()=>{
   if(!getToken())return;
@@ -48,10 +71,33 @@ export default function StudentPage(){
     fetchStudentProgression(data.user.id).then(setProgression).catch(()=>setProgression(null)),
     fetchNotes().then(setNotes).catch(()=>{}),
     fetchFeedback().then(setFeedbackList).catch(()=>{}),
+    fetchAudioAssets().then(setAudioAssets).catch(()=>{}),
    ]);
   }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
  },[]);
 
+ async function saveRecording(){
+  if(!recordingAssignmentId)return;
+  try{
+   const created=await postAudioAsset({
+    kind:"STUDENT_RECORDING",
+    assignmentId:recordingAssignmentId,
+    format:recordingFormat,
+    durationSec:recordingDuration?Number(recordingDuration):undefined,
+    sharingScope:recordingScope,
+   });
+   setAudioAssets(current=>[created,...current]);
+   setRecordingDuration("");
+   setApiNote("Optagelsen er registreret i databasen.");
+  }catch{setApiNote("Kunne ikke registrere optagelsen i API'et.");}
+ }
+ async function startAnalysis(asset:AudioAsset){
+  try{
+   const job=await postAnalysisJob(asset.id,{engineName:"Pil analyse"});
+   setAnalysisJobs(current=>[job,...current]);
+   setApiNote("Analysen er startet \u2013 den ligger i k\u00f8 hos Pils analysemotor.");
+  }catch{setApiNote("Kunne ikke starte analysen.");}
+ }
  async function saveNote(){
   if(!noteText.trim())return;
   try{
@@ -79,6 +125,27 @@ export default function StudentPage(){
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=><div className="task-card" key={a.id}><div className="task-content"><div className="task-title">{a.title}</div>{a.instructions&&<div className="task-desc">{a.instructions}</div>}<div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div></div></div>)}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
    </section>
+   {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registr\u00e9r dine \u00f8veoptagelser og lad Pils analyse kigge p\u00e5 dem.</p></div></div>
+    <form className="composer-form" onSubmit={e=>{e.preventDefault();void saveRecording()}}>
+     <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>V\u00e6lg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
+     <label>Format<select value={recordingFormat} onChange={e=>setRecordingFormat(e.target.value)}><option value="audio/webm">Webm-lyd</option><option value="audio/mpeg">MP3</option><option value="audio/wav">WAV</option></select></label>
+     <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Fx 90"/></label>
+     <label>Deling<select value={recordingScope} onChange={e=>setRecordingScope(e.target.value as "PRIVATE"|"TEACHER")}><option value="PRIVATE">Kun mig</option><option value="TEACHER">Del med min l\u00e6rer</option></select></label>
+     <button className="primary-small" type="submit" disabled={!recordingAssignmentId}>Registr\u00e9r optagelse</button>
+    </form>
+    {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
+     const job=analysisJobs.find(candidate=>candidate.audioAssetId===asset.id);
+     return <div className="goal-item" key={asset.id}>
+      <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` \u00b7 ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` \u00b7 ${asset.durationSec} sek`:""}</small></span>
+      <span>
+       {job&&<span className="mini-tag" style={{marginRight:8}}>{analysisStatusLabels[job.status]??job.status}</span>}
+       <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Kun mig":asset.sharingScope==="TEACHER"?"Delt med l\u00e6rer":"Delt p\u00e5 lektien"}</span>
+       {asset.kind==="STUDENT_RECORDING"&&!job&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse \u2197</button>}
+      </span>
+     </div>;
+    })}</div>:<p className="task-desc">Ingen optagelser endnu \u2013 registr\u00e9r din f\u00f8rste \u00f8veoptagelse her.</p>}
+    <p className="task-desc" style={{marginTop:10}}>Filerne ligger stadig i dit \u00f8verum \u2013 Pils API registrerer metadata, indtil rigtig lagring er tilsluttet.</p>
+   </section>}
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Dagens øveopgaver</div><div className="stat-value">{done}/{tasks.length}</div><div className="stat-foot">Gennemført</div></div>
     <div className="stat-card"><div className="stat-label">Denne uge</div><div className="stat-value">4</div><div className="stat-foot">Øvedage registreret</div></div>

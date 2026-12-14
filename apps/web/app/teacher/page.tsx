@@ -5,18 +5,26 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import LevelsOverview from "../levels-overview";
 import {
   apiFetch,
+  fetchAudioAssets,
   fetchFeedback,
   fetchTeacherProgression,
   getToken,
+  postAudioAsset,
   postFeedback,
   postTeacherDecision,
   type Assignment,
+  type AudioAsset,
   type Feedback,
   type Me,
   type Piece,
   type PracticeSession,
   type TeacherProgression,
 } from "../../lib/auth";
+
+const audioKindLabels: Record<string, string> = {
+  REFERENCE: "Reference",
+  STUDENT_RECORDING: "Elevens optagelse",
+};
 
 type Student = { name: string; initials: string; level: number; target: number; area: string; progress: number; status: "I god udvikling" | "Kræver opmærksomhed" | "Stabil"; last: string };
 const initialStudents: Student[] = [
@@ -45,6 +53,11 @@ export default function TeacherPage() {
   const [feedbackText,setFeedbackText]=useState("");
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
   const [sessions,setSessions]=useState<PracticeSession[]>([]);
+  const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
+  const [referenceAssignmentId,setReferenceAssignmentId]=useState("");
+  const [referenceFormat,setReferenceFormat]=useState("audio/mpeg");
+  const [referenceProvenance,setReferenceProvenance]=useState("");
+  const [referenceScope,setReferenceScope]=useState<"TEACHER"|"ASSIGNMENT">("ASSIGNMENT");
 
   const loadProgressions=useCallback(async (teacherMe: Me)=>{
     const entries=await Promise.all(teacherMe.teacherOf.map(async (link)=>{
@@ -69,6 +82,7 @@ export default function TeacherPage() {
     }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
     apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
     apiFetch<PracticeSession[]>("/practice-sessions").then(setSessions).catch(()=>{});
+    fetchAudioAssets().then(setAudioAssets).catch(()=>{});
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
   },[refresh]);
 
@@ -88,6 +102,22 @@ export default function TeacherPage() {
       setFeedbackText("");
       setApiNote("Feedbacken er delt med eleven.");
     }catch{setApiNote("Kunne ikke dele feedbacken.");}
+  }
+
+  async function addReferenceAudio(){
+    if(!referenceAssignmentId)return;
+    try{
+      const created=await postAudioAsset({
+        kind:"REFERENCE",
+        assignmentId:referenceAssignmentId,
+        format:referenceFormat,
+        provenance:referenceProvenance.trim()||undefined,
+        sharingScope:referenceScope,
+      });
+      setAudioAssets(current=>[created,...current]);
+      setReferenceProvenance("");
+      setApiNote("Reference-lyden er tilknyttet lektien.");
+    }catch{setApiNote("Kunne ikke tilknytte reference-lyden.");}
   }
 
   async function createAssignment(){
@@ -181,6 +211,40 @@ export default function TeacherPage() {
         </form>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
+      {me&&<section className="panel" id="lyd" style={{marginTop:16}}>
+        <div className="panel-head"><div><h2 className="panel-title">Lyd og optagelser</h2><p className="panel-hint">Tilknyt reference-lyd til lektier og følg elevens optagelser – gemt i databasen.</p></div></div>
+        {audioAssets.length>0?<div className="goal-list" style={{marginBottom:12}}>{audioAssets.map(asset=>
+          <div className="goal-item" key={asset.id}>
+            <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
+            <span className="mini-tag">{asset.sharingScope==="PRIVATE"?"Privat":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
+          </div>)}
+        </div>:<p className="task-desc">Ingen lyd registreret endnu.</p>}
+        <form className="composer-form" onSubmit={e=>{e.preventDefault();void addReferenceAudio()}}>
+          <label>Lektie
+            <select required value={referenceAssignmentId} onChange={e=>setReferenceAssignmentId(e.target.value)}>
+              <option value="" disabled>Vælg lektie</option>
+              {(apiAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
+            </select>
+          </label>
+          <label>Format
+            <select value={referenceFormat} onChange={e=>setReferenceFormat(e.target.value)}>
+              <option value="audio/mpeg">MP3</option>
+              <option value="audio/wav">WAV</option>
+              <option value="audio/webm">Webm-lyd</option>
+            </select>
+          </label>
+          <label>Kilde (proveniens)
+            <input value={referenceProvenance} onChange={e=>setReferenceProvenance(e.target.value)} placeholder="Fx egen indspilning eller udgiver"/>
+          </label>
+          <label>Deling
+            <select value={referenceScope} onChange={e=>setReferenceScope(e.target.value as "TEACHER"|"ASSIGNMENT")}>
+              <option value="ASSIGNMENT">Delt med eleven på lektien</option>
+              <option value="TEACHER">Kun for mig</option>
+            </select>
+          </label>
+          <button className="primary-small" type="submit" disabled={!referenceAssignmentId}>Tilknyt reference-lyd</button>
+        </form>
+      </section>}
       {me&&<section className="panel" id="progression">
         <div className="panel-head"><div><h2 className="panel-title">Progression og feedback</h2><p className="panel-hint">Godkend mål, flyt elever op og del feedback – alt sammen gemt i databasen.</p></div></div>
         {me.teacherOf.map(link=>{
