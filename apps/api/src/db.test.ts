@@ -246,6 +246,74 @@ test("endpoints work against a real database", async (t) => {
   assert.equal(advancedProfile?.currentLevelId, levelTwoId);
   assert.equal(advancedProfile?.targetLevelId, levelThreeId);
 
+  const note = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId, content: "Integrationstest-note", anchor: { measure: 2 } },
+  });
+  assert.equal(note.statusCode, 201);
+  const noteList = await app.inject({
+    method: "GET",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(noteList.statusCode, 200);
+  assert.ok(noteList.json().some((item: { id: string }) => item.id === note.json().id));
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {
+      kind: "STUDENT_RECORDING",
+      assignmentId,
+      pieceVersionId: ids.pieceVersion,
+      format: "audio/webm",
+      durationSec: 60,
+      sharingScope: "TEACHER",
+    },
+  });
+  assert.equal(recording.statusCode, 201);
+
+  const assetList = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(assetList.statusCode, 200);
+  assert.ok(assetList.json().some((item: { id: string }) => item.id === recording.json().id));
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${recording.json().id}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  assert.equal(job.statusCode, 202);
+  const jobDetail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${job.json().id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(jobDetail.statusCode, 200);
+  assert.equal(jobDetail.json().audioAsset.id, recording.json().id);
+
+  const feedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Integrationstest-feedback" },
+  });
+  assert.equal(feedback.statusCode, 201);
+  const studentFeedback = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentFeedback.statusCode, 200);
+  assert.ok(studentFeedback.json().some((item: { id: string }) => item.id === feedback.json().id));
+
   await app.close();
   await prisma.$disconnect();
 });
