@@ -6,8 +6,8 @@ import { useState } from "react";
 import { apiFetch, devLogin, type Me } from "../../lib/auth";
 
 const quickUsers = [
-  { label: "L\u00e6rer \u00b7 Maria", email: "maria@example.test" },
-  { label: "Elev \u00b7 Alma", email: "alma@example.test" },
+  { label: "Lærer · Maria", email: "maria@example.test" },
+  { label: "Elev · Alma", email: "alma@example.test" },
 ];
 
 export default function LoginPage() {

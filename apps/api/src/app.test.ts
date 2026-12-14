@@ -1,3 +1,6 @@
+process.env.DEV_LOGIN_ENABLED = "true";
+process.env.JWT_SECRET = "test-jwt-secret";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildServer } from "./app.js";
@@ -85,6 +88,56 @@ test("health and level endpoints are public", async () => {
   assert.equal(level.json().title, "Udvidelse");
   const invalid = await app.inject({ method: "GET", url: "/levels/9" });
   assert.equal(invalid.statusCode, 400);
+  await app.close();
+});
+
+test("buildServer kræver JWT_SECRET i produktion", async () => {
+  const previous = process.env.NODE_ENV;
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.NODE_ENV = "production";
+  delete process.env.JWT_SECRET;
+  try {
+    await assert.rejects(
+      () => buildServer({ prisma: setupFake().prisma }),
+      /JWT_SECRET/,
+    );
+  } finally {
+    if (previous === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = previous;
+    }
+    if (previousSecret === undefined) {
+      delete process.env.JWT_SECRET;
+    } else {
+      process.env.JWT_SECRET = previousSecret;
+    }
+  }
+});
+
+test("ugyldige id'er afvises med 400", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const token = await login(app, emails.teacher);
+  const detail = await app.inject({
+    method: "GET",
+    url: "/assignments/not-a-uuid",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(detail.statusCode, 400);
+  const sessions = await app.inject({
+    method: "PATCH",
+    url: "/practice-sessions/123",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { reflection: "x" },
+  });
+  assert.equal(sessions.statusCode, 400);
+  const bridge = await app.inject({
+    method: "PATCH",
+    url: "/bridge/analysis-jobs/not-a-uuid/status",
+    headers: { "x-api-key": "no-op" },
+    payload: { status: "RUNNING" },
+  });
+  assert.equal(bridge.statusCode, 400);
   await app.close();
 });
 
@@ -403,6 +456,111 @@ test("updating a missing practice session returns 404", async () => {
     payload: { reflection: "finnes ikke" },
   });
   assert.equal(response.statusCode, 404);
+  await app.close();
+});
+
+test("ended teaching relationships hide assignments and block sessions", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Skala",
+      steps: [{ title: "Trin 1" }],
+    },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const asset = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, pieceVersionId: ids.pieceVersion, format: "audio/webm", sharingScope: "ASSIGNMENT" },
+  });
+  assert.equal(asset.statusCode, 201);
+  const assetId = asset.json().id as string;
+
+  const sessionBefore = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(sessionBefore.statusCode, 201);
+  const sessionId = sessionBefore.json().id as string;
+
+  state.relationships[ids.relationship].status = "ENDED";
+
+  const list = await app.inject({ method: "GET", url: "/assignments", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(list.statusCode, 200);
+  assert.equal(list.json().length, 0);
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(detail.statusCode, 404);
+
+  const studentList = await app.inject({ method: "GET", url: "/assignments", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.equal(studentList.statusCode, 200);
+  assert.equal(studentList.json().length, 0);
+
+  const session = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(session.statusCode, 409);
+
+  const sessionList = await app.inject({
+    method: "GET",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(sessionList.statusCode, 200);
+  assert.equal(sessionList.json().length, 0);
+
+  const patchSession = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { reflection: "efter afslutning" },
+  });
+  assert.equal(patchSession.statusCode, 409);
+
+  const progressUpdate = await app.inject({
+    method: "PUT",
+    url: `/practice-sessions/${sessionId}/progress`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { stepId: state.steps[0].id },
+  });
+  assert.equal(progressUpdate.statusCode, 409);
+
+  const feedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "efter afslutning" },
+  });
+  assert.equal(feedback.statusCode, 409);
+
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("optagelse"),
+  });
+  assert.equal(upload.statusCode, 409);
   await app.close();
 });
 

@@ -52,17 +52,30 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 ## Første webprototype
 
 Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
-- `/login` – dev-login med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Dev-login deaktiveres automatisk i produktion og erstattes senere af Uni-Login.
+- `/login` – dev-login med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Dev-login er slået fra som standard og kræver `DEV_LOGIN_ENABLED="true"` i `.env`; i produktion er det altid deaktiveret. Det erstattes senere af Uni-Login. Tokens udløber efter 12 timer.
 - `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog og lektier hentet fra og oprettet i API'et.
 - `/student` – elevens øverum med dagens opgaver og egne lektier fra API'et.
 
 Visningerne bruger delvist eksempeldata og lokal komponenttilstand. Login (dev-login med JWT), API-/databasepersistens for lektier og niveaukatalog samt CORS er forbundet. Rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
+
+## Miljøvariabler
+
+`.env` i repo-roden læses af både API'et (via dotenv ved start af `apps/api`) og Prisma CLI (via de `.env`-bevidste scripts i `packages/database`). Se `.env.example` for alle variabler, herunder `JWT_SECRET`, som er påkrævet altid – serveren nægter at starte uden den – samt `MUSE_BRIDGE_API_KEY` til Muse-broen. Script-vagten i `packages/database` forudsætter et POSIX-shell (bash/sh); på Windows anvendes WSL eller Git Bash.
+
+CORS tillader GET, HEAD, POST, PUT, PATCH og DELETE mod `WEB_ORIGIN`, så browseren kan kalde alle endepunkter.
+
+Elevoptagelser gemmes lokalt i `apps/api/.pil-audio` (kan ændres med `AUDIO_STORAGE_DIR`); mappen er ignoreret af git og må aldrig committes.
 
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
 
 ```bash
 cp .env.example .env
+```
+
+Slå dev-login til i `.env` ved at udkommentere og sætte `DEV_LOGIN_ENABLED="true"`, og vælg gerne en egen værdi for `JWT_SECRET`. Uden dette trin når login-siden ikke ind – den viser i stedet beskeden om, at dev-login er deaktiveret.
+
+```bash
 docker compose up -d postgres
 pnpm install
 pnpm db:generate

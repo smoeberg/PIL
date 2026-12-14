@@ -100,6 +100,20 @@ type InterpretationDecisionBody = {
 
 const uuid = { type: "string", format: "uuid" } as const;
 
+const idParams = {
+  type: "object",
+  required: ["id"],
+  additionalProperties: false,
+  properties: { id: uuid },
+} as const;
+
+const idAndInterpretationParams = {
+  type: "object",
+  required: ["id", "interpretationId"],
+  additionalProperties: false,
+  properties: { id: uuid, interpretationId: uuid },
+} as const;
+
 const createAssignmentSchema = {
   body: {
     type: "object",
@@ -274,8 +288,11 @@ function canAccessAnalysisJob(
 
 export async function buildServer(options: BuildServerOptions = {}) {
   const prisma = options.prisma ?? new PrismaClient();
-  const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET ?? "pil-dev-secret-change-me";
-  const devLoginEnabled = process.env.DEV_LOGIN_ENABLED !== "false" && process.env.NODE_ENV !== "production";
+  const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET er påkrævet. Sæt den i .env eller giv den som option.");
+  }
+  const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
   const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
   const audioStorage = options.audioStorage ?? createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
 
@@ -284,6 +301,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   await app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
     credentials: true,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
   });
   await app.register(fastifyJwt, { secret: jwtSecret });
 
@@ -317,7 +335,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     if (!user) {
       return reply.code(404).send({ error: "No user with that email." });
     }
-    const token = app.jwt.sign({ sub: user.id, displayName: user.displayName });
+    const token = app.jwt.sign({ sub: user.id, displayName: user.displayName }, { expiresIn: "12h" });
     return { token, user };
   });
 
@@ -480,8 +498,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
       return prisma.assignment.findMany({
         where: {
           OR: [
-            { relationship: { teacherId: request.user.sub } },
-            { relationship: { studentId: request.user.sub } },
+            { relationship: { teacherId: request.user.sub, status: "ACTIVE" } },
+            { relationship: { studentId: request.user.sub, status: "ACTIVE" } },
           ],
         },
         include: {
@@ -496,7 +514,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.get<{ Params: { id: string } }>(
     "/assignments/:id",
-    { preHandler: [app.authenticate] },
+    { preHandler: [app.authenticate], schema: { params: idParams } },
     async (request, reply) => {
       const assignment = await prisma.assignment.findUnique({
         where: { id: request.params.id },
@@ -515,6 +533,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
         assignment.relationship.studentId !== request.user.sub
       ) {
         return reply.code(403).send({ error: "You are not part of this assignment." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(404).send({ error: "Assignment not found." });
       }
       return assignment;
     },
@@ -536,6 +557,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (assignment.relationship.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the assigned student can start a practice session." });
       }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
 
       const session = await prisma.practiceSession.create({
         data: { assignmentId: body.assignmentId, studentId: request.user.sub },
@@ -551,8 +575,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
       return prisma.practiceSession.findMany({
         where: {
           OR: [
-            { studentId: request.user.sub },
-            { assignment: { relationship: { teacherId: request.user.sub } } },
+            { studentId: request.user.sub, assignment: { relationship: { status: "ACTIVE" } } },
+            { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
           ],
         },
         include: {
@@ -566,7 +590,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.patch<{ Params: { id: string } }>(
     "/practice-sessions/:id",
-    { preHandler: [app.authenticate], schema: updateSessionSchema },
+    { preHandler: [app.authenticate], schema: { ...updateSessionSchema, params: idParams } },
     async (request, reply) => {
       const body = request.body as UpdateSessionBody;
       const existing = await prisma.practiceSession.findUnique({
@@ -577,6 +601,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       if (existing.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update it." });
+      }
+      const sessionAssignment = await prisma.assignment.findUnique({
+        where: { id: existing.assignmentId },
+        include: { relationship: true },
+      });
+      if (!sessionAssignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (sessionAssignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
       return prisma.practiceSession.update({
         where: { id: request.params.id },
@@ -590,7 +624,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.put<{ Params: { id: string } }>(
     "/practice-sessions/:id/progress",
-    { preHandler: [app.authenticate], schema: updateProgressSchema },
+    { preHandler: [app.authenticate], schema: { ...updateProgressSchema, params: idParams } },
     async (request, reply) => {
       const body = request.body as UpdateProgressBody;
       const completed = body.completed ?? true;
@@ -603,6 +637,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       if (session.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update progress." });
+      }
+      const sessionAssignment = await prisma.assignment.findUnique({
+        where: { id: session.assignmentId },
+        include: { relationship: true },
+      });
+      if (!sessionAssignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (sessionAssignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
 
       const step = await prisma.practiceStep.findUnique({ where: { id: body.stepId } });
@@ -782,7 +826,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.post<{ Params: { id: string } }>(
     "/audio-assets/:id/analysis-jobs",
-    { preHandler: [app.authenticate], schema: createAnalysisJobSchema },
+    { preHandler: [app.authenticate], schema: { ...createAnalysisJobSchema, params: idParams } },
     async (request, reply) => {
       const body = (request.body ?? {}) as CreateAnalysisJobBody;
       const asset = await prisma.audioAsset.findUnique({
@@ -813,7 +857,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.get<{ Params: { id: string } }>(
     "/analysis-jobs/:id",
-    { preHandler: [app.authenticate] },
+    { preHandler: [app.authenticate], schema: { params: idParams } },
     async (request, reply) => {
       const job = await prisma.audioAnalysisJob.findUnique({
         where: { id: request.params.id },
@@ -836,7 +880,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.post<{ Params: { id: string; interpretationId: string } }>(
     "/analysis-jobs/:id/interpretations/:interpretationId/decision",
-    { preHandler: [app.authenticate], schema: interpretationDecisionSchema },
+    { preHandler: [app.authenticate], schema: { ...interpretationDecisionSchema, params: idAndInterpretationParams } },
     async (request, reply) => {
       const body = request.body as InterpretationDecisionBody;
       const interpretation = await prisma.aIInterpretation.findUnique({
@@ -888,7 +932,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.post<{ Params: { id: string } }>(
     "/audio-assets/:id/file",
-    { preHandler: [app.authenticate] },
+    { preHandler: [app.authenticate], schema: { params: idParams } },
     async (request, reply) => {
       const asset = await prisma.audioAsset.findUnique({ where: { id: request.params.id } });
       if (!asset) {
@@ -896,6 +940,18 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       if (asset.uploaderId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the uploader can attach a file to this audio asset." });
+      }
+      if (asset.assignmentId) {
+        const assetAssignment = await prisma.assignment.findUnique({
+          where: { id: asset.assignmentId },
+          include: { relationship: true },
+        });
+        if (!assetAssignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (assetAssignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "Teaching relationship is not active." });
+        }
       }
       if (asset.storageKey) {
         return reply.code(409).send({ error: "This audio asset already has a file." });
@@ -918,7 +974,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.get<{ Params: { id: string } }>(
     "/audio-assets/:id/file",
-    { preHandler: [app.authenticate] },
+    { preHandler: [app.authenticate], schema: { params: idParams } },
     async (request, reply) => {
       const asset = await prisma.audioAsset.findUnique({
         where: { id: request.params.id },
@@ -951,7 +1007,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.post<{ Params: { id: string } }>(
     "/assignments/:id/feedback",
-    { preHandler: [app.authenticate], schema: createFeedbackSchema },
+    { preHandler: [app.authenticate], schema: { ...createFeedbackSchema, params: idParams } },
     async (request, reply) => {
       const body = request.body as CreateFeedbackBody;
       const assignment = await prisma.assignment.findUnique({
@@ -963,6 +1019,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       if (assignment.relationship.teacherId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the assignment's teacher can give feedback." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
       let source: "TEACHER" | "AI_SUGGESTION" = "TEACHER";
       if (body.interpretationId) {

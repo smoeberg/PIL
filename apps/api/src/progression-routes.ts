@@ -30,6 +30,37 @@ export type ProgressionRouteDependencies = {
   repository: ProgressionRepository;
 };
 
+const studentIdParams = {
+  type: "object",
+  required: ["studentId"],
+  additionalProperties: false,
+  properties: { studentId: { type: "string", format: "uuid" } },
+} as const;
+
+const decisionBodySchema = {
+  type: "object",
+  required: ["decision"],
+  additionalProperties: false,
+  properties: {
+    decision: {
+      type: "string",
+      enum: [
+        "APPROVE_GOAL",
+        "REJECT_AI_SUGGESTION",
+        "REQUEST_MORE_EVIDENCE",
+        "SET_GOAL_STATUS",
+        "ADVANCE_LEVEL",
+      ],
+    },
+    goalId: { type: "string", format: "uuid" },
+    targetLevelId: { type: "string", format: "uuid" },
+    assessmentId: { type: "string", format: "uuid" },
+    approvedStatus: { type: "string", enum: ["NOT_STARTED", "IN_PROGRESS", "ACHIEVED"] },
+    reason: { type: "string", maxLength: 2000 },
+    evidenceIds: { type: "array", maxItems: 100, items: { type: "string", format: "uuid" } },
+  },
+} as const;
+
 const decisionTypes = new Set([
   "APPROVE_GOAL",
   "REJECT_AI_SUGGESTION",
@@ -53,6 +84,7 @@ export function registerProgressionRoutes(
 ) {
   app.get<{ Params: { studentId: string } }>(
     "/students/:studentId/progression",
+    { schema: { params: studentIdParams } },
     async (request, reply) => {
       const actor = await dependencies.authenticate(request, request.params.studentId);
       if (!actor) return reply.code(401).send({ error: "Authentication required." });
@@ -68,6 +100,7 @@ export function registerProgressionRoutes(
 
   app.get<{ Params: { studentId: string } }>(
     "/teacher/students/:studentId/progression",
+    { schema: { params: studentIdParams } },
     async (request, reply) => {
       const actor = await dependencies.authenticate(request, request.params.studentId);
       if (!actor) return reply.code(401).send({ error: "Authentication required." });
@@ -84,6 +117,7 @@ export function registerProgressionRoutes(
 
   app.post<{ Params: { studentId: string }; Body: TeacherDecisionInput }>(
     "/teacher/students/:studentId/progression-decisions",
+    { schema: { params: studentIdParams, body: decisionBodySchema } },
     async (request, reply) => {
       const actor = await dependencies.authenticate(request, request.params.studentId);
       if (!actor) return reply.code(401).send({ error: "Authentication required." });

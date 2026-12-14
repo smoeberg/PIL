@@ -25,14 +25,14 @@ import {
 } from "../../lib/auth";
 
 const audioKindLabels: Record<string, string> = {
-  REFERENCE: "Reference fra l\u00e6reren",
+  REFERENCE: "Reference fra læreren",
   STUDENT_RECORDING: "Min optagelse",
 };
 
 const analysisStatusLabels: Record<string, string> = {
-  PENDING: "Analyse i k\u00f8",
-  RUNNING: "Analyse k\u00f8rer",
-  COMPLETED: "Analyse gennemf\u00f8rt",
+  PENDING: "Analyse i kø",
+  RUNNING: "Analyse kører",
+  COMPLETED: "Analyse gennemført",
   FAILED: "Analyse fejlede",
 };
 
@@ -134,7 +134,7 @@ export default function StudentPage(){
   try{
    const job=await postAnalysisJob(asset.id,{engineName:"Pil analyse"});
    setAnalysisJobs(current=>[job,...current]);
-   setApiNote("Analysen er startet \u2013 den ligger i k\u00f8 hos Pils analysemotor.");
+   setApiNote("Analysen er startet – den ligger i kø hos Pils analysemotor.");
   }catch{setApiNote("Kunne ikke starte analysen.");}
  }
  async function saveNote(){
@@ -164,27 +164,27 @@ export default function StudentPage(){
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=><div className="task-card" key={a.id}><div className="task-content"><div className="task-title">{a.title}</div>{a.instructions&&<div className="task-desc">{a.instructions}</div>}<div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div></div></div>)}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
    </section>
-   {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registr\u00e9r dine \u00f8veoptagelser og lad Pils analyse kigge p\u00e5 dem.</p></div></div>
+   {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registrér dine øveoptagelser og lad Pils analyse kigge på dem.</p></div></div>
     <form className="composer-form" onSubmit={e=>{e.preventDefault();void saveRecording()}}>
-     <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>V\u00e6lg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
+     <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>Vælg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
      <label>Lydoptagelse<input id="optagelse-fil" type="file" accept="audio/*" onChange={e=>pickRecordingFile(e.target.files?.[0]??null)}/></label>
      <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Udfyldes automatisk"/></label>
-     <label>Deling<select value={recordingScope} onChange={e=>setRecordingScope(e.target.value as "PRIVATE"|"TEACHER")}><option value="PRIVATE">Kun mig</option><option value="TEACHER">Del med min l\u00e6rer</option></select></label>
+     <label>Deling<select value={recordingScope} onChange={e=>setRecordingScope(e.target.value as "PRIVATE"|"TEACHER")}><option value="PRIVATE">Kun mig</option><option value="TEACHER">Del med min lærer</option></select></label>
      <button className="primary-small" type="submit" disabled={!recordingAssignmentId}>Upload optagelse</button>
     </form>
     {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
      const job=analysisJobs.find(candidate=>candidate.audioAssetId===asset.id);
      return <div className="goal-item" key={asset.id}>
-      <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` \u00b7 ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` \u00b7 ${asset.durationSec} sek`:""}</small></span>
+      <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}</small></span>
       <span>
        {job&&<span className="mini-tag" style={{marginRight:8}}>{analysisStatusLabels[job.status]??job.status}</span>}
-       <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Kun mig":asset.sharingScope==="TEACHER"?"Delt med l\u00e6rer":"Delt p\u00e5 lektien"}</span>
-       {asset.checksum&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop \u25a0":"Afspil \u25b6"}</button>}
-       {asset.kind==="STUDENT_RECORDING"&&!job&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse \u2197</button>}
+       <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Kun mig":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
+       {asset.checksum&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop ■":"Afspil ▶"}</button>}
+       {asset.kind==="STUDENT_RECORDING"&&!job&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse ↗</button>}
       </span>
      </div>;
-    })}</div>:<p className="task-desc">Ingen optagelser endnu \u2013 registr\u00e9r din f\u00f8rste \u00f8veoptagelse her.</p>}
-    <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring \u2013 kun du (og din l\u00e6rer, n\u00e5r du deler) kan afspille dem.</p>
+    })}</div>:<p className="task-desc">Ingen optagelser endnu – registrér din første øveoptagelse her.</p>}
+    <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
    </section>}
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Dagens øveopgaver</div><div className="stat-value">{done}/{tasks.length}</div><div className="stat-foot">Gennemført</div></div>
