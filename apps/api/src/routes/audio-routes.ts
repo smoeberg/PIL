@@ -1,0 +1,401 @@
+import type { FastifyInstance } from "fastify";
+import type { PrismaClient } from "@pil/database";
+import type { SourceStorage } from "../source-storage.js";
+import { idParams, uuid } from "./shared.js";
+import { Prisma } from "@pil/database";
+
+type CreateAudioAssetBody = {
+  kind: "REFERENCE" | "STUDENT_RECORDING";
+  assignmentId?: string;
+  pieceVersionId?: string;
+  anchor?: unknown;
+  format: string;
+  durationSec?: number;
+  checksum?: string;
+  provenance?: string;
+  rightsStatus?: "UNKNOWN" | "OWN_WORK" | "LICENSED" | "THIRD_PARTY";
+  sharingScope?: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
+};
+
+type CreateAnalysisJobBody = {
+  engineName?: string;
+  engineVersion?: string;
+};
+
+type InterpretationDecisionBody = {
+  status: "ACCEPTED" | "ADJUSTED" | "REJECTED";
+};
+
+const idAndInterpretationParams = {
+  type: "object",
+  required: ["id", "interpretationId"],
+  additionalProperties: false,
+  properties: { id: uuid, interpretationId: uuid },
+} as const;
+
+const createAudioAssetSchema = {
+  body: {
+    type: "object",
+    required: ["kind", "format"],
+    additionalProperties: false,
+    properties: {
+      kind: { enum: ["REFERENCE", "STUDENT_RECORDING"] },
+      assignmentId: uuid,
+      pieceVersionId: uuid,
+      anchor: { type: "object" },
+      format: { type: "string", minLength: 1, maxLength: 20 },
+      durationSec: { type: "integer", minimum: 1, maximum: 7200 },
+      checksum: { type: "string", maxLength: 128 },
+      provenance: { type: "string", maxLength: 200 },
+      rightsStatus: { enum: ["UNKNOWN", "OWN_WORK", "LICENSED", "THIRD_PARTY"] },
+      sharingScope: { enum: ["PRIVATE", "TEACHER", "ASSIGNMENT"] },
+    },
+  },
+} as const;
+
+const createAnalysisJobSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      engineName: { type: "string", maxLength: 100 },
+      engineVersion: { type: "string", maxLength: 50 },
+    },
+  },
+} as const;
+
+const interpretationDecisionSchema = {
+  body: {
+    type: "object",
+    required: ["status"],
+    additionalProperties: false,
+    properties: {
+      status: { enum: ["ACCEPTED", "ADJUSTED", "REJECTED"] },
+    },
+  },
+} as const;
+
+function canAccessAnalysisJob(
+  asset: {
+    uploaderId: string;
+    sharingScope: string;
+    assignment?: { relationship?: { status: string; teacherId: string; studentId: string } | null } | null;
+  } | null | undefined,
+  sub: string,
+): boolean {
+  if (!asset) return false;
+  if (asset.uploaderId === sub) return true;
+  const link = asset.assignment?.relationship;
+  return (
+    link?.status === "ACTIVE" &&
+    ((asset.sharingScope === "ASSIGNMENT" && (link.teacherId === sub || link.studentId === sub)) ||
+      (asset.sharingScope === "TEACHER" && link.teacherId === sub))
+  );
+}
+
+export function registerAudioRoutes(
+  app: FastifyInstance,
+  deps: { prisma: PrismaClient; audioStorage: SourceStorage; audioRetentionDays: number },
+) {
+  const { prisma, audioStorage, audioRetentionDays } = deps;
+
+  app.get(
+    "/audio-assets",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.audioAsset.findMany({
+        where: {
+          OR: [
+            { uploaderId: request.user.sub },
+            {
+              sharingScope: "ASSIGNMENT",
+              assignment: {
+                relationship: {
+                  status: "ACTIVE",
+                  OR: [{ teacherId: request.user.sub }, { studentId: request.user.sub }],
+                },
+              },
+            },
+            {
+              sharingScope: "TEACHER",
+              assignment: { relationship: { status: "ACTIVE", teacherId: request.user.sub } },
+            },
+          ],
+        },
+        select: {
+          id: true,
+          kind: true,
+          uploaderId: true,
+          assignmentId: true,
+          pieceVersionId: true,
+          anchor: true,
+          format: true,
+          durationSec: true,
+          checksum: true,
+          provenance: true,
+          rightsStatus: true,
+          sharingScope: true,
+          retentionUntil: true,
+          createdAt: true,
+          assignment: { select: { id: true, title: true } },
+          pieceVersion: {
+            select: { id: true, version: true, piece: { select: { id: true, title: true } } },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+
+  app.post(
+    "/audio-assets",
+    { preHandler: [app.authenticate], schema: createAudioAssetSchema },
+    async (request, reply) => {
+      const body = request.body as CreateAudioAssetBody;
+      const assignment = body.assignmentId
+        ? await prisma.assignment.findUnique({
+            where: { id: body.assignmentId },
+            include: { relationship: true },
+          })
+        : null;
+      if (body.assignmentId && !assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (assignment) {
+        if (assignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "Teaching relationship is not active." });
+        }
+        const isTeacher = assignment.relationship.teacherId === request.user.sub;
+        const isStudent = assignment.relationship.studentId === request.user.sub;
+        if (!isTeacher && !isStudent) {
+          return reply.code(403).send({ error: "You are not part of this assignment." });
+        }
+        if (body.kind === "REFERENCE" && !isTeacher) {
+          return reply.code(403).send({ error: "Only the assigned teacher can add reference audio." });
+        }
+        if (body.kind === "STUDENT_RECORDING" && !isStudent) {
+          return reply.code(403).send({ error: "Only the assigned student can add a student recording." });
+        }
+        if (body.pieceVersionId && body.pieceVersionId !== assignment.pieceVersionId) {
+          return reply.code(400).send({ error: "Audio piece version must match the assignment." });
+        }
+      } else if (body.kind === "REFERENCE") {
+        const teacherLink = await prisma.teachingRelationship.findFirst({
+          where: { status: "ACTIVE", OR: [{ teacherId: request.user.sub }] },
+        });
+        if (!teacherLink) {
+          return reply.code(403).send({ error: "Only a teacher with an active teaching relationship can add reference audio." });
+        }
+      }
+      const pieceVersionId = body.pieceVersionId ?? assignment?.pieceVersionId;
+      if (pieceVersionId) {
+        const pieceVersion = await prisma.pieceVersion.findUnique({ where: { id: pieceVersionId } });
+        if (!pieceVersion) {
+          return reply.code(404).send({ error: "Piece version not found." });
+        }
+      }
+      const asset = await prisma.audioAsset.create({
+        data: {
+          kind: body.kind,
+          uploaderId: request.user.sub,
+          assignmentId: body.assignmentId,
+          pieceVersionId,
+          anchor: body.anchor === undefined ? undefined : (body.anchor as Prisma.InputJsonValue),
+          format: body.format,
+          durationSec: body.durationSec,
+          checksum: body.checksum,
+          provenance: body.provenance,
+          rightsStatus: body.rightsStatus,
+          sharingScope: body.sharingScope,
+          retentionUntil: new Date(Date.now() + audioRetentionDays * 24 * 60 * 60 * 1000),
+        },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.created", resource: "AudioAsset", resourceId: asset.id },
+      });
+      const { storageKey: _storageKey, ...safeAsset } = asset;
+      return reply.code(201).send(safeAsset);
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/audio-assets/:id/analysis-jobs",
+    { preHandler: [app.authenticate], schema: { ...createAnalysisJobSchema, params: idParams } },
+    async (request, reply) => {
+      const body = (request.body ?? {}) as CreateAnalysisJobBody;
+      const asset = await prisma.audioAsset.findUnique({
+        where: { id: request.params.id },
+      });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (asset.uploaderId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the uploader can start an analysis." });
+      }
+      if (asset.kind !== "STUDENT_RECORDING") {
+        return reply.code(409).send({ error: "Only student recordings can be analyzed." });
+      }
+      const job = await prisma.audioAnalysisJob.create({
+        data: {
+          audioAssetId: asset.id,
+          engineName: body.engineName,
+          engineVersion: body.engineVersion,
+        },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_analysis_job.created", resource: "AudioAnalysisJob", resourceId: job.id },
+      });
+      return reply.code(202).send(job);
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/analysis-jobs/:id",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const job = await prisma.audioAnalysisJob.findUnique({
+        where: { id: request.params.id },
+        include: {
+          audioAsset: { include: { assignment: { include: { relationship: true } } } },
+          observations: { orderBy: { createdAt: "asc" } },
+          interpretations: { orderBy: { createdAt: "asc" } },
+        },
+      });
+      if (!job) {
+        return reply.code(404).send({ error: "Analysis job not found." });
+      }
+      if (!canAccessAnalysisJob(job.audioAsset, request.user.sub)) {
+        return reply.code(403).send({ error: "You are not allowed to access this analysis." });
+      }
+      const { storageKey: _storageKey, ...safeAudioAsset } = job.audioAsset;
+      return { ...job, audioAsset: safeAudioAsset };
+    },
+  );
+
+  app.post<{ Params: { id: string; interpretationId: string } }>(
+    "/analysis-jobs/:id/interpretations/:interpretationId/decision",
+    { preHandler: [app.authenticate], schema: { ...interpretationDecisionSchema, params: idAndInterpretationParams } },
+    async (request, reply) => {
+      const body = request.body as InterpretationDecisionBody;
+      const interpretation = await prisma.aIInterpretation.findUnique({
+        where: { id: request.params.interpretationId },
+        include: {
+          job: { include: { audioAsset: { include: { assignment: { include: { relationship: true } } } } } },
+        },
+      });
+      if (!interpretation || interpretation.jobId !== request.params.id) {
+        return reply.code(404).send({ error: "AI interpretation not found." });
+      }
+      if (!canAccessAnalysisJob(interpretation.job.audioAsset, request.user.sub)) {
+        return reply.code(403).send({ error: "You are not allowed to access this analysis." });
+      }
+      if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED") {
+        return reply.code(409).send({ error: "This interpretation is already finally decided." });
+      }
+      const updated = await prisma.aIInterpretation.update({
+        where: { id: interpretation.id },
+        data: { status: body.status },
+      });
+      const asset = interpretation.job.audioAsset;
+      await prisma.empiricalEvent.create({
+        data: {
+          studentRef: asset?.assignment?.relationship?.studentId ?? asset?.uploaderId ?? "unknown",
+          action: `ai_interpretation.${body.status.toLowerCase()}`,
+          context: {
+            jobId: interpretation.jobId,
+            modelVersion: interpretation.modelVersion,
+            promptVersion: interpretation.promptVersion,
+            confidence: interpretation.confidence,
+          } as Prisma.InputJsonValue,
+          sourceRef: interpretation.id,
+          occurredAt: new Date(),
+          interpretationId: interpretation.id,
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: `ai_interpretation.${body.status.toLowerCase()}`,
+          resource: "AIInterpretation",
+          resourceId: interpretation.id,
+        },
+      });
+      return updated;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/audio-assets/:id/file",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const asset = await prisma.audioAsset.findUnique({ where: { id: request.params.id } });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (asset.uploaderId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the uploader can attach a file to this audio asset." });
+      }
+      if (asset.assignmentId) {
+        const assetAssignment = await prisma.assignment.findUnique({
+          where: { id: asset.assignmentId },
+          include: { relationship: true },
+        });
+        if (!assetAssignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (assetAssignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "Teaching relationship is not active." });
+        }
+      }
+      if (asset.storageKey) {
+        return reply.code(409).send({ error: "This audio asset already has a file." });
+      }
+      const bytes = request.body as Buffer | undefined;
+      if (!bytes || bytes.byteLength === 0) {
+        return reply.code(400).send({ error: "An audio file body is required." });
+      }
+      const stored = await audioStorage.put(bytes);
+      const updated = await prisma.audioAsset.update({
+        where: { id: asset.id },
+        data: { storageKey: stored.key, checksum: stored.checksum },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.uploaded", resource: "AudioAsset", resourceId: asset.id },
+      });
+      return { id: updated.id, checksum: updated.checksum, byteSize: stored.byteSize };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/audio-assets/:id/file",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const asset = await prisma.audioAsset.findUnique({
+        where: { id: request.params.id },
+        include: { assignment: { include: { relationship: true } } },
+      });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (!canAccessAnalysisJob(asset, request.user.sub)) {
+        return reply.code(403).send({ error: "You are not allowed to access this audio file." });
+      }
+      if (!asset.storageKey) {
+        return reply.code(404).send({ error: "No file has been uploaded for this audio asset." });
+      }
+      let bytes: Buffer;
+      try {
+        bytes = await audioStorage.get(asset.storageKey);
+      } catch {
+        return reply.code(404).send({ error: "The audio file is no longer available." });
+      }
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.downloaded", resource: "AudioAsset", resourceId: asset.id },
+      });
+      return reply
+        .header("content-type", asset.format.startsWith("audio/") ? asset.format : "application/octet-stream")
+        .header("cache-control", "private, no-store")
+        .send(bytes);
+    },
+  );
+}

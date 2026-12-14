@@ -71,6 +71,8 @@ CORS tillader GET, HEAD, POST, PUT, PATCH og DELETE mod `WEB_ORIGIN`, så browse
 
 API'et sætter sikkerhedsheaders via `@fastify/helmet` (CSP er deaktiveret, da API'et kun serverer JSON) og er rate limited via `@fastify/rate-limit`: 300 kald pr. minut globalt, 10 kald pr. minut pr. IP på `/auth/dev-login` og 5 kald pr. minut på `POST /auth/magic-link`.
 
+API'et er organiseret i routemoduler: `apps/api/src/app.ts` samler kun plugins, JWT-godkendelse og registrering af modulerne i `apps/api/src/routes/` (auth, me, levels, relationships, pieces inkl. noder, assignments inkl. feedback, practice-sessions, notes, audio inkl. analysejobs), mens progression (`progression-routes.ts`) og Muse-broen (`muse-bridge.ts`) har deres egne moduler.
+
 Elevoptagelser gemmes lokalt i `apps/api/.pil-audio` (kan ændres med `AUDIO_STORAGE_DIR`); mappen er ignoreret af git og må aldrig committes.
 
 ## Lokal udvikling
