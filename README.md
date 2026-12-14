@@ -75,6 +75,18 @@ API'et er organiseret i routemoduler: `apps/api/src/app.ts` samler kun plugins, 
 
 Elevoptagelser gemmes lokalt i `apps/api/.pil-audio` (kan ændres med `AUDIO_STORAGE_DIR`); mappen er ignoreret af git og må aldrig committes.
 
+## Drift med Docker
+
+API'et og webklienten kan bygges og køres i containere. `Dockerfile.api` bygger databasepakken og API'et i to trin og kører `db:migrate:deploy` ved start, så containerens skema altid matcher koden. `Dockerfile.web` bygger Next.js-klienten med `NEXT_PUBLIC_API_URL` som build-argument (den bages ind ved build-tid, ikke ved kørsel).
+
+```bash
+JWT_SECRET="en-lang-tilfældig-værdi" docker compose up --build
+```
+
+Compose-filen starter tre tjenester: `postgres` (med vedvarende datavolume), `api` (port 4000) og `web` (port 3000). API'et venter på `postgres` er klar via healthcheck, og `web` venter på `api`. Lyd og nodefiler ligger i volume `pil-filer` under `/data`, så de overlever genstarter – medtag i backup-strategien sammen med `pil-postgres-data`.
+
+Der er to helseendepunkter: `/health` svarer altid, hvis processen lever, mens `/ready` laver et rigtigt opslag mod databasen (`SELECT 1`) og svarer 503, hvis den ikke kan nås – brug `/ready` i load balancere og containar-orkestrering. Logniveauet styres med `LOG_LEVEL` (standard `info`). Serveren lukker pænt ned ved `SIGTERM` og `SIGINT`: den stopper med at tage imod nye kald og afslutter åbne forbindelser inden processen stopper, så færdige requests ikke skæres af ved hver deploy.
+
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
 

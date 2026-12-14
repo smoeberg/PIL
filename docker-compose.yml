@@ -14,5 +14,45 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      DATABASE_URL: postgresql://pil:pil_local_dev@postgres:5432/pil?schema=public
+      JWT_SECRET: ${JWT_SECRET:-change-me-local-dev}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:-}
+      AUDIO_STORAGE_DIR: /data/audio
+      SOURCE_STORAGE_DIR: /data/sources
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - pil-filer:/data
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pil-postgres-data:
+  pil-filer:

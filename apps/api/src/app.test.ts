@@ -176,6 +176,8 @@ test("health and level endpoints are public", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   const health = await app.inject({ method: "GET", url: "/health" });
   assert.equal(health.statusCode, 200);
+  const ready = await app.inject({ method: "GET", url: "/ready" });
+  assert.equal(ready.statusCode, 200);
   const levels = await app.inject({ method: "GET", url: "/levels" });
   assert.equal(levels.statusCode, 200);
   assert.equal(levels.json().levels.length, 8);
@@ -185,6 +187,19 @@ test("health and level endpoints are public", async () => {
   assert.equal(invalid.statusCode, 400);
   assert.equal(health.headers["x-frame-options"], "SAMEORIGIN");
   assert.equal(health.headers["x-powered-by"], undefined);
+  await app.close();
+});
+
+test("/ready returnerer 503, når databasen ikke svarer", async () => {
+  const fake = createFakePrisma();
+  const failing = Object.assign(Object.create(Object.getPrototypeOf(fake.prisma)), fake.prisma, {
+    $queryRaw: async () => {
+      throw new Error("Databasen er nede.");
+    },
+  });
+  const app = await buildServer({ prisma: failing });
+  const ready = await app.inject({ method: "GET", url: "/ready" });
+  assert.equal(ready.statusCode, 503);
   await app.close();
 });
 

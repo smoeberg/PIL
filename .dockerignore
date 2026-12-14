@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+.github
+.next
+coverage
+dist
+**/dist
+.env
+.env.*
+!.env.example
+.pil-audio
+.pil-sources
+backups
+docs
+*.md

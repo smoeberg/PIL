@@ -1,0 +1,24 @@
+# Byg og kør API'et. Databasepakken bygges først, da API'et afhænger af den.
+FROM node:22-alpine AS builder
+RUN corepack enable
+WORKDIR /app
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/database/package.json packages/database/
+RUN pnpm install --frozen-lockfile
+
+COPY packages/database packages/database
+RUN pnpm --filter @pil/database generate && pnpm --filter @pil/database build
+
+COPY apps/api apps/api
+RUN pnpm --filter @pil/api build
+
+FROM node:22-alpine
+RUN corepack enable
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=builder /app /app
+EXPOSE 4000
+# Migrationer køres ved start, så hver container altid matcher skemaet.
+CMD ["sh", "-c", "pnpm --filter @pil/database migrate:deploy && pnpm --filter @pil/api start"]
