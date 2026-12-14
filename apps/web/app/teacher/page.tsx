@@ -1,9 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import LevelsOverview from "../levels-overview";
-import { apiFetch, getToken, type Assignment, type Me, type Piece } from "../../lib/auth";
+import {
+  apiFetch,
+  fetchFeedback,
+  fetchTeacherProgression,
+  getToken,
+  postFeedback,
+  postTeacherDecision,
+  type Assignment,
+  type Feedback,
+  type Me,
+  type Piece,
+  type TeacherProgression,
+} from "../../lib/auth";
 
 type Student = { name: string; initials: string; level: number; target: number; area: string; progress: number; status: "I god udvikling" | "Kræver opmærksomhed" | "Stabil"; last: string };
 const initialStudents: Student[] = [
@@ -28,13 +40,54 @@ export default function TeacherPage() {
   const [title,setTitle]=useState("");
   const [stepsText,setStepsText]=useState("");
   const [apiNote,setApiNote]=useState<string|null>(null);
+  const [progressions,setProgressions]=useState<Record<string,TeacherProgression|null>>({});
+  const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
+  const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
+  const [feedbackText,setFeedbackText]=useState("");
+  const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
+
+  const loadProgressions=useCallback(async (teacherMe: Me)=>{
+    const entries=await Promise.all(teacherMe.teacherOf.map(async (link)=>{
+      const progression=await fetchTeacherProgression(link.student.id).catch(()=>null);
+      return [link.student.id,progression] as const;
+    }));
+    setProgressions(Object.fromEntries(entries));
+  },[]);
+
+  const refresh=useCallback(async (teacherMe: Me)=>{
+    await Promise.all([
+      loadProgressions(teacherMe),
+      fetchFeedback().then(setFeedbackList).catch(()=>{}),
+    ]);
+  },[loadProgressions]);
 
   useEffect(()=>{
     if(!getToken())return;
-    apiFetch<Me>("/me").then(setMe).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
+    apiFetch<Me>("/me").then(async (data)=>{
+      setMe(data);
+      await refresh(data);
+    }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
     apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
-  },[]);
+  },[refresh]);
+
+  async function decide(studentId:string,input:Parameters<typeof postTeacherDecision>[1]){
+    try{
+      await postTeacherDecision(studentId,input);
+      if(me)await refresh(me);
+      setApiNote("Beslutningen er gemt i databasen.");
+    }catch{setApiNote("Beslutningen blev ikke godkendt af API'et.");}
+  }
+
+  async function giveFeedback(){
+    if(!feedbackAssignmentId||!feedbackText.trim())return;
+    try{
+      const created=await postFeedback(feedbackAssignmentId,feedbackText.trim());
+      setFeedbackList(current=>[created,...current]);
+      setFeedbackText("");
+      setApiNote("Feedbacken er delt med eleven.");
+    }catch{setApiNote("Kunne ikke dele feedbacken.");}
+  }
 
   async function createAssignment(){
     if(!me||!relationshipId||!pieceVersionId||!title.trim())return;
@@ -73,12 +126,25 @@ export default function TeacherPage() {
       <section className="panel" id="elever">
         <div className="panel-head"><div><h2 className="panel-title">Dine elever</h2><p className="panel-hint">Aktuelt niveau, målniveau og vigtigste fokusområde.</p></div><button className="primary-small" onClick={()=>{setComposer(v=>!v);setSaved(false)}}>＋ Ny lektie</button></div>
         <div className="filter-row">{filters.map(f=><button key={f} className={filter===f?"filter-chip selected":"filter-chip"} onClick={()=>setFilter(f)}>{f}</button>)}</div>
-        <div className="student-list">{visible.map(s=><div className="student-row" key={s.name}>
+        {me?<div className="student-list">{me.teacherOf.map(link=>{
+          const progression=progressions[link.student.id];
+          const name=link.student.displayName??"Elev";
+          const initials=name.split(" ").map(part=>part[0]??"").join("").toUpperCase();
+          const achieved=progression?.areaProgress.filter(item=>item.status==="ACHIEVED").length??0;
+          const total=progression?.areaProgress.length??0;
+          const pct=total>0?Math.round(achieved/total*100):0;
+          return <div className="student-row" key={link.student.id}>
+            <div className="student-info"><div className="student-avatar">{initials}</div><div><div className="student-name">{name}</div><div className="student-meta">{progression?`${achieved} af ${total} godkendte mål`:"Ingen progression startet"}</div></div></div>
+            <div><span className="level-tag">{progression?`Niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:"Niveau –"}</span></div>
+            <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:pct+"%"}}/></div></div>
+            <div className="status-text"><span className="status-dot"/>{progression?"Progression i gang":"Venter på opstart"}</div>
+          </div>;
+        })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu.</div>}</div>:<div className="student-list">{visible.map(s=><div className="student-row" key={s.name}>
           <div className="student-info"><div className="student-avatar">{s.initials}</div><div><div className="student-name">{s.name}</div><div className="student-meta">Senest øvet: {s.last}</div></div></div>
           <div><span className="level-tag">Niveau {s.level} → {s.target}</span></div>
           <div className="progress-cell"><div className="progress-caption"><span>{s.area}</span><span>{s.progress}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:s.progress+"%"}}/></div></div>
           <div className="status-text"><span className="status-dot"/>{s.status}</div>
-        </div>)}{visible.length===0&&<div className="empty-state">Ingen elever i denne kategori.</div>}</div>
+        </div>)}{visible.length===0&&<div className="empty-state">Ingen elever i denne kategori.</div>}</div>}
       </section>
       <section className="panel" id="lektier-api">
         <div className="panel-head"><div><h2 className="panel-title">Lektier fra databasen</h2><p className="panel-hint">{me?"Dine lektier, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
@@ -93,6 +159,52 @@ export default function TeacherPage() {
         </form>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
+      {me&&<section className="panel" id="progression">
+        <div className="panel-head"><div><h2 className="panel-title">Progression og feedback</h2><p className="panel-hint">Godkend mål, flyt elever op og del feedback – alt sammen gemt i databasen.</p></div></div>
+        {me.teacherOf.map(link=>{
+          const progression=progressions[link.student.id];
+          const name=link.student.displayName??"Elev";
+          const levels=progression?[progression.currentLevel,...(progression.targetLevel.number!==progression.currentLevel.number?[progression.targetLevel]:[])]:[];
+          const goals=levels.flatMap(level=>level.areas.flatMap(area=>area.goals.map(goal=>({goal,area,levelNumber:level.number}))));
+          const pick=goalPick[link.student.id];
+          return <div key={link.student.id} style={{marginBottom:24}}>
+            <h3 style={{margin:"8px 0 4px"}}>{name}{progression?` · niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:""}</h3>
+            {progression&&progression.areaProgress.length>0&&<div className="goal-list" style={{marginBottom:8}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{item.status==="ACHIEVED"?"Gennemført":item.status==="IN_PROGRESS"?"I gang":"Ikke påbegyndt"}</span></div>)}</div>}
+            {progression&&goals.length>0&&<div className="composer-form" style={{marginTop:8}}>
+              <label>Mål
+                <select value={pick?.goalId??""} onChange={e=>setGoalPick(current=>({...current,[link.student.id]:{goalId:e.target.value,status:current[link.student.id]?.status??"ACHIEVED"}}))}>
+                  <option value="" disabled>Vælg mål</option>
+                  {goals.map(({goal,area,levelNumber})=><option key={goal.id} value={goal.id}>{`Niveau ${levelNumber} · ${area.title} · ${goal.title}`}</option>)}
+                </select>
+              </label>
+              <label>Status
+                <select value={pick?.status??"ACHIEVED"} onChange={e=>setGoalPick(current=>({...current,[link.student.id]:{goalId:current[link.student.id]?.goalId??"",status:e.target.value as "NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}}))}>
+                  <option value="ACHIEVED">Gennemført</option>
+                  <option value="IN_PROGRESS">I gang</option>
+                  <option value="NOT_STARTED">Ikke påbegyndt</option>
+                </select>
+              </label>
+              <button className="primary-small" type="button" disabled={!pick?.goalId} onClick={()=>{if(pick?.goalId)void decide(link.student.id,{decision:"APPROVE_GOAL",goalId:pick.goalId,approvedStatus:pick.status});}}>Godkend mål</button>
+            </div>}
+            {progression&&<button className="text-link" style={{marginTop:4}} onClick={()=>void decide(link.student.id,{decision:"ADVANCE_LEVEL",targetLevelId:progression.targetLevelId,reason:"Flyttet op fra lærerportalen."})}>Flyt eleven op til niveau {progression.targetLevel.number} ↑</button>}
+            {!progression&&<p className="task-desc">Elevens progression er ikke startet endnu.</p>}
+          </div>;
+        })}
+        <div className="composer-form" style={{marginTop:16,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}}>
+          <label>Lektie
+            <select value={feedbackAssignmentId} onChange={e=>setFeedbackAssignmentId(e.target.value)}>
+              <option value="" disabled>Vælg lektie</option>
+              {(apiAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
+            </select>
+          </label>
+          <label>Feedback til eleven
+            <textarea value={feedbackText} onChange={e=>setFeedbackText(e.target.value)} placeholder="Skriv en kort, konkret besked..."/>
+          </label>
+          <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
+        </div>
+        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}</span></div>)}</div>}
+        {apiNote&&<p className="task-desc">{apiNote}</p>}
+      </section>}
       {composer&&<section className="panel" id="lektier"><div className="panel-head"><div><h2 className="panel-title">Opret en lektie</h2><p className="panel-hint">En enkel prototype af lærerens lektieflow.</p></div><button className="icon-button" onClick={()=>setComposer(false)} aria-label="Luk">×</button></div>
         {saved?<div className="feedback-card"><strong>Lektiekladde oprettet i demoen.</strong><p>Den er ikke gemt på en server endnu. Næste trin er at forbinde formularen til Pils API og database.</p></div>:<form onSubmit={e=>{e.preventDefault();setSaved(true)}} className="composer-form">
           <label>Elev<select required defaultValue=""><option value="" disabled>Vælg elev</option>{students.map(s=><option key={s.name}>{s.name}</option>)}</select></label>
