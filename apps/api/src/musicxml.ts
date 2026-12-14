@@ -38,6 +38,7 @@ function localName(name: string): string {
 }
 
 function decodeEntities(value: string): string {
+  if (/&(?!#x[0-9a-f]+;|#[0-9]+;|amp;|lt;|gt;|quot;|apos;)/i.test(value)) return fail("unescaped or unsupported entity reference");
   return value.replace(/&([^;]+);/g, (_match, entity: string) => {
     const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
     if (entity in named) return named[entity]!;
@@ -90,7 +91,9 @@ function parseAttributes(source: string): { name: string; attributes: Record<str
     if (!match) return fail("malformed attribute");
     const attributeName = match[1]!;
     if (Object.hasOwn(attributes, attributeName)) return fail("duplicate attribute " + attributeName);
-    attributes[attributeName] = decodeEntities(match[3] ?? match[4] ?? "");
+    const attributeValue = match[3] ?? match[4] ?? "";
+    if (attributeValue.includes("<")) return fail("less-than signs are not allowed in attribute values");
+    attributes[attributeName] = decodeEntities(attributeValue);
     rest = rest.slice(match[0].length);
   }
   return { name, attributes, selfClosing };
@@ -280,6 +283,8 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
   const parts: NormalizedMusicStructure["parts"] = [];
   const measures: NormalizedMeasure[] = [];
   let totalMeasures = 0;
+  let totalNotes = 0;
+  if (sourceParts.length > 128) return fail("document contains too many parts");
   sourceParts.forEach((part, partIndex) => {
     const partId = part.attributes.id;
     if (!partId) return fail("each part must have an id");
@@ -293,6 +298,8 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
       totalMeasures += 1;
       if (totalMeasures > MAX_MEASURES) return fail("document contains too many measures");
       const result = measureDuration(measure, divisions, partIndex);
+      totalNotes += result.noteCount;
+      if (totalNotes > MAX_NOTES) return fail("document contains too many notes");
       divisions = result.divisions;
       measures.push({
         id: "measure-" + (partIndex + 1) + "-" + (measureIndex + 1),
