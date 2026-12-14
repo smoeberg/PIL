@@ -7,12 +7,14 @@ import {
   fetchAudioAssetFile,
   fetchAudioAssets,
   fetchFeedback,
+  deleteNote,
   fetchNotes,
   fetchPracticeSessions,
   fetchStudentProgression,
   getToken,
   postAnalysisJob,
   postAudioAsset,
+  patchNote,
   postNote,
   probeAudioDuration,
   setStepProgress,
@@ -61,6 +63,8 @@ export default function StudentPage(){
  const [progression,setProgression]=useState<StudentProgression|null|undefined>(undefined);
  const [notes,setNotes]=useState<Note[]>([]);
  const [noteText,setNoteText]=useState("");
+ const [editingNoteId,setEditingNoteId]=useState<string|null>(null);
+ const [noteDraft,setNoteDraft]=useState("");
  const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
  const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
  const [recordingAssignmentId,setRecordingAssignmentId]=useState("");
@@ -150,6 +154,22 @@ export default function StudentPage(){
    setNoteText("");
    setApiNote("Noten er gemt i databasen.");
   }catch{setApiNote("Kunne ikke gemme noten i API'et.");}
+ }
+ async function saveNoteEdit(noteId:string){
+  if(!noteDraft.trim())return;
+  try{
+   const updated=await patchNote(noteId,{content:noteDraft.trim()});
+   setNotes(current=>current.map(n=>n.id===noteId?updated:n));
+   setEditingNoteId(null);setNoteDraft("");
+   setApiNote("Noten er opdateret.");
+  }catch{setApiNote("Kunne ikke opdatere noten.");}
+ }
+ async function removeNote(noteId:string){
+  try{
+   await deleteNote(noteId);
+   setNotes(current=>current.filter(n=>n.id!==noteId));
+   setApiNote("Noten er slettet.");
+  }catch{setApiNote("Kunne ikke slette noten.");}
  }
  function activeSessionFor(assignmentId:string){
   return sessions.find(s=>s.assignmentId===assignmentId&&!s.endedAt);
@@ -273,7 +293,15 @@ export default function StudentPage(){
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
     <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{apiNote&&<span className="status-text">{apiNote}</span>}</div>
-    {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}><span>{n.content}</span><span>{n.assignment?.title??"Fri note"} · {new Date(n.createdAt).toLocaleDateString("da-DK")}</span></div>)}</div>}
+    {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}>
+     {editingNoteId===n.id
+      ?<span style={{display:"flex",gap:8,flex:1}}><input value={noteDraft} onChange={e=>setNoteDraft(e.target.value)} style={{flex:1}}/><button className="text-link" onClick={()=>void saveNoteEdit(n.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingNoteId(null);setNoteDraft("");}}>Annuller</button></span>
+      :<span>{n.content}</span>}
+     <span>{n.assignment?.title??"Fri note"} · {new Date(n.createdAt).toLocaleDateString("da-DK")}
+      {editingNoteId!==n.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setEditingNoteId(n.id);setNoteDraft(n.content);}}>Rediger</button>}
+      <button className="text-link" style={{marginLeft:8}} onClick={()=>void removeNote(n.id)}>Slet</button>
+     </span>
+    </div>)}</div>}
    </section>
    {me&&<section className="panel" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Feedback fra din lærer</h2><p className="panel-hint">Beskeder, din lærer har delt med dig.</p></div></div>
     {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=><div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong><p>{f.content}</p></div>)}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}

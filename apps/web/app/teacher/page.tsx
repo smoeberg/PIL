@@ -9,9 +9,12 @@ import {
   fetchAudioAssets,
   fetchFeedback,
   fetchTeacherProgression,
+  deleteAssignment,
   getToken,
   postAudioAsset,
   postFeedback,
+  patchAssignment,
+  patchFeedback,
   postPiece,
   postTeacherDecision,
   probeAudioDuration,
@@ -50,6 +53,9 @@ export default function TeacherPage() {
   const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
   const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
   const [feedbackText,setFeedbackText]=useState("");
+  const [editingAssignmentId,setEditingAssignmentId]=useState<string|null>(null);
+  const [editingTitle,setEditingTitle]=useState("");
+  const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
   const [sessions,setSessions]=useState<PracticeSession[]>([]);
   const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
@@ -153,6 +159,31 @@ export default function TeacherPage() {
       if(fileInput)fileInput.value="";
       setApiNote(referenceFile?"Reference-lyden er uploadet og tilknyttet lektien.":"Reference-lyden er tilknyttet lektien.");
     }catch{setApiNote("Kunne ikke tilknytte reference-lyden.");}
+  }
+
+  async function saveAssignmentTitle(id:string){
+    if(!editingTitle.trim())return;
+    try{
+      const updated=await patchAssignment(id,{title:editingTitle.trim()});
+      setApiAssignments(current=>current?.map(a=>a.id===id?{...a,title:updated.title}:a)??current);
+      setEditingAssignmentId(null);setEditingTitle("");
+      setApiNote("Lektien er opdateret.");
+    }catch{setApiNote("Kunne ikke opdatere lektien.");}
+  }
+  async function removeAssignment(id:string){
+    try{
+      await deleteAssignment(id);
+      setApiAssignments(current=>current?.filter(a=>a.id!==id)??current);
+      setConfirmDeleteId(null);
+      setApiNote("Lektien er slettet.");
+    }catch{setApiNote("Lektien kan ikke slettes – den har øvesessioner.");}
+  }
+  async function publishFeedback(id:string){
+    try{
+      const updated=await patchFeedback(id,{status:"SHARED"});
+      setFeedbackList(current=>current.map(item=>item.id===id?updated:item));
+      setApiNote("Feedbacken er udgivet til eleven.");
+    }catch{setApiNote("Kunne ikke udgive feedbacken.");}
   }
 
   async function createPiece(){
@@ -260,7 +291,18 @@ export default function TeacherPage() {
       </section>
       <section className="panel" id="lektier-api">
         <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
-        {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}><span>{a.title}</span><span>{a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin</span></div>)}</div>}
+        {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
+          {editingAssignmentId===a.id
+            ?<span style={{display:"flex",gap:8,flex:1}}><input value={editingTitle} onChange={e=>setEditingTitle(e.target.value)} style={{flex:1}}/><button className="text-link" onClick={()=>void saveAssignmentTitle(a.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingAssignmentId(null);setEditingTitle("");}}>Annuller</button></span>
+            :<span>{a.title}</span>}
+          <span>
+            {a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin
+            {editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setEditingAssignmentId(a.id);setEditingTitle(a.title);}}>Rediger</button>}
+            {confirmDeleteId===a.id
+              ?<button className="text-link" style={{marginLeft:8}} onClick={()=>void removeAssignment(a.id)}>Bekræft sletning?</button>
+              :<button className="text-link" style={{marginLeft:8}} onClick={()=>setConfirmDeleteId(a.id)}>Slet</button>}
+          </span>
+        </div>)}</div>}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
           <label>Elev<select required value={relationshipId} onChange={e=>setRelationshipId(e.target.value)}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
@@ -352,7 +394,7 @@ export default function TeacherPage() {
           </label>
           <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
         </div>
-        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}</span></div>)}</div>}
+        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>)}</div>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>}
 

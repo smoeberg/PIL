@@ -1614,3 +1614,214 @@ test("piece lists are scoped to the caller's own and assigned pieces", async () 
   assert.ok(teacherTitles.includes(newPieceId));
   await app.close();
 });
+
+test("assignments can be edited and deleted by their creator", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Original titel", steps: [{ title: "Trin et" }] },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const studentEdit = await app.inject({
+    method: "PATCH",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { title: "Elevens titel" },
+  });
+  assert.equal(studentEdit.statusCode, 403);
+
+  const edited = await app.inject({
+    method: "PATCH",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { title: "Redigeret titel", instructions: null },
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.equal(edited.json().title, "Redigeret titel");
+  assert.equal(edited.json().instructions, null);
+
+  const session = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { assignmentId },
+  });
+  assert.equal(session.statusCode, 201);
+
+  const blockedDelete = await app.inject({
+    method: "DELETE",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(blockedDelete.statusCode, 409);
+
+  await app.close();
+});
+
+test("assignments without sessions can be deleted", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Slet mig", steps: [{ title: "Trin" }] },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const deleted = await app.inject({
+    method: "DELETE",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(deleted.statusCode, 204);
+
+  const missing = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(missing.statusCode, 404);
+
+  await app.close();
+});
+
+test("notes can be edited and deleted by their author", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { content: "F\u00f8rste note" },
+  });
+  assert.equal(created.statusCode, 201);
+  const noteId = created.json().id as string;
+
+  const teacherEdit = await app.inject({
+    method: "PATCH",
+    url: `/notes/${noteId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { content: "L\u00e6rerens \u00e6ndring" },
+  });
+  assert.equal(teacherEdit.statusCode, 403);
+
+  const edited = await app.inject({
+    method: "PATCH",
+    url: `/notes/${noteId}`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { content: "Redigeret note" },
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.equal(edited.json().content, "Redigeret note");
+
+  const deleted = await app.inject({
+    method: "DELETE",
+    url: `/notes/${noteId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(deleted.statusCode, 204);
+
+  const list = await app.inject({ method: "GET", url: "/notes", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.deepEqual(list.json(), []);
+  await app.close();
+});
+
+test("feedback drafts can be edited, published and deleted", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Feedback-lektie", steps: [{ title: "Trin" }] },
+  });
+  assert.equal(assignment.statusCode, 201);
+  const assignmentId = assignment.json().id as string;
+
+  const draft = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { content: "Kladdetekst", status: "DRAFT" },
+  });
+  assert.equal(draft.statusCode, 201);
+  const feedbackId = draft.json().id as string;
+
+  const studentPublish = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${feedbackId}`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { status: "SHARED" },
+  });
+  assert.equal(studentPublish.statusCode, 403);
+
+  const studentVisible = await app.inject({ method: "GET", url: "/feedback", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.ok(!studentVisible.json().some((item: { id: string }) => item.id === feedbackId));
+
+  const edited = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${feedbackId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { content: "F\u00e6rdig tekst" },
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.equal(edited.json().status, "DRAFT");
+
+  const deletedDraft = await app.inject({
+    method: "DELETE",
+    url: `/feedback/${feedbackId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(deletedDraft.statusCode, 204);
+
+  const secondDraft = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { content: "Udgives nu", status: "DRAFT" },
+  });
+  assert.equal(secondDraft.statusCode, 201);
+  const secondId = secondDraft.json().id as string;
+
+  const published = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${secondId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { status: "SHARED" },
+  });
+  assert.equal(published.statusCode, 200);
+  assert.equal(published.json().status, "SHARED");
+
+  const studentSees = await app.inject({ method: "GET", url: "/feedback", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.ok(studentSees.json().some((item: { id: string; status: string }) => item.id === secondId && item.status === "SHARED"));
+
+  const unpublish = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${secondId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { status: "DRAFT" },
+  });
+  assert.equal(unpublish.statusCode, 409);
+
+  const deleteShared = await app.inject({
+    method: "DELETE",
+    url: `/feedback/${secondId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(deleteShared.statusCode, 409);
+  await app.close();
+});
