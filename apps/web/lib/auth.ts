@@ -251,3 +251,48 @@ export async function postAnalysisJob(
     body: JSON.stringify(input),
   });
 }
+
+export async function uploadAudioAssetFile(assetId: string, file: Blob): Promise<void> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  headers.set("content-type", "application/octet-stream");
+  const response = await fetch(`${apiBaseUrl}/audio-assets/${assetId}/file`, {
+    method: "POST",
+    headers,
+    body: file,
+  });
+  if (!response.ok) {
+    if (response.status === 401) clearToken();
+    throw new ApiError(response.status, `Fil-upload fejlede (${response.status}).`);
+  }
+}
+
+export async function fetchAudioAssetFile(assetId: string): Promise<Blob> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  const response = await fetch(`${apiBaseUrl}/audio-assets/${assetId}/file`, { headers });
+  if (!response.ok) {
+    if (response.status === 401) clearToken();
+    throw new ApiError(response.status, `Kunne ikke hente lydfilen (${response.status}).`);
+  }
+  return response.blob();
+}
+
+export async function probeAudioDuration(file: File): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => {
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration) : undefined);
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(undefined);
+    };
+    audio.src = url;
+  });
+}

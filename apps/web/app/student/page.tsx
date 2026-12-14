@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   apiFetch,
+  fetchAudioAssetFile,
   fetchAudioAssets,
   fetchFeedback,
   fetchNotes,
@@ -12,6 +13,8 @@ import {
   postAnalysisJob,
   postAudioAsset,
   postNote,
+  probeAudioDuration,
+  uploadAudioAssetFile,
   type AnalysisJob,
   type Assignment,
   type AudioAsset,
@@ -60,7 +63,11 @@ export default function StudentPage(){
  const [recordingFormat,setRecordingFormat]=useState("audio/webm");
  const [recordingDuration,setRecordingDuration]=useState("");
  const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
+ const [recordingFile,setRecordingFile]=useState<File|null>(null);
  const [analysisJobs,setAnalysisJobs]=useState<AnalysisJob[]>([]);
+ const [playingId,setPlayingId]=useState<string|null>(null);
+ const audioRef=useRef<HTMLAudioElement|null>(null);
+ const audioUrlRef=useRef<string|null>(null);
 
  useEffect(()=>{
   if(!getToken())return;
@@ -76,6 +83,34 @@ export default function StudentPage(){
   }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
  },[]);
 
+ function stopPlayback(){
+  audioRef.current?.pause();
+  audioRef.current=null;
+  if(audioUrlRef.current){URL.revokeObjectURL(audioUrlRef.current);audioUrlRef.current=null;}
+  setPlayingId(null);
+ }
+ async function playAsset(asset:AudioAsset){
+  if(playingId===asset.id){stopPlayback();return;}
+  stopPlayback();
+  try{
+   const blob=await fetchAudioAssetFile(asset.id);
+   const url=URL.createObjectURL(blob);
+   const audio=new Audio(url);
+   audio.onended=()=>stopPlayback();
+   audioRef.current=audio;
+   audioUrlRef.current=url;
+   setPlayingId(asset.id);
+   await audio.play();
+  }catch{setApiNote("Kunne ikke afspille optagelsen.");}
+ }
+ function pickRecordingFile(file:File|null){
+  setRecordingFile(file);
+  if(file){
+   const type=file.type.split(";")[0];
+   if(type.startsWith("audio/"))setRecordingFormat(type);
+   void probeAudioDuration(file).then(seconds=>{if(seconds)setRecordingDuration(String(seconds));});
+  }
+ }
  async function saveRecording(){
   if(!recordingAssignmentId)return;
   try{
@@ -86,9 +121,13 @@ export default function StudentPage(){
     durationSec:recordingDuration?Number(recordingDuration):undefined,
     sharingScope:recordingScope,
    });
-   setAudioAssets(current=>[created,...current]);
+   if(recordingFile)await uploadAudioAssetFile(created.id,recordingFile);
+   setAudioAssets(current=>[{...created,checksum:recordingFile?"uploadet":null},...current]);
+   setRecordingFile(null);
    setRecordingDuration("");
-   setApiNote("Optagelsen er registreret i databasen.");
+   const fileInput=document.getElementById("optagelse-fil") as HTMLInputElement|null;
+   if(fileInput)fileInput.value="";
+   setApiNote(recordingFile?"Optagelsen er uploadet og gemt i databasen.":"Optagelsen er registreret i databasen.");
   }catch{setApiNote("Kunne ikke registrere optagelsen i API'et.");}
  }
  async function startAnalysis(asset:AudioAsset){
@@ -128,10 +167,10 @@ export default function StudentPage(){
    {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registr\u00e9r dine \u00f8veoptagelser og lad Pils analyse kigge p\u00e5 dem.</p></div></div>
     <form className="composer-form" onSubmit={e=>{e.preventDefault();void saveRecording()}}>
      <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>V\u00e6lg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
-     <label>Format<select value={recordingFormat} onChange={e=>setRecordingFormat(e.target.value)}><option value="audio/webm">Webm-lyd</option><option value="audio/mpeg">MP3</option><option value="audio/wav">WAV</option></select></label>
-     <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Fx 90"/></label>
+     <label>Lydoptagelse<input id="optagelse-fil" type="file" accept="audio/*" onChange={e=>pickRecordingFile(e.target.files?.[0]??null)}/></label>
+     <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Udfyldes automatisk"/></label>
      <label>Deling<select value={recordingScope} onChange={e=>setRecordingScope(e.target.value as "PRIVATE"|"TEACHER")}><option value="PRIVATE">Kun mig</option><option value="TEACHER">Del med min l\u00e6rer</option></select></label>
-     <button className="primary-small" type="submit" disabled={!recordingAssignmentId}>Registr\u00e9r optagelse</button>
+     <button className="primary-small" type="submit" disabled={!recordingAssignmentId}>Upload optagelse</button>
     </form>
     {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
      const job=analysisJobs.find(candidate=>candidate.audioAssetId===asset.id);
@@ -140,11 +179,12 @@ export default function StudentPage(){
       <span>
        {job&&<span className="mini-tag" style={{marginRight:8}}>{analysisStatusLabels[job.status]??job.status}</span>}
        <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Kun mig":asset.sharingScope==="TEACHER"?"Delt med l\u00e6rer":"Delt p\u00e5 lektien"}</span>
+       {asset.checksum&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop \u25a0":"Afspil \u25b6"}</button>}
        {asset.kind==="STUDENT_RECORDING"&&!job&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse \u2197</button>}
       </span>
      </div>;
     })}</div>:<p className="task-desc">Ingen optagelser endnu \u2013 registr\u00e9r din f\u00f8rste \u00f8veoptagelse her.</p>}
-    <p className="task-desc" style={{marginTop:10}}>Filerne ligger stadig i dit \u00f8verum \u2013 Pils API registrerer metadata, indtil rigtig lagring er tilsluttet.</p>
+    <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring \u2013 kun du (og din l\u00e6rer, n\u00e5r du deler) kan afspille dem.</p>
    </section>}
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Dagens øveopgaver</div><div className="stat-value">{done}/{tasks.length}</div><div className="stat-foot">Gennemført</div></div>

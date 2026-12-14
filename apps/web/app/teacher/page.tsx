@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
 import {
   apiFetch,
+  fetchAudioAssetFile,
   fetchAudioAssets,
   fetchFeedback,
   fetchTeacherProgression,
@@ -12,6 +13,8 @@ import {
   postAudioAsset,
   postFeedback,
   postTeacherDecision,
+  probeAudioDuration,
+  uploadAudioAssetFile,
   type Assignment,
   type AudioAsset,
   type Feedback,
@@ -58,6 +61,10 @@ export default function TeacherPage() {
   const [referenceFormat,setReferenceFormat]=useState("audio/mpeg");
   const [referenceProvenance,setReferenceProvenance]=useState("");
   const [referenceScope,setReferenceScope]=useState<"TEACHER"|"ASSIGNMENT">("ASSIGNMENT");
+  const [referenceFile,setReferenceFile]=useState<File|null>(null);
+  const [playingId,setPlayingId]=useState<string|null>(null);
+  const audioRef=useRef<HTMLAudioElement|null>(null);
+  const audioUrlRef=useRef<string|null>(null);
 
   const loadProgressions=useCallback(async (teacherMe: Me)=>{
     const entries=await Promise.all(teacherMe.teacherOf.map(async (link)=>{
@@ -104,6 +111,33 @@ export default function TeacherPage() {
     }catch{setApiNote("Kunne ikke dele feedbacken.");}
   }
 
+  function stopPlayback(){
+    audioRef.current?.pause();
+    audioRef.current=null;
+    if(audioUrlRef.current){URL.revokeObjectURL(audioUrlRef.current);audioUrlRef.current=null;}
+    setPlayingId(null);
+  }
+  async function playAsset(asset:AudioAsset){
+    if(playingId===asset.id){stopPlayback();return;}
+    stopPlayback();
+    try{
+      const blob=await fetchAudioAssetFile(asset.id);
+      const url=URL.createObjectURL(blob);
+      const audio=new Audio(url);
+      audio.onended=()=>stopPlayback();
+      audioRef.current=audio;
+      audioUrlRef.current=url;
+      setPlayingId(asset.id);
+      await audio.play();
+    }catch{setApiNote("Kunne ikke afspille lydfilen.");}
+  }
+  function pickReferenceFile(file:File|null){
+    setReferenceFile(file);
+    if(file){
+      const type=file.type.split(";")[0];
+      if(type.startsWith("audio/"))setReferenceFormat(type);
+    }
+  }
   async function addReferenceAudio(){
     if(!referenceAssignmentId)return;
     try{
@@ -111,12 +145,17 @@ export default function TeacherPage() {
         kind:"REFERENCE",
         assignmentId:referenceAssignmentId,
         format:referenceFormat,
+        durationSec:referenceFile?await probeAudioDuration(referenceFile):undefined,
         provenance:referenceProvenance.trim()||undefined,
         sharingScope:referenceScope,
       });
-      setAudioAssets(current=>[created,...current]);
+      if(referenceFile)await uploadAudioAssetFile(created.id,referenceFile);
+      setAudioAssets(current=>[{...created,checksum:referenceFile?"uploadet":null},...current]);
+      setReferenceFile(null);
       setReferenceProvenance("");
-      setApiNote("Reference-lyden er tilknyttet lektien.");
+      const fileInput=document.getElementById("reference-fil") as HTMLInputElement|null;
+      if(fileInput)fileInput.value="";
+      setApiNote(referenceFile?"Reference-lyden er uploadet og tilknyttet lektien.":"Reference-lyden er tilknyttet lektien.");
     }catch{setApiNote("Kunne ikke tilknytte reference-lyden.");}
   }
 
@@ -216,7 +255,10 @@ export default function TeacherPage() {
         {audioAssets.length>0?<div className="goal-list" style={{marginBottom:12}}>{audioAssets.map(asset=>
           <div className="goal-item" key={asset.id}>
             <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
-            <span className="mini-tag">{asset.sharingScope==="PRIVATE"?"Privat":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
+            <span>
+              <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Privat":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
+              {asset.checksum&&<button className="text-link" onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop ■":"Afspil ▶"}</button>}
+            </span>
           </div>)}
         </div>:<p className="task-desc">Ingen lyd registreret endnu.</p>}
         <form className="composer-form" onSubmit={e=>{e.preventDefault();void addReferenceAudio()}}>
@@ -226,12 +268,8 @@ export default function TeacherPage() {
               {(apiAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
             </select>
           </label>
-          <label>Format
-            <select value={referenceFormat} onChange={e=>setReferenceFormat(e.target.value)}>
-              <option value="audio/mpeg">MP3</option>
-              <option value="audio/wav">WAV</option>
-              <option value="audio/webm">Webm-lyd</option>
-            </select>
+          <label>Lydfil (valgfri)
+            <input id="reference-fil" type="file" accept="audio/*" onChange={e=>pickReferenceFile(e.target.files?.[0]??null)}/>
           </label>
           <label>Kilde (proveniens)
             <input value={referenceProvenance} onChange={e=>setReferenceProvenance(e.target.value)} placeholder="Fx egen indspilning eller udgiver"/>

@@ -5,11 +5,13 @@ import { frameworkDescription, Prisma, PrismaClient } from "@pil/database";
 import { registerProgressionRoutes } from "./progression-routes.js";
 import { createPrismaProgressionRepository } from "./prisma-progression-repository.js";
 import { registerMuseBridgeRoutes } from "./muse-bridge.js";
+import { createLocalSourceStorage, type SourceStorage } from "./source-storage.js";
 
 export type BuildServerOptions = {
   prisma?: PrismaClient;
   jwtSecret?: string;
   museBridgeApiKey?: string;
+  audioStorage?: SourceStorage;
 };
 
 declare module "@fastify/jwt" {
@@ -275,6 +277,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET ?? "pil-dev-secret-change-me";
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED !== "false" && process.env.NODE_ENV !== "production";
   const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
+  const audioStorage = options.audioStorage ?? createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
 
   const app = Fastify({ logger: true });
 
@@ -286,6 +289,10 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.addHook("onClose", async () => {
     await prisma.$disconnect();
+  });
+
+  app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: 25 * 1024 * 1024 }, (_request, body, done) => {
+    done(null, body);
   });
 
   app.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
@@ -876,6 +883,69 @@ export async function buildServer(options: BuildServerOptions = {}) {
         },
       });
       return updated;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/audio-assets/:id/file",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const asset = await prisma.audioAsset.findUnique({ where: { id: request.params.id } });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (asset.uploaderId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the uploader can attach a file to this audio asset." });
+      }
+      if (asset.storageKey) {
+        return reply.code(409).send({ error: "This audio asset already has a file." });
+      }
+      const bytes = request.body as Buffer | undefined;
+      if (!bytes || bytes.byteLength === 0) {
+        return reply.code(400).send({ error: "An audio file body is required." });
+      }
+      const stored = await audioStorage.put(bytes);
+      const updated = await prisma.audioAsset.update({
+        where: { id: asset.id },
+        data: { storageKey: stored.key, checksum: stored.checksum },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.uploaded", resource: "AudioAsset", resourceId: asset.id },
+      });
+      return { id: updated.id, checksum: updated.checksum, byteSize: stored.byteSize };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/audio-assets/:id/file",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const asset = await prisma.audioAsset.findUnique({
+        where: { id: request.params.id },
+        include: { assignment: { include: { relationship: true } } },
+      });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (!canAccessAnalysisJob(asset, request.user.sub)) {
+        return reply.code(403).send({ error: "You are not allowed to access this audio file." });
+      }
+      if (!asset.storageKey) {
+        return reply.code(404).send({ error: "No file has been uploaded for this audio asset." });
+      }
+      let bytes: Buffer;
+      try {
+        bytes = await audioStorage.get(asset.storageKey);
+      } catch {
+        return reply.code(404).send({ error: "The audio file is no longer available." });
+      }
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.downloaded", resource: "AudioAsset", resourceId: asset.id },
+      });
+      return reply
+        .header("content-type", asset.format.startsWith("audio/") ? asset.format : "application/octet-stream")
+        .header("cache-control", "private, no-store")
+        .send(bytes);
     },
   );
 

@@ -429,7 +429,22 @@ export function createFakePrisma() {
                 }
               : null,
           })),
-      findUnique: async ({ where }: { where: { id: string } }) => audioAssets.find((asset) => asset.id === where.id) ?? null,
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const asset = audioAssets.find((item) => item.id === where.id);
+        if (!asset) return null;
+        const assignment = asset.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
+        return {
+          ...asset,
+          assignment: assignment ? { ...assignment, relationship: relationships[assignment.relationshipId] } : null,
+        };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { storageKey?: string; checksum?: string } }) => {
+        const asset = audioAssets.find((item) => item.id === where.id);
+        if (!asset) throw new Error("Record not found");
+        if (data.storageKey !== undefined) asset.storageKey = data.storageKey;
+        if (data.checksum !== undefined) asset.checksum = data.checksum;
+        return { ...asset };
+      },
     },
 
     audioAnalysisJob: {

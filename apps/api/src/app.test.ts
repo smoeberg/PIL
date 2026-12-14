@@ -2,6 +2,29 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildServer } from "./app.js";
 import { createFakePrisma } from "./fake-prisma.js";
+import type { SourceStorage } from "./source-storage.js";
+
+function memoryStorage() {
+  const files = new Map<string, Buffer>();
+  let counter = 0;
+  const storage: SourceStorage = {
+    async put(bytes) {
+      counter += 1;
+      const key = `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`;
+      files.set(key, bytes);
+      return { key, checksum: `sha256-${counter}`, byteSize: bytes.byteLength };
+    },
+    async get(key) {
+      const bytes = files.get(key);
+      if (!bytes) throw new Error("Missing file.");
+      return bytes;
+    },
+    async remove(key) {
+      files.delete(key);
+    },
+  };
+  return { storage, files };
+}
 
 const ids = {
   teacher: "11111111-1111-4111-8111-111111111111",
@@ -979,5 +1002,134 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(wrongInterpretationFeedback.statusCode, 400);
 
+  await app.close();
+});
+
+test("audio files follow upload and access rules", async () => {
+  const { storage, files } = memoryStorage();
+  const app = await buildServer({ prisma: setupFake().prisma, audioStorage: storage });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Lydfil-test" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "TEACHER" },
+  });
+  const assetId = recording.json().id as string;
+
+  const privateRecording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+  });
+  const privateAssetId = privateRecording.json().id as string;
+
+  const empty = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+  });
+  assert.equal(empty.statusCode, 400);
+
+  const foreign = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${outsiderToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("outsider"),
+  });
+  assert.equal(foreign.statusCode, 403);
+
+  const teacherUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("teacher bytes"),
+  });
+  assert.equal(teacherUpload.statusCode, 403);
+
+  const missingDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(missingDownload.statusCode, 404);
+
+  const bytes = Buffer.from("fake-webm-audio-bytes");
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: bytes,
+  });
+  assert.equal(upload.statusCode, 200);
+  assert.ok(upload.json().checksum);
+
+  const again = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: bytes,
+  });
+  assert.equal(again.statusCode, 409);
+
+  const studentDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDownload.statusCode, 200);
+  assert.equal(studentDownload.statusCode, 200);
+  assert.ok(studentDownload.body.includes("fake-webm-audio-bytes"));
+  assert.equal(studentDownload.headers["content-type"], "audio/webm");
+
+  const teacherDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherDownload.statusCode, 200);
+
+  const outsiderDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderDownload.statusCode, 403);
+
+  const privateUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${privateAssetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: bytes,
+  });
+  assert.equal(privateUpload.statusCode, 200);
+
+  const privateTeacherDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${privateAssetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(privateTeacherDownload.statusCode, 403);
+
+  const missingAsset = await app.inject({
+    method: "GET",
+    url: "/audio-assets/77777777-7777-4777-8777-777777777777/file",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(missingAsset.statusCode, 404);
+
+  assert.equal(files.size, 2);
   await app.close();
 });
