@@ -53,11 +53,13 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 ## Første webprototype
 
 Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
-- `/login` – dev-login med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Dev-login er slået fra som standard og kræver `DEV_LOGIN_ENABLED="true"` i `.env`; i produktion er det altid deaktiveret. Det erstattes senere af Uni-Login. Tokens udløber efter 12 timer.
+- `/login` – log ind via **magic link**: brugeren skriver sin e-mail og modtager et engangs-link (gyldigt i 15 minutter). API'et gemmer kun en SHA-256-hash af linkets token (`LoginToken`), svarer altid ens uanset om e-mailen findes (mod gætningsangreb) og afviser genbrug af et link. Endpoints: `POST /auth/magic-link` (rate limited til 5 kald/min.) og `POST /auth/magic-link/verify`. E-postudsendelse er endnu ikke koblet på en SMTP-leverandør – linket logges til serverloggen, og uden for produktion returneres det også som `devLink` i svaret.
+- Sessionen lever som **HttpOnly-cookie** (`pil.token`, `SameSite=Lax`, `Secure` i produktion, 12 timer) i stedet for en token i `localStorage`. Webklienten kalder API'et med `credentials: "include"`, og `WEB_ORIGIN` skal derfor pege på samme site (fx underdomæner af samme domæne) som API'et. `POST /auth/logout` rydder cookien.
+- Dev-login er stadig tilgængeligt til prototypen med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Det er slået fra som standard og kræver `DEV_LOGIN_ENABLED="true"` i `.env`; i produktion er det altid deaktiveret. Det erstattes senere af Uni-Login.
 - `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog og lektier hentet fra og oprettet i API'et.
 - `/student` – elevens øverum med dagens opgaver og egne lektier fra API'et.
 
-Begge arbejdspladser kræver login og åbnes kun for den rigtige rolle: en bruger uden aktiv undervisningsrelation sendes fra `/teacher` til `/student`, og en aktiv lærer sendes fra `/student` til `/teacher`. Et udløbet token ryddes, og brugeren sendes til `/login`. Begge sider har en log ud-knap.
+Begge arbejdspladser kræver login og åbnes kun for den rigtige rolle: en bruger uden aktiv undervisningsrelation sendes fra `/teacher` til `/student`, og en aktiv lærer sendes fra `/student` til `/teacher`. En udløbet session sendes til `/login?udloebet=1`. Begge sider har en log ud-knap.
 
 Visningerne bruger delvist eksempeldata og lokal komponenttilstand. Login (dev-login med JWT), API-/databasepersistens for lektier og niveaukatalog samt CORS er forbundet. Rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
 
@@ -67,7 +69,7 @@ Visningerne bruger delvist eksempeldata og lokal komponenttilstand. Login (dev-l
 
 CORS tillader GET, HEAD, POST, PUT, PATCH og DELETE mod `WEB_ORIGIN`, så browseren kan kalde alle endepunkter.
 
-API'et sætter sikkerhedsheaders via `@fastify/helmet` (CSP er deaktiveret, da API'et kun serverer JSON) og er rate limited via `@fastify/rate-limit`: 300 kald pr. minut globalt og 10 kald pr. minut pr. IP på `/auth/dev-login`.
+API'et sætter sikkerhedsheaders via `@fastify/helmet` (CSP er deaktiveret, da API'et kun serverer JSON) og er rate limited via `@fastify/rate-limit`: 300 kald pr. minut globalt, 10 kald pr. minut pr. IP på `/auth/dev-login` og 5 kald pr. minut på `POST /auth/magic-link`.
 
 Elevoptagelser gemmes lokalt i `apps/api/.pil-audio` (kan ændres med `AUDIO_STORAGE_DIR`); mappen er ignoreret af git og må aldrig committes.
 

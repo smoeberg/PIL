@@ -1221,3 +1221,57 @@ test("nodeupload, struktur og passageankre fungerer mod en rigtig database", asy
     await rm(storageDir, { recursive: true, force: true });
   }
 });
+
+test("magic link-login fungerer mod en rigtig database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+
+  const magicIds = {
+    teacher: "90909090-9090-4909-8909-909090909090",
+  };
+  const magicEmail = "magic-teacher@test.test";
+
+  const cleanup = async () => {
+    await prisma.loginToken.deleteMany({ where: { userId: magicIds.teacher } });
+    await prisma.user.deleteMany({ where: { id: magicIds.teacher } });
+  };
+
+  try {
+    await cleanup();
+
+    await prisma.user.create({ data: { id: magicIds.teacher, displayName: "Magisk lærer", email: magicEmail } });
+    const app = await buildServer({ prisma });
+
+    const request = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: magicEmail } });
+    assert.equal(request.statusCode, 202);
+    const devLink = request.json().devLink as string;
+    assert.ok(devLink);
+    const token = new URL(devLink).searchParams.get("token") as string;
+
+    const tokenRow = await prisma.loginToken.findFirst({ where: { userId: magicIds.teacher } });
+    assert.ok(tokenRow);
+    assert.notEqual(tokenRow.tokenHash, token);
+    assert.equal(tokenRow.usedAt, null);
+
+    const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
+    assert.equal(verify.statusCode, 200);
+    assert.equal(verify.json().user.email, magicEmail);
+    const cookie = (verify.headers["set-cookie"] as string).split(";")[0];
+
+    const me = await app.inject({ method: "GET", url: "/me", headers: { cookie } });
+    assert.equal(me.statusCode, 200);
+    assert.equal(me.json().user.id, magicIds.teacher);
+
+    const reuse = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
+    assert.equal(reuse.statusCode, 401);
+
+    await cleanup();
+    await app.close();
+  } finally {
+    await cleanup();
+    await prisma.$disconnect();
+  }
+});

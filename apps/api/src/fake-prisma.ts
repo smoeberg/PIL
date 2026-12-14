@@ -163,6 +163,7 @@ export function createFakePrisma() {
   const interpretations: InterpretationRow[] = [];
   const empiricalEvents: EmpiricalEventRow[] = [];
   const feedback: FeedbackRow[] = [];
+  const loginTokens: { id: string; userId: string; tokenHash: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }[] = [];
 
   const assertSingleActiveTeacher = (studentId: string, exceptId: string) => {
     const clash = Object.values(relationships).some(
@@ -611,6 +612,39 @@ export function createFakePrisma() {
       create: async ({ data }: { data: { actorId: string; action: string; resource: string; resourceId: string | null } }) => {
         auditEvents.push({ ...data });
         return { id: crypto.randomUUID(), ...data, occurredAt: new Date(), metadata: null };
+      },
+    },
+
+    loginToken: {
+      create: async ({ data }: { data: { userId: string; tokenHash: string; expiresAt: Date } }) => {
+        const row = {
+          id: crypto.randomUUID(),
+          userId: data.userId,
+          tokenHash: data.tokenHash,
+          expiresAt: data.expiresAt,
+          usedAt: null as Date | null,
+          createdAt: new Date(),
+        };
+        loginTokens.push(row);
+        return { ...row };
+      },
+      deleteMany: async ({ where }: { where: { userId: string; usedAt?: null } }) => {
+        let removed = 0;
+        for (let index = loginTokens.length - 1; index >= 0; index -= 1) {
+          if (loginTokens[index].userId === where.userId) {
+            loginTokens.splice(index, 1);
+            removed += 1;
+          }
+        }
+        return { count: removed };
+      },
+      findUnique: async ({ where }: { where: { tokenHash: string } }) =>
+        loginTokens.find((token) => token.tokenHash === where.tokenHash) ?? null,
+      update: async ({ where, data }: { where: { id: string }; data: { usedAt: Date } }) => {
+        const row = loginTokens.find((token) => token.id === where.id);
+        if (!row) throw new Error("Record not found");
+        row.usedAt = data.usedAt;
+        return { ...row };
       },
     },
 
@@ -1070,6 +1104,7 @@ export function createFakePrisma() {
       feedback,
       sourceAssets,
       musicStructures,
+      loginTokens,
     },
   };
 }

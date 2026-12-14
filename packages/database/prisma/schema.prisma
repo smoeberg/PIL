@@ -128,6 +128,7 @@ model User {
   feedbackGiven      Feedback[]                @relation("FeedbackCreator")
   feedbackReceived   Feedback[]                @relation("FeedbackStudent")
   piecesCreated      Piece[]                   @relation("PieceCreator")
+  loginTokens        LoginToken[]
 }
 
 model ExternalIdentity {
@@ -631,4 +632,16 @@ model AuditEvent {
 
   @@index([actorId, occurredAt])
   @@index([resource, resourceId])
+}
+
+model LoginToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
