@@ -10,7 +10,8 @@ import {
   fetchFeedback,
   fetchTeacherProgression,
   deleteAssignment,
-  getToken,
+  logout,
+  useRoleGate,
   postAudioAsset,
   postFeedback,
   patchAssignment,
@@ -84,17 +85,18 @@ export default function TeacherPage() {
     ]);
   },[loadProgressions]);
 
+  const gate=useRoleGate("teacher");
+
   useEffect(()=>{
-    if(!getToken())return;
-    apiFetch<Me>("/me").then(async (data)=>{
-      setMe(data);
-      await refresh(data);
-    }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
+    if(!gate.me)return;
+    const data=gate.me;
+    setMe(data);
+    void refresh(data);
     apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
     apiFetch<PracticeSession[]>("/practice-sessions").then(setSessions).catch(()=>{});
     fetchAudioAssets().then(setAudioAssets).catch(()=>{});
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
-  },[refresh]);
+  },[gate.me,refresh]);
 
   async function decide(studentId:string,input:Parameters<typeof postTeacherDecision>[1]){
     try{
@@ -281,7 +283,7 @@ export default function TeacherPage() {
       <div className="side-bottom">Lærerarbejdsplads<br/>{me?.user.email??"Ikke logget ind"}</div>
     </aside>
     <main className="main-area">
-      <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<div className="avatar">{initialsOf(me.user.displayName)}</div>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
+      <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       <section className="grid-4">
         <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:"–"}</div><div className="stat-foot">Aktive undervisningsrelationer</div></div>
         <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:"–"}</div><div className="stat-foot">Oprettet i databasen</div></div>

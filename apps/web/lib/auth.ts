@@ -1,4 +1,9 @@
+"use client";
+
 import { apiBaseUrl } from "./api";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 export type SessionUser = {
   id: string;
@@ -144,6 +149,11 @@ export function clearToken() {
   window.localStorage.removeItem(TOKEN_KEY);
 }
 
+export function logout() {
+  clearToken();
+  if (typeof window !== "undefined") window.location.assign("/login");
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   const token = getToken();
@@ -152,7 +162,12 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
   const response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
   if (!response.ok) {
-    if (response.status === 401) clearToken();
+    if (response.status === 401) {
+      clearToken();
+      if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+        window.location.assign("/login?udloebet=1");
+      }
+    }
     throw new ApiError(response.status, `API-kald fejlede (${response.status}).`);
   }
   if (response.status === 204) return undefined as T;
@@ -369,4 +384,38 @@ export async function probeAudioDuration(file: File): Promise<number | undefined
     };
     audio.src = url;
   });
+}
+
+export function useRoleGate(allowed: "teacher" | "student") {
+  const router = useRouter();
+  const [me, setMe] = useState<Me | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!getToken()) {
+      router.replace("/login");
+      return;
+    }
+    apiFetch<Me>("/me")
+      .then((data) => {
+        if (cancelled) return;
+        const isTeacher = data.teacherOf.length > 0;
+        const permitted = allowed === "teacher" ? isTeacher : !isTeacher;
+        if (!permitted) {
+          router.replace(allowed === "teacher" ? "/student" : "/teacher");
+          return;
+        }
+        setMe(data);
+        setReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) router.replace("/login");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [allowed, router]);
+
+  return { me, ready };
 }
