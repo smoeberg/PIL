@@ -27,6 +27,61 @@ export type Piece = {
   versions: { id: string; version: number }[];
 };
 
+export type AreaProgress = {
+  id: string;
+  status: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED";
+  updatedAt: string;
+  area: { id: string; code: string; title: string };
+  goal: { id: string; code: string; title: string; description: string | null };
+};
+
+export type LevelWithAreas = {
+  number: number;
+  title: string;
+  areas: { id: string; code: string; title: string; goals: { id: string; code: string; title: string; description: string | null }[] }[];
+};
+
+export type StudentProgression = {
+  id: string;
+  currentLevelId: string;
+  targetLevelId: string;
+  currentLevel: { number: number; title: string };
+  targetLevel: { number: number; title: string };
+  areaProgress: AreaProgress[];
+};
+
+export type TeacherProgression = StudentProgression & {
+  currentLevel: LevelWithAreas;
+  targetLevel: LevelWithAreas;
+};
+
+export type Note = {
+  id: string;
+  content: string;
+  anchor: unknown;
+  createdAt: string;
+  updatedAt: string;
+  assignment: { id: string; title: string } | null;
+};
+
+export type Feedback = {
+  id: string;
+  content: string;
+  status: "DRAFT" | "SHARED" | "ACKNOWLEDGED";
+  source: "TEACHER" | "AI_SUGGESTION";
+  createdAt: string;
+  assignment: { id: string; title: string } | null;
+  createdBy: { id: string; displayName: string | null } | null;
+};
+
+export type TeacherDecisionInput = {
+  decision: "APPROVE_GOAL" | "ADVANCE_LEVEL";
+  goalId?: string;
+  targetLevelId?: string;
+  approvedStatus?: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED";
+  reason?: string;
+};
+
 const TOKEN_KEY = "pil.token";
 
 export class ApiError extends Error {
@@ -77,4 +132,55 @@ export async function devLogin(email: string) {
   }
   const data = (await response.json()) as { token: string };
   setToken(data.token);
+}
+
+export async function fetchStudentProgression(studentId: string): Promise<StudentProgression | null> {
+  try {
+    const response = await apiFetch<{ progression: StudentProgression }>(`/students/${studentId}/progression`);
+    return response.progression;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function fetchTeacherProgression(studentId: string): Promise<TeacherProgression | null> {
+  try {
+    const response = await apiFetch<{ progression: TeacherProgression }>(
+      `/teacher/students/${studentId}/progression`,
+    );
+    return response.progression;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function postTeacherDecision(studentId: string, input: TeacherDecisionInput): Promise<void> {
+  await apiFetch(`/teacher/students/${studentId}/progression-decisions`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function fetchNotes(): Promise<Note[]> {
+  return apiFetch<Note[]>("/notes");
+}
+
+export async function postNote(content: string, assignmentId?: string): Promise<Note> {
+  return apiFetch<Note>("/notes", {
+    method: "POST",
+    body: JSON.stringify(assignmentId ? { content, assignmentId } : { content }),
+  });
+}
+
+export async function fetchFeedback(): Promise<Feedback[]> {
+  return apiFetch<Feedback[]>("/feedback");
+}
+
+export async function postFeedback(assignmentId: string, content: string): Promise<Feedback> {
+  return apiFetch<Feedback>(`/assignments/${assignmentId}/feedback`, {
+    method: "POST",
+    body: JSON.stringify({ content }),
+  });
 }

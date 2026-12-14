@@ -2,7 +2,25 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { apiFetch, getToken, type Assignment } from "../../lib/auth";
+import {
+  apiFetch,
+  fetchFeedback,
+  fetchNotes,
+  fetchStudentProgression,
+  getToken,
+  postNote,
+  type Assignment,
+  type Feedback,
+  type Me,
+  type Note,
+  type StudentProgression,
+} from "../../lib/auth";
+
+const statusLabels: Record<string, string> = {
+  NOT_STARTED: "Ikke påbegyndt",
+  IN_PROGRESS: "I gang",
+  ACHIEVED: "Gennemført",
+};
 
 const initialTasks=[
  {id:1,title:"G-dur skala",desc:"Spil med begge hænder. Lyt efter jævn puls og afslappede håndled.",area:"Skalaer & teknik",time:"5 min",done:false},
@@ -12,16 +30,37 @@ const initialTasks=[
 ];
 export default function StudentPage(){
  const [tasks,setTasks]=useState(initialTasks);
- const [reflection,setReflection]=useState("");
- const [saved,setSaved]=useState(false);
  const [showFeedback,setShowFeedback]=useState(false);
  const [myAssignments,setMyAssignments]=useState<Assignment[]|null>(null);
  const [apiNote,setApiNote]=useState<string|null>(null);
+ const [me,setMe]=useState<Me|null>(null);
+ const [progression,setProgression]=useState<StudentProgression|null|undefined>(undefined);
+ const [notes,setNotes]=useState<Note[]>([]);
+ const [noteText,setNoteText]=useState("");
+ const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
 
  useEffect(()=>{
   if(!getToken())return;
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
+  apiFetch<Me>("/me").then(async (data)=>{
+   setMe(data);
+   await Promise.all([
+    fetchStudentProgression(data.user.id).then(setProgression).catch(()=>setProgression(null)),
+    fetchNotes().then(setNotes).catch(()=>{}),
+    fetchFeedback().then(setFeedbackList).catch(()=>{}),
+   ]);
+  }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
  },[]);
+
+ async function saveNote(){
+  if(!noteText.trim())return;
+  try{
+   const created=await postNote(noteText.trim());
+   setNotes(current=>[created,...current]);
+   setNoteText("");
+   setApiNote("Noten er gemt i databasen.");
+  }catch{setApiNote("Kunne ikke gemme noten i API'et.");}
+ }
  const done=useMemo(()=>tasks.filter(t=>t.done).length,[tasks]);
  const toggle=(id:number)=>setTasks(current=>current.map(t=>t.id===id?{...t,done:!t.done}:t));
  return <div className="app-shell">
@@ -32,7 +71,10 @@ export default function StudentPage(){
   </nav><div className="side-bottom">Elevprofil<br/>Eksempelprofil · demo</div></aside>
   <main className="main-area">
    <header className="page-head"><div><span className="demo-note">DEMO · EKSEMPELDATA</span><h1>Hej, Alma!</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions"><div className="avatar">AJ</div></div></header>
-   <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>Du arbejder mod niveau 4.</h2><p>Du er på niveau 3. Fortsæt med dine mål – du er godt på vej.</p></div><div className="level-badge"><strong>3 → 4</strong><span>DIT NÆSTE MÅL</span></div></section>
+   <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
+   {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig.</p></div></div>
+    <div className="goal-list">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
+   </section>}
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=><div className="task-card" key={a.id}><div className="task-content"><div className="task-title">{a.title}</div>{a.instructions&&<div className="task-desc">{a.instructions}</div>}<div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div></div></div>)}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
@@ -60,10 +102,14 @@ export default function StudentPage(){
      </section>
     </div>
    </div>
-   <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">Hvad gik godt? Hvad vil du prøve næste gang?</p></div></div>
-    <textarea className="reflection" value={reflection} onChange={e=>{setReflection(e.target.value);setSaved(false)}} placeholder="Skriv en lille note til dig selv eller din lærer..."/>
-    <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>setSaved(true)} disabled={!reflection.trim()}>Gem refleksion i demo</button>{saved&&<span className="status-text">Noten er gemt i denne visning (ikke på en server).</span>}</div>
+   <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
+    <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
+    <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{apiNote&&<span className="status-text">{apiNote}</span>}</div>
+    {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}><span>{n.content}</span><span>{n.assignment?.title??"Fri note"} · {new Date(n.createdAt).toLocaleDateString("da-DK")}</span></div>)}</div>}
    </section>
+   {me&&<section className="panel" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Feedback fra din lærer</h2><p className="panel-hint">Beskeder, din lærer har delt med dig.</p></div></div>
+    {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=><div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong><p>{f.content}</p></div>)}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}
+   </section>}
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
   </main>
  </div>;

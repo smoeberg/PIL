@@ -20,8 +20,8 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
         where: { relationship: { studentId, teacherId, status: "ACTIVE" } },
         include: {
           relationship: true,
-          currentLevel: true,
-          targetLevel: true,
+          currentLevel: { include: { areas: { include: { goals: true }, orderBy: { position: "asc" } } } },
+          targetLevel: { include: { areas: { include: { goals: true }, orderBy: { position: "asc" } } } },
           areaProgress: { include: { area: true, goal: true }, orderBy: { updatedAt: "desc" } },
           assessments: {
             include: { goal: { include: { area: true } }, evidence: { include: { evidence: true } } },
