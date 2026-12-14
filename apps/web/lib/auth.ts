@@ -74,6 +74,15 @@ export type Feedback = {
   createdBy: { id: string; displayName: string | null } | null;
 };
 
+export type PracticeSession = {
+  id: string;
+  startedAt: string;
+  endedAt: string | null;
+  reflection: string | null;
+  assignmentId: string;
+  studentId: string;
+};
+
 export type TeacherDecisionInput = {
   decision: "APPROVE_GOAL" | "ADVANCE_LEVEL";
   goalId?: string;
