@@ -208,7 +208,6 @@ test("teachers invite students and the relationship lifecycle is enforced", asyn
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
-  const studentToken = await login(app, emails.student);
   const outsiderToken = await login(app, emails.outsider);
 
   const unauthenticated = await app.inject({ method: "GET", url: "/relationships" });
@@ -337,7 +336,7 @@ test("teachers invite students and the relationship lifecycle is enforced", asyn
 });
 
 test("a student can only have one active teacher", async () => {
-  const { prisma, state } = setupFake();
+  const { prisma } = setupFake();
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
   const secondTeacherToken = await login(app, emails.outsider);
