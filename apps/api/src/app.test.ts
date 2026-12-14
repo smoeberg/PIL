@@ -325,6 +325,37 @@ test("magic link-login udsteder engangs-cookie uden at afsl\u00f8re e-mail-adres
   await app.close();
 });
 
+test("magic link indløses atomisk – to samtidige verify giver kun én session", async () => {
+  const { prisma } = setupFake();
+  const app = await buildServer({ prisma });
+
+  const known = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
+  const token = new URL(known.json().devLink as string).searchParams.get("token") as string;
+
+  const [first, second] = await Promise.all([
+    app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } }),
+    app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } }),
+  ]);
+  assert.deepEqual([first.statusCode, second.statusCode].sort(), [200, 401]);
+  await app.close();
+});
+
+test("magic link returneres aldrig i svaret eller loggen i produktion", async () => {
+  const { prisma, state } = setupFake();
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    const app = await buildServer({ prisma });
+    const known = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
+    assert.equal(known.statusCode, 202);
+    assert.equal(known.json().devLink, undefined);
+    assert.equal(state.loginTokens.length, 1);
+    await app.close();
+  } finally {
+    process.env.NODE_ENV = previous;
+  }
+});
+
 test("protected endpoints reject requests without a token", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   for (const url of ["/me", "/pieces", "/assignments", "/practice-sessions"]) {

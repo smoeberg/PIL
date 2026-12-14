@@ -647,6 +647,23 @@ export function createFakePrisma() {
         row.usedAt = data.usedAt;
         return { ...row };
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; usedAt?: null; expiresAt?: { gt: Date } };
+        data: { usedAt: Date };
+      }) => {
+        let count = 0;
+        for (const token of loginTokens) {
+          if (token.id !== where.id) continue;
+          if (where.usedAt === null && token.usedAt !== null) continue;
+          if (where.expiresAt && token.expiresAt <= where.expiresAt.gt) continue;
+          token.usedAt = data.usedAt;
+          count += 1;
+        }
+        return { count };
+      },
     },
 
     studentNote: {
