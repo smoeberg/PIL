@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
+
+const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
 import {
   apiFetch,
   fetchAudioAssetFile,
@@ -60,6 +63,7 @@ export default function TeacherPage() {
   const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
   const [sessions,setSessions]=useState<PracticeSession[]>([]);
+  const [scoreAssignmentId,setScoreAssignmentId]=useState<string|null>(null);
   const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
   const [referenceAssignmentId,setReferenceAssignmentId]=useState("");
   const [referenceFormat,setReferenceFormat]=useState("audio/mpeg");
@@ -316,11 +320,13 @@ export default function TeacherPage() {
           <span>
             {a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin
             {editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setEditingAssignmentId(a.id);setEditingTitle(a.title);}}>Rediger</button>}
+            {a.pieceVersion&&editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>setScoreAssignmentId(scoreAssignmentId===a.id?null:a.id)}>Vis noder</button>}
             {confirmDeleteId===a.id
               ?<button className="text-link" style={{marginLeft:8}} onClick={()=>void removeAssignment(a.id)}>Bekræft sletning?</button>
               :<button className="text-link" style={{marginLeft:8}} onClick={()=>setConfirmDeleteId(a.id)}>Slet</button>}
           </span>
         </div>)}</div>}
+        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&<div style={{marginTop:12}}><ScoreViewer pieceVersionId={apiAssignments.find(a=>a.id===scoreAssignmentId)!.pieceVersion.id} title={`Noder: ${apiAssignments.find(a=>a.id===scoreAssignmentId)!.pieceVersion.piece.title}`}/></div>}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
           <label>Elev<select required value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
