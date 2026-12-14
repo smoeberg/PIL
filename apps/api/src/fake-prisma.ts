@@ -196,6 +196,7 @@ export function createFakePrisma() {
 
   const prisma = {
     $disconnect: async () => {},
+    $queryRaw: async () => [],
 
     pianoLevel: {
       findMany: async () => levels.map((level) => ({ ...level, areas: [...level.areas] })),

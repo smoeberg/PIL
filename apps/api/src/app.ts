@@ -52,7 +52,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const sourceStorage = options.sourceStorage ?? createLocalSourceStorage(process.env.SOURCE_STORAGE_DIR ?? ".pil-sources");
   const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
 
-  const app = Fastify({ logger: true });
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
 
   await app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
@@ -100,6 +100,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
   });
 
   app.get("/health", async () => ({ status: "ok", service: "pil-api" }));
+
+  app.get("/ready", async (_request, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return { status: "ok" };
+    } catch (error) {
+      app.log.error(error, "Databasen svarer ikke.");
+      return reply.code(503).send({ status: "unavailable" });
+    }
+  });
 
   registerMeRoutes(app, { prisma, audioStorage });
   registerAuthRoutes(app, { prisma });
