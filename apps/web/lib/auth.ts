@@ -154,6 +154,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     if (response.status === 401) clearToken();
     throw new ApiError(response.status, `API-kald fejlede (${response.status}).`);
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -255,6 +256,38 @@ export async function postNote(content: string, assignmentId?: string): Promise<
 
 export async function fetchFeedback(): Promise<Feedback[]> {
   return apiFetch<Feedback[]>("/feedback");
+}
+
+export async function patchAssignment(
+  assignmentId: string,
+  input: { title?: string; instructions?: string | null; dueAt?: string | null },
+): Promise<Assignment> {
+  return apiFetch<Assignment>(`/assignments/${assignmentId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteAssignment(assignmentId: string): Promise<void> {
+  await apiFetch(`/assignments/${assignmentId}`, { method: "DELETE" });
+}
+
+export async function patchFeedback(feedbackId: string, input: { content?: string; status?: "DRAFT" | "SHARED" }): Promise<Feedback> {
+  return apiFetch<Feedback>(`/feedback/${feedbackId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function patchNote(noteId: string, input: { content: string }): Promise<Note> {
+  return apiFetch<Note>(`/notes/${noteId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteNote(noteId: string): Promise<void> {
+  await apiFetch(`/notes/${noteId}`, { method: "DELETE" });
 }
 
 export async function postPiece(input: { title: string; composer?: string }): Promise<Piece> {

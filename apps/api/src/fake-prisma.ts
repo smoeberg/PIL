@@ -416,6 +416,30 @@ export function createFakePrisma() {
         const row = assignments.find((item) => item.id === where.id);
         return row ? assignmentIncludes(row) : null;
       },
+      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null } }) => {
+        const row = assignments.find((item) => item.id === where.id);
+        if (!row) return null;
+        if (data.title !== undefined) row.title = data.title;
+        if (data.instructions !== undefined) row.instructions = data.instructions;
+        if (data.dueAt !== undefined) row.dueAt = data.dueAt;
+        return assignmentIncludes(row);
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        const index = assignments.findIndex((item) => item.id === where.id);
+        if (index === -1) return null;
+        const [row] = assignments.splice(index, 1);
+        for (let i = stepProgress.length - 1; i >= 0; i -= 1) {
+          const stepId = stepProgress[i].stepId;
+          if (steps.some((step) => step.id === stepId && step.assignmentId === row.id)) stepProgress.splice(i, 1);
+        }
+        for (let i = steps.length - 1; i >= 0; i -= 1) {
+          if (steps[i].assignmentId === row.id) steps.splice(i, 1);
+        }
+        for (let i = sessions.length - 1; i >= 0; i -= 1) {
+          if (sessions[i].assignmentId === row.id) sessions.splice(i, 1);
+        }
+        return assignmentIncludes(row);
+      },
     },
 
     practiceStep: {
@@ -458,6 +482,8 @@ export function createFakePrisma() {
           }));
       },
       findUnique: async ({ where }: { where: { id: string } }) => sessions.find((session) => session.id === where.id) ?? null,
+      count: async ({ where }: { where?: { assignmentId?: string } } = {}) =>
+        sessions.filter((session) => !where?.assignmentId || session.assignmentId === where.assignmentId).length,
       update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string } }) => {
         const row = sessions.find((session) => session.id === where.id);
         if (!row) throw new Error("Record not found");
@@ -529,6 +555,28 @@ export function createFakePrisma() {
                 )
               : null,
           })),
+      findUnique: async ({ where }: { where: { id: string } }) => notes.find((note) => note.id === where.id) ?? null,
+      update: async ({ where, data }: { where: { id: string }; data: { content?: string; anchor?: unknown } }) => {
+        const row = notes.find((note) => note.id === where.id);
+        if (!row) return null;
+        if (data.content !== undefined) row.content = data.content;
+        if (data.anchor !== undefined) row.anchor = data.anchor;
+        row.updatedAt = new Date();
+        return {
+          ...row,
+          assignment: row.assignmentId
+            ? ((assignment) => assignment && { id: assignment.id, title: assignment.title })(
+                assignments.find((item) => item.id === row.assignmentId),
+              )
+            : null,
+        };
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        const index = notes.findIndex((note) => note.id === where.id);
+        if (index === -1) return null;
+        const [row] = notes.splice(index, 1);
+        return { ...row };
+      },
     },
 
     audioAsset: {
@@ -811,6 +859,42 @@ export function createFakePrisma() {
               ? { id: item.createdById, displayName: users[item.createdById].displayName }
               : null,
           }));
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = feedback.find((item) => item.id === where.id);
+        if (!row) return null;
+        const assignment = row.assignmentId ? assignments.find((item) => item.id === row.assignmentId) : undefined;
+        return {
+          ...row,
+          interpretationId: null,
+          assignment: assignment
+            ? { ...assignment, relationship: relationships[assignment.relationshipId] }
+            : null,
+          createdBy: users[row.createdById]
+            ? { id: row.createdById, displayName: users[row.createdById].displayName }
+            : null,
+        };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { content?: string; status?: string } }) => {
+        const row = feedback.find((item) => item.id === where.id);
+        if (!row) return null;
+        if (data.content !== undefined) row.content = data.content;
+        if (data.status !== undefined) row.status = data.status;
+        const assignment = row.assignmentId ? assignments.find((item) => item.id === row.assignmentId) : undefined;
+        return {
+          ...row,
+          interpretationId: null,
+          assignment: assignment ? { id: assignment.id, title: assignment.title } : null,
+          createdBy: users[row.createdById]
+            ? { id: row.createdById, displayName: users[row.createdById].displayName }
+            : null,
+        };
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        const index = feedback.findIndex((item) => item.id === where.id);
+        if (index === -1) return null;
+        const [row] = feedback.splice(index, 1);
+        return { ...row };
       },
     },
   };
