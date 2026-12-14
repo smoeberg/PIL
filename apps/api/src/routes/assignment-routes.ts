@@ -1,0 +1,506 @@
+import type { FastifyInstance } from "fastify";
+import type { PrismaClient } from "@pil/database";
+import { AnchorValidationError, parseMusicalAnchor, parseOptionalMusicalAnchor } from "../musical-anchor.js";
+import type { NormalizedMeasure } from "../musicxml.js";
+import { Prisma } from "@pil/database";
+import { idParams, uuid } from "./shared.js";
+
+type CreateAssignmentBody = {
+  relationshipId: string;
+  pieceVersionId: string;
+  levelGoalId?: string;
+  title: string;
+  instructions?: string;
+  dueAt?: string;
+  passages?: {
+    anchor: unknown;
+    hand?: string;
+    tempoBpm?: number;
+    instruction?: string;
+  }[];
+  steps?: {
+    title: string;
+    instruction?: string;
+    anchor?: unknown;
+  }[];
+};
+
+type CreateFeedbackBody = {
+  content: string;
+  status?: "DRAFT" | "SHARED";
+  interpretationId?: string;
+};
+
+const createAssignmentSchema = {
+  body: {
+    type: "object",
+    required: ["relationshipId", "pieceVersionId", "title"],
+    additionalProperties: false,
+    properties: {
+      relationshipId: uuid,
+      pieceVersionId: uuid,
+      levelGoalId: uuid,
+      title: { type: "string", minLength: 1, maxLength: 200 },
+      instructions: { type: "string", maxLength: 2000 },
+      dueAt: { type: "string", format: "date-time" },
+      passages: {
+        type: "array",
+        maxItems: 50,
+        items: {
+          type: "object",
+          required: ["anchor"],
+          additionalProperties: false,
+          properties: {
+            anchor: { type: "object" },
+            hand: { type: "string", maxLength: 20 },
+            tempoBpm: { type: "integer", minimum: 20, maximum: 300 },
+            instruction: { type: "string", maxLength: 1000 },
+          },
+        },
+      },
+      steps: {
+        type: "array",
+        maxItems: 100,
+        items: {
+          type: "object",
+          required: ["title"],
+          additionalProperties: false,
+          properties: {
+            title: { type: "string", minLength: 1, maxLength: 200 },
+            instruction: { type: "string", maxLength: 2000 },
+            anchor: { type: "object" },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+const createFeedbackSchema = {
+  body: {
+    type: "object",
+    required: ["content"],
+    additionalProperties: false,
+    properties: {
+      content: { type: "string", minLength: 1, maxLength: 4000 },
+      status: { enum: ["DRAFT", "SHARED"] },
+      interpretationId: uuid,
+    },
+  },
+} as const;
+
+const updateAssignmentSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    minProperties: 1,
+    properties: {
+      title: { type: "string", minLength: 1, maxLength: 200 },
+      instructions: { type: ["string", "null"], maxLength: 2000 },
+      dueAt: { type: ["string", "null"], format: "date-time" },
+      levelGoalId: { type: ["string", "null"], format: "uuid" },
+    },
+  },
+} as const;
+
+const updateFeedbackSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    minProperties: 1,
+    properties: {
+      content: { type: "string", minLength: 1, maxLength: 4000 },
+      status: { enum: ["DRAFT", "SHARED"] },
+    },
+  },
+} as const;
+
+export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
+  const { prisma } = deps;
+
+  app.post(
+    "/assignments",
+    { preHandler: [app.authenticate], schema: createAssignmentSchema },
+    async (request, reply) => {
+      const body = request.body as CreateAssignmentBody;
+
+      const relationship = await prisma.teachingRelationship.findUnique({
+        where: { id: body.relationshipId },
+      });
+      if (!relationship) {
+        return reply.code(404).send({ error: "Teaching relationship not found." });
+      }
+      if (relationship.teacherId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the assigned teacher can create assignments." });
+      }
+      if (relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+
+      const pieceVersion = await prisma.pieceVersion.findUnique({
+        where: { id: body.pieceVersionId },
+      });
+      if (!pieceVersion) {
+        return reply.code(404).send({ error: "Piece version not found." });
+      }
+
+      const musicStructure = await prisma.musicStructure.findUnique({
+        where: { pieceVersionId: body.pieceVersionId },
+      });
+      try {
+        const anchorStructure = musicStructure
+          ? { measures: musicStructure.measures as unknown as NormalizedMeasure[] }
+          : null;
+        for (const passage of body.passages ?? []) {
+          parseMusicalAnchor(passage.anchor, anchorStructure!, body.pieceVersionId);
+        }
+        for (const step of body.steps ?? []) {
+          parseOptionalMusicalAnchor(step.anchor, anchorStructure, body.pieceVersionId);
+        }
+      } catch (error) {
+        if (error instanceof AnchorValidationError) {
+          return reply.code(400).send({ error: error.message });
+        }
+        throw error;
+      }
+
+      if (body.levelGoalId) {
+        const goal = await prisma.levelGoal.findUnique({
+          where: { id: body.levelGoalId },
+          include: { area: { select: { levelId: true } } },
+        });
+        if (!goal) {
+          return reply.code(404).send({ error: "Level goal not found." });
+        }
+        const profile = await prisma.studentLevelProfile.findUnique({
+          where: { relationshipId: body.relationshipId },
+        });
+        if (!profile) {
+          return reply.code(409).send({ error: "The student has no progression profile yet." });
+        }
+        if (goal.area.levelId !== profile.currentLevelId && goal.area.levelId !== profile.targetLevelId) {
+          return reply.code(409).send({ error: "Level goal is not within the student's current or target level." });
+        }
+      }
+
+      const assignment = await prisma.assignment.create({
+        data: {
+          relationshipId: body.relationshipId,
+          pieceVersionId: body.pieceVersionId,
+          levelGoalId: body.levelGoalId,
+          createdById: request.user.sub,
+          title: body.title,
+          instructions: body.instructions,
+          dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
+          passages: {
+            create: (body.passages ?? []).map((passage) => ({
+              anchor: passage.anchor as Prisma.InputJsonValue,
+              hand: passage.hand,
+              tempoBpm: passage.tempoBpm,
+              instruction: passage.instruction,
+            })),
+          },
+          steps: {
+            create: (body.steps ?? []).map((step, index) => ({
+              position: index + 1,
+              title: step.title,
+              instruction: step.instruction,
+              anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
+            })),
+          },
+        },
+        include: {
+          passages: true,
+          steps: { orderBy: { position: "asc" } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+        },
+      });
+
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "assignment.created",
+          resource: "Assignment",
+          resourceId: assignment.id,
+        },
+      });
+
+      return reply.code(201).send(assignment);
+    },
+  );
+
+  app.get(
+    "/assignments",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.assignment.findMany({
+        where: {
+          OR: [
+            { relationship: { teacherId: request.user.sub, status: "ACTIVE" } },
+            { relationship: { studentId: request.user.sub, status: "ACTIVE" } },
+          ],
+        },
+        include: {
+          pieceVersion: { include: { piece: true } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+          passages: true,
+          steps: { orderBy: { position: "asc" } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/assignments/:id",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const assignment = await prisma.assignment.findUnique({
+        where: { id: request.params.id },
+        include: {
+          relationship: true,
+          pieceVersion: { include: { piece: true } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+          passages: true,
+          steps: { orderBy: { position: "asc" } },
+        },
+      });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (
+        assignment.relationship.teacherId !== request.user.sub &&
+        assignment.relationship.studentId !== request.user.sub
+      ) {
+        return reply.code(403).send({ error: "You are not part of this assignment." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      return assignment;
+    },
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    "/assignments/:id",
+    { preHandler: [app.authenticate], schema: { ...updateAssignmentSchema, params: idParams } },
+    async (request, reply) => {
+      const body = request.body as { title?: string; instructions?: string | null; dueAt?: string | null; levelGoalId?: string | null };
+      const assignment = await prisma.assignment.findUnique({
+        where: { id: request.params.id },
+        include: { relationship: true },
+      });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (assignment.createdById !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the teacher who created the assignment can edit it." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      if (body.levelGoalId) {
+        const goal = await prisma.levelGoal.findUnique({
+          where: { id: body.levelGoalId },
+          include: { area: { select: { levelId: true } } },
+        });
+        if (!goal) {
+          return reply.code(404).send({ error: "Level goal not found." });
+        }
+        const profile = await prisma.studentLevelProfile.findUnique({
+          where: { relationshipId: assignment.relationshipId },
+        });
+        if (!profile) {
+          return reply.code(409).send({ error: "The student has no progression profile yet." });
+        }
+        if (goal.area.levelId !== profile.currentLevelId && goal.area.levelId !== profile.targetLevelId) {
+          return reply.code(409).send({ error: "Level goal is not within the student's current or target level." });
+        }
+      }
+      const updated = await prisma.assignment.update({
+        where: { id: assignment.id },
+        data: {
+          title: body.title,
+          instructions: body.instructions,
+          dueAt: body.dueAt === undefined ? undefined : body.dueAt === null ? null : new Date(body.dueAt),
+          levelGoalId: body.levelGoalId,
+        },
+        include: {
+          relationship: true,
+          pieceVersion: { include: { piece: true } },
+          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+          passages: true,
+          steps: { orderBy: { position: "asc" } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "assignment.updated", resource: "Assignment", resourceId: assignment.id },
+      });
+      return updated;
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/assignments/:id",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const assignment = await prisma.assignment.findUnique({
+        where: { id: request.params.id },
+        include: { relationship: true },
+      });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (assignment.createdById !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the teacher who created the assignment can delete it." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      const sessionCount = await prisma.practiceSession.count({ where: { assignmentId: assignment.id } });
+      if (sessionCount > 0) {
+        return reply.code(409).send({ error: "Assignment has practice sessions and cannot be deleted." });
+      }
+      await prisma.assignment.delete({ where: { id: assignment.id } });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "assignment.deleted", resource: "Assignment", resourceId: assignment.id },
+      });
+      reply.code(204);
+      return null;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/assignments/:id/feedback",
+    { preHandler: [app.authenticate], schema: { ...createFeedbackSchema, params: idParams } },
+    async (request, reply) => {
+      const body = request.body as CreateFeedbackBody;
+      const assignment = await prisma.assignment.findUnique({
+        where: { id: request.params.id },
+        include: { relationship: true },
+      });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (assignment.relationship.teacherId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the assignment's teacher can give feedback." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      let source: "TEACHER" | "AI_SUGGESTION" = "TEACHER";
+      if (body.interpretationId) {
+        const interpretation = await prisma.aIInterpretation.findUnique({
+          where: { id: body.interpretationId },
+          include: { job: { include: { audioAsset: { select: { assignmentId: true } } } } },
+        });
+        if (!interpretation || interpretation.job.audioAsset?.assignmentId !== assignment.id) {
+          return reply.code(400).send({ error: "AI interpretation does not belong to this assignment." });
+        }
+        source = "AI_SUGGESTION";
+      }
+      const feedback = await prisma.feedback.create({
+        data: {
+          studentId: assignment.relationship.studentId,
+          assignmentId: assignment.id,
+          createdById: request.user.sub,
+          content: body.content,
+          status: body.status,
+          source,
+          interpretationId: body.interpretationId,
+        },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
+      });
+      return reply.code(201).send(feedback);
+    },
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    "/feedback/:id",
+    { preHandler: [app.authenticate], schema: { ...updateFeedbackSchema, params: idParams } },
+    async (request, reply) => {
+      const body = request.body as { content?: string; status?: "DRAFT" | "SHARED" };
+      const feedback = await prisma.feedback.findUnique({
+        where: { id: request.params.id },
+        include: { assignment: { include: { relationship: true } } },
+      });
+      if (!feedback) {
+        return reply.code(404).send({ error: "Feedback not found." });
+      }
+      if (feedback.createdById !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the feedback's author can edit it." });
+      }
+      if (feedback.assignment && feedback.assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      if (body.status && body.status === "DRAFT" && feedback.status !== "DRAFT") {
+        return reply.code(409).send({ error: "Shared feedback cannot be moved back to draft." });
+      }
+      const updated = await prisma.feedback.update({
+        where: { id: feedback.id },
+        data: {
+          content: body.content,
+          status: body.status,
+        },
+        include: {
+          assignment: { select: { id: true, title: true } },
+          createdBy: { select: { id: true, displayName: true } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: body.status === "SHARED" && feedback.status === "DRAFT" ? "teacher_feedback.published" : "teacher_feedback.updated",
+          resource: "Feedback",
+          resourceId: feedback.id,
+        },
+      });
+      return updated;
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/feedback/:id",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const feedback = await prisma.feedback.findUnique({ where: { id: request.params.id } });
+      if (!feedback) {
+        return reply.code(404).send({ error: "Feedback not found." });
+      }
+      if (feedback.createdById !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the feedback's author can delete it." });
+      }
+      if (feedback.status !== "DRAFT") {
+        return reply.code(409).send({ error: "Only draft feedback can be deleted." });
+      }
+      await prisma.feedback.delete({ where: { id: feedback.id } });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "teacher_feedback.deleted", resource: "Feedback", resourceId: feedback.id },
+      });
+      reply.code(204);
+      return null;
+    },
+  );
+
+  app.get(
+    "/feedback",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.feedback.findMany({
+        where: {
+          OR: [
+            { studentId: request.user.sub, status: { in: ["SHARED", "ACKNOWLEDGED"] } },
+            { createdById: request.user.sub },
+          ],
+        },
+        include: {
+          assignment: { select: { id: true, title: true } },
+          createdBy: { select: { id: true, displayName: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+}
