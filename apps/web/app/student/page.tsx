@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   apiFetch,
+  logout,
+  useRoleGate,
   fetchAudioAssetFile,
   fetchAudioAssets,
   fetchFeedback,
@@ -11,7 +13,6 @@ import {
   fetchNotes,
   fetchPracticeSessions,
   fetchStudentProgression,
-  getToken,
   postAnalysisJob,
   postAudioAsset,
   patchNote,
@@ -77,11 +78,14 @@ export default function StudentPage(){
  const audioRef=useRef<HTMLAudioElement|null>(null);
  const audioUrlRef=useRef<string|null>(null);
 
+ const gate=useRoleGate("student");
+
  useEffect(()=>{
-  if(!getToken())return;
+  if(!gate.me)return;
+  const data=gate.me;
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
   fetchPracticeSessions().then(setSessions).catch(()=>{});
-  apiFetch<Me>("/me").then(async (data)=>{
+  const loadProfile=async ()=>{
    setMe(data);
    await Promise.all([
     fetchStudentProgression(data.user.id).then(setProgression).catch(()=>setProgression(null)),
@@ -89,8 +93,9 @@ export default function StudentPage(){
     fetchFeedback().then(setFeedbackList).catch(()=>{}),
     fetchAudioAssets().then(setAudioAssets).catch(()=>{}),
    ]);
-  }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
- },[]);
+  };
+  void loadProfile();
+ },[gate.me]);
 
  function stopPlayback(){
   audioRef.current?.pause();
@@ -218,7 +223,7 @@ export default function StudentPage(){
    <Link href="#progression"><span className="nav-icon">↗</span><span className="nav-text">Min progression</span></Link>
   </nav><div className="side-bottom">Elevprofil<br/>{me?.user.email??"Ikke logget ind"}</div></aside>
   <main className="main-area">
-   <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<div className="avatar">{initialsOf(me.user.displayName)}</div>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
+   <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig.</p></div></div>
     <div className="goal-list">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>

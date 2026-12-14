@@ -56,6 +56,8 @@ Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
 - `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog og lektier hentet fra og oprettet i API'et.
 - `/student` – elevens øverum med dagens opgaver og egne lektier fra API'et.
 
+Begge arbejdspladser kræver login og åbnes kun for den rigtige rolle: en bruger uden aktiv undervisningsrelation sendes fra `/teacher` til `/student`, og en aktiv lærer sendes fra `/student` til `/teacher`. Et udløbet token ryddes, og brugeren sendes til `/login`. Begge sider har en log ud-knap.
+
 Visningerne bruger delvist eksempeldata og lokal komponenttilstand. Login (dev-login med JWT), API-/databasepersistens for lektier og niveaukatalog samt CORS er forbundet. Rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
 
 ## Miljøvariabler
