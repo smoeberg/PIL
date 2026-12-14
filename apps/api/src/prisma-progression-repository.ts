@@ -3,8 +3,10 @@ import type { ProgressionRepository } from "./progression-routes.js";
 export function createPrismaProgressionRepository(prisma: any): ProgressionRepository {
   return {
     async getStudentView(studentId) {
+      // Profilen tilhører eleven og kan ses på tværs af alle relationer –
+      // også når der ikke er nogen aktiv underviser.
       const profile = await prisma.studentLevelProfile.findFirst({
-        where: { relationship: { studentId, status: "ACTIVE" } },
+        where: { studentId },
         include: {
           currentLevel: true,
           targetLevel: true,
@@ -16,10 +18,13 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
     },
 
     async getTeacherView(studentId, teacherId) {
+      const relationship = await prisma.teachingRelationship.findFirst({
+        where: { studentId, teacherId, status: "ACTIVE" },
+      });
+      if (!relationship) return null;
       return prisma.studentLevelProfile.findFirst({
-        where: { relationship: { studentId, teacherId, status: "ACTIVE" } },
+        where: { studentId },
         include: {
-          relationship: true,
           currentLevel: { include: { areas: { include: { goals: true }, orderBy: { position: "asc" } } } },
           targetLevel: { include: { areas: { include: { goals: true }, orderBy: { position: "asc" } } } },
           areaProgress: { include: { area: true, goal: true }, orderBy: { updatedAt: "desc" } },
@@ -35,9 +40,11 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
 
     async createTeacherDecision({ studentId, teacherId, decision }) {
       return prisma.$transaction(async (tx: any) => {
-        const profile = await tx.studentLevelProfile.findFirst({
-          where: { relationship: { studentId, teacherId, status: "ACTIVE" } },
+        const relationship = await tx.teachingRelationship.findFirst({
+          where: { studentId, teacherId, status: "ACTIVE" },
         });
+        if (!relationship) throw new Error("ACTIVE_TEACHING_RELATIONSHIP_REQUIRED");
+        const profile = await tx.studentLevelProfile.findFirst({ where: { studentId } });
         if (!profile) throw new Error("ACTIVE_TEACHING_RELATIONSHIP_REQUIRED");
 
         if (decision.decision === "ADVANCE_LEVEL") {

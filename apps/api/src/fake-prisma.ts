@@ -5,7 +5,7 @@ type LevelRow = { id: string; number: number; title: string; description: string
 type UserRow = { id: string; displayName: string | null; email: string | null; status?: string };
 type ProfileRow = {
   id: string;
-  relationshipId: string;
+  studentId: string;
   currentLevelId: string;
   targetLevelId: string;
   createdAt: Date;
@@ -215,8 +215,8 @@ export function createFakePrisma() {
     },
 
     studentLevelProfile: {
-      upsert: async ({ where, create, update }: { where: { relationshipId: string }; create: { relationshipId: string; currentLevelId: string; targetLevelId: string }; update?: { currentLevelId?: string; targetLevelId?: string } }) => {
-        const existing = Object.values(profiles).find((row) => row.relationshipId === where.relationshipId);
+      upsert: async ({ where, create, update }: { where: { studentId: string }; create: { studentId: string; currentLevelId: string; targetLevelId: string }; update?: { currentLevelId?: string; targetLevelId?: string } }) => {
+        const existing = Object.values(profiles).find((row) => row.studentId === where.studentId);
         if (existing) {
           if (update?.currentLevelId !== undefined) existing.currentLevelId = update.currentLevelId;
           if (update?.targetLevelId !== undefined) existing.targetLevelId = update.targetLevelId;
@@ -225,7 +225,7 @@ export function createFakePrisma() {
         }
         const row: ProfileRow = {
           id: crypto.randomUUID(),
-          relationshipId: create.relationshipId,
+          studentId: create.studentId,
           currentLevelId: create.currentLevelId,
           targetLevelId: create.targetLevelId,
           createdAt: new Date(),
@@ -234,16 +234,12 @@ export function createFakePrisma() {
         profiles[row.id] = row;
         return withLevels(row);
       },
-      findUnique: async ({ where }: { where: { relationshipId: string } }) => {
-        const row = Object.values(profiles).find((item) => item.relationshipId === where.relationshipId);
+      findUnique: async ({ where }: { where: { studentId: string } }) => {
+        const row = Object.values(profiles).find((item) => item.studentId === where.studentId);
         return row ? withLevels(row) : null;
       },
-      findFirst: async ({ where }: { where: { relationship: { studentId: string; status?: string } } }) => {
-        const studentFilter = where.relationship?.studentId;
-        const row = Object.values(profiles).find((item) => {
-          const link = relationships[item.relationshipId];
-          return link && link.studentId === studentFilter && (!where.relationship?.status || link.status === where.relationship.status);
-        });
+      findFirst: async ({ where }: { where: { studentId?: string } }) => {
+        const row = Object.values(profiles).find((item) => !where.studentId || item.studentId === where.studentId);
         return row ? withLevels(row) : null;
       },
     },

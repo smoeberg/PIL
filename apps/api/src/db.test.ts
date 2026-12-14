@@ -191,9 +191,9 @@ test("endpoints work against a real database", async (t) => {
     },
   });
   const profile = await prisma.studentLevelProfile.upsert({
-    where: { relationshipId: ids.relationship },
+    where: { studentId: ids.student },
     update: { currentLevelId: levelOneId, targetLevelId: levelTwoId },
-    create: { relationshipId: ids.relationship, currentLevelId: levelOneId, targetLevelId: levelTwoId },
+    create: { studentId: ids.student, currentLevelId: levelOneId, targetLevelId: levelTwoId },
   });
   await prisma.progressEvidence.create({
     data: {
@@ -254,7 +254,7 @@ test("endpoints work against a real database", async (t) => {
   assert.equal(advance.statusCode, 201);
 
   const advancedProfile = await prisma.studentLevelProfile.findUnique({
-    where: { relationshipId: ids.relationship },
+    where: { studentId: ids.student },
   });
   assert.equal(advancedProfile?.currentLevelId, levelTwoId);
   assert.equal(advancedProfile?.targetLevelId, levelThreeId);
@@ -475,7 +475,7 @@ test("relationship lifecycle works against a real database", async (t) => {
   assert.equal(retargeted.json().targetLevel.number, 3);
 
   const profile = await prisma.studentLevelProfile.findUniqueOrThrow({
-    where: { relationshipId },
+    where: { studentId: invited.json().student.id },
     include: { currentLevel: true, targetLevel: true },
   });
   assert.equal(profile.currentLevel.number, 1);
@@ -508,7 +508,7 @@ test("relationship lifecycle works against a real database", async (t) => {
     "relationship.ended",
   ]);
 
-  await prisma.studentLevelProfile.deleteMany({ where: { relationshipId } });
+  await prisma.studentLevelProfile.deleteMany({ where: { studentId: invited.json().student.id } });
   await prisma.teachingRelationship.delete({ where: { id: relationshipId } });
   await prisma.user.delete({ where: { email: inviteEmail } });
   await app.close();
@@ -588,7 +588,7 @@ test("a student can only have one active teacher against a real database", async
   });
   assert.equal(reaccepted.statusCode, 200);
 
-  await prisma.studentLevelProfile.deleteMany({ where: { relationshipId: { in: [firstId, secondId] } } });
+  await prisma.studentLevelProfile.deleteMany({ where: { studentId: invited.json().student.id } });
   await prisma.teachingRelationship.deleteMany({ where: { id: { in: [firstId, secondId] } } });
   await prisma.user.delete({ where: { email: inviteEmail } });
   await app.close();
@@ -721,9 +721,9 @@ test("assignments can be linked to a level goal against a real database", async 
     },
   });
   await prisma.studentLevelProfile.upsert({
-    where: { relationshipId: ids.relationship },
+    where: { studentId: ids.student },
     update: { currentLevelId: level1Id, targetLevelId: levelIdForNumber(2) },
-    create: { relationshipId: ids.relationship, currentLevelId: level1Id, targetLevelId: levelIdForNumber(2) },
+    create: { studentId: ids.student, currentLevelId: level1Id, targetLevelId: levelIdForNumber(2) },
   });
 
   const piece = await app.inject({
@@ -1358,4 +1358,163 @@ test("magic link-login fungerer mod en rigtig database", async (t) => {
     await cleanup();
     await prisma.$disconnect();
   }
+});
+
+test("et underviserskifte nulstiller ikke elevens progression", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma });
+
+  // Ryd rester fra tidligere fejlede kørsler i en delt database.
+  await prisma.studentAreaProgress.deleteMany({ where: { goal: { code: { startsWith: "SKIFTE-SK-" } } } });
+  await prisma.levelGoal.deleteMany({ where: { code: { startsWith: "SKIFTE-SK-" } } });
+  await prisma.teachingRelationship.deleteMany({
+    where: {
+      OR: [
+        { student: { email: { startsWith: "skifte-elev-" } } },
+        { teacher: { email: { startsWith: "laerer-b-" } } },
+      ],
+    },
+  });
+  await prisma.studentLevelProfile.deleteMany({ where: { student: { email: { startsWith: "skifte-elev-" } } } });
+  await prisma.user.deleteMany({
+    where: {
+      OR: [{ email: { startsWith: "skifte-elev-" } }, { email: { startsWith: "laerer-b-" } }],
+    },
+  });
+
+  const levelOneId = levelIdForNumber(1);
+  for (const number of [1, 2, 3]) {
+    await prisma.pianoLevel.upsert({
+      where: { number },
+      update: {},
+      create: { id: levelIdForNumber(number), number, title: `Niveau ${number}`, description: "Test" },
+    });
+  }
+
+  const stamp = Date.now();
+  const teacherBId = "87777777-7777-4777-8777-777777777777";
+  const teacherBEmail = `laerer-b-${stamp}@test.test`;
+  await prisma.user.upsert({
+    where: { id: teacherBId },
+    update: { email: teacherBEmail },
+    create: { id: teacherBId, displayName: "Anden Underviser", email: teacherBEmail },
+  });
+
+  const teacherAToken = await login(app, emails.teacher);
+  const teacherBToken = await login(app, teacherBEmail);
+
+  const studentEmail = `skifte-elev-${stamp}@test.test`;
+  const invite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherAToken}` },
+    payload: { studentEmail, studentName: "Skifteelev" },
+  });
+  assert.equal(invite.statusCode, 201);
+  const studentId = invite.json().student.id as string;
+  const firstRelationshipId = invite.json().id as string;
+  const studentToken = await login(app, studentEmail);
+
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${firstRelationshipId}/accept`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().progressionProfile.currentLevel.number, 1);
+
+  const retargeted = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${studentId}/progression-profile`,
+    headers: { authorization: `Bearer ${teacherAToken}` },
+    payload: { targetLevelNumber: 3 },
+  });
+  assert.equal(retargeted.statusCode, 200);
+
+  const area = await prisma.levelArea.findFirstOrThrow({ where: { levelId: levelOneId, code: "SCALES_TECHNIQUE" } });
+  const goal = await prisma.levelGoal.upsert({
+    where: { areaId_code: { areaId: area.id, code: `SKIFTE-SK-${stamp}` } },
+    update: {},
+    create: { areaId: area.id, code: `SKIFTE-SK-${stamp}`, title: "Skiftemål: spille C-dur skala", position: 980 },
+  });
+  const approved = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${studentId}/progression-decisions`,
+    headers: { authorization: `Bearer ${teacherAToken}` },
+    payload: { decision: "APPROVE_GOAL", goalId: goal.id, approvedStatus: "ACHIEVED" },
+  });
+  assert.equal(approved.statusCode, 201);
+
+  const ended = await app.inject({
+    method: "POST",
+    url: `/relationships/${firstRelationshipId}/end`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+
+  const secondInvite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherBToken}` },
+    payload: { studentEmail },
+  });
+  assert.equal(secondInvite.statusCode, 201);
+  const secondRelationshipId = secondInvite.json().id as string;
+  const reaccepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${secondRelationshipId}/accept`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(reaccepted.statusCode, 200);
+  assert.equal(reaccepted.json().progressionProfile.currentLevel.number, 1);
+  assert.equal(reaccepted.json().progressionProfile.targetLevel.number, 3);
+
+  const profile = await prisma.studentLevelProfile.findUniqueOrThrow({
+    where: { studentId },
+    include: { currentLevel: true, targetLevel: true },
+  });
+  assert.equal(profile.currentLevel.number, 1);
+  assert.equal(profile.targetLevel.number, 3);
+  const progress = await prisma.studentAreaProgress.findFirst({
+    where: { profileId: profile.id, goalId: goal.id },
+  });
+  assert.equal(progress?.status, "ACHIEVED");
+
+  const studentView = await app.inject({
+    method: "GET",
+    url: `/students/${studentId}/progression`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentView.statusCode, 200);
+  assert.equal(studentView.json().progression.currentLevel.number, 1);
+
+  const oldTeacherView = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${studentId}/progression`,
+    headers: { authorization: `Bearer ${teacherAToken}` },
+  });
+  assert.equal(oldTeacherView.statusCode, 403);
+
+  const newTeacherView = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${studentId}/progression`,
+    headers: { authorization: `Bearer ${teacherBToken}` },
+  });
+  assert.equal(newTeacherView.statusCode, 200);
+
+  await prisma.studentAreaProgress.deleteMany({ where: { profileId: profile.id } });
+  await prisma.progressEvidence.deleteMany({ where: { profileId: profile.id } });
+  await prisma.teacherProgressDecision.deleteMany({ where: { profileId: profile.id } });
+  await prisma.levelGoal.delete({ where: { id: goal.id } });
+  await prisma.studentLevelProfile.deleteMany({ where: { studentId } });
+  await prisma.teachingRelationship.deleteMany({ where: { id: { in: [firstRelationshipId, secondRelationshipId] } } });
+  await prisma.user.delete({ where: { id: teacherBId } });
+  await prisma.user.delete({ where: { id: studentId } });
+
+  await app.close();
+  await prisma.$disconnect();
 });

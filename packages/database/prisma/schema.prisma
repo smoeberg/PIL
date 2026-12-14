@@ -123,6 +123,7 @@ model User {
   progressEvidence   ProgressEvidence[]        @relation("EvidenceStudent")
   aiAssessments      AiProgressAssessment[]    @relation("AssessmentActor")
   teacherDecisions   TeacherProgressDecision[] @relation("DecisionTeacher")
+  levelProfile       StudentLevelProfile?
   notes              StudentNote[]             @relation("StudentNoteAuthor")
   uploadedAudio      AudioAsset[]              @relation("AudioUploader")
   feedbackGiven      Feedback[]                @relation("FeedbackCreator")
@@ -169,19 +170,18 @@ model Membership {
 model TeachingRelationship {
   // Højst én aktiv relation pr. elev håndhæves af et delvist unikt indeks i
   // migration 20261215130000_single_active_teacher (kan ikke udtrykkes her).
-  id             String               @id @default(uuid()) @db.Uuid
-  teacherId      String               @db.Uuid
-  studentId      String               @db.Uuid
-  organizationId String?              @db.Uuid
-  status         RelationshipStatus   @default(PENDING)
+  id             String             @id @default(uuid()) @db.Uuid
+  teacherId      String             @db.Uuid
+  studentId      String             @db.Uuid
+  organizationId String?            @db.Uuid
+  status         RelationshipStatus @default(PENDING)
   startsAt       DateTime?
   endsAt         DateTime?
-  createdAt      DateTime             @default(now())
-  teacher        User                 @relation("Teacher", fields: [teacherId], references: [id])
-  student        User                 @relation("Student", fields: [studentId], references: [id])
-  organization   Organization?        @relation(fields: [organizationId], references: [id])
+  createdAt      DateTime           @default(now())
+  teacher        User               @relation("Teacher", fields: [teacherId], references: [id])
+  student        User               @relation("Student", fields: [studentId], references: [id])
+  organization   Organization?      @relation(fields: [organizationId], references: [id])
   assignments    Assignment[]
-  levelProfile   StudentLevelProfile?
 
   @@index([teacherId, status])
   @@index([studentId, status])
@@ -335,12 +335,12 @@ model LevelGoal {
 
 model StudentLevelProfile {
   id             String                    @id @default(uuid()) @db.Uuid
-  relationshipId String                    @unique @db.Uuid
+  studentId      String                    @unique @db.Uuid
   currentLevelId String                    @db.Uuid
   targetLevelId  String                    @db.Uuid
   createdAt      DateTime                  @default(now())
   updatedAt      DateTime                  @updatedAt
-  relationship   TeachingRelationship      @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+  student        User                      @relation(fields: [studentId], references: [id], onDelete: Cascade)
   currentLevel   PianoLevel                @relation("CurrentLevel", fields: [currentLevelId], references: [id])
   targetLevel    PianoLevel                @relation("TargetLevel", fields: [targetLevelId], references: [id])
   areaProgress   StudentAreaProgress[]
