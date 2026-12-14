@@ -252,6 +252,35 @@ export async function fetchPracticeSessions(): Promise<PracticeSession[]> {
   return apiFetch<PracticeSession[]>("/practice-sessions");
 }
 
+export type Relationship = {
+  id: string;
+  status: "PENDING" | "ACTIVE" | "ENDED" | "REVOKED";
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  teacher: { id: string; displayName: string | null; email: string | null };
+  student: { id: string; displayName: string | null; email: string | null };
+};
+
+export async function fetchRelationships(): Promise<Relationship[]> {
+  return apiFetch<Relationship[]>("/relationships");
+}
+
+export async function postRelationshipInvitation(input: { studentEmail: string; studentName?: string }): Promise<Relationship> {
+  return apiFetch<Relationship>("/relationships", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function acceptRelationship(relationshipId: string): Promise<Relationship> {
+  return apiFetch<Relationship>(`/relationships/${relationshipId}/accept`, { method: "POST" });
+}
+
+export async function endRelationship(relationshipId: string): Promise<Relationship> {
+  return apiFetch<Relationship>(`/relationships/${relationshipId}/end`, { method: "POST" });
+}
+
 export async function startPracticeSession(assignmentId: string): Promise<PracticeSession> {
   return apiFetch<PracticeSession>("/practice-sessions", {
     method: "POST",

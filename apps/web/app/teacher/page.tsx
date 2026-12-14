@@ -11,6 +11,7 @@ import {
   fetchAudioAssetFile,
   fetchAudioAssets,
   fetchFeedback,
+  fetchRelationships,
   fetchTeacherProgression,
   deleteAssignment,
   logout,
@@ -29,8 +30,10 @@ import {
   type Me,
   type Piece,
   type PracticeSession,
+  type Relationship,
   type TeacherProgression,
 } from "../../lib/auth";
+import { endRelationship, postRelationshipInvitation } from "../../lib/auth";
 
 const audioKindLabels: Record<string, string> = {
   REFERENCE: "Reference",
@@ -58,6 +61,11 @@ export default function TeacherPage() {
   const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
   const [feedbackText,setFeedbackText]=useState("");
   const [editingAssignmentId,setEditingAssignmentId]=useState<string|null>(null);
+  const [relationships,setRelationships]=useState<Relationship[]>([]);
+  const [inviteEmail,setInviteEmail]=useState("");
+  const [inviteName,setInviteName]=useState("");
+  const [inviteNote,setInviteNote]=useState<string|null>(null);
+  const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
   const [goalId,setGoalId]=useState("");
   const [editingTitle,setEditingTitle]=useState("");
   const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
@@ -100,6 +108,7 @@ export default function TeacherPage() {
     apiFetch<PracticeSession[]>("/practice-sessions").then(setSessions).catch(()=>{});
     fetchAudioAssets().then(setAudioAssets).catch(()=>{});
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
+    fetchRelationships().then(setRelationships).catch(()=>{});
   },[gate.me,refresh]);
 
   async function decide(studentId:string,input:Parameters<typeof postTeacherDecision>[1]){
@@ -108,6 +117,26 @@ export default function TeacherPage() {
       if(me)await refresh(me);
       setApiNote("Beslutningen er gemt i databasen.");
     }catch{setApiNote("Beslutningen blev ikke godkendt af API'et.");}
+  }
+  async function inviteStudent(){
+    const email=inviteEmail.trim().toLowerCase();
+    if(!email)return;
+    try{
+      const created=await postRelationshipInvitation({studentEmail:email,studentName:inviteName.trim()||undefined});
+      setRelationships(current=>[created,...current]);
+      setInviteEmail("");setInviteName("");
+      setInviteNote("Invitationen er sendt. Eleven accepterer den på sit eget øverum.");
+    }catch{
+      setInviteNote("Kunne ikke sende invitationen – eleven har måske allerede en aktiv lærer eller en versende invitation.");
+    }
+  }
+  async function finishRelationship(id:string){
+    try{
+      const updated=await endRelationship(id);
+      setRelationships(current=>current.map(r=>r.id===id?updated:r));
+      setConfirmEndRelId(null);
+      setApiNote("Relationen er afsluttet.");
+    }catch{setApiNote("Kunne ikke afslutte relationen.");}
   }
 
   async function giveFeedback(){
@@ -309,8 +338,29 @@ export default function TeacherPage() {
             <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:pct+"%"}}/></div></div>
             <div className="status-text"><span className="status-dot"/>{progression?"Progression i gang":"Venter på opstart"}</div>
           </div>;
-        })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
+        })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu – invitér din første elev nedenfor.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
       </section>
+      {me&&<section className="panel" id="relationer" style={{marginTop:16}}>
+        <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail – accepterer eleven, oprettes progressionsprofilen automatisk (ADR 0007: én aktiv lærer pr. elev).</p></div></div>
+        <form onSubmit={e=>{e.preventDefault();void inviteStudent();}} style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
+          <label style={{flex:"1 1 220px"}}>Elevens e-mail<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="elev@eksempel.dk"/></label>
+          <label style={{flex:"1 1 180px"}}>Navn (valgfri)<input value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Fx Alma Lorenzen"/></label>
+          <button className="primary-small" type="submit">Send invitation</button>
+        </form>
+        {inviteNote&&<p className="task-desc" style={{marginTop:8}}>{inviteNote}</p>}
+        {relationships.filter(r=>r.status==="PENDING"||r.status==="ACTIVE").length>0&&<div className="activity-list" style={{marginTop:12}}>
+          {relationships.filter(r=>r.status==="PENDING"||r.status==="ACTIVE").map(r=>{
+            const pending=r.status==="PENDING";
+            const studentName=r.student.displayName??r.student.email??"Elev";
+            return <div className="activity-item" key={r.id}>
+              <div className="activity-mark">{pending?"…":"♪"}</div>
+              <div className="activity-copy"><strong>{pending?`Invitation sendt til ${studentName}`:`${studentName} · aktiv elev`}</strong><small>{pending?"Afventer elevens accept på elevsiden.":"Relationen er aktiv."}</small></div>
+              {confirmEndRelId===r.id?<><button className="text-link" onClick={()=>void finishRelationship(r.id)}>{pending?"Ja, træk tilbage":"Ja, afslut"}</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(r.id)}>{pending?"Træk tilbage":"Afslut"}</button>}
+            </div>;
+          })}
+        </div>}
+        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} afsluttede/tilbagekaldte relationer i historikken – dokumentation bevares jf. ADR 0007.</p>}
+      </section>}
       <section className="panel" id="lektier-api">
         <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>

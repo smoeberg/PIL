@@ -15,6 +15,7 @@ import {
   deleteNote,
   fetchNotes,
   fetchPracticeSessions,
+  fetchRelationships,
   fetchStudentProgression,
   postAnalysisJob,
   postAudioAsset,
@@ -32,8 +33,10 @@ import {
   type Me,
   type Note,
   type PracticeSession,
+  type Relationship,
   type StudentProgression,
 } from "../../lib/auth";
+import { acceptRelationship, endRelationship } from "../../lib/auth";
 
 const audioKindLabels: Record<string, string> = {
   REFERENCE: "Reference fra læreren",
@@ -79,6 +82,8 @@ export default function StudentPage(){
  const [recordingFile,setRecordingFile]=useState<File|null>(null);
  const [analysisJobs,setAnalysisJobs]=useState<AnalysisJob[]>([]);
  const [playingId,setPlayingId]=useState<string|null>(null);
+ const [relationships,setRelationships]=useState<Relationship[]>([]);
+ const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
  const audioRef=useRef<HTMLAudioElement|null>(null);
  const audioUrlRef=useRef<string|null>(null);
 
@@ -89,6 +94,7 @@ export default function StudentPage(){
   const data=gate.me;
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
   fetchPracticeSessions().then(setSessions).catch(()=>{});
+  fetchRelationships().then(setRelationships).catch(()=>{});
   const loadProfile=async ()=>{
    setMe(data);
    await Promise.all([
@@ -212,6 +218,25 @@ export default function StudentPage(){
    setApiNote("Din refleksion er gemt i databasen.");
   }catch{setApiNote("Kunne ikke gemme refleksionen.");}
  }
+ const pendingInvite=relationships.find(r=>r.status==="PENDING");
+ const activeTeacherRel=relationships.find(r=>r.status==="ACTIVE");
+ async function acceptInvite(){
+  if(!pendingInvite)return;
+  try{
+   await acceptRelationship(pendingInvite.id);
+   await fetchRelationships().then(setRelationships).catch(()=>{});
+   setApiNote("Velkommen – din lærer kan nu følge din progression.");
+  }catch{setApiNote("Kunne ikke acceptere invitationen.");}
+ }
+ async function finishRelationship(){
+  if(!activeTeacherRel)return;
+  try{
+   const updated=await endRelationship(activeTeacherRel.id);
+   setRelationships(current=>current.map(r=>r.id===activeTeacherRel.id?updated:r));
+   setConfirmEndRelId(null);
+   setApiNote("Relationen er afsluttet. En ny lærer kan invitere dig via din e-mail.");
+  }catch{setApiNote("Kunne ikke afslutte relationen.");}
+ }
  const planSteps=useMemo(()=>{
   return (myAssignments??[]).flatMap(a=>{
    const session=activeSessionFor(a.id);
@@ -228,6 +253,16 @@ export default function StudentPage(){
   </nav><div className="side-bottom">Elevprofil<br/>{me?.user.email??"Ikke logget ind"}</div></aside>
   <main className="main-area">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
+   {pendingInvite&&<section className="panel" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Invitation til undervisning</h2></div></div>
+    <p className="task-desc">{pendingInvite.teacher.displayName??pendingInvite.teacher.email} har inviteret dig som elev. Accepter for at starte jeres undervisningsrelation.</p>
+    <button className="primary-small" onClick={()=>void acceptInvite()}>Accepter invitation</button>
+   </section>}
+   {activeTeacherRel&&<section className="panel" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
+    {confirmEndRelId===activeTeacherRel.id?<><button className="text-link" onClick={()=>void finishRelationship()}>Ja, afslut</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(activeTeacherRel.id)}>Afslut relation</button>}</div>
+    <p className="task-desc">Afslut kun relationen, hvis du skifter lærer. En ny lærer inviterer dig via din e-mail, og din historik følger dig (ADR 0007).</p>
+   </section>}
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig.</p></div></div>
     <div className="goal-list">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
@@ -292,13 +327,6 @@ export default function StudentPage(){
      <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%",background:"#527b58"}}/></div>
      {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title" style={{textDecoration:item.checked?"line-through":"none",color:item.checked?"#89958c":"inherit"}}>{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start en øvesession på en lektie ovenfor, så dukker trinene op her.</p>}
     </section>
-    <div>
-     <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Noder og lyd</h2><p className="panel-hint">Visning af noder og reference-lyd tilknyttes lektierne.</p></div></div>
-      <div className="sheet-placeholder"><span className="section-kicker">NODEVISNING · IKKE TILSLUTTET</span><div className="staff"/><div className="staff"/><div className="staff"/></div>
-      <div className="player"><button className="play-button" disabled aria-label="Referenceafspiller ikke tilsluttet">▶</button><div className="player-line"><span/></div><span className="player-time">Lyd ikke tilsluttet</span></div>
-      <p className="task-desc" style={{marginTop:10}}>Reference-lyd og rigtige noder tilknyttes, når materialerne er forbundet.</p>
-     </section>
-    </div>
    </div>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>

@@ -56,12 +56,12 @@ Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
 - `/login` – log ind via **magic link**: brugeren skriver sin e-mail og modtager et engangs-link (gyldigt i 15 minutter). API'et gemmer kun en SHA-256-hash af linkets token (`LoginToken`), svarer altid ens uanset om e-mailen findes (mod gætningsangreb) og afviser genbrug af et link. Endpoints: `POST /auth/magic-link` (rate limited til 5 kald/min.) og `POST /auth/magic-link/verify`. E-postudsendelse er endnu ikke koblet på en SMTP-leverandør – linket logges til serverloggen, og uden for produktion returneres det også som `devLink` i svaret.
 - Sessionen lever som **HttpOnly-cookie** (`pil.token`, `SameSite=Lax`, `Secure` i produktion, 12 timer) i stedet for en token i `localStorage`. Webklienten kalder API'et med `credentials: "include"`, og `WEB_ORIGIN` skal derfor pege på samme site (fx underdomæner af samme domæne) som API'et. `POST /auth/logout` rydder cookien.
 - Dev-login er stadig tilgængeligt til prototypen med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Det er slået fra som standard og kræver `DEV_LOGIN_ENABLED="true"` i `.env`; i produktion er det altid deaktiveret. Det erstattes senere af Uni-Login.
-- `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog og lektier hentet fra og oprettet i API'et.
-- `/student` – elevens øverum med dagens opgaver og egne lektier fra API'et.
+- `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog, lektier og repertoire, feedback, nodevisning og lyd – hentet fra og oprettet i API'et. Under "Invitationer og relationer" inviteres nye elever via e-mail (brugeren oprettes, hvis den ikke findes), versende invitationer kan trækkes tilbage, og aktive relationer kan afsluttes.
+- `/student` – elevens øverum med dagens opgaver, egne lektier, øvesessioner (start, flueben, refleksion), optagelser, noder og progression fra API'et. Versende invitationer accepteres øverst på siden, og en aktiv lærerrelation kan afsluttes herfra (ADR 0007: én aktiv lærer pr. elev; en ny lærer inviterer dig via din e-mail).
 
 Begge arbejdspladser kræver login og åbnes kun for den rigtige rolle: en bruger uden aktiv undervisningsrelation sendes fra `/teacher` til `/student`, og en aktiv lærer sendes fra `/student` til `/teacher`. En udløbet session sendes til `/login?udloebet=1`. Begge sider har en log ud-knap.
 
-Visningerne bruger delvist eksempeldata og lokal komponenttilstand. Login (dev-login med JWT), API-/databasepersistens for lektier og niveaukatalog samt CORS er forbundet. Rigtige noder, reference-lyd, optagelser og Muse-analyse er endnu ikke forbundet.
+Alle visninger er forbundet til API'et og databasen – der er ikke længere eksempeldata i elev- og lærerportalerne (landingssidens niveau-track er illustrativt). Noder, reference-lyd, optagelser og passageankre er forbundet; Muse-analysen venter på workeren/adapteren.
 
 ## Miljøvariabler
 
