@@ -117,6 +117,7 @@ Elevportal: `http://localhost:3000/student`
 - [ADR 0002 – Teknologistak](docs/ADR/0002-teknologistak.md)
 - [ADR 0003 – Musikalske passageankre](docs/ADR/0003-format-for-musikalske-passageankre.md)
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
+- [GDPR: aftaler og vurderinger](docs/gdpr/README.md) (databehandleraftale, underdatabehandlere, risikovurdering, DPIA-input)
 
 ## Domænemodellen i databasen
 Ud over lektier, øvesessioner og progression dækker datamodel og API nu også resten af domænemodellen: `SourceAsset` og `MusicStructure` knytter noder og normaliseret struktur til nodeversioner, `StudentNote` giver eleven private noter med valgfrit lektie- og passageanker, `AudioAsset` og `AudioAnalysisJob` håndterer reference-lyd og elevoptagelser som metadata med rettigheder, delingsscope og retention, og `AnalysisObservation`, `AIInterpretation`, `EmpiricalEvent`, `LearningOutcome` og `EmpiricalKnowledge` lægger grundlaget for den empiriske pipeline (observation → fortolkning → menneskelig vurdering → handling → resultat) fra domænemodel og ADR 0004. Lærerens `Feedback` kobles til elev og lektie. API'et dækker noter (`/notes`), lydmetadata og analysejobs (`/audio-assets`, `/analysis-jobs`) og feedback (`/assignments/:id/feedback`); rå filer uploades ikke til databasen, og analyseobservationer og AI-fortolkninger skrives via Muse-broen (se afsnittet ovenfor).
