@@ -361,6 +361,24 @@ test("relationship lifecycle works against a real database", async (t) => {
   assert.equal(accepted.statusCode, 200);
   assert.equal(accepted.json().status, "ACTIVE");
   assert.ok(accepted.json().startsAt);
+  assert.equal(accepted.json().progressionProfile.currentLevel.number, 1);
+  assert.equal(accepted.json().progressionProfile.targetLevel.number, 2);
+
+  const retargeted = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${invited.json().student.id}/progression-profile`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { targetLevelNumber: 3 },
+  });
+  assert.equal(retargeted.statusCode, 200);
+  assert.equal(retargeted.json().targetLevel.number, 3);
+
+  const profile = await prisma.studentLevelProfile.findUniqueOrThrow({
+    where: { relationshipId },
+    include: { currentLevel: true, targetLevel: true },
+  });
+  assert.equal(profile.currentLevel.number, 1);
+  assert.equal(profile.targetLevel.number, 3);
 
   const list = await app.inject({
     method: "GET",
@@ -389,6 +407,7 @@ test("relationship lifecycle works against a real database", async (t) => {
     "relationship.ended",
   ]);
 
+  await prisma.studentLevelProfile.deleteMany({ where: { relationshipId } });
   await prisma.teachingRelationship.delete({ where: { id: relationshipId } });
   await prisma.user.delete({ where: { email: inviteEmail } });
   await app.close();

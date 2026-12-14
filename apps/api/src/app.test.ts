@@ -318,6 +318,87 @@ test("teachers invite students and the relationship lifecycle is enforced", asyn
   await app.close();
 });
 
+test("accepting an invitation creates a progression profile the teacher can retarget", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+
+  const invited = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: "profile-elev@example.test" },
+  });
+  assert.equal(invited.statusCode, 201);
+  const studentId = invited.json().student.id as string;
+  const relationshipId = invited.json().id as string;
+
+  const newStudentToken = await login(app, "profile-elev@example.test");
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().progressionProfile.currentLevel.number, 1);
+  assert.equal(accepted.json().progressionProfile.targetLevel.number, 2);
+  assert.equal(Object.keys(state.profiles).length, 1);
+
+  const unauthenticated = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${studentId}/progression-profile`,
+    payload: { targetLevelNumber: 3 },
+  });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const asStudent = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${studentId}/progression-profile`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+    payload: { targetLevelNumber: 3 },
+  });
+  assert.equal(asStudent.statusCode, 404);
+
+  const outsiderId = ids.outsider;
+  const unknownStudent = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${outsiderId}/progression-profile`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { targetLevelNumber: 3 },
+  });
+  assert.equal(unknownStudent.statusCode, 404);
+
+  const tooLow = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${studentId}/progression-profile`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { targetLevelNumber: 1 },
+  });
+  assert.equal(tooLow.statusCode, 409);
+
+  const invalid = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${studentId}/progression-profile`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { targetLevelNumber: 9 },
+  });
+  assert.equal(invalid.statusCode, 400);
+
+  const retargeted = await app.inject({
+    method: "PUT",
+    url: `/teacher/students/${studentId}/progression-profile`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { targetLevelNumber: 4 },
+  });
+  assert.equal(retargeted.statusCode, 200);
+  assert.equal(retargeted.json().currentLevel.number, 1);
+  assert.equal(retargeted.json().targetLevel.number, 4);
+
+  const actions = state.auditEvents.map((event) => event.action);
+  assert.ok(actions.includes("progression_profile.target_set"));
+  await app.close();
+});
+
 test("pieces endpoint lists pieces with versions", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   const token = await login(app, emails.teacher);
