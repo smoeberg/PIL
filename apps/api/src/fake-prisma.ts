@@ -3,6 +3,14 @@ import { pianoLevelCatalog, type PrismaClient } from "@pil/database";
 type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
 type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
 type UserRow = { id: string; displayName: string; email: string };
+type ProfileRow = {
+  id: string;
+  relationshipId: string;
+  currentLevelId: string;
+  targetLevelId: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
 type RelationshipRow = {
   id: string;
   status: string;
@@ -135,6 +143,7 @@ export function createFakePrisma() {
 
   const users: Record<string, UserRow> = {};
   const relationships: Record<string, RelationshipRow> = {};
+  const profiles: Record<string, ProfileRow> = {};
   const pieces: Record<string, PieceRow> = {};
   const pieceVersions: Record<string, { id: string; pieceId: string; version: number }> = {};
   const assignments: AssignmentRow[] = [];
@@ -161,6 +170,12 @@ export function createFakePrisma() {
     },
   });
 
+  const withLevels = (row: ProfileRow) => ({
+    ...row,
+    currentLevel: levels.find((level) => level.id === row.currentLevelId) ?? null,
+    targetLevel: levels.find((level) => level.id === row.targetLevelId) ?? null,
+  });
+
   const prisma = {
     $disconnect: async () => {},
 
@@ -169,6 +184,40 @@ export function createFakePrisma() {
       findUnique: async ({ where }: { where: { number: number } }) => {
         const level = levels.find((item) => item.number === where.number);
         return level ? { ...level, areas: [...level.areas] } : null;
+      },
+    },
+
+    studentLevelProfile: {
+      upsert: async ({ where, create, update }: { where: { relationshipId: string }; create: { relationshipId: string; currentLevelId: string; targetLevelId: string }; update?: { currentLevelId?: string; targetLevelId?: string } }) => {
+        const existing = Object.values(profiles).find((row) => row.relationshipId === where.relationshipId);
+        if (existing) {
+          if (update?.currentLevelId !== undefined) existing.currentLevelId = update.currentLevelId;
+          if (update?.targetLevelId !== undefined) existing.targetLevelId = update.targetLevelId;
+          existing.updatedAt = new Date();
+          return withLevels(existing);
+        }
+        const row: ProfileRow = {
+          id: crypto.randomUUID(),
+          relationshipId: create.relationshipId,
+          currentLevelId: create.currentLevelId,
+          targetLevelId: create.targetLevelId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        profiles[row.id] = row;
+        return withLevels(row);
+      },
+      findUnique: async ({ where }: { where: { relationshipId: string } }) => {
+        const row = Object.values(profiles).find((item) => item.relationshipId === where.relationshipId);
+        return row ? withLevels(row) : null;
+      },
+      findFirst: async ({ where }: { where: { relationship: { studentId: string; status?: string } } }) => {
+        const studentFilter = where.relationship?.studentId;
+        const row = Object.values(profiles).find((item) => {
+          const link = relationships[item.relationshipId];
+          return link && link.studentId === studentFilter && (!where.relationship?.status || link.status === where.relationship.status);
+        });
+        return row ? withLevels(row) : null;
       },
     },
 
@@ -714,6 +763,7 @@ export function createFakePrisma() {
       steps,
       sessions,
       stepProgress,
+      profiles,
       auditEvents,
       notes,
       audioAssets,

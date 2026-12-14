@@ -126,6 +126,24 @@ const createRelationshipSchema = {
   },
 } as const;
 
+const progressionProfileSchema = {
+  body: {
+    type: "object",
+    required: ["targetLevelNumber"],
+    additionalProperties: false,
+    properties: {
+      targetLevelNumber: { type: "integer", minimum: 1, maximum: 8 },
+    },
+  },
+} as const;
+
+const studentIdParams = {
+  type: "object",
+  required: ["studentId"],
+  additionalProperties: false,
+  properties: { studentId: { type: "string", format: "uuid" } },
+} as const;
+
 const createAssignmentSchema = {
   body: {
     type: "object",
@@ -497,6 +515,23 @@ export async function buildServer(options: BuildServerOptions = {}) {
     },
   );
 
+  const ensureProgressionProfile = async (relationshipId: string) => {
+    const [current, target] = await Promise.all([
+      prisma.pianoLevel.findUnique({ where: { number: 1 } }),
+      prisma.pianoLevel.findUnique({ where: { number: 2 } }),
+    ]);
+    if (!current || !target) return null;
+    return prisma.studentLevelProfile.upsert({
+      where: { relationshipId },
+      update: {},
+      create: { relationshipId, currentLevelId: current.id, targetLevelId: target.id },
+      include: {
+        currentLevel: { select: { number: true, title: true } },
+        targetLevel: { select: { number: true, title: true } },
+      },
+    });
+  };
+
   app.post<{ Params: { id: string } }>(
     "/relationships/:id/accept",
     { preHandler: [app.authenticate], schema: { params: idParams } },
@@ -533,7 +568,59 @@ export async function buildServer(options: BuildServerOptions = {}) {
           resourceId: link.id,
         },
       });
-      return updated;
+      const profile = await ensureProgressionProfile(link.id);
+      return { ...updated, progressionProfile: profile };
+    },
+  );
+
+  app.put<{ Params: { studentId: string } }>(
+    "/teacher/students/:studentId/progression-profile",
+    { preHandler: [app.authenticate], schema: { params: studentIdParams, body: progressionProfileSchema.body } },
+    async (request, reply) => {
+      const body = request.body as { targetLevelNumber: number };
+
+      const relationship = await prisma.teachingRelationship.findFirst({
+        where: { teacherId: request.user.sub, studentId: request.params.studentId, status: "ACTIVE" },
+      });
+      if (!relationship) {
+        return reply.code(404).send({ error: "Active teaching relationship not found." });
+      }
+
+      const current = await prisma.studentLevelProfile.findUnique({
+        where: { relationshipId: relationship.id },
+        include: { currentLevel: true },
+      });
+      const currentNumber = current?.currentLevel?.number ?? 1;
+      if (body.targetLevelNumber <= currentNumber) {
+        return reply.code(409).send({ error: "Target level must be above the student's current level." });
+      }
+
+      const [currentLevel, targetLevel] = await Promise.all([
+        prisma.pianoLevel.findUnique({ where: { number: currentNumber } }),
+        prisma.pianoLevel.findUnique({ where: { number: body.targetLevelNumber } }),
+      ]);
+      if (!currentLevel || !targetLevel) {
+        return reply.code(500).send({ error: "Level catalog is missing required levels." });
+      }
+
+      const profile = await prisma.studentLevelProfile.upsert({
+        where: { relationshipId: relationship.id },
+        update: { targetLevelId: targetLevel.id },
+        create: { relationshipId: relationship.id, currentLevelId: currentLevel.id, targetLevelId: targetLevel.id },
+        include: {
+          currentLevel: { select: { number: true, title: true } },
+          targetLevel: { select: { number: true, title: true } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "progression_profile.target_set",
+          resource: "StudentLevelProfile",
+          resourceId: profile.id,
+        },
+      });
+      return profile;
     },
   );
 
