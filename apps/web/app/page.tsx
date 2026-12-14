@@ -5,7 +5,7 @@ const areas = ["Skalaer & teknik", "Etuder", "Repertoire", "Bladspil", "Sammensp
 export default function Home() {
   return (
     <main className="landing">
-      <nav className="topbar"><Link className="brand" href="/">pil<span>.</span></Link><span className="topnote">PIANO LEARNING</span><span className="demo-pill">INTERAKTIV PROTOTYPE</span><Link className="text-link" href="/login">Log ind</Link></nav>
+      <nav className="topbar"><Link className="brand" href="/">pil<span>.</span></Link><span className="topnote">PIANO LEARNING</span><Link className="text-link" href="/login">Log ind</Link></nav>
       <section className="hero">
         <p className="eyebrow">MERE RETNING I KLAVERUNDERVISNINGEN</p>
         <h1>God øvning.<br/><em>Større musikglæde.</em></h1>
@@ -18,7 +18,7 @@ export default function Home() {
         <div className="level-track">{Array.from({length:8},(_,i)=><div className={i===2?"level-node current":i===3?"level-node target":"level-node"} key={i}><span>{i+1}</span><small>{i===2?"NU":i===3?"NÆSTE":""}</small></div>)}</div>
       </section>
       <section className="area-strip">{areas.map((a,i)=><div key={a}><span className="area-number">0{i+1}</span><span>{a}</span></div>)}</section>
-      <footer className="landing-footer"><span>pil. · Piano Learning</span><span>Eksempeldata – ingen rigtige elevoplysninger</span></footer>
+      <footer className="landing-footer"><span>pil. · Piano Learning</span><span>Lærer og elev logger ind via Log ind – invitation sendes fra lærerens arbejdsplads</span></footer>
     </main>
   );
 }
