@@ -414,6 +414,77 @@ test("relationship lifecycle works against a real database", async (t) => {
   await prisma.$disconnect();
 });
 
+test("piece creation and scoping work against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  await prisma.user.upsert({
+    where: { id: ids.teacher },
+    update: { email: emails.teacher },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+  });
+  await prisma.teachingRelationship.upsert({
+    where: { id: ids.relationship },
+    update: { status: "ACTIVE" },
+    create: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
+  });
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const studentCreate = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { title: "Elevens DB-stykke" },
+  });
+  assert.equal(studentCreate.statusCode, 403);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { title: "DB-stykke", composer: "DB-komponist" },
+  });
+  assert.equal(created.statusCode, 201);
+  const pieceId = created.json().id as string;
+  assert.equal(created.json().versions[0].sourceKind, "MANUAL");
+
+  const stored = await prisma.piece.findUniqueOrThrow({
+    where: { id: pieceId },
+    include: { versions: true },
+  });
+  assert.equal(stored.createdById, ids.teacher);
+  assert.equal(stored.versions.length, 1);
+  assert.equal(stored.versions[0].version, 1);
+
+  const before = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.ok(!before.json().some((row: { id: string }) => row.id === pieceId));
+
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: created.json().versions[0].id,
+      title: "DB-stykke-lektie",
+      steps: [{ title: "F\u00f8rste del" }],
+    },
+  });
+  assert.equal(assignment.statusCode, 201);
+
+  const after = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.ok(after.json().some((row: { id: string }) => row.id === pieceId));
+
+  await prisma.assignment.delete({ where: { id: assignment.json().id } });
+  await prisma.piece.delete({ where: { id: pieceId } });
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("muse bridge drives an analysis job against a real database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");

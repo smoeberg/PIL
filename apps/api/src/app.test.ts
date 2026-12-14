@@ -62,9 +62,11 @@ function setupFake() {
     id: ids.piece,
     title: "Menuet i G",
     composer: "Christian Petzold",
-    versions: [{ id: ids.pieceVersion, pieceId: ids.piece, version: 1 }],
+    createdById: ids.teacher,
+    createdAt: new Date("2026-12-01T08:00:00Z"),
+    versions: [{ id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" }],
   };
-  state.pieceVersions[ids.pieceVersion] = { id: ids.pieceVersion, pieceId: ids.piece, version: 1 };
+  state.pieceVersions[ids.pieceVersion] = { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" };
   return { prisma, state };
 }
 
@@ -1505,5 +1507,110 @@ test("audio files follow upload and access rules", async () => {
   assert.equal(missingAsset.statusCode, 404);
 
   assert.equal(files.size, 2);
+  await app.close();
+});
+
+test("only active teachers can create pieces and the version is created with them", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const studentCreate = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { title: "Elevens stykke" },
+  });
+  assert.equal(studentCreate.statusCode, 403);
+
+  const unauthenticated = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { "content-type": "application/json" },
+    payload: { title: "Anonymt stykke" },
+  });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const invalid = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { composer: "Uden titel" },
+  });
+  assert.equal(invalid.statusCode, 400);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { title: "Lille etude i C-dur", composer: "Egen komposition" },
+  });
+  assert.equal(created.statusCode, 201);
+  const piece = created.json();
+  assert.equal(piece.title, "Lille etude i C-dur");
+  assert.equal(piece.composer, "Egen komposition");
+  assert.equal(piece.versions.length, 1);
+  assert.equal(piece.versions[0].version, 1);
+  assert.equal(piece.versions[0].sourceKind, "MANUAL");
+
+  const list = await app.inject({
+    method: "GET",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(list.statusCode, 200);
+  const titles = list.json().map((row: { title: string }) => row.title);
+  assert.ok(titles.includes("Menuet i G"));
+  assert.ok(titles.includes("Lille etude i C-dur"));
+  await app.close();
+});
+
+test("piece lists are scoped to the caller's own and assigned pieces", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const teacherCreate = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { title: "Uopgivet stykke" },
+  });
+  assert.equal(teacherCreate.statusCode, 201);
+  const newPieceId = teacherCreate.json().id as string;
+
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Menuet-lektie", steps: [{ title: "F\u00f8rste del" }] },
+  });
+  assert.equal(assignment.statusCode, 201);
+
+  const studentList = await app.inject({
+    method: "GET",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${await login(app, emails.student)}` },
+  });
+  assert.equal(studentList.statusCode, 200);
+  const studentTitles = studentList.json().map((row: { title: string }) => row.title);
+  assert.ok(studentTitles.includes("Menuet i G"));
+  assert.ok(!studentTitles.includes("Uopgivet stykke"));
+
+  const outsiderList = await app.inject({
+    method: "GET",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderList.statusCode, 200);
+  assert.deepEqual(outsiderList.json(), []);
+
+  const teacherList = await app.inject({
+    method: "GET",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  const teacherTitles = teacherList.json().map((row: { id: string }) => row.id);
+  assert.ok(teacherTitles.includes(newPieceId));
   await app.close();
 });

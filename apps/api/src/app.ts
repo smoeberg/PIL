@@ -144,6 +144,19 @@ const studentIdParams = {
   properties: { studentId: { type: "string", format: "uuid" } },
 } as const;
 
+const createPieceSchema = {
+  body: {
+    type: "object",
+    required: ["title"],
+    additionalProperties: false,
+    properties: {
+      title: { type: "string", minLength: 1, maxLength: 200 },
+      composer: { type: "string", minLength: 1, maxLength: 200 },
+      sourceKind: { type: "string", enum: ["MANUAL", "MUSICXML", "PDF", "OTHER"] },
+    },
+  },
+} as const;
+
 const createAssignmentSchema = {
   body: {
     type: "object",
@@ -678,11 +691,66 @@ export async function buildServer(options: BuildServerOptions = {}) {
   app.get(
     "/pieces",
     { preHandler: [app.authenticate] },
-    async () => {
+    async (request) => {
+      const userId = request.user.sub;
       return prisma.piece.findMany({
+        where: {
+          OR: [
+            { createdById: userId },
+            {
+              versions: {
+                some: {
+                  assignments: {
+                    some: {
+                      relationship: {
+                        OR: [{ teacherId: userId }, { studentId: userId }],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
         include: { versions: { orderBy: { version: "asc" } } },
         orderBy: { createdAt: "asc" },
       });
+    },
+  );
+
+  app.post(
+    "/pieces",
+    { preHandler: [app.authenticate], schema: createPieceSchema },
+    async (request, reply) => {
+      const body = request.body as { title: string; composer?: string; sourceKind?: string };
+
+      const activeTeacherLink = await prisma.teachingRelationship.findFirst({
+        where: { teacherId: request.user.sub, status: "ACTIVE" },
+      });
+      if (!activeTeacherLink) {
+        return reply.code(403).send({ error: "Only active teachers can create pieces." });
+      }
+
+      const piece = await prisma.$transaction(async (tx) => {
+        const created = await tx.piece.create({
+          data: {
+            title: body.title,
+            composer: body.composer,
+            createdById: request.user.sub,
+          },
+        });
+        return tx.pieceVersion.create({
+          data: {
+            pieceId: created.id,
+            version: 1,
+            sourceKind: body.sourceKind ?? "MANUAL",
+          },
+          include: { piece: { include: { versions: { orderBy: { version: "asc" } } } } },
+        });
+      });
+
+      reply.code(201);
+      return piece.piece;
     },
   );
 

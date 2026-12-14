@@ -257,6 +257,13 @@ export async function fetchFeedback(): Promise<Feedback[]> {
   return apiFetch<Feedback[]>("/feedback");
 }
 
+export async function postPiece(input: { title: string; composer?: string }): Promise<Piece> {
+  return apiFetch<Piece>("/pieces", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export async function postFeedback(assignmentId: string, content: string): Promise<Feedback> {
   return apiFetch<Feedback>(`/assignments/${assignmentId}/feedback`, {
     method: "POST",
