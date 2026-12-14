@@ -125,7 +125,7 @@ export type TeacherDecisionInput = {
   reason?: string;
 };
 
-const TOKEN_KEY = "pil.token";
+// Sessionen lever som HttpOnly-cookie udstedt af API'et – aldrig i localStorage.
 
 export class ApiError extends Error {
   status: number;
@@ -136,34 +136,18 @@ export class ApiError extends Error {
   }
 }
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string) {
-  window.localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearToken() {
-  window.localStorage.removeItem(TOKEN_KEY);
-}
-
 export function logout() {
-  clearToken();
+  void fetch(`${apiBaseUrl}/auth/logout`, { method: "POST", credentials: "include" }).catch(() => undefined);
   if (typeof window !== "undefined") window.location.assign("/login");
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  const token = getToken();
-  if (token) headers.set("authorization", `Bearer ${token}`);
   if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
 
-  const response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
+  const response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers, credentials: "include" });
   if (!response.ok) {
     if (response.status === 401) {
-      clearToken();
       if (typeof window !== "undefined" && window.location.pathname !== "/login") {
         window.location.assign("/login?udloebet=1");
       }
@@ -178,6 +162,7 @@ export async function devLogin(email: string) {
   const response = await fetch(`${apiBaseUrl}/auth/dev-login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ email }),
   });
   if (!response.ok) {
@@ -190,8 +175,32 @@ export async function devLogin(email: string) {
           : "Login fejlede.";
     throw new ApiError(response.status, message);
   }
-  const data = (await response.json()) as { token: string };
-  setToken(data.token);
+}
+
+export async function requestMagicLink(email: string): Promise<string | null> {
+  const response = await fetch(`${apiBaseUrl}/auth/magic-link`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ email }),
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, `Kunne ikke sende login-link (${response.status}).`);
+  }
+  const data = (await response.json()) as { devLink?: string };
+  return data.devLink ?? null;
+}
+
+export async function verifyMagicLink(token: string): Promise<void> {
+  const response = await fetch(`${apiBaseUrl}/auth/magic-link/verify`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ token }),
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, "Login-linket er ugyldigt eller udløbet.");
+  }
 }
 
 export async function fetchStudentProgression(studentId: string): Promise<StudentProgression | null> {
@@ -343,27 +352,21 @@ export async function postAnalysisJob(
 
 export async function uploadAudioAssetFile(assetId: string, file: Blob): Promise<void> {
   const headers = new Headers();
-  const token = getToken();
-  if (token) headers.set("authorization", `Bearer ${token}`);
   headers.set("content-type", "application/octet-stream");
   const response = await fetch(`${apiBaseUrl}/audio-assets/${assetId}/file`, {
     method: "POST",
     headers,
+    credentials: "include",
     body: file,
   });
   if (!response.ok) {
-    if (response.status === 401) clearToken();
     throw new ApiError(response.status, `Fil-upload fejlede (${response.status}).`);
   }
 }
 
 export async function fetchAudioAssetFile(assetId: string): Promise<Blob> {
-  const headers = new Headers();
-  const token = getToken();
-  if (token) headers.set("authorization", `Bearer ${token}`);
-  const response = await fetch(`${apiBaseUrl}/audio-assets/${assetId}/file`, { headers });
+  const response = await fetch(`${apiBaseUrl}/audio-assets/${assetId}/file`, { credentials: "include" });
   if (!response.ok) {
-    if (response.status === 401) clearToken();
     throw new ApiError(response.status, `Kunne ikke hente lydfilen (${response.status}).`);
   }
   return response.blob();
@@ -393,10 +396,6 @@ export function useRoleGate(allowed: "teacher" | "student") {
 
   useEffect(() => {
     let cancelled = false;
-    if (!getToken()) {
-      router.replace("/login");
-      return;
-    }
     apiFetch<Me>("/me")
       .then((data) => {
         if (cancelled) return;
@@ -421,10 +420,7 @@ export function useRoleGate(allowed: "teacher" | "student") {
 }
 
 export async function fetchScore(pieceVersionId: string): Promise<Blob> {
-  const headers = new Headers();
-  const token = getToken();
-  if (token) headers.set("authorization", `Bearer ${token}`);
-  const response = await fetch(`${apiBaseUrl}/piece-versions/${pieceVersionId}/score`, { headers });
+  const response = await fetch(`${apiBaseUrl}/piece-versions/${pieceVersionId}/score`, { credentials: "include" });
   if (!response.ok) {
     throw new ApiError(response.status, `Kunne ikke hente noderne (${response.status}).`);
   }

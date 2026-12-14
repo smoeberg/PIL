@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, clearToken, devLogin, getToken, setToken, useRoleGate } from "../lib/auth";
+import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink } from "../lib/auth";
 
 type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>;
 
@@ -26,8 +26,8 @@ function jsonResponse(status: number, body: unknown) {
 }
 
 beforeEach(() => {
-  localStorage.clear();
   routerMock.replace.mockClear();
+  routerMock.push.mockClear();
 });
 
 afterEach(() => {
@@ -41,8 +41,7 @@ function Gate({ allowed }: { allowed: "teacher" | "student" }) {
 }
 
 describe("apiFetch", () => {
-  it("sætter Bearer-token og JSON-content-type", async () => {
-    setToken("mit-token");
+  it("sender credentials og JSON-content-type i stedet for en Bearer-token", async () => {
     let seenInit: RequestInit | undefined;
     stubFetch(async (_input, init) => {
       seenInit = init;
@@ -53,12 +52,12 @@ describe("apiFetch", () => {
 
     expect(data).toEqual({ ok: true });
     const headers = new Headers(seenInit?.headers);
-    expect(headers.get("authorization")).toBe("Bearer mit-token");
+    expect(headers.get("authorization")).toBeNull();
     expect(headers.get("content-type")).toBe("application/json");
+    expect(seenInit?.credentials).toBe("include");
   });
 
-  it("udløser token og omdirigerer ved 401", async () => {
-    setToken("gammelt-token");
+  it("omdirigerer til login med udløb ved 401", async () => {
     stubFetch(async () => jsonResponse(401, { error: "Missing or invalid token." }));
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -66,11 +65,10 @@ describe("apiFetch", () => {
     });
 
     await expect(apiFetch("/me")).rejects.toBeInstanceOf(ApiError);
-    expect(getToken()).toBeNull();
     expect(window.location.assign).toHaveBeenCalledWith("/login?udloebet=1");
   });
 
-  it("kastet ApiError med statuskoden ved fejl", async () => {
+  it("kaster ApiError med statuskoden ved fejl", async () => {
     stubFetch(async () => jsonResponse(403, { error: "Forbidden" }));
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -84,12 +82,17 @@ describe("apiFetch", () => {
 });
 
 describe("devLogin", () => {
-  it("gemmer token ved succes", async () => {
-    stubFetch(async () => jsonResponse(200, { token: "nyt-token" }));
+  it("sender credentials og gemmer ikke token i localStorage", async () => {
+    let seenInit: RequestInit | undefined;
+    stubFetch(async (_input, init) => {
+      seenInit = init;
+      return jsonResponse(200, { user: { id: "u1" } });
+    });
 
     await devLogin("elev@example.test");
 
-    expect(getToken()).toBe("nyt-token");
+    expect(seenInit?.credentials).toBe("include");
+    expect(window.localStorage.length).toBe(0);
   });
 
   it("forklarer venligt at dev-login er deaktiveret", async () => {
@@ -109,9 +112,57 @@ describe("devLogin", () => {
   });
 });
 
+describe("magic link", () => {
+  it("beder om et login-link og viser evt. udviklingslinket", async () => {
+    let seenInit: RequestInit | undefined;
+    stubFetch(async (_input, init) => {
+      seenInit = init;
+      return jsonResponse(202, { status: "accepted", devLink: "http://api.test/magisk?token=abc" });
+    });
+
+    const devLink = await requestMagicLink("elev@example.test");
+
+    expect(devLink).toBe("http://api.test/magisk?token=abc");
+    const headers = new Headers(seenInit?.headers);
+    expect(headers.get("content-type")).toBe("application/json");
+    expect(seenInit?.credentials).toBe("include");
+  });
+
+  it("returnerer null uden udviklingslink i produktion", async () => {
+    stubFetch(async () => jsonResponse(202, { status: "accepted" }));
+
+    await expect(requestMagicLink("elev@example.test")).resolves.toBeNull();
+  });
+
+  it("afviser et ugyldigt link med en dansk forklaring", async () => {
+    stubFetch(async () => jsonResponse(401, { error: "Login-linket er ugyldigt eller udløbet." }));
+
+    const error = await verifyMagicLink("bad-token").catch((e) => e);
+
+    expect((error as ApiError).message).toBe("Login-linket er ugyldigt eller udløbet.");
+  });
+
+  it("udfylder sessionen via cookie ved et gyldigt link", async () => {
+    let seenInit: RequestInit | undefined;
+    stubFetch(async (_input, init) => {
+      seenInit = init;
+      return jsonResponse(200, { user: { id: "u1", displayName: "Maria", email: "maria@example.test" } });
+    });
+
+    await verifyMagicLink("good-token");
+
+    expect(seenInit?.credentials).toBe("include");
+    expect(JSON.parse(String(seenInit?.body))).toEqual({ token: "good-token" });
+  });
+});
+
 describe("useRoleGate", () => {
-  it("sender en bruger uden token til login", async () => {
-    stubFetch(async () => jsonResponse(200, {}));
+  it("sender en bruger uden gylden session til login", async () => {
+    stubFetch(async () => jsonResponse(401, { error: "Missing or invalid token." }));
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { pathname: "/teacher", assign: vi.fn() },
+    });
 
     render(<Gate allowed="teacher" />);
 
@@ -120,7 +171,6 @@ describe("useRoleGate", () => {
   });
 
   it("lukker en lærer ind på lærerportalen", async () => {
-    setToken("token");
     stubFetch(async () =>
       jsonResponse(200, {
         user: { id: "u1", displayName: "Maria", email: "maria@example.test" },
@@ -136,7 +186,6 @@ describe("useRoleGate", () => {
   });
 
   it("viser en elev videre til elevportalen fra lærerportalen", async () => {
-    setToken("token");
     stubFetch(async () =>
       jsonResponse(200, {
         user: { id: "u2", displayName: "Alma", email: "alma@example.test" },
@@ -148,6 +197,5 @@ describe("useRoleGate", () => {
     render(<Gate allowed="teacher" />);
 
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/student"));
-    clearToken();
   });
 });

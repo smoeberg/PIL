@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { apiFetch, devLogin, type Me } from "../../lib/auth";
+import { useEffect, useState } from "react";
+import { apiFetch, devLogin, requestMagicLink, type Me } from "../../lib/auth";
 
 const quickUsers = [
   { label: "Lærer · Maria", email: "maria@example.test" },
@@ -14,9 +14,41 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [devLink, setDevLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(loginEmail: string) {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("magisk") === "ugyldig") {
+      setError("Login-linket er ugyldigt eller udløbet. Bed om et nyt link nedenfor.");
+    } else if (params.get("udloebet") === "1") {
+      setError("Din session er udløbet. Log ind igen.");
+    } else if (params.get("magisk") === "ok") {
+      setNotice("Du er logget ind – sender dig videre…");
+      apiFetch<Me>("/me")
+        .then((me) => router.push(me.teacherOf.length > 0 ? "/teacher" : "/student"))
+        .catch(() => setError("Log ind fejlede. Prøv igen."));
+    }
+  }, [router]);
+
+  async function sendMagicLink() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    setDevLink(null);
+    try {
+      const link = await requestMagicLink(email.trim());
+      setNotice(`Vi har sendt et login-link til ${email.trim()}. Tjek din indbakke – linket virker i 15 minutter.`);
+      if (link) setDevLink(link);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunne ikke sende login-link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitDevLogin(loginEmail: string) {
     setBusy(true);
     setError(null);
     try {
@@ -32,19 +64,19 @@ export default function LoginPage() {
 
   return (
     <main className="landing">
-      <nav className="topbar"><Link className="brand" href="/">pil<span>.</span></Link><span className="topnote">PIANO LEARNING</span><span className="demo-pill">DEV-LOGIN</span></nav>
+      <nav className="topbar"><Link className="brand" href="/">pil<span>.</span></Link><span className="topnote">PIANO LEARNING</span></nav>
       <section className="hero" style={{ minHeight: "60vh" }}>
-        <p className="eyebrow">LOG IND I PROTOTYPEN</p>
+        <p className="eyebrow">LOG IND</p>
         <h1>Velkommen tilbage.<br /><em>Find din arbejdsplads.</em></h1>
         <p className="hero-copy">
-          Prototypen bruger et lokalt dev-login med de brugere, seed-scriptet opretter. Uni-Login kobles p&aring; senere.
+          Skriv din e-mail, så sender vi et login-link. Uni-Login kobles på senere.
         </p>
         <form
           className="composer-form"
           style={{ maxWidth: 420, textAlign: "left", margin: "24px auto 0" }}
           onSubmit={(event) => {
             event.preventDefault();
-            if (email.trim()) void submit(email.trim());
+            if (email.trim()) void sendMagicLink();
           }}
         >
           <label>
@@ -53,24 +85,31 @@ export default function LoginPage() {
               type="email"
               required
               value={email}
-              placeholder="maria@example.test"
+              placeholder="din@musikskole.dk"
               onChange={(event) => setEmail(event.target.value)}
             />
           </label>
           <button className="primary-small" type="submit" disabled={busy}>
-            {busy ? "Logger ind..." : "Log ind"}
+            {busy ? "Sender..." : "Send login-link"}
           </button>
         </form>
-        <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 16 }}>
+        {notice && <p className="task-desc" style={{ marginTop: 12 }}>{notice}</p>}
+        {devLink && (
+          <p className="task-desc" style={{ marginTop: 8 }}>
+            <a href={devLink}>Åbn login-linket her (kun i udvikling)</a>
+          </p>
+        )}
+        <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 24 }}>
           {quickUsers.map((user) => (
-            <button key={user.email} className="filter-chip" disabled={busy} onClick={() => void submit(user.email)}>
+            <button key={user.email} className="filter-chip" disabled={busy} onClick={() => void submitDevLogin(user.email)}>
               {user.label}
             </button>
           ))}
         </div>
+        <p className="task-desc" style={{ marginTop: 8 }}>Dev-login (kun til prototypen med seed-brugere).</p>
         {error && <p className="task-desc" style={{ marginTop: 12 }}>{error}</p>}
         <div className="hero-foot">
-          <span>DEV-LOGIN KUN TIL PROTOTYPEN</span>
+          <span>MAGIC LINK · 15 MINUTTER · ÉT BRUG</span>
           <span>UNI-LOGIN PLANLAGT</span>
         </div>
       </section>
