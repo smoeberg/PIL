@@ -52,7 +52,7 @@ function makeZip(entries: { name: string; content: Buffer }[]): Buffer {
     central.writeUInt32LE(compressed.length, 20);
     central.writeUInt32LE(entry.content.length, 24);
     central.writeUInt16LE(name.length, 28);
-    central.writeUInt32LE(0o100600 << 16, 38);
+    central.writeUInt32LE(0o100600 * 0x10000, 38);
     central.writeUInt32LE(offset, 42);
     name.copy(central, 46);
     centrals.push(central);
