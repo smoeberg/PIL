@@ -330,6 +330,71 @@ test("endpoints work against a real database", async (t) => {
   await prisma.$disconnect();
 });
 
+test("relationship lifecycle works against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma });
+
+  const teacherToken = await login(app, emails.teacher);
+
+  const inviteEmail = `ny-elev-${Date.now()}@test.test`;
+  const invited = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: inviteEmail, studentName: "Ny DBelev" },
+  });
+  assert.equal(invited.statusCode, 201);
+  assert.equal(invited.json().status, "PENDING");
+  assert.equal(invited.json().student.email, inviteEmail);
+  const relationshipId = invited.json().id as string;
+
+  const newStudentToken = await login(app, inviteEmail);
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().status, "ACTIVE");
+  assert.ok(accepted.json().startsAt);
+
+  const list = await app.inject({
+    method: "GET",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(list.statusCode, 200);
+  assert.ok(list.json().some((link: { id: string; status: string }) => link.id === relationshipId && link.status === "ACTIVE"));
+
+  const ended = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/end`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+  assert.equal(ended.json().status, "ENDED");
+  assert.ok(ended.json().endsAt);
+
+  const audits = await prisma.auditEvent.findMany({
+    where: { resource: "TeachingRelationship", resourceId: relationshipId },
+    orderBy: { occurredAt: "asc" },
+  });
+  assert.deepEqual(audits.map((event) => event.action), [
+    "relationship.invited",
+    "relationship.accepted",
+    "relationship.ended",
+  ]);
+
+  await prisma.teachingRelationship.delete({ where: { id: relationshipId } });
+  await prisma.user.delete({ where: { email: inviteEmail } });
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("muse bridge drives an analysis job against a real database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");
