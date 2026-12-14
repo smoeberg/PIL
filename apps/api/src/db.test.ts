@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
+import { createLocalSourceStorage } from "./source-storage.js";
 
 const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
@@ -462,4 +463,117 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
 
   await app.close();
   await prisma.$disconnect();
+});
+
+test("audio file upload and playback work against a real database and storage", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-audio-test-${Date.now()}`);
+  const prisma = new PrismaClient();
+
+  await prisma.user.upsert({
+    where: { id: ids.teacher },
+    update: { email: emails.teacher },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+  });
+  await prisma.user.upsert({
+    where: { id: ids.student },
+    update: { email: emails.student },
+    create: { id: ids.student, displayName: "Testelev", email: emails.student },
+  });
+  await prisma.teachingRelationship.upsert({
+    where: { id: ids.relationship },
+    update: { status: "ACTIVE" },
+    create: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
+  });
+  await prisma.piece.upsert({
+    where: { id: ids.piece },
+    update: {},
+    create: { id: ids.piece, title: "Teststykke", composer: "Testkomponist" },
+  });
+  await prisma.pieceVersion.upsert({
+    where: { pieceId_version: { pieceId: ids.piece, version: 1 } },
+    update: {},
+    create: { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" },
+  });
+
+  const app = await buildServer({
+    prisma,
+    audioStorage: createLocalSourceStorage(storageDir),
+  });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Lydlagring-test" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const reference = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { kind: "REFERENCE", assignmentId, format: "audio/mpeg", sharingScope: "ASSIGNMENT" },
+  });
+  assert.equal(reference.statusCode, 201);
+  const referenceId = reference.json().id as string;
+
+  const referenceBytes = Buffer.from("fake-mp3-reference-bytes");
+  const referenceUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${referenceId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
+    payload: referenceBytes,
+  });
+  assert.equal(referenceUpload.statusCode, 200);
+
+  const referenceDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${referenceId}/file`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(referenceDownload.statusCode, 200);
+  assert.ok(referenceDownload.body.includes("fake-mp3-reference-bytes"));
+  assert.equal(referenceDownload.headers["content-type"], "audio/mpeg");
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "TEACHER" },
+  });
+  assert.equal(recording.statusCode, 201);
+  const recordingId = recording.json().id as string;
+
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${recordingId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("fake-webm-recording-bytes"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
+
+  const stored = await prisma.audioAsset.findUniqueOrThrow({ where: { id: recordingId } });
+  assert.ok(stored.storageKey);
+  assert.ok(stored.checksum);
+
+  const teacherDownload = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${recordingId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherDownload.statusCode, 200);
+  assert.ok(teacherDownload.body.includes("fake-webm-recording-bytes"));
+
+  await app.close();
+  await prisma.$disconnect();
+  await rm(storageDir, { recursive: true, force: true });
 });
