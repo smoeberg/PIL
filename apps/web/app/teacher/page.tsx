@@ -12,6 +12,7 @@ import {
   getToken,
   postAudioAsset,
   postFeedback,
+  postPiece,
   postTeacherDecision,
   probeAudioDuration,
   uploadAudioAssetFile,
@@ -41,6 +42,8 @@ export default function TeacherPage() {
   const [relationshipId,setRelationshipId]=useState("");
   const [pieceVersionId,setPieceVersionId]=useState("");
   const [title,setTitle]=useState("");
+  const [pieceTitle,setPieceTitle]=useState("");
+  const [pieceComposer,setPieceComposer]=useState("");
   const [stepsText,setStepsText]=useState("");
   const [apiNote,setApiNote]=useState<string|null>(null);
   const [progressions,setProgressions]=useState<Record<string,TeacherProgression|null>>({});
@@ -152,6 +155,16 @@ export default function TeacherPage() {
     }catch{setApiNote("Kunne ikke tilknytte reference-lyden.");}
   }
 
+  async function createPiece(){
+    if(!pieceTitle.trim())return;
+    try{
+      const created=await postPiece({title:pieceTitle.trim(),composer:pieceComposer.trim()||undefined});
+      setPieces(current=>[...current,created]);
+      setPieceTitle("");setPieceComposer("");
+      setApiNote("Stykket er gemt i dit repertoire.");
+    }catch{setApiNote("Kunne ikke oprette stykket i API'et.");}
+  }
+
   async function createAssignment(){
     if(!me||!relationshipId||!pieceVersionId||!title.trim())return;
     try{
@@ -246,7 +259,7 @@ export default function TeacherPage() {
         })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
       </section>
       <section className="panel" id="lektier-api">
-        <div className="panel-head"><div><h2 className="panel-title">Lektier fra databasen</h2><p className="panel-hint">{me?"Dine lektier, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+        <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}><span>{a.title}</span><span>{a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin</span></div>)}</div>}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
@@ -255,6 +268,11 @@ export default function TeacherPage() {
           <label>Opgavetitel<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
           <label>Øvetrin (ét pr. linje)<textarea value={stepsText} onChange={e=>setStepsText(e.target.value)} placeholder={"Skala opad\nSkala nedad"}/></label>
           <button className="primary-small" type="submit">Opret lektie i databasen</button>
+        </form>}
+        {me&&<form className="composer-form" style={{marginTop:8,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}} onSubmit={e=>{e.preventDefault();void createPiece()}}>
+          <label>Titel<input required value={pieceTitle} onChange={e=>setPieceTitle(e.target.value)} placeholder="Fx Lille etude i C-dur"/></label>
+          <label>Komponist<input value={pieceComposer} onChange={e=>setPieceComposer(e.target.value)} placeholder="Fx egen komposition"/></label>
+          <button className="primary-small" type="submit">Opret stykke i repertoiret</button>
         </form>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>

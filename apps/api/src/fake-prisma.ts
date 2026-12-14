@@ -20,7 +20,7 @@ type RelationshipRow = {
   startsAt: Date | null;
   endsAt: Date | null;
 };
-type PieceRow = { id: string; title: string; composer: string; versions: { id: string; pieceId: string; version: number }[] };
+type PieceRow = { id: string; title: string; composer: string | null; createdById: string | null; createdAt: Date; versions: { id: string; pieceId: string; version: number; sourceKind: string }[] };
 type AssignmentRow = {
   id: string;
   relationshipId: string;
@@ -145,7 +145,7 @@ export function createFakePrisma() {
   const relationships: Record<string, RelationshipRow> = {};
   const profiles: Record<string, ProfileRow> = {};
   const pieces: Record<string, PieceRow> = {};
-  const pieceVersions: Record<string, { id: string; pieceId: string; version: number }> = {};
+  const pieceVersions: Record<string, { id: string; pieceId: string; version: number; sourceKind: string }> = {};
   const assignments: AssignmentRow[] = [];
   const steps: AssignmentRow["steps"] = [];
   const sessions: SessionRow[] = [];
@@ -295,11 +295,74 @@ export function createFakePrisma() {
     },
 
     piece: {
-      findMany: async () => Object.values(pieces).map((piece) => ({ ...piece, versions: [...piece.versions] })),
+      findMany: async ({ where, orderBy }: { where?: Record<string, any>; orderBy?: Record<string, string> } = {}) => {
+        let list = Object.values(pieces);
+        const orClauses: Record<string, any>[] = where?.OR ?? [];
+        if (orClauses.length > 0) {
+          const createdById = orClauses.find((clause) => "createdById" in clause)?.createdById;
+          const relationshipClause = orClauses.find(
+            (clause) => clause.versions?.some?.assignments?.some?.relationship,
+          )?.versions.some.assignments.some.relationship;
+          const teacherId = relationshipClause?.OR?.find((clause: Record<string, any>) => "teacherId" in clause)?.teacherId;
+          const studentId = relationshipClause?.OR?.find((clause: Record<string, any>) => "studentId" in clause)?.studentId;
+          const allowed = new Set<string>();
+          if (createdById !== undefined) {
+            for (const piece of list) {
+              if (piece.createdById === createdById) allowed.add(piece.id);
+            }
+          }
+          if (teacherId !== undefined || studentId !== undefined) {
+            const relationshipIds = new Set(
+              Object.values(relationships)
+                .filter((link) => (teacherId !== undefined && link.teacherId === teacherId) || (studentId !== undefined && link.studentId === studentId))
+                .map((link) => link.id),
+            );
+            for (const assignment of Object.values(assignments)) {
+              if (!relationshipIds.has(assignment.relationshipId)) continue;
+              const pieceId = pieceVersions[assignment.pieceVersionId]?.pieceId;
+              if (pieceId) allowed.add(pieceId);
+            }
+          }
+          list = list.filter((piece) => allowed.has(piece.id));
+        }
+        if (orderBy?.createdAt === "asc") {
+          list = [...list].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+        }
+        return list.map((piece) => ({ ...piece, versions: [...piece.versions] }));
+      },
+      create: async ({ data }: { data: { title: string; composer?: string | null; createdById?: string | null } }) => {
+        const row: PieceRow = {
+          id: crypto.randomUUID(),
+          title: data.title,
+          composer: data.composer ?? null,
+          createdById: data.createdById ?? null,
+          createdAt: new Date(),
+          versions: [],
+        };
+        pieces[row.id] = row;
+        return { ...row, versions: [] };
+      },
     },
 
     pieceVersion: {
       findUnique: async ({ where }: { where: { id: string } }) => pieceVersions[where.id] ?? null,
+      create: async ({ data, include }: { data: { pieceId: string; version?: number; sourceKind: string }; include?: Record<string, any> }) => {
+        const row = {
+          id: crypto.randomUUID(),
+          pieceId: data.pieceId,
+          version: data.version ?? 1,
+          sourceKind: data.sourceKind,
+        };
+        pieceVersions[row.id] = row;
+        pieces[row.pieceId]?.versions.push(row);
+        if (include?.piece) {
+          const piece = pieces[row.pieceId];
+          if (piece) {
+            return { ...row, piece: { ...piece, versions: [...piece.versions] } };
+          }
+        }
+        return { ...row };
+      },
     },
 
     assignment: {
@@ -751,6 +814,9 @@ export function createFakePrisma() {
       },
     },
   };
+
+  const prismaWithTransaction = prisma as typeof prisma & { $transaction: (fn: (tx: typeof prisma) => Promise<unknown>) => Promise<unknown> };
+  prismaWithTransaction.$transaction = async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma);
 
   return {
     prisma: prisma as unknown as PrismaClient,
