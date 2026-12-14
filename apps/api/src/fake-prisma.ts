@@ -56,6 +56,38 @@ type AnalysisJobRow = {
   engineName: string | null;
   engineVersion: string | null;
   status: string;
+  error: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type ObservationRow = {
+  id: string;
+  jobId: string;
+  kind: string;
+  anchor: unknown;
+  confidence: number | null;
+  payload: unknown;
+  createdAt: Date;
+};
+type InterpretationRow = {
+  id: string;
+  jobId: string;
+  modelVersion: string | null;
+  promptVersion: string | null;
+  suggestion: string;
+  status: string;
+  confidence: number | null;
+  createdAt: Date;
+  observationIds: string[];
+};
+type EmpiricalEventRow = {
+  id: string;
+  studentRef: string;
+  action: string;
+  context: unknown;
+  sourceRef: string | null;
+  occurredAt: Date;
+  interpretationId: string | null;
   createdAt: Date;
 };
 type FeedbackRow = {
@@ -105,6 +137,9 @@ export function createFakePrisma() {
   const notes: NoteRow[] = [];
   const audioAssets: AudioAssetRow[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
+  const observations: ObservationRow[] = [];
+  const interpretations: InterpretationRow[] = [];
+  const empiricalEvents: EmpiricalEventRow[] = [];
   const feedback: FeedbackRow[] = [];
 
   const assignmentIncludes = (row: AssignmentRow) => ({
@@ -405,10 +440,22 @@ export function createFakePrisma() {
           engineName: data.engineName ?? null,
           engineVersion: data.engineVersion ?? null,
           status: "PENDING",
+          error: null,
           createdAt: new Date(),
+          updatedAt: new Date(),
         };
         analysisJobs.push(row);
         return { ...row };
+      },
+      findMany: async ({ where, orderBy }: { where?: { status?: string | { in: string[] } }; orderBy?: { createdAt: string } } = {}) => {
+        const rows = analysisJobs.filter((job) => {
+          const status = where?.status;
+          if (!status) return true;
+          if (typeof status === "string") return job.status === status;
+          return status.in.includes(job.status);
+        });
+        const sorted = orderBy?.createdAt === "asc" ? [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : rows;
+        return sorted.map((job) => ({ ...job }));
       },
       findUnique: async ({
         where,
@@ -431,26 +478,140 @@ export function createFakePrisma() {
                   : null,
               }
             : null,
-          observations: [],
-          interpretations: [],
+          observations: observations
+            .filter((item) => item.jobId === job.id)
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+            .map((item) => ({ ...item })),
+          interpretations: interpretations
+            .filter((item) => item.jobId === job.id)
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+            .map((item) => ({ ...item, observations: [] })),
         };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { status?: string; error?: string | null } }) => {
+        const job = analysisJobs.find((item) => item.id === where.id);
+        if (!job) throw new Error("Record not found");
+        if (data.status !== undefined) job.status = data.status;
+        if (data.error !== undefined) job.error = data.error;
+        job.updatedAt = new Date();
+        return { ...job };
+      },
+    },
+
+    analysisObservation: {
+      createMany: async ({ data }: { data: Omit<ObservationRow, "id" | "createdAt">[] }) => {
+        for (const item of data) {
+          observations.push({ ...item, id: crypto.randomUUID(), createdAt: new Date() });
+        }
+        return { count: data.length };
+      },
+      findMany: async ({ where, orderBy }: { where: { jobId: string }; orderBy?: { createdAt: string } }) =>
+        observations
+          .filter((item) => item.jobId === where.jobId)
+          .sort((a, b) =>
+            orderBy?.createdAt === "asc" ? a.createdAt.getTime() - b.createdAt.getTime() : b.createdAt.getTime() - a.createdAt.getTime(),
+          )
+          .map((item) => ({ ...item })),
+    },
+
+    aIInterpretation: {
+      create: async ({
+        data,
+      }: {
+        data: {
+          jobId: string;
+          modelVersion?: string;
+          promptVersion?: string;
+          suggestion: string;
+          confidence?: number;
+          observations?: { connect: { id: string }[] };
+        };
+      }) => {
+        const row: InterpretationRow = {
+          id: crypto.randomUUID(),
+          jobId: data.jobId,
+          modelVersion: data.modelVersion ?? null,
+          promptVersion: data.promptVersion ?? null,
+          suggestion: data.suggestion,
+          status: "SUGGESTED",
+          confidence: data.confidence ?? null,
+          createdAt: new Date(),
+          observationIds: data.observations?.connect.map((item) => item.id) ?? [],
+        };
+        interpretations.push(row);
+        return { ...row, observations: [] };
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = interpretations.find((item) => item.id === where.id);
+        if (!row) return null;
+        const job = analysisJobs.find((item) => item.id === row.jobId);
+        const asset = job ? audioAssets.find((item) => item.id === job.audioAssetId) : undefined;
+        const assignment = asset?.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
+        return {
+          ...row,
+          observations: observations.filter((item) => row.observationIds.includes(item.id)).map((item) => ({ ...item })),
+          job: job
+            ? {
+                ...job,
+                audioAsset: asset
+                  ? {
+                      ...asset,
+                      assignment: assignment
+                        ? { ...assignment, relationship: relationships[assignment.relationshipId] }
+                        : null,
+                    }
+                  : null,
+              }
+            : null,
+        };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { status: string } }) => {
+        const row = interpretations.find((item) => item.id === where.id);
+        if (!row) throw new Error("Record not found");
+        row.status = data.status;
+        return { ...row, observations: [] };
+      },
+    },
+
+    empiricalEvent: {
+      create: async ({
+        data,
+      }: {
+        data: { studentRef: string; action: string; context?: unknown; sourceRef?: string; occurredAt: Date; interpretationId?: string };
+      }) => {
+        const row: EmpiricalEventRow = {
+          id: crypto.randomUUID(),
+          studentRef: data.studentRef,
+          action: data.action,
+          context: data.context ?? null,
+          sourceRef: data.sourceRef ?? null,
+          occurredAt: data.occurredAt,
+          interpretationId: data.interpretationId ?? null,
+          createdAt: new Date(),
+        };
+        empiricalEvents.push(row);
+        return { ...row };
       },
     },
 
     feedback: {
-      create: async ({ data }: { data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string } }) => {
+      create: async ({
+        data,
+      }: {
+        data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string; source?: string; interpretationId?: string };
+      }) => {
         const row: FeedbackRow = {
           id: crypto.randomUUID(),
           studentId: data.studentId,
           assignmentId: data.assignmentId ?? null,
           createdById: data.createdById,
-          source: "TEACHER",
+          source: data.source ?? "TEACHER",
           content: data.content,
           status: data.status ?? "SHARED",
           createdAt: new Date(),
         };
         feedback.push(row);
-        return { ...row };
+        return { ...row, interpretationId: data.interpretationId ?? null };
       },
       findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string; status?: { in: string[] } }[] } }) => {
         const studentClause = where.OR.find((clause) => clause.studentId);
@@ -491,6 +652,9 @@ export function createFakePrisma() {
       notes,
       audioAssets,
       analysisJobs,
+      observations,
+      interpretations,
+      empiricalEvents,
       feedback,
     },
   };
