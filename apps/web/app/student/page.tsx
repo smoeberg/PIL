@@ -231,7 +231,7 @@ export default function StudentPage(){
      return <div className="task-card" key={a.id}><div className="task-content">
       <div className="task-title">{a.title}</div>
       {a.instructions&&<div className="task-desc">{a.instructions}</div>}
-      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div>
+      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span></div>
       <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
        return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;

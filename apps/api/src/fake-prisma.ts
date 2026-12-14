@@ -25,6 +25,7 @@ type AssignmentRow = {
   id: string;
   relationshipId: string;
   pieceVersionId: string;
+  levelGoalId: string | null;
   createdById: string;
   title: string;
   instructions: string | null;
@@ -144,6 +145,7 @@ export function createFakePrisma() {
   const users: Record<string, UserRow> = {};
   const relationships: Record<string, RelationshipRow> = {};
   const profiles: Record<string, ProfileRow> = {};
+  const levelGoals: Record<string, { id: string; code: string; title: string; areaId: string; area: { id: string; code: string; title: string; levelId: string } }> = {};
   const pieces: Record<string, PieceRow> = {};
   const pieceVersions: Record<string, { id: string; pieceId: string; version: number; sourceKind: string }> = {};
   const assignments: AssignmentRow[] = [];
@@ -161,6 +163,7 @@ export function createFakePrisma() {
 
   const assignmentIncludes = (row: AssignmentRow) => ({
     ...row,
+    levelGoal: row.levelGoalId ? levelGoals[row.levelGoalId] ?? null : null,
     passages: [...row.passages],
     steps: [...row.steps].sort((a, b) => a.position - b.position),
     relationship: relationships[row.relationshipId],
@@ -381,6 +384,7 @@ export function createFakePrisma() {
           id,
           relationshipId: data.relationshipId,
           pieceVersionId: data.pieceVersionId,
+          levelGoalId: data.levelGoalId ?? null,
           createdById: data.createdById,
           title: data.title,
           instructions: data.instructions ?? null,
@@ -397,7 +401,7 @@ export function createFakePrisma() {
           steps: createdSteps,
         };
         assignments.push(row);
-        return { ...row, passages: [...row.passages], steps: [...row.steps] };
+        return assignmentIncludes(row);
       },
       findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string; status?: string } }[] } } = {}) => {
         const teacherFilter = where?.OR?.find((clause) => clause.relationship?.teacherId)?.relationship?.teacherId;
@@ -416,12 +420,13 @@ export function createFakePrisma() {
         const row = assignments.find((item) => item.id === where.id);
         return row ? assignmentIncludes(row) : null;
       },
-      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null; levelGoalId?: string | null } }) => {
         const row = assignments.find((item) => item.id === where.id);
         if (!row) return null;
         if (data.title !== undefined) row.title = data.title;
         if (data.instructions !== undefined) row.instructions = data.instructions;
         if (data.dueAt !== undefined) row.dueAt = data.dueAt;
+        if (data.levelGoalId !== undefined) row.levelGoalId = data.levelGoalId;
         return assignmentIncludes(row);
       },
       delete: async ({ where }: { where: { id: string } }) => {
@@ -444,6 +449,17 @@ export function createFakePrisma() {
 
     practiceStep: {
       findUnique: async ({ where }: { where: { id: string } }) => steps.find((step) => step.id === where.id) ?? null,
+    },
+
+    levelGoal: {
+      findUnique: async ({ where, include }: { where: { id: string }; include?: Record<string, any> }) => {
+        const goal = levelGoals[where.id];
+        if (!goal) return null;
+        if (include?.area) {
+          return { ...goal, area: { ...goal.area } };
+        }
+        return { ...goal, area: { ...goal.area } };
+      },
     },
 
     practiceSession: {
@@ -914,6 +930,7 @@ export function createFakePrisma() {
       sessions,
       stepProgress,
       profiles,
+      levelGoals,
       auditEvents,
       notes,
       audioAssets,

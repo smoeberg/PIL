@@ -54,6 +54,7 @@ export default function TeacherPage() {
   const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
   const [feedbackText,setFeedbackText]=useState("");
   const [editingAssignmentId,setEditingAssignmentId]=useState<string|null>(null);
+  const [goalId,setGoalId]=useState("");
   const [editingTitle,setEditingTitle]=useState("");
   const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
@@ -202,11 +203,12 @@ export default function TeacherPage() {
       const created=await apiFetch<Assignment>("/assignments",{method:"POST",body:JSON.stringify({
         relationshipId,
         pieceVersionId,
+        levelGoalId:goalId||undefined,
         title,
         steps:stepsText.split("\n").map(step=>step.trim()).filter(Boolean).map(step=>({title:step})),
       })});
       setApiAssignments(current=>[created,...(current??[])]);
-      setTitle("");setStepsText("");setApiNote("Lektien er gemt i databasen.");
+      setTitle("");setStepsText("");setGoalId("");setApiNote("Lektien er gemt i databasen.");
     }catch{setApiNote("Kunne ikke oprette lektien i API'et.");}
   }
   const stats=useMemo(()=>{
@@ -252,6 +254,20 @@ export default function TeacherPage() {
         when:new Date(session.startedAt).toLocaleString("da-DK",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),
       }));
   },[me,sessions,apiAssignments]);
+  const goalOptions=useMemo(()=>{
+    const studentId=(me?.teacherOf??[]).find(link=>link.relationshipId===relationshipId)?.student.id;
+    const progression=studentId?progressions[studentId]:undefined;
+    if(!progression)return [];
+    const goals=new Map<string,{id:string;title:string;areaTitle:string}>();
+    for(const level of [progression.currentLevel,progression.targetLevel]){
+      for(const area of level.areas){
+        for(const goal of area.goals){
+          if(!goals.has(goal.id))goals.set(goal.id,{id:goal.id,title:goal.title,areaTitle:area.title});
+        }
+      }
+    }
+    return [...goals.values()];
+  },[me,progressions,relationshipId]);
   return <div className="app-shell">
     <aside className="sidebar">
       <Link href="/" className="side-brand">pil<span>.</span></Link>
@@ -294,7 +310,7 @@ export default function TeacherPage() {
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
           {editingAssignmentId===a.id
             ?<span style={{display:"flex",gap:8,flex:1}}><input value={editingTitle} onChange={e=>setEditingTitle(e.target.value)} style={{flex:1}}/><button className="text-link" onClick={()=>void saveAssignmentTitle(a.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingAssignmentId(null);setEditingTitle("");}}>Annuller</button></span>
-            :<span>{a.title}</span>}
+            :<span>{a.title}{a.levelGoal&&<span className="mini-tag" style={{marginLeft:8}}>{a.levelGoal.area.title} · {a.levelGoal.title}</span>}</span>}
           <span>
             {a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin
             {editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setEditingAssignmentId(a.id);setEditingTitle(a.title);}}>Rediger</button>}
@@ -305,8 +321,9 @@ export default function TeacherPage() {
         </div>)}</div>}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
-          <label>Elev<select required value={relationshipId} onChange={e=>setRelationshipId(e.target.value)}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
+          <label>Elev<select required value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
           <label>Stykke<select required value={pieceVersionId} onChange={e=>setPieceVersionId(e.target.value)}><option value="" disabled>Vælg stykke</option>{pieces.flatMap(p=>p.versions.map(v=><option key={v.id} value={v.id}>{p.title} · v{v.version}</option>))}</select></label>
+          <label>Læringsmål<select value={goalId} onChange={e=>setGoalId(e.target.value)}><option value="">Ingen</option>{goalOptions.map(goal=><option key={goal.id} value={goal.id}>{goal.areaTitle} · {goal.title}</option>)}</select></label>
           <label>Opgavetitel<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
           <label>Øvetrin (ét pr. linje)<textarea value={stepsText} onChange={e=>setStepsText(e.target.value)} placeholder={"Skala opad\nSkala nedad"}/></label>
           <button className="primary-small" type="submit">Opret lektie i databasen</button>

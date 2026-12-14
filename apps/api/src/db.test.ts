@@ -485,6 +485,102 @@ test("piece creation and scoping work against a real database", async (t) => {
   await prisma.$disconnect();
 });
 
+test("assignments can be linked to a level goal against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  await prisma.user.upsert({
+    where: { id: ids.teacher },
+    update: { email: emails.teacher },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+  });
+  await prisma.teachingRelationship.upsert({
+    where: { id: ids.relationship },
+    update: { status: "ACTIVE" },
+    create: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
+  });
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+
+  const level1Id = levelIdForNumber(1);
+  const area = await prisma.levelArea.findFirstOrThrow({ where: { levelId: level1Id, code: "SCALES_TECHNIQUE" } });
+  const goal = await prisma.levelGoal.upsert({
+    where: { areaId_code: { areaId: area.id, code: "DB-SK1" } },
+    update: { title: "DB-m\u00e5l: spille C-dur skala" },
+    create: {
+      areaId: area.id,
+      code: "DB-SK1",
+      title: "DB-m\u00e5l: spille C-dur skala",
+      position: 900,
+    },
+  });
+  await prisma.studentLevelProfile.upsert({
+    where: { relationshipId: ids.relationship },
+    update: { currentLevelId: level1Id, targetLevelId: levelIdForNumber(2) },
+    create: { relationshipId: ids.relationship, currentLevelId: level1Id, targetLevelId: levelIdForNumber(2) },
+  });
+
+  const piece = await app.inject({
+    method: "POST",
+    url: "/pieces",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { title: "DB-skala-stykke" },
+  });
+  assert.equal(piece.statusCode, 201);
+  const pieceId = piece.json().id as string;
+
+  const unknownGoal = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: piece.json().versions[0].id,
+      levelGoalId: "66666666-6666-4666-8666-666666666666",
+      title: "Ukendt m\u00e5l",
+      steps: [{ title: "Trin" }],
+    },
+  });
+  assert.equal(unknownGoal.statusCode, 404);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: piece.json().versions[0].id,
+      levelGoalId: goal.id,
+      title: "DB-skala-lektie",
+      steps: [{ title: "F\u00f8rste del" }],
+    },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+  assert.equal(created.json().levelGoal.title, "DB-m\u00e5l: spille C-dur skala");
+
+  const stored = await prisma.assignment.findUniqueOrThrow({ where: { id: assignmentId } });
+  assert.equal(stored.levelGoalId, goal.id);
+
+  const cleared = await app.inject({
+    method: "PATCH",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: { levelGoalId: null },
+  });
+  assert.equal(cleared.statusCode, 200);
+  assert.equal(cleared.json().levelGoal, null);
+  assert.equal((await prisma.assignment.findUniqueOrThrow({ where: { id: assignmentId } })).levelGoalId, null);
+
+  await prisma.assignment.delete({ where: { id: assignmentId } });
+  await prisma.levelGoal.delete({ where: { id: goal.id } });
+  await prisma.piece.delete({ where: { id: pieceId } });
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("muse bridge drives an analysis job against a real database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");
