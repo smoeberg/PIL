@@ -375,8 +375,9 @@ export function createFakePrisma() {
             if (!link || link.status !== "ACTIVE") return false;
             const assignmentScope = where?.OR?.some((clause) => "sharingScope" in clause && clause.sharingScope === "ASSIGNMENT") ?? false;
             const teacherScope = where?.OR?.some((clause) => "sharingScope" in clause && clause.sharingScope === "TEACHER") ?? false;
-            if (assignmentScope && (link.teacherId === teacherFilter || link.studentId === studentFilter)) return true;
-            if (teacherScope && link.teacherId === teacherFilter) return true;
+            if (asset.sharingScope === "ASSIGNMENT" && assignmentScope &&
+              (link.teacherId === teacherFilter || link.studentId === studentFilter)) return true;
+            if (asset.sharingScope === "TEACHER" && teacherScope && link.teacherId === teacherFilter) return true;
             return false;
           })
           .map((asset) => ({
