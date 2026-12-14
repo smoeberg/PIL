@@ -240,13 +240,15 @@ export function createFakePrisma() {
         assignments.push(row);
         return { ...row, passages: [...row.passages], steps: [...row.steps] };
       },
-      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string } }[] } } = {}) => {
+      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string; status?: string } }[] } } = {}) => {
         const teacherFilter = where?.OR?.find((clause) => clause.relationship?.teacherId)?.relationship?.teacherId;
         const studentFilter = where?.OR?.find((clause) => clause.relationship?.studentId)?.relationship?.studentId;
+        const activeOnly = where?.OR?.some((clause) => clause.relationship?.status === "ACTIVE");
         return assignments
           .filter((row) => {
             if (!teacherFilter && !studentFilter) return true;
             const link = relationships[row.relationshipId];
+            if (activeOnly && link?.status !== "ACTIVE") return false;
             return link && (link.teacherId === teacherFilter || link.studentId === studentFilter);
           })
           .map(assignmentIncludes);
@@ -274,16 +276,18 @@ export function createFakePrisma() {
         sessions.push(row);
         return { ...row };
       },
-      findMany: async ({ where }: { where?: { OR?: { studentId?: string; assignment?: { relationship?: { teacherId?: string } } }[] } } = {}) => {
+      findMany: async ({ where }: { where?: { OR?: { studentId?: string; assignment?: { relationship?: { teacherId?: string; status?: string } } }[] } } = {}) => {
         const studentFilter = where?.OR?.find((clause) => clause.studentId)?.studentId;
         const teacherFilter = where?.OR?.find((clause) => clause.assignment?.relationship?.teacherId)?.assignment?.relationship
           ?.teacherId;
+        const activeOnly = where?.OR?.some((clause) => clause.assignment?.relationship?.status === "ACTIVE");
         return sessions
           .filter((session) => {
-            if (!studentFilter && !teacherFilter) return true;
-            if (session.studentId === studentFilter) return true;
             const assignment = assignments.find((item) => item.id === session.assignmentId);
             const link = assignment ? relationships[assignment.relationshipId] : undefined;
+            if (activeOnly && link?.status !== "ACTIVE") return false;
+            if (!studentFilter && !teacherFilter) return true;
+            if (session.studentId === studentFilter) return true;
             return link?.teacherId === teacherFilter;
           })
           .map((session) => ({

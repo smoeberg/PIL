@@ -7,10 +7,10 @@
     "seed": "tsx prisma/seed.ts"
   },
   "scripts": {
-    "generate": "prisma generate",
-    "migrate:dev": "prisma migrate dev",
-    "migrate:deploy": "prisma migrate deploy",
-    "seed": "prisma db seed",
+    "generate": "sh -c 'if [ -f ../../.env ]; then set -a; . ../../.env; set +a; fi; exec prisma generate'",
+    "migrate:dev": "sh -c 'if [ -f ../../.env ]; then set -a; . ../../.env; set +a; fi; exec prisma migrate dev'",
+    "migrate:deploy": "sh -c 'if [ -f ../../.env ]; then set -a; . ../../.env; set +a; fi; exec prisma migrate deploy'",
+    "seed": "sh -c 'if [ -f ../../.env ]; then set -a; . ../../.env; set +a; fi; exec prisma db seed'",
     "typecheck": "tsc --noEmit",
     "test": "node -e \"console.log('No database tests configured yet')\"",
     "build": "tsc -p tsconfig.json"

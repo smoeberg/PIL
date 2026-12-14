@@ -52,7 +52,13 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 ## Første webprototype
 
 Webprototypen indeholder en indgangsside samt to rollebaserede visninger:
-- `/login` – dev-login med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Dev-login deaktiveres automatisk i produktion og erstattes senere af Uni-Login.
+- `/login` – dev-login med de brugere, seed-scriptet opretter (fx `maria@example.test` og `alma@example.test`). Dev-login er slået fra som standard og kræver `DEV_LOGIN_ENABLED="true"` i `.env`; i produktion er det altid deaktiveret. Det erstattes senere af Uni-Login. Tokens udløber efter 12 timer.
+
+## Miljøvariabler
+
+`.env` i repo-roden læses af både API'et (via dotenv ved start af `apps/api`) og Prisma CLI (via de `.env`-bevidste scripts i `packages/database`). Se `.env.example` for alle variabler, herunder `JWT_SECRET`, som er påkrævet i produktion, samt `MUSE_BRIDGE_API_KEY` til Muse-broen. Script-vagten i `packages/database` forudsætter et POSIX-shell (bash/sh); på Windows anvendes WSL eller Git Bash.
+
+CORS tillader GET, HEAD, POST, PUT, PATCH og DELETE mod `WEB_ORIGIN`, så browseren kan kalde alle endepunkter.
 - `/teacher` – lærerens arbejdsplads med elevoversigt, niveaukatalog og lektier hentet fra og oprettet i API'et.
 - `/student` – elevens øverum med dagens opgaver og egne lektier fra API'et.
 

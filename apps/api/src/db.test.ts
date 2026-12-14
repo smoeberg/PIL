@@ -1,3 +1,5 @@
+process.env.DEV_LOGIN_ENABLED = "true";
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pianoLevelCatalog, PrismaClient } from "@pil/database";
@@ -33,12 +35,20 @@ function levelIdForNumber(number: number): string {
 type App = Awaited<ReturnType<typeof buildServer>>;
 
 async function canConnect() {
-  if (!process.env.DATABASE_URL) return false;
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI) {
+      throw new Error("DATABASE_URL skal være sat i CI – databasetest må ikke springes over.");
+    }
+    return false;
+  }
   const prisma = new PrismaClient();
   try {
     await prisma.$queryRaw`SELECT 1`;
     return true;
-  } catch {
+  } catch (error) {
+    if (process.env.CI) {
+      throw new Error(`Kunne ikke få kontakt til databasen i CI: ${error instanceof Error ? error.message : error}`);
+    }
     return false;
   } finally {
     await prisma.$disconnect();

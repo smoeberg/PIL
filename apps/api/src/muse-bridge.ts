@@ -9,6 +9,13 @@ export type MuseBridgeOptions = {
 export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBridgeOptions) {
   const { prisma, apiKey } = options;
 
+  const jobIdParams = {
+    type: "object",
+    required: ["id"],
+    additionalProperties: false,
+    properties: { id: { type: "string", format: "uuid" } },
+  } as const;
+
   const requireBridgeKey = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!apiKey) {
       return reply.code(503).send({ error: "Muse-bridge is not configured." });
@@ -45,7 +52,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
 
   app.patch<{ Params: { id: string } }>(
     "/bridge/analysis-jobs/:id/status",
-    { preHandler: [requireBridgeKey], schema: updateJobStatusSchema },
+    { preHandler: [requireBridgeKey], schema: { ...updateJobStatusSchema, params: jobIdParams } },
     async (request, reply) => {
       const body = request.body as { status: "RUNNING" | "COMPLETED" | "FAILED"; error?: string };
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
@@ -83,7 +90,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
 
   app.post<{ Params: { id: string } }>(
     "/bridge/analysis-jobs/:id/observations",
-    { preHandler: [requireBridgeKey], schema: createObservationsSchema },
+    { preHandler: [requireBridgeKey], schema: { ...createObservationsSchema, params: jobIdParams } },
     async (request, reply) => {
       const body = request.body as {
         observations: { kind: string; anchor?: unknown; confidence?: number; payload?: unknown }[];
@@ -122,7 +129,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
 
   app.post<{ Params: { id: string } }>(
     "/bridge/analysis-jobs/:id/interpretations",
-    { preHandler: [requireBridgeKey], schema: createInterpretationSchema },
+    { preHandler: [requireBridgeKey], schema: { ...createInterpretationSchema, params: jobIdParams } },
     async (request, reply) => {
       const body = request.body as {
         suggestion: string;
