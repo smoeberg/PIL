@@ -14,6 +14,7 @@ import {
   type Feedback,
   type Me,
   type Piece,
+  type PracticeSession,
   type TeacherProgression,
 } from "../../lib/auth";
 
@@ -43,6 +44,7 @@ export default function TeacherPage() {
   const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
   const [feedbackText,setFeedbackText]=useState("");
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
+  const [sessions,setSessions]=useState<PracticeSession[]>([]);
 
   const loadProgressions=useCallback(async (teacherMe: Me)=>{
     const entries=await Promise.all(teacherMe.teacherOf.map(async (link)=>{
@@ -66,6 +68,7 @@ export default function TeacherPage() {
       await refresh(data);
     }).catch(()=>setApiNote("Kunne ikke hente din profil fra API'et."));
     apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
+    apiFetch<PracticeSession[]>("/practice-sessions").then(setSessions).catch(()=>{});
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
   },[refresh]);
 
@@ -101,6 +104,27 @@ export default function TeacherPage() {
     }catch{setApiNote("Kunne ikke oprette lektien i API'et.");}
   }
   const visible=useMemo(()=>filter==="Alle"?students:students.filter(s=>s.status===filter),[filter,students]);
+  const stats=useMemo(()=>{
+    if(!me)return null;
+    const now=new Date();
+    const monday=new Date(now);
+    monday.setHours(0,0,0,0);
+    monday.setDate(monday.getDate()-((monday.getDay()+6)%7));
+    const sessionsThisWeek=sessions.filter(session=>new Date(session.startedAt)>=monday).length;
+    const fourteenDaysAgo=now.getTime()-14*24*60*60*1000;
+    const standingStill=me.teacherOf.filter(link=>{
+      const progression=progressions[link.student.id];
+      if(!progression)return true;
+      const latest=progression.areaProgress.reduce<string|null>((acc,item)=>acc&&acc>item.updatedAt?acc:item.updatedAt,null);
+      return !latest||new Date(latest).getTime()<fourteenDaysAgo;
+    }).length;
+    return {
+      students:me.teacherOf.length,
+      assignments:apiAssignments?.length??0,
+      sessionsThisWeek,
+      standingStill,
+    };
+  },[me,progressions,sessions,apiAssignments]);
   return <div className="app-shell">
     <aside className="sidebar">
       <Link href="/" className="side-brand">pil<span>.</span></Link>
@@ -116,10 +140,10 @@ export default function TeacherPage() {
     <main className="main-area">
       <header className="page-head"><div><span className="demo-note">DEMO · EKSEMPELDATA</span><h1>Godmorgen, Maria</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions"><button className="icon-button" aria-label="Notifikationer">♧</button><div className="avatar">ML</div></div></header>
       <section className="grid-4">
-        <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">12</div><div className="stat-foot">På tværs af niveau 1–6</div></div>
-        <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">18</div><div className="stat-foot">Fordelt på 12 elever</div></div>
-        <div className="stat-card"><div className="stat-label">Øvesessioner denne uge</div><div className="stat-value">34</div><div className="stat-foot positive">↑ 6 fra sidste uge</div></div>
-        <div className="stat-card"><div className="stat-label">Kræver opmærksomhed</div><div className="stat-value">2</div><div className="stat-foot">Elever med mål, der står stille</div></div>
+        <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:12}</div><div className="stat-foot">{stats?"Aktive undervisningsrelationer":"På tværs af niveau 1–6"}</div></div>
+        <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:18}</div><div className="stat-foot">{stats?"Oprettet i databasen":"Fordelt på 12 elever"}</div></div>
+        <div className="stat-card"><div className="stat-label">Øvesessioner denne uge</div><div className="stat-value">{stats?stats.sessionsThisWeek:34}</div><div className="stat-foot positive">{stats?"Siden mandag morgen":"↑ 6 fra sidste uge"}</div></div>
+        <div className="stat-card"><div className="stat-label">Kræver opmærksomhed</div><div className="stat-value">{stats?stats.standingStill:2}</div><div className="stat-foot">{stats?"Uden ny godkendt progression i 14 dage":"Elever med mål, der står stille"}</div></div>
       </section>
       <section className="panel" id="elever">
         <div className="panel-head"><div><h2 className="panel-title">Dine elever</h2><p className="panel-hint">Aktuelt niveau, målniveau og vigtigste fokusområde.</p></div><button className="primary-small" onClick={()=>document.getElementById("lektier-api")?.scrollIntoView({behavior:"smooth",block:"start"})}>＋ Ny lektie</button></div>
