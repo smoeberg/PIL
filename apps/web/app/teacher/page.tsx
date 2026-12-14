@@ -326,7 +326,7 @@ export default function TeacherPage() {
               :<button className="text-link" style={{marginLeft:8}} onClick={()=>setConfirmDeleteId(a.id)}>Slet</button>}
           </span>
         </div>)}</div>}
-        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&<div style={{marginTop:12}}><ScoreViewer pieceVersionId={apiAssignments.find(a=>a.id===scoreAssignmentId)!.pieceVersion.id} title={`Noder: ${apiAssignments.find(a=>a.id===scoreAssignmentId)!.pieceVersion.piece.title}`}/></div>}
+        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&(()=>{const sa=apiAssignments.find(x=>x.id===scoreAssignmentId)!;return <div style={{marginTop:12}}><ScoreViewer pieceVersionId={sa.pieceVersion.id} title={`Noder: ${sa.pieceVersion.piece.title}`} anchors={[...sa.passages.map(p=>p.anchor),...sa.steps.map(s=>s.anchor)].filter(x=>x!=null)}/></div>;})()}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
           <label>Elev<select required value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>

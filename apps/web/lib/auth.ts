@@ -23,7 +23,8 @@ export type Assignment = {
   instructions: string | null;
   pieceVersion: { id: string; piece: { title: string; composer: string | null } };
   levelGoal: { id: string; code: string; title: string; area: { id: string; code: string; title: string } } | null;
-  steps: { id: string; position: number; title: string; instruction: string | null }[];
+  passages: { id: string; anchor: unknown }[];
+  steps: { id: string; position: number; title: string; instruction: string | null; anchor: unknown }[];
 };
 
 export type Piece = {

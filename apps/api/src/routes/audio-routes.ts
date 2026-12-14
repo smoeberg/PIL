@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import type { SourceStorage } from "../source-storage.js";
+import type { NormalizedMeasure } from "../musicxml.js";
+import { AnchorValidationError, parseOptionalMusicalAnchor } from "../musical-anchor.js";
 import { idParams, uuid } from "./shared.js";
 import { Prisma } from "@pil/database";
 
@@ -192,6 +194,24 @@ export function registerAudioRoutes(
         const pieceVersion = await prisma.pieceVersion.findUnique({ where: { id: pieceVersionId } });
         if (!pieceVersion) {
           return reply.code(404).send({ error: "Piece version not found." });
+        }
+      }
+      if (body.anchor !== undefined) {
+        if (!pieceVersionId) {
+          return reply.code(400).send({ error: "Et anker kræver en nodeversion (pieceVersionId eller lektie med noder)." });
+        }
+        const structure = await prisma.musicStructure.findUnique({ where: { pieceVersionId } });
+        try {
+          parseOptionalMusicalAnchor(
+            body.anchor,
+            structure ? { measures: structure.measures as unknown as NormalizedMeasure[] } : null,
+            pieceVersionId,
+          );
+        } catch (error) {
+          if (error instanceof AnchorValidationError) {
+            return reply.code(400).send({ error: error.message });
+          }
+          throw error;
         }
       }
       const asset = await prisma.audioAsset.create({

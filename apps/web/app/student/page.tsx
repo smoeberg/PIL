@@ -245,7 +245,7 @@ export default function StudentPage(){
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
        return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
       })}</div>
-      {scoreTaskId===a.id&&a.pieceVersion&&<div style={{marginTop:10}}><ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`}/></div>}
+      {scoreTaskId===a.id&&a.pieceVersion&&<div style={{marginTop:10}}><ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(a=>a!=null)}/></div>}
       <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}>
        {!session&&<button className="primary-small" onClick={()=>void beginSession(a.id)}>Start øvesession</button>}
        {session&&<span className="mini-tag">Session i gang · {completedCount}/{a.steps.length} trin</span>}

@@ -1017,11 +1017,27 @@ test("students manage their own notes", async () => {
   const anonymous = await app.inject({ method: "GET", url: "/notes" });
   assert.equal(anonymous.statusCode, 401);
 
+  const { storage } = memoryStorage();
+  const app2 = app;
+  const scoreUpload = await app2.inject({
+    method: "POST",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
+    payload: makeMxlArchive(),
+  });
+  assert.equal(scoreUpload.statusCode, 201);
+  const structure = await app2.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  const firstMeasureId = (structure.json().measures as { id: string }[])[0].id;
+
   const note = await app.inject({
     method: "POST",
     url: "/notes",
     headers: { authorization: `Bearer ${studentToken}` },
-    payload: { assignmentId, content: "H\u00f8jre h\u00e5nd skal v\u00e6re rolig.", anchor: { measure: 4 } },
+    payload: { assignmentId, content: "H\u00f8jre h\u00e5nd skal v\u00e6re rolig.", anchor: anchorFor(ids.pieceVersion, firstMeasureId) },
   });
   assert.equal(note.statusCode, 201);
 
@@ -2336,6 +2352,91 @@ test("scores can be uploaded, downloaded and validated against ADR 0003 anchors"
     },
   });
   assert.equal(arbitraryAnchor.statusCode, 400);
+
+  const assignmentId = Object.values(state.assignments)[0]!.id;
+
+  const anchorAudio = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: {
+      kind: "STUDENT_RECORDING",
+      assignmentId,
+      format: "audio/webm",
+      anchor: anchorFor(ids.pieceVersion, uploadedMeasures[0].id),
+    },
+  });
+  assert.equal(anchorAudio.statusCode, 201);
+
+  const wrongAnchorAudio = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: {
+      kind: "STUDENT_RECORDING",
+      assignmentId,
+      format: "audio/webm",
+      anchor: anchorFor("99999999-9999-4999-8999-999999999999", uploadedMeasures[0].id),
+    },
+  });
+  assert.equal(wrongAnchorAudio.statusCode, 400);
+
+  const anchorWithoutScore = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: {
+      kind: "STUDENT_RECORDING",
+      format: "audio/webm",
+      anchor: anchorFor(ids.pieceVersion, uploadedMeasures[0].id),
+    },
+  });
+  assert.equal(anchorWithoutScore.statusCode, 400);
+
+  const anchorNote = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: {
+      assignmentId,
+      content: "Her skal jeg \u00f8ve",
+      anchor: anchorFor(ids.pieceVersion, uploadedMeasures[1].id),
+    },
+  });
+  assert.equal(anchorNote.statusCode, 201);
+  const noteId = anchorNote.json().id as string;
+
+  const noteWithoutAssignment = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: {
+      content: "Uden lektie",
+      anchor: anchorFor(ids.pieceVersion, uploadedMeasures[0].id),
+    },
+  });
+  assert.equal(noteWithoutAssignment.statusCode, 400);
+
+  const arbitraryNoteAnchor = await app.inject({
+    method: "POST",
+    url: "/notes",
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: {
+      assignmentId,
+      content: "Vilk\u00e5rligt anker",
+      anchor: { measure: 1 },
+    },
+  });
+  assert.equal(arbitraryNoteAnchor.statusCode, 400);
+
+  const clearedNote = await app.inject({
+    method: "PATCH",
+    url: `/notes/${noteId}`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/json" },
+    payload: { anchor: null },
+  });
+  assert.equal(clearedNote.statusCode, 200);
+  assert.equal(clearedNote.json().anchor, null);
 
   await app.close();
 });
