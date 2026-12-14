@@ -368,11 +368,15 @@ export function createFakePrisma() {
             const studentFilter = where.OR.find((clause) => clause.assignment?.relationship?.studentId)?.assignment
               ?.relationship?.studentId;
             if (asset.uploaderId === uploaderFilter) return true;
-            const link = asset.assignmentId
-              ? relationships[assignments.find((item) => item.id === asset.assignmentId)?.relationshipId ?? ""]
+            const assignment = asset.assignmentId
+              ? assignments.find((item) => item.id === asset.assignmentId)
               : undefined;
-            if (link && teacherFilter && link.teacherId === teacherFilter) return true;
-            if (link && studentFilter && link.studentId === studentFilter) return true;
+            const link = assignment ? relationships[assignment.relationshipId] : undefined;
+            if (!link || link.status !== "ACTIVE") return false;
+            const assignmentScope = where?.OR?.some((clause) => "sharingScope" in clause && clause.sharingScope === "ASSIGNMENT") ?? false;
+            const teacherScope = where?.OR?.some((clause) => "sharingScope" in clause && clause.sharingScope === "TEACHER") ?? false;
+            if (assignmentScope && (link.teacherId === teacherFilter || link.studentId === studentFilter)) return true;
+            if (teacherScope && link.teacherId === teacherFilter) return true;
             return false;
           })
           .map((asset) => ({
@@ -412,9 +416,20 @@ export function createFakePrisma() {
       }) => {
         const job = analysisJobs.find((item) => item.id === where.id);
         if (!job) return null;
+        const asset = audioAssets.find((item) => item.id === job.audioAssetId);
+        const assignment = asset?.assignmentId
+          ? assignments.find((item) => item.id === asset.assignmentId)
+          : undefined;
         return {
           ...job,
-          audioAsset: audioAssets.find((asset) => asset.id === job.audioAssetId) ?? null,
+          audioAsset: asset
+            ? {
+                ...asset,
+                assignment: assignment
+                  ? { ...assignment, relationship: relationships[assignment.relationshipId] }
+                  : null,
+              }
+            : null,
           observations: [],
           interpretations: [],
         };
@@ -436,11 +451,15 @@ export function createFakePrisma() {
         feedback.push(row);
         return { ...row };
       },
-      findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string }[] } }) => {
-        const studentFilter = where.OR.find((clause) => clause.studentId)?.studentId;
+      findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string; status?: { in: string[] } }[] } }) => {
+        const studentClause = where.OR.find((clause) => clause.studentId);
         const creatorFilter = where.OR.find((clause) => clause.createdById)?.createdById;
         return feedback
-          .filter((item) => item.studentId === studentFilter || item.createdById === creatorFilter)
+          .filter((item) => {
+            const visibleToStudent = studentClause?.studentId === item.studentId &&
+              (!studentClause.status || studentClause.status.in.includes(item.status));
+            return visibleToStudent || item.createdById === creatorFilter;
+          })
           .map((item) => ({
             ...item,
             assignment: item.assignmentId
