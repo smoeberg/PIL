@@ -1,4 +1,5 @@
 process.env.DEV_LOGIN_ENABLED = "true";
+process.env.JWT_SECRET = "test-jwt-secret";
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -92,7 +93,9 @@ test("health and level endpoints are public", async () => {
 
 test("buildServer kræver JWT_SECRET i produktion", async () => {
   const previous = process.env.NODE_ENV;
+  const previousSecret = process.env.JWT_SECRET;
   process.env.NODE_ENV = "production";
+  delete process.env.JWT_SECRET;
   try {
     await assert.rejects(
       () => buildServer({ prisma: setupFake().prisma }),
@@ -103,6 +106,11 @@ test("buildServer kræver JWT_SECRET i produktion", async () => {
       delete process.env.NODE_ENV;
     } else {
       process.env.NODE_ENV = previous;
+    }
+    if (previousSecret === undefined) {
+      delete process.env.JWT_SECRET;
+    } else {
+      process.env.JWT_SECRET = previousSecret;
     }
   }
 });
@@ -471,6 +479,24 @@ test("ended teaching relationships hide assignments and block sessions", async (
   assert.equal(created.statusCode, 201);
   const assignmentId = created.json().id as string;
 
+  const asset = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, pieceVersionId: ids.pieceVersion, format: "audio/webm", sharingScope: "ASSIGNMENT" },
+  });
+  assert.equal(asset.statusCode, 201);
+  const assetId = asset.json().id as string;
+
+  const sessionBefore = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(sessionBefore.statusCode, 201);
+  const sessionId = sessionBefore.json().id as string;
+
   state.relationships[ids.relationship].status = "ENDED";
 
   const list = await app.inject({ method: "GET", url: "/assignments", headers: { authorization: `Bearer ${teacherToken}` } });
@@ -503,6 +529,38 @@ test("ended teaching relationships hide assignments and block sessions", async (
   });
   assert.equal(sessionList.statusCode, 200);
   assert.equal(sessionList.json().length, 0);
+
+  const patchSession = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { reflection: "efter afslutning" },
+  });
+  assert.equal(patchSession.statusCode, 409);
+
+  const progressUpdate = await app.inject({
+    method: "PUT",
+    url: `/practice-sessions/${sessionId}/progress`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { stepId: state.steps[0].id },
+  });
+  assert.equal(progressUpdate.statusCode, 409);
+
+  const feedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "efter afslutning" },
+  });
+  assert.equal(feedback.statusCode, 409);
+
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("optagelse"),
+  });
+  assert.equal(upload.statusCode, 409);
   await app.close();
 });
 

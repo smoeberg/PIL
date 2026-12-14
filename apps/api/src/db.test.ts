@@ -1,4 +1,5 @@
 process.env.DEV_LOGIN_ENABLED = "true";
+process.env.JWT_SECRET = "test-jwt-secret";
 
 import test from "node:test";
 import assert from "node:assert/strict";

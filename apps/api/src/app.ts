@@ -289,10 +289,9 @@ function canAccessAnalysisJob(
 export async function buildServer(options: BuildServerOptions = {}) {
   const prisma = options.prisma ?? new PrismaClient();
   const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET;
-  if (!jwtSecret && process.env.NODE_ENV === "production") {
-    throw new Error("JWT_SECRET er påkrævet, når NODE_ENV er production.");
+  if (!jwtSecret) {
+    throw new Error("JWT_SECRET er påkrævet. Sæt den i .env eller giv den som option.");
   }
-  const resolvedJwtSecret = jwtSecret ?? "pil-dev-secret-change-me";
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
   const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
   const audioStorage = options.audioStorage ?? createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
@@ -304,7 +303,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
   });
-  await app.register(fastifyJwt, { secret: resolvedJwtSecret });
+  await app.register(fastifyJwt, { secret: jwtSecret });
 
   app.addHook("onClose", async () => {
     await prisma.$disconnect();
@@ -603,6 +602,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (existing.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update it." });
       }
+      const sessionAssignment = await prisma.assignment.findUnique({
+        where: { id: existing.assignmentId },
+        include: { relationship: true },
+      });
+      if (!sessionAssignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (sessionAssignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
       return prisma.practiceSession.update({
         where: { id: request.params.id },
         data: {
@@ -628,6 +637,16 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       if (session.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update progress." });
+      }
+      const sessionAssignment = await prisma.assignment.findUnique({
+        where: { id: session.assignmentId },
+        include: { relationship: true },
+      });
+      if (!sessionAssignment) {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
+      if (sessionAssignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
 
       const step = await prisma.practiceStep.findUnique({ where: { id: body.stepId } });
@@ -922,6 +941,18 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (asset.uploaderId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the uploader can attach a file to this audio asset." });
       }
+      if (asset.assignmentId) {
+        const assetAssignment = await prisma.assignment.findUnique({
+          where: { id: asset.assignmentId },
+          include: { relationship: true },
+        });
+        if (!assetAssignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (assetAssignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "Teaching relationship is not active." });
+        }
+      }
       if (asset.storageKey) {
         return reply.code(409).send({ error: "This audio asset already has a file." });
       }
@@ -988,6 +1019,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
       }
       if (assignment.relationship.teacherId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the assignment's teacher can give feedback." });
+      }
+      if (assignment.relationship.status !== "ACTIVE") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
       let source: "TEACHER" | "AI_SUGGESTION" = "TEACHER";
       if (body.interpretationId) {

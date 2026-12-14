@@ -173,7 +173,13 @@ export async function devLogin(email: string) {
     body: JSON.stringify({ email }),
   });
   if (!response.ok) {
-    const message = response.status === 404 ? "Ingen bruger med den e-mail." : "Login fejlede.";
+    const serverMessage = await response.json().then((body) => (body as { error?: string }).error).catch(() => undefined);
+    const message =
+      response.status === 404 && serverMessage?.includes("disabled")
+        ? "Dev-login er deaktiveret. Sæt DEV_LOGIN_ENABLED=\"true\" i .env og genstart API'et."
+        : response.status === 404
+          ? "Ingen bruger med den e-mail."
+          : "Login fejlede.";
     throw new ApiError(response.status, message);
   }
   const data = (await response.json()) as { token: string };
