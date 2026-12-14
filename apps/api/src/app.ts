@@ -610,6 +610,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
           content: body.content,
         },
       });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "student_note.created", resource: "StudentNote", resourceId: note.id },
+      });
       return reply.code(201).send(note);
     },
   );
@@ -653,7 +656,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
           retentionUntil: true,
           createdAt: true,
           assignment: { select: { id: true, title: true } },
-          pieceVersion: { include: { piece: { select: { id: true, title: true } } } },
+          pieceVersion: {
+            select: { id: true, version: true, piece: { select: { id: true, title: true } } },
+          },
         },
         orderBy: { createdAt: "desc" },
       });
@@ -717,7 +722,11 @@ export async function buildServer(options: BuildServerOptions = {}) {
           sharingScope: body.sharingScope,
         },
       });
-      return reply.code(201).send(asset);
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.created", resource: "AudioAsset", resourceId: asset.id },
+      });
+      const { storageKey: _storageKey, ...safeAsset } = asset;
+      return reply.code(201).send(safeAsset);
     },
   );
 
@@ -744,6 +753,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
           engineName: body.engineName,
           engineVersion: body.engineVersion,
         },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_analysis_job.created", resource: "AudioAnalysisJob", resourceId: job.id },
       });
       return reply.code(202).send(job);
     },
@@ -804,6 +816,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
           content: body.content,
           status: body.status,
         },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
       });
       return reply.code(201).send(feedback);
     },
