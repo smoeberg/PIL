@@ -87,8 +87,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
         });
         const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
         const link = `${webOrigin}/login/magisk?token=${rawToken}`;
-        app.log.info(`magic link til log ind: ${link}`);
         if (process.env.NODE_ENV !== "production") {
+          // Kun uden for produktion: linket giver adgang til kontoen og må
+          // aldrig ende i serverlogge, som flere kan læse.
+          app.log.info(`magic link til log ind: ${link}`);
           return reply.code(202).send({ status: "accepted", devLink: link });
         }
       }
@@ -103,7 +105,16 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
       const body = request.body as { token: string };
       const tokenHash = createHash("sha256").update(body.token).digest("hex");
       const loginToken = await prisma.loginToken.findUnique({ where: { tokenHash } });
-      if (!loginToken || loginToken.usedAt || loginToken.expiresAt < new Date()) {
+      if (!loginToken) {
+        return reply.code(401).send({ error: "Login-linket er ugyldigt eller udl\u00f8bet." });
+      }
+      // Engangsindl\u00f8sning sker atomisk i databasen: to samtidige requests kan
+      // aldrig begge markere det samme token som brugt og udstede to sessions.
+      const redeemed = await prisma.loginToken.updateMany({
+        where: { id: loginToken.id, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (redeemed.count === 0) {
         return reply.code(401).send({ error: "Login-linket er ugyldigt eller udl\u00f8bet." });
       }
       const user = await prisma.user.findUnique({
@@ -113,7 +124,6 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
       if (!user || user.status !== "ACTIVE") {
         return reply.code(401).send({ error: "Login-linket er ugyldigt eller udl\u00f8bet." });
       }
-      await prisma.loginToken.update({ where: { id: loginToken.id }, data: { usedAt: new Date() } });
       const token = app.jwt.sign({ sub: user.id, displayName: user.displayName }, { expiresIn: "12h" });
       issueSessionCookie(reply, token);
       return reply.code(200).send({ user: { id: user.id, displayName: user.displayName, email: user.email } });
