@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { levelGoalsCatalog, pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
 import { createLocalSourceStorage } from "./source-storage.js";
+import { purgeExpiredAudioAssets } from "./retention.js";
 
 const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
@@ -957,4 +958,131 @@ test("audio file upload and playback work against a real database and storage", 
   await app.close();
   await prisma.$disconnect();
   await rm(storageDir, { recursive: true, force: true });
+});
+
+test("sletning af konto og retention for lyd fungerer mod en rigtig database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-retention-test-${Date.now()}`);
+  const storage = createLocalSourceStorage(storageDir);
+  const prisma = new PrismaClient();
+
+  const retentionIds = {
+    teacher: "f1111111-1111-4111-8111-111111111111",
+    student: "f2222222-2222-4222-8222-222222222222",
+    relationship: "f3333333-3333-4333-8333-333333333333",
+  };
+  const retentionEmails = {
+    teacher: "retention-teacher@test.test",
+    student: "retention-student@test.test",
+  };
+  const purgeUserIds = {
+    teacher: "f4444444-4444-4444-8444-444444444444",
+    student: "f5555555-5555-4555-8555-555555555555",
+    relationship: "f6666666-6666-4666-8666-666666666666",
+  };
+  const purgeEmails = {
+    teacher: "purge-teacher@test.test",
+    student: "purge-student@test.test",
+  };
+
+  const cleanup = async () => {
+    const allUsers = [retentionIds.teacher, retentionIds.student, purgeUserIds.teacher, purgeUserIds.student];
+    await prisma.audioAsset.deleteMany({ where: { uploaderId: { in: allUsers } } });
+    await prisma.studentNote.deleteMany({ where: { studentId: { in: allUsers } } });
+    await prisma.empiricalEvent.deleteMany({ where: { studentRef: { in: allUsers } } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: allUsers } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [retentionIds.relationship, purgeUserIds.relationship] } } });
+    await prisma.user.deleteMany({ where: { id: { in: allUsers } } });
+  };
+
+  try {
+    await cleanup();
+
+    await prisma.user.create({ data: { id: retentionIds.teacher, displayName: "Retentionsl\u00e6rer", email: retentionEmails.teacher } });
+    await prisma.user.create({ data: { id: retentionIds.student, displayName: "Retentionselev", email: retentionEmails.student } });
+    await prisma.teachingRelationship.create({
+      data: { id: retentionIds.relationship, teacherId: retentionIds.teacher, studentId: retentionIds.student, status: "ACTIVE" },
+    });
+    await prisma.studentNote.create({
+      data: { studentId: retentionIds.student, content: "Elevens note f\u00f8r sletning" },
+    });
+    await prisma.empiricalEvent.create({
+      data: { studentRef: retentionIds.student, action: "practice.session_started", occurredAt: new Date() },
+    });
+
+    const studentFile = await storage.put(Buffer.from("elevens-optagelse"));
+    await prisma.audioAsset.create({
+      data: {
+        kind: "STUDENT_RECORDING",
+        uploaderId: retentionIds.student,
+        format: "audio/webm",
+        storageKey: studentFile.key,
+        checksum: studentFile.checksum,
+        retentionUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    await prisma.user.create({ data: { id: purgeUserIds.teacher, displayName: "Purge-l\u00e6rer", email: purgeEmails.teacher } });
+    await prisma.user.create({ data: { id: purgeUserIds.student, displayName: "Purge-elev", email: purgeEmails.student } });
+    await prisma.teachingRelationship.create({
+      data: { id: purgeUserIds.relationship, teacherId: purgeUserIds.teacher, studentId: purgeUserIds.student, status: "ACTIVE" },
+    });
+    const expiredFile = await storage.put(Buffer.from("udloebet-optagelse"));
+    const expiredAsset = await prisma.audioAsset.create({
+      data: {
+        kind: "STUDENT_RECORDING",
+        uploaderId: purgeUserIds.student,
+        format: "audio/webm",
+        storageKey: expiredFile.key,
+        checksum: expiredFile.checksum,
+        retentionUntil: new Date(Date.now() - 24 * 60 * 60 * 1000),
+      },
+    });
+
+    const app = await buildServer({ prisma, audioStorage: storage });
+    const studentToken = await login(app, retentionEmails.student);
+
+    const deleted = await app.inject({ method: "DELETE", url: "/me", headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(deleted.statusCode, 200);
+    assert.equal(deleted.json().status, "DELETED");
+
+    const anonymized = await prisma.user.findUnique({ where: { id: retentionIds.student } });
+    assert.equal(anonymized?.status, "DELETED");
+    assert.equal(anonymized?.email, null);
+    assert.equal(anonymized?.displayName, null);
+
+    const ended = await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: retentionIds.relationship } });
+    assert.equal(ended.status, "ENDED");
+    assert.ok(ended.endsAt);
+
+    assert.equal(await prisma.studentNote.count({ where: { studentId: retentionIds.student } }), 0);
+    assert.equal(await prisma.empiricalEvent.count({ where: { studentRef: retentionIds.student } }), 0);
+    assert.equal(await prisma.audioAsset.count({ where: { uploaderId: retentionIds.student } }), 0);
+    await assert.rejects(() => storage.get(studentFile.key));
+
+    const audit = await prisma.auditEvent.findFirst({ where: { actorId: retentionIds.student, action: "user.deleted" } });
+    assert.ok(audit);
+
+    const stale = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(stale.statusCode, 401);
+    const relogin = await app.inject({ method: "POST", url: "/auth/dev-login", payload: { email: retentionEmails.student } });
+    assert.equal(relogin.statusCode, 404);
+
+    await app.close();
+
+    const purged = await purgeExpiredAudioAssets(prisma, storage);
+    assert.ok(purged >= 1);
+    assert.equal(await prisma.audioAsset.count({ where: { id: expiredAsset.id } }), 0);
+    await assert.rejects(() => storage.get(expiredFile.key));
+  } finally {
+    await cleanup();
+    await prisma.$disconnect();
+    await rm(storageDir, { recursive: true, force: true });
+  }
 });

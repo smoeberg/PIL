@@ -2,7 +2,7 @@ import { pianoLevelCatalog, type PrismaClient } from "@pil/database";
 
 type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
 type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
-type UserRow = { id: string; displayName: string; email: string };
+type UserRow = { id: string; displayName: string | null; email: string | null; status?: string };
 type ProfileRow = {
   id: string;
   relationshipId: string;
@@ -65,6 +65,7 @@ type AudioAssetRow = {
   provenance: string | null;
   rightsStatus: string;
   sharingScope: string;
+  retentionUntil: Date | null;
   createdAt: Date;
 };
 type AnalysisJobRow = {
@@ -236,14 +237,26 @@ export function createFakePrisma() {
     },
 
     user: {
-      findFirst: async ({ where }: { where: { email: string } }) =>
-        Object.values(users).find((user) => user.email === where.email) ?? null,
-      findUnique: async ({ where }: { where: { id: string } }) => users[where.id] ?? null,
+      findFirst: async ({ where }: { where: { email: string; status?: string } }) =>
+        Object.values(users).find((user) => user.email === where.email && (user.status ?? "ACTIVE") === "ACTIVE") ?? null,
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = users[where.id];
+        return row ? { ...row, status: row.status ?? "ACTIVE" } : null;
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { status?: string; displayName?: string | null; email?: string | null } }) => {
+        const row = users[where.id];
+        if (!row) return null;
+        if (data.status !== undefined) row.status = data.status;
+        if (data.displayName !== undefined) row.displayName = data.displayName;
+        if (data.email !== undefined) row.email = data.email;
+        return { ...row, status: row.status ?? "ACTIVE" };
+      },
       create: async ({ data }: { data: { displayName?: string | null; email: string } }) => {
         const row: UserRow = {
           id: crypto.randomUUID(),
           displayName: data.displayName ?? data.email.split("@")[0],
           email: data.email,
+          status: "ACTIVE",
         };
         users[row.id] = row;
         return { ...row };
@@ -295,6 +308,19 @@ export function createFakePrisma() {
               (!studentFilter || link.studentId === studentFilter),
           ) ?? null
         );
+      },
+      updateMany: async ({ where, data }: { where: { status?: string; OR?: { teacherId?: string; studentId?: string }[] }; data: { status?: string; endsAt?: Date } }) => {
+        const teacherFilter = where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.OR?.find((clause) => "studentId" in clause)?.studentId;
+        let count = 0;
+        for (const row of Object.values(relationships)) {
+          if (where.status && row.status !== where.status) continue;
+          if (teacherFilter !== undefined && row.teacherId !== teacherFilter && row.studentId !== studentFilter) continue;
+          if (data.status !== undefined) row.status = data.status;
+          if (data.endsAt !== undefined) row.endsAt = data.endsAt;
+          count += 1;
+        }
+        return { count };
       },
       findMany: async ({ where }: { where: { status?: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
         const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
@@ -606,6 +632,13 @@ export function createFakePrisma() {
         const [row] = notes.splice(index, 1);
         return { ...row };
       },
+      deleteMany: async ({ where }: { where: { studentId: string } }) => {
+        const before = notes.length;
+        for (let i = notes.length - 1; i >= 0; i -= 1) {
+          if (notes[i].studentId === where.studentId) notes.splice(i, 1);
+        }
+        return { count: before - notes.length };
+      },
     },
 
     audioAsset: {
@@ -624,6 +657,7 @@ export function createFakePrisma() {
           provenance: data.provenance ?? null,
           rightsStatus: data.rightsStatus ?? "UNKNOWN",
           sharingScope: data.sharingScope ?? "PRIVATE",
+          retentionUntil: data.retentionUntil ?? null,
           createdAt: new Date(),
         };
         audioAssets.push(row);
@@ -632,10 +666,11 @@ export function createFakePrisma() {
       findMany: async ({
         where,
       }: {
-        where?: { OR?: { uploaderId?: string; assignment?: { relationship?: { teacherId?: string; studentId?: string } } }[] };
+        where?: { uploaderId?: string; OR?: { uploaderId?: string; assignment?: { relationship?: { teacherId?: string; studentId?: string } } }[] };
       } = {}) =>
         audioAssets
           .filter((asset) => {
+            if (where?.uploaderId !== undefined && asset.uploaderId !== where.uploaderId) return false;
             if (!where?.OR) return true;
             const uploaderFilter = where.OR.find((clause) => clause.uploaderId)?.uploaderId;
             const teacherFilter = where.OR.find((clause) => clause.assignment?.relationship?.teacherId)?.assignment
@@ -684,6 +719,13 @@ export function createFakePrisma() {
         if (data.storageKey !== undefined) asset.storageKey = data.storageKey;
         if (data.checksum !== undefined) asset.checksum = data.checksum;
         return { ...asset };
+      },
+      deleteMany: async ({ where }: { where: { uploaderId: string } }) => {
+        const before = audioAssets.length;
+        for (let i = audioAssets.length - 1; i >= 0; i -= 1) {
+          if (audioAssets[i].uploaderId === where.uploaderId) audioAssets.splice(i, 1);
+        }
+        return { count: before - audioAssets.length };
       },
     },
 
@@ -846,6 +888,13 @@ export function createFakePrisma() {
         };
         empiricalEvents.push(row);
         return { ...row };
+      },
+      deleteMany: async ({ where }: { where: { studentRef: string } }) => {
+        const before = empiricalEvents.length;
+        for (let i = empiricalEvents.length - 1; i >= 0; i -= 1) {
+          if (empiricalEvents[i].studentRef === where.studentRef) empiricalEvents.splice(i, 1);
+        }
+        return { count: before - empiricalEvents.length };
       },
     },
 
