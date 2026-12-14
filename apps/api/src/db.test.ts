@@ -339,6 +339,90 @@ test("endpoints work against a real database", async (t) => {
   assert.equal(studentFeedback.statusCode, 200);
   assert.ok(studentFeedback.json().some((item: { id: string }) => item.id === feedback.json().id));
 
+  const positionedFeedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      content: "Lyt til netop dette sted i din optagelse",
+      audioAssetId: recording.json().id,
+      positionSec: 42,
+    },
+  });
+  assert.equal(positionedFeedback.statusCode, 201);
+  assert.equal(positionedFeedback.json().audioAsset.id, recording.json().id);
+  assert.equal(positionedFeedback.json().positionSec, 42);
+  const persistedFeedback = await prisma.feedback.findUniqueOrThrow({
+    where: { id: positionedFeedback.json().id },
+  });
+  assert.equal(persistedFeedback.audioAssetId, recording.json().id);
+  assert.equal(persistedFeedback.positionSec, 42);
+
+  const detachedAsset = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { kind: "REFERENCE", format: "audio/mpeg", durationSec: 30, sharingScope: "TEACHER" },
+  });
+  assert.equal(detachedAsset.statusCode, 201);
+  const foreignAssetFeedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      content: "Forkert lektie",
+      audioAssetId: detachedAsset.json().id,
+      positionSec: 5,
+    },
+  });
+  assert.equal(foreignAssetFeedback.statusCode, 400);
+
+  const privateRecording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {
+      kind: "STUDENT_RECORDING",
+      assignmentId,
+      format: "audio/webm",
+      durationSec: 30,
+      sharingScope: "PRIVATE",
+    },
+  });
+  assert.equal(privateRecording.statusCode, 201);
+  const privateAssetFeedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      content: "Privat optagelse",
+      audioAssetId: privateRecording.json().id,
+      positionSec: 5,
+    },
+  });
+  assert.equal(privateAssetFeedback.statusCode, 403);
+
+  const beyondDurationFeedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      content: "Uden for optagelsen",
+      audioAssetId: recording.json().id,
+      positionSec: 61,
+    },
+  });
+  assert.equal(beyondDurationFeedback.statusCode, 400);
+
+  const movedPosition = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${positionedFeedback.json().id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { positionSec: 17 },
+  });
+  assert.equal(movedPosition.statusCode, 200);
+  assert.equal(movedPosition.json().positionSec, 17);
+
   await prisma.studentAreaProgress.deleteMany({ where: { profileId: profile.id, goalId: goal.id } });
   await prisma.progressEvidence.deleteMany({ where: { goalId: goal.id } });
   await prisma.levelGoal.delete({ where: { id: goal.id } });

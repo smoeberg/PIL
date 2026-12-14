@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { createS3SourceStorage, signS3Request, type S3StorageOptions } from "./s3-storage.js";
+
+const options: S3StorageOptions = {
+  endpoint: "https://s3.us-east-1.amazonaws.com",
+  region: "us-east-1",
+  bucket: "examplebucket",
+  accessKeyId: "AKIAIOSFODNN7EXAMPLE",
+  secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+};
+
+test("signs a GET request according to the AWS Signature Version 4 test vector", () => {
+  const signed = signS3Request(options, {
+    method: "GET",
+    host: "examplebucket.s3.amazonaws.com",
+    path: "/test.txt",
+    extraSignedHeaders: { range: "bytes=0-9" },
+    now: new Date("2013-05-24T00:00:00Z"),
+  });
+  assert.equal(signed.amzDate, "20130524T000000Z");
+  assert.equal(
+    signed.contentSha256,
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  );
+  assert.match(signed.authorization, /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/20130524\/us-east-1\/s3\/aws4_request, /);
+  assert.match(signed.authorization, /SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, /);
+  assert.match(
+    signed.authorization,
+    /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/,
+  );
+});
+
+function startFakeS3(): Promise<{ server: Server; objects: Map<string, Buffer>; port: number }> {
+  const objects = new Map<string, Buffer>();
+  const server = createServer((request, response) => {
+    const segments = (request.url ?? "").split("/").filter(Boolean);
+    const key = segments[1] ?? "";
+    if (segments[0] !== "examplebucket" || !/^[0-9a-f-]+$/.test(key)) {
+      response.statusCode = 400;
+      response.end();
+      return;
+    }
+    if (request.method === "PUT") {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const body = Buffer.concat(chunks);
+        objects.set(key, body);
+        response.statusCode = 200;
+        response.end();
+      });
+      return;
+    }
+    if (request.method === "GET") {
+      const body = objects.get(key);
+      if (!body) {
+        response.statusCode = 404;
+        response.end();
+        return;
+      }
+      response.end(body);
+      return;
+    }
+    if (request.method === "DELETE") {
+      const existed = objects.delete(key);
+      response.statusCode = existed ? 204 : 404;
+      response.end();
+      return;
+    }
+    response.statusCode = 405;
+    response.end();
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address() as AddressInfo;
+      resolve({ server, objects, port: address.port });
+    });
+  });
+}
+
+test("put, get and remove round-trip bytes through a signed S3-compatible server", async () => {
+  const fake = await startFakeS3();
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    const bytes = Buffer.from("Almas optagelse af Menuet i G", "utf8");
+    const stored = await storage.put(bytes);
+    assert.equal(stored.byteSize, bytes.byteLength);
+    assert.equal(stored.checksum, createHash("sha256").update(bytes).digest("hex"));
+    assert.ok(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(stored.key));
+    assert.ok(fake.objects.has(stored.key));
+    assert.deepEqual(await storage.get(stored.key), bytes);
+    await storage.remove(stored.key);
+    assert.equal(fake.objects.size, 0);
+    await storage.remove(stored.key);
+    await assert.rejects(storage.get(stored.key), /S3-download fejlede \(404\)/);
+  } finally {
+    fake.server.close();
+  }
+});

@@ -29,6 +29,8 @@ type CreateFeedbackBody = {
   content: string;
   status?: "DRAFT" | "SHARED";
   interpretationId?: string;
+  audioAssetId?: string;
+  positionSec?: number | null;
 };
 
 const createAssignmentSchema = {
@@ -85,6 +87,8 @@ const createFeedbackSchema = {
       content: { type: "string", minLength: 1, maxLength: 4000 },
       status: { enum: ["DRAFT", "SHARED"] },
       interpretationId: uuid,
+      audioAssetId: uuid,
+      positionSec: { type: ["integer", "null"], minimum: 0, maximum: 86400 },
     },
   },
 } as const;
@@ -111,6 +115,7 @@ const updateFeedbackSchema = {
     properties: {
       content: { type: "string", minLength: 1, maxLength: 4000 },
       status: { enum: ["DRAFT", "SHARED"] },
+      positionSec: { type: ["integer", "null"], minimum: 0, maximum: 86400 },
     },
   },
 } as const;
@@ -399,6 +404,21 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         }
         source = "AI_SUGGESTION";
       }
+      if (body.audioAssetId !== undefined) {
+        const asset = await prisma.audioAsset.findUnique({ where: { id: body.audioAssetId } });
+        if (!asset) {
+          return reply.code(404).send({ error: "Audio asset not found." });
+        }
+        if (asset.assignmentId !== assignment.id) {
+          return reply.code(400).send({ error: "Optagelsen hører til en anden lektie." });
+        }
+        if (asset.sharingScope === "PRIVATE" && asset.uploaderId !== request.user.sub) {
+          return reply.code(403).send({ error: "Optagelsen er privat og kan ikke bruges i feedback." });
+        }
+        if (body.positionSec != null && asset.durationSec != null && body.positionSec > asset.durationSec) {
+          return reply.code(400).send({ error: "Stedet i optagelsen ligger uden for optagelsens længde." });
+        }
+      }
       const feedback = await prisma.feedback.create({
         data: {
           studentId: assignment.relationship.studentId,
@@ -408,7 +428,10 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
           status: body.status,
           source,
           interpretationId: body.interpretationId,
+          audioAssetId: body.audioAssetId,
+          positionSec: body.positionSec ?? null,
         },
+        include: { audioAsset: { select: { id: true, format: true, durationSec: true } } },
       });
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
@@ -421,7 +444,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
     "/feedback/:id",
     { preHandler: [app.authenticate], schema: { ...updateFeedbackSchema, params: idParams } },
     async (request, reply) => {
-      const body = request.body as { content?: string; status?: "DRAFT" | "SHARED" };
+      const body = request.body as { content?: string; status?: "DRAFT" | "SHARED"; positionSec?: number | null };
       const feedback = await prisma.feedback.findUnique({
         where: { id: request.params.id },
         include: { assignment: { include: { relationship: true } } },
@@ -443,10 +466,12 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         data: {
           content: body.content,
           status: body.status,
+          positionSec: body.positionSec === undefined ? undefined : body.positionSec,
         },
         include: {
           assignment: { select: { id: true, title: true } },
           createdBy: { select: { id: true, displayName: true } },
+          audioAsset: { select: { id: true, format: true, durationSec: true } },
         },
       });
       await prisma.auditEvent.create({
@@ -498,6 +523,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         include: {
           assignment: { select: { id: true, title: true } },
           createdBy: { select: { id: true, displayName: true } },
+          audioAsset: { select: { id: true, format: true, durationSec: true } },
         },
         orderBy: { createdAt: "desc" },
       });

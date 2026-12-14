@@ -60,6 +60,8 @@ export default function TeacherPage() {
   const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
   const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
   const [feedbackText,setFeedbackText]=useState("");
+  const [feedbackAudioId,setFeedbackAudioId]=useState("");
+  const [feedbackStamp,setFeedbackStamp]=useState("");
   const [editingAssignmentId,setEditingAssignmentId]=useState<string|null>(null);
   const [relationships,setRelationships]=useState<Relationship[]>([]);
   const [inviteEmail,setInviteEmail]=useState("");
@@ -139,12 +141,27 @@ export default function TeacherPage() {
     }catch{setApiNote("Kunne ikke afslutte relationen.");}
   }
 
+  function parseStamp(value:string){
+    const trimmed=value.trim();
+    const match=/^(\d+):(\d{1,2})$/.exec(trimmed);
+    if(match)return Number(match[1])*60+Number(match[2]);
+    if(/^\d+$/.test(trimmed))return Number(trimmed);
+    return null;
+  }
   async function giveFeedback(){
     if(!feedbackAssignmentId||!feedbackText.trim())return;
+    const asset=audioAssets.find(a=>a.id===feedbackAudioId&&a.assignmentId===feedbackAssignmentId);
+    let positionSec:number|undefined;
+    if(asset&&feedbackStamp.trim()){
+      const parsed=parseStamp(feedbackStamp);
+      if(parsed===null){setApiNote("Stedet skal skrives som mm:ss eller som sekunder.");return;}
+      positionSec=parsed;
+    }
     try{
-      const created=await postFeedback(feedbackAssignmentId,feedbackText.trim());
+      const created=await postFeedback(feedbackAssignmentId,feedbackText.trim(),asset?{audioAssetId:asset.id,positionSec}:undefined);
       setFeedbackList(current=>[created,...current]);
       setFeedbackText("");
+      setFeedbackStamp("");
       setApiNote("Feedbacken er delt med eleven.");
     }catch{setApiNote("Kunne ikke dele feedbacken.");}
   }
@@ -459,7 +476,7 @@ export default function TeacherPage() {
         })}
         <div className="composer-form" style={{marginTop:16,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}}>
           <label>Lektie
-            <select value={feedbackAssignmentId} onChange={e=>setFeedbackAssignmentId(e.target.value)}>
+            <select value={feedbackAssignmentId} onChange={e=>{setFeedbackAssignmentId(e.target.value);setFeedbackAudioId("");setFeedbackStamp("");}}>
               <option value="" disabled>Vælg lektie</option>
               {(apiAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
             </select>
@@ -467,9 +484,21 @@ export default function TeacherPage() {
           <label>Feedback til eleven
             <textarea value={feedbackText} onChange={e=>setFeedbackText(e.target.value)} placeholder="Skriv en kort, konkret besked..."/>
           </label>
+          <label>Optagelse (valgfri)
+            <select value={feedbackAudioId} onChange={e=>{setFeedbackAudioId(e.target.value);setFeedbackStamp("");}}>
+              <option value="">Ingen</option>
+              {audioAssets.filter(a=>a.assignmentId===feedbackAssignmentId&&a.kind==="STUDENT_RECORDING"&&a.checksum).map(a=><option key={a.id} value={a.id}>{`Elevoptagelse${a.durationSec?` · ${a.durationSec} sek`:""}`}</option>)}
+            </select>
+          </label>
+          {feedbackAudioId&&<label>Sted (mm:ss)
+            <span style={{display:"flex",gap:8,alignItems:"center"}}>
+              <input value={feedbackStamp} onChange={e=>setFeedbackStamp(e.target.value)} placeholder="Fx 1:23"/>
+              <button className="text-link" type="button" onClick={()=>{const sec=audioRef.current?.currentTime;if(sec!=null)setFeedbackStamp(`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,"0")}`);else setApiNote("Afspil en optagelse først – så sætter knappen stedet fra afspilleren.");}}>Sæt fra afspilleren</button>
+            </span>
+          </label>}
           <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
         </div>
-        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>)}</div>}
+        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</small>}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>)}</div>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>}
 
