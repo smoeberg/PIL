@@ -1001,7 +1001,8 @@ test("ended teaching relationships hide assignments and block sessions", async (
 });
 
 test("students manage their own notes", async () => {
-  const app = await buildServer({ prisma: setupFake().prisma });
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma: setupFake().prisma, sourceStorage: storage });
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
   const outsiderToken = await login(app, emails.outsider);
@@ -1017,16 +1018,14 @@ test("students manage their own notes", async () => {
   const anonymous = await app.inject({ method: "GET", url: "/notes" });
   assert.equal(anonymous.statusCode, 401);
 
-  const { storage } = memoryStorage();
-  const app2 = app;
-  const scoreUpload = await app2.inject({
+  const scoreUpload = await app.inject({
     method: "POST",
     url: `/piece-versions/${ids.pieceVersion}/score`,
     headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
     payload: makeMxlArchive(),
   });
   assert.equal(scoreUpload.statusCode, 201);
-  const structure = await app2.inject({
+  const structure = await app.inject({
     method: "GET",
     url: `/piece-versions/${ids.pieceVersion}/structure`,
     headers: { authorization: `Bearer ${teacherToken}` },
