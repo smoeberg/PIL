@@ -1086,3 +1086,138 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     await rm(storageDir, { recursive: true, force: true });
   }
 });
+
+test("nodeupload, struktur og passageankre fungerer mod en rigtig database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-score-test-${Date.now()}`);
+  const storage = createLocalSourceStorage(storageDir);
+  const prisma = new PrismaClient();
+
+  const scoreIds = {
+    teacher: "e1111111-1111-4111-8111-111111111111",
+    student: "e2222222-2222-4222-8222-222222222222",
+    relationship: "e3333333-3333-4333-8333-333333333333",
+    piece: "e4444444-4444-4444-8444-444444444444",
+    pieceVersion: "e4545454-e545-4e45-8e45-e45454545454",
+  };
+  const scoreEmails = {
+    teacher: "score-teacher@test.test",
+    student: "score-student@test.test",
+  };
+
+  const cleanup = async () => {
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: [scoreIds.teacher, scoreIds.student] } } });
+    await prisma.assignment.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
+    await prisma.musicStructure.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
+    await prisma.sourceAsset.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
+    await prisma.pieceVersion.deleteMany({ where: { id: scoreIds.pieceVersion } });
+    await prisma.piece.deleteMany({ where: { id: scoreIds.piece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: scoreIds.relationship } });
+    await prisma.user.deleteMany({ where: { id: { in: [scoreIds.teacher, scoreIds.student] } } });
+  };
+
+  try {
+    await cleanup();
+
+    await prisma.user.create({ data: { id: scoreIds.teacher, displayName: "Node l\u00e6rer", email: scoreEmails.teacher } });
+    await prisma.user.create({ data: { id: scoreIds.student, displayName: "Node elev", email: scoreEmails.student } });
+    await prisma.teachingRelationship.create({
+      data: { id: scoreIds.relationship, teacherId: scoreIds.teacher, studentId: scoreIds.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: scoreIds.piece, title: "Nodescore", composer: "Test", createdById: scoreIds.teacher } });
+    await prisma.pieceVersion.create({
+      data: { id: scoreIds.pieceVersion, pieceId: scoreIds.piece, version: 1, sourceKind: "MANUAL" },
+    });
+
+    const app = await buildServer({ prisma, sourceStorage: storage });
+    const teacherToken = await login(app, scoreEmails.teacher);
+
+    const scoreXml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1"><attributes><divisions>1</divisions></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+    <measure number="2">
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+  </part>
+</score-partwise>`;
+
+    const upload = await app.inject({
+      method: "POST",
+      url: `/piece-versions/${scoreIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
+      payload: Buffer.from(scoreXml, "utf-8"),
+    });
+    assert.equal(upload.statusCode, 201);
+    assert.equal(upload.json().sourceKind, "MUSICXML");
+    assert.equal(upload.json().measures, 2);
+
+    const sourceAssets = await prisma.sourceAsset.findMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
+    assert.equal(sourceAssets.length, 1);
+    assert.equal(sourceAssets[0].kind, "MUSICXML");
+    assert.ok(sourceAssets[0].storageKey);
+    const structureRow = await prisma.musicStructure.findUniqueOrThrow({ where: { pieceVersionId: scoreIds.pieceVersion } });
+    const structureMeasures = structureRow.measures as { id: string }[];
+    assert.equal(structureMeasures.length, 2);
+
+    const download = await app.inject({
+      method: "GET",
+      url: `/piece-versions/${scoreIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherToken}` },
+    });
+    assert.equal(download.statusCode, 200);
+    assert.ok(download.body.includes("score-partwise"));
+
+    const anchorFor = (start: string, end?: string) => ({
+      schema: "pil.musical-anchor",
+      version: 1,
+      pieceVersionId: scoreIds.pieceVersion,
+      selection: end
+        ? { type: "range", start: { measureId: start }, end: { measureId: end } }
+        : { type: "point", start: { measureId: start } },
+    });
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+      payload: {
+        relationshipId: scoreIds.relationship,
+        pieceVersionId: scoreIds.pieceVersion,
+        title: "Nodelektie med anker",
+        passages: [{ anchor: anchorFor(structureMeasures[0].id, structureMeasures[1].id) }],
+        steps: [{ title: "\u00d8v begge takter", anchor: anchorFor(structureMeasures[0].id) }],
+      },
+    });
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.json().passages.length, 1);
+
+    const rejected = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+      payload: {
+        relationshipId: scoreIds.relationship,
+        pieceVersionId: scoreIds.pieceVersion,
+        title: "Ugyldigt anker",
+        passages: [{ anchor: { measure: 1 } }],
+      },
+    });
+    assert.equal(rejected.statusCode, 400);
+
+    await app.close();
+  } finally {
+    await cleanup();
+    await prisma.$disconnect();
+    await rm(storageDir, { recursive: true, force: true });
+  }
+});

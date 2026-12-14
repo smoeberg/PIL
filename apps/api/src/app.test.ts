@@ -3,6 +3,7 @@ process.env.JWT_SECRET = "test-jwt-secret";
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { deflateRawSync } from "node:zlib";
 import { buildServer } from "./app.js";
 import { createFakePrisma } from "./fake-prisma.js";
 import type { SourceStorage } from "./source-storage.js";
@@ -67,10 +68,99 @@ function setupFake() {
     versions: [{ id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" }],
   };
   state.pieceVersions[ids.pieceVersion] = { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" };
+  state.musicStructures[ids.pieceVersion] = {
+    id: "66666666-6666-4666-8666-666666666666",
+    pieceVersionId: ids.pieceVersion,
+    version: 1,
+    measures: [
+      { id: "measure-1", partId: "P1", index: 0, sourceNumber: "1", duration: { numerator: 1, denominator: 1 }, staffIds: ["staff-1"], voiceIds: ["voice-1"], noteCount: 4 },
+      { id: "measure-2", partId: "P1", index: 1, sourceNumber: "2", duration: { numerator: 1, denominator: 1 }, staffIds: ["staff-1"], voiceIds: ["voice-1"], noteCount: 4 },
+    ],
+  };
   return { prisma, state };
 }
 
 type App = Awaited<ReturnType<typeof buildServer>>;
+
+function anchorFor(pieceVersionId: string, start = "measure-1", end?: string) {
+  return {
+    schema: "pil.musical-anchor",
+    version: 1,
+    pieceVersionId,
+    selection: end
+      ? { type: "range", start: { measureId: start }, end: { measureId: end } }
+      : { type: "point", start: { measureId: start } },
+  };
+}
+
+const scoreXml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1"><attributes><divisions>1</divisions></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+    <measure number="2">
+      <note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+  </part>
+</score-partwise>`;
+const containerXml = `<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="scores/piece.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>`;
+
+function makeMxlArchive(): Buffer {
+  const crc32 = (bytes: Buffer) => {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+  const entries = [
+    { name: "META-INF/container.xml", content: Buffer.from(containerXml) },
+    { name: "scores/piece.musicxml", content: Buffer.from(scoreXml) },
+  ];
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name);
+    const compressed = deflateRawSync(entry.content);
+    const local = Buffer.alloc(30 + name.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc32(entry.content), 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(entry.content.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    name.copy(local, 30);
+    locals.push(local, compressed);
+    const central = Buffer.alloc(46 + name.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(0x0314, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(crc32(entry.content), 16);
+    central.writeUInt32LE(compressed.length, 20);
+    central.writeUInt32LE(entry.content.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    name.copy(central, 46);
+    centrals.push(central);
+    offset += local.length + compressed.length;
+  }
+  const centralBytes = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralBytes.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, centralBytes, end]);
+}
 
 async function login(app: App, email: string) {
   const response = await app.inject({
@@ -498,7 +588,7 @@ test("only the relationship's teacher can create assignments", async () => {
       pieceVersionId: ids.pieceVersion,
       title: "G-dur skala",
       steps: [{ title: "Skala opad" }, { title: "Skala nedad" }],
-      passages: [{ anchor: { measure: 1 }, tempoBpm: 60 }],
+      passages: [{ anchor: anchorFor(ids.pieceVersion, "measure-1", "measure-2"), tempoBpm: 60 }],
     },
   });
   assert.equal(asTeacher.statusCode, 201);
@@ -2057,5 +2147,132 @@ test("a user can delete their own account", async () => {
   const teacherToken = await login(app, emails.teacher);
   const me = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherToken}` } });
   assert.equal(me.statusCode, 200);
+  await app.close();
+});
+
+test("scores can be uploaded, downloaded and validated against ADR 0003 anchors", async () => {
+  const { prisma, state } = setupFake();
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, sourceStorage: storage });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const noScore = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(noScore.statusCode, 404);
+
+  const archive = makeMxlArchive();
+  const upload = await app.inject({
+    method: "POST",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
+    payload: archive,
+  });
+  assert.equal(upload.statusCode, 201);
+  assert.equal(upload.json().sourceKind, "MXL");
+  assert.ok(upload.json().measures >= 1);
+
+  const studentUpload = await app.inject({
+    method: "POST",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: archive,
+  });
+  assert.equal(studentUpload.statusCode, 403);
+
+  const outsiderToken = await login(app, emails.outsider);
+  const outsiderDownload = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderDownload.statusCode, 404);
+
+  assert.equal(state.sourceAssets.length, 1);
+  assert.equal(state.sourceAssets[0].kind, "MXL");
+  assert.ok(Object.keys(state.musicStructures).includes(ids.pieceVersion));
+
+  const uploadedStructure = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(uploadedStructure.statusCode, 200);
+  const uploadedMeasures = uploadedStructure.json().measures as { id: string }[];
+  assert.ok(uploadedMeasures.length >= 2);
+
+  const assignmentWithAnchor = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Anker-lektie",
+      passages: [{ anchor: anchorFor(ids.pieceVersion, uploadedMeasures[0].id, uploadedMeasures[1].id) }],
+      steps: [{ title: "\u00d8v passagen", anchor: anchorFor(ids.pieceVersion, uploadedMeasures[0].id) }],
+    },
+  });
+  assert.equal(assignmentWithAnchor.statusCode, 201);
+
+  const download = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(download.statusCode, 200);
+  assert.equal(download.headers["content-type"], "application/zip");
+  assert.ok(download.body.length > 0);
+
+  const structure = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(structure.statusCode, 200);
+  assert.ok(Array.isArray(structure.json().measures));
+
+  const wrongVersionAnchor = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Forkert version",
+      passages: [{ anchor: anchorFor("99999999-9999-4999-8999-999999999999") }],
+    },
+  });
+  assert.equal(wrongVersionAnchor.statusCode, 400);
+
+  const unknownMeasure = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Ukendt takt",
+      passages: [{ anchor: anchorFor(ids.pieceVersion, "measure-99") }],
+    },
+  });
+  assert.equal(unknownMeasure.statusCode, 400);
+
+  const arbitraryAnchor = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/json" },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Vilk\u00e5rligt anker",
+      passages: [{ anchor: { measure: 1 } }],
+    },
+  });
+  assert.equal(arbitraryAnchor.statusCode, 400);
+
   await app.close();
 });

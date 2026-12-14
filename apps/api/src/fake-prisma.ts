@@ -148,7 +148,9 @@ export function createFakePrisma() {
   const profiles: Record<string, ProfileRow> = {};
   const levelGoals: Record<string, { id: string; code: string; title: string; areaId: string; area: { id: string; code: string; title: string; levelId: string } }> = {};
   const pieces: Record<string, PieceRow> = {};
-  const pieceVersions: Record<string, { id: string; pieceId: string; version: number; sourceKind: string }> = {};
+  const pieceVersions: Record<string, { id: string; pieceId: string; version: number; sourceKind: string; sourceRef?: string | null; checksum?: string | null }> = {};
+  const sourceAssets: { id: string; pieceVersionId: string; kind: string; storageKey: string | null; sourceRef: string | null; checksum: string | null; createdAt: Date }[] = [];
+  const musicStructures: Record<string, { id: string; pieceVersionId: string; version: number; measures: unknown }> = {};
   const assignments: AssignmentRow[] = [];
   const steps: AssignmentRow["steps"] = [];
   const sessions: SessionRow[] = [];
@@ -387,7 +389,23 @@ export function createFakePrisma() {
     },
 
     pieceVersion: {
-      findUnique: async ({ where }: { where: { id: string } }) => pieceVersions[where.id] ?? null,
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { piece?: unknown } }) => {
+        const row = pieceVersions[where.id];
+        if (!row) return null;
+        if (include?.piece) {
+          const piece = pieces[row.pieceId];
+          return { ...row, piece: piece ? { createdById: piece.createdById } : null };
+        }
+        return { ...row };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { sourceKind?: string; sourceRef?: string | null; checksum?: string | null } }) => {
+        const row = pieceVersions[where.id];
+        if (!row) return null;
+        if (data.sourceKind !== undefined) row.sourceKind = data.sourceKind;
+        if (data.sourceRef !== undefined) row.sourceRef = data.sourceRef;
+        if (data.checksum !== undefined) row.checksum = data.checksum;
+        return { ...row };
+      },
       create: async ({ data, include }: { data: { pieceId: string; version?: number; sourceKind: string }; include?: Record<string, any> }) => {
         const row = {
           id: crypto.randomUUID(),
@@ -441,6 +459,17 @@ export function createFakePrisma() {
         };
         assignments.push(row);
         return assignmentIncludes(row);
+      },
+      findFirst: async ({ where }: { where: { pieceVersionId: string; relationship: { OR: { teacherId?: string; studentId?: string }[] } } }) => {
+        const teacherFilter = where.relationship.OR.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.relationship.OR.find((clause) => "studentId" in clause)?.studentId;
+        return (
+          assignments.find((row) => {
+            if (row.pieceVersionId !== where.pieceVersionId) return false;
+            const link = relationships[row.relationshipId];
+            return !!link && (link.teacherId === teacherFilter || link.studentId === studentFilter);
+          }) ?? null
+        );
       },
       findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string; status?: string } }[] } } = {}) => {
         const teacherFilter = where?.OR?.find((clause) => clause.relationship?.teacherId)?.relationship?.teacherId;
@@ -975,6 +1004,44 @@ export function createFakePrisma() {
         return { ...row };
       },
     },
+
+    sourceAsset: {
+      create: async ({ data }: { data: { pieceVersionId: string; kind: string; storageKey?: string | null; checksum?: string | null } }) => {
+        const row = {
+          id: crypto.randomUUID(),
+          pieceVersionId: data.pieceVersionId,
+          kind: data.kind,
+          storageKey: data.storageKey ?? null,
+          sourceRef: null,
+          checksum: data.checksum ?? null,
+          createdAt: new Date(),
+        };
+        sourceAssets.push(row);
+        return { ...row };
+      },
+      findFirst: async ({ where, orderBy }: { where: { pieceVersionId: string; storageKey?: { not: null } }; orderBy?: { createdAt: string } }) => {
+        const matches = sourceAssets.filter(
+          (row) => row.pieceVersionId === where.pieceVersionId && (!where.storageKey || row.storageKey !== null),
+        );
+        if (orderBy?.createdAt === "desc") matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        return matches[0] ?? null;
+      },
+    },
+
+    musicStructure: {
+      findUnique: async ({ where }: { where: { pieceVersionId: string } }) => musicStructures[where.pieceVersionId] ?? null,
+      upsert: async ({ where, update, create }: { where: { pieceVersionId: string }; update: { version: number; measures: unknown }; create: { pieceVersionId: string; measures: unknown } }) => {
+        const existing = musicStructures[where.pieceVersionId];
+        if (existing) {
+          existing.version = update.version;
+          existing.measures = update.measures;
+          return { ...existing };
+        }
+        const row = { id: crypto.randomUUID(), pieceVersionId: create.pieceVersionId, version: 1, measures: create.measures };
+        musicStructures[row.pieceVersionId] = row;
+        return { ...row };
+      },
+    },
   };
 
   const prismaWithTransaction = prisma as typeof prisma & { $transaction: (fn: (tx: typeof prisma) => Promise<unknown>) => Promise<unknown> };
@@ -1001,6 +1068,8 @@ export function createFakePrisma() {
       interpretations,
       empiricalEvents,
       feedback,
+      sourceAssets,
+      musicStructures,
     },
   };
 }

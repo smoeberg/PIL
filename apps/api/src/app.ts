@@ -8,12 +8,17 @@ import { registerProgressionRoutes } from "./progression-routes.js";
 import { createPrismaProgressionRepository } from "./prisma-progression-repository.js";
 import { registerMuseBridgeRoutes } from "./muse-bridge.js";
 import { createLocalSourceStorage, type SourceStorage } from "./source-storage.js";
+import { importMxl } from "./mxl-import.js";
+import { parseMusicXml } from "./musicxml.js";
+import { AnchorValidationError, parseMusicalAnchor, parseOptionalMusicalAnchor } from "./musical-anchor.js";
+import type { NormalizedMeasure } from "./musicxml.js";
 
 export type BuildServerOptions = {
   prisma?: PrismaClient;
   jwtSecret?: string;
   museBridgeApiKey?: string;
   audioStorage?: SourceStorage;
+  sourceStorage?: SourceStorage;
 };
 
 declare module "@fastify/jwt" {
@@ -380,6 +385,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
   const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
   const audioStorage = options.audioStorage ?? createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
+  const sourceStorage = options.sourceStorage ?? createLocalSourceStorage(process.env.SOURCE_STORAGE_DIR ?? ".pil-sources");
   const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
 
   const app = Fastify({ logger: true });
@@ -880,6 +886,127 @@ export async function buildServer(options: BuildServerOptions = {}) {
     },
   );
 
+  const loadPieceVersionForUser = async (userId: string, pieceVersionId: string) => {
+    const version = await prisma.pieceVersion.findUnique({
+      where: { id: pieceVersionId },
+      include: { piece: { select: { createdById: true } } },
+    });
+    if (!version) return null;
+    if (version.piece.createdById === userId) return version;
+    const participant = await prisma.assignment.findFirst({
+      where: {
+        pieceVersionId,
+        relationship: { OR: [{ teacherId: userId }, { studentId: userId }] },
+      },
+      select: { id: true },
+    });
+    return participant ? version : null;
+  };
+
+  app.post(
+    "/piece-versions/:id/score",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const version = await prisma.pieceVersion.findUnique({
+        where: { id: (request.params as { id: string }).id },
+        include: { piece: { select: { createdById: true } } },
+      });
+      if (!version) {
+        return reply.code(404).send({ error: "Piece version not found." });
+      }
+      if (version.piece.createdById !== userId) {
+        return reply.code(403).send({ error: "Only the piece's creator can upload a score." });
+      }
+
+      const bytes = request.body as Buffer;
+      const isZip = bytes.length > 3 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+      let structure;
+      let stored;
+      let sourceKind: "MXL" | "MUSICXML";
+      let sourceRef: string | null = null;
+      try {
+        if (isZip) {
+          const imported = await importMxl(bytes, "score.mxl", sourceStorage);
+          structure = imported.structure;
+          stored = { key: imported.storageKey, checksum: imported.checksum };
+          sourceKind = "MXL";
+          sourceRef = imported.rootfilePath;
+        } else {
+          const xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          structure = parseMusicXml(xml);
+          stored = await sourceStorage.put(bytes);
+          sourceKind = "MUSICXML";
+        }
+      } catch (error) {
+        return reply.code(400).send({
+          error: error instanceof Error ? error.message : "Kunne ikke læse noderne.",
+        });
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.sourceAsset.create({
+          data: {
+            pieceVersionId: version.id,
+            kind: sourceKind,
+            storageKey: stored.key,
+            checksum: stored.checksum,
+          },
+        });
+        const existing = await tx.musicStructure.findUnique({ where: { pieceVersionId: version.id } });
+        await tx.musicStructure.upsert({
+          where: { pieceVersionId: version.id },
+          update: { version: (existing?.version ?? 1) + 1, measures: structure.measures as Prisma.InputJsonValue },
+          create: { pieceVersionId: version.id, measures: structure.measures as Prisma.InputJsonValue },
+        });
+        await tx.pieceVersion.update({
+          where: { id: version.id },
+          data: { sourceKind, sourceRef, checksum: stored.checksum },
+        });
+      });
+
+      reply.code(201);
+      return { sourceKind, parts: structure.parts.length, measures: structure.measures.length };
+    },
+  );
+
+  app.get(
+    "/piece-versions/:id/score",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const version = await loadPieceVersionForUser(request.user.sub, (request.params as { id: string }).id);
+      if (!version) {
+        return reply.code(404).send({ error: "Piece version not found." });
+      }
+      const asset = await prisma.sourceAsset.findFirst({
+        where: { pieceVersionId: version.id, storageKey: { not: null } },
+        orderBy: { createdAt: "desc" },
+      });
+      if (!asset?.storageKey) {
+        return reply.code(404).send({ error: "Der er ikke uploadet noder til denne nodeversion." });
+      }
+      const bytes = await sourceStorage.get(asset.storageKey);
+      reply.header("content-type", asset.kind === "MXL" ? "application/zip" : "application/vnd.recordare.musicxml+xml");
+      return bytes;
+    },
+  );
+
+  app.get(
+    "/piece-versions/:id/structure",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const version = await loadPieceVersionForUser(request.user.sub, (request.params as { id: string }).id);
+      if (!version) {
+        return reply.code(404).send({ error: "Piece version not found." });
+      }
+      const structure = await prisma.musicStructure.findUnique({ where: { pieceVersionId: version.id } });
+      if (!structure) {
+        return reply.code(404).send({ error: "Der er ingen importeret nodestruktur for denne nodeversion." });
+      }
+      return { pieceVersionId: version.id, version: structure.version, measures: structure.measures };
+    },
+  );
+
   app.post(
     "/assignments",
     { preHandler: [app.authenticate], schema: createAssignmentSchema },
@@ -904,6 +1031,26 @@ export async function buildServer(options: BuildServerOptions = {}) {
       });
       if (!pieceVersion) {
         return reply.code(404).send({ error: "Piece version not found." });
+      }
+
+      const musicStructure = await prisma.musicStructure.findUnique({
+        where: { pieceVersionId: body.pieceVersionId },
+      });
+      try {
+        const anchorStructure = musicStructure
+          ? { measures: musicStructure.measures as unknown as NormalizedMeasure[] }
+          : null;
+        for (const passage of body.passages ?? []) {
+          parseMusicalAnchor(passage.anchor, anchorStructure!, body.pieceVersionId);
+        }
+        for (const step of body.steps ?? []) {
+          parseOptionalMusicalAnchor(step.anchor, anchorStructure, body.pieceVersionId);
+        }
+      } catch (error) {
+        if (error instanceof AnchorValidationError) {
+          return reply.code(400).send({ error: error.message });
+        }
+        throw error;
       }
 
       if (body.levelGoalId) {

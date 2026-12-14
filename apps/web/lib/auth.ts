@@ -21,7 +21,7 @@ export type Assignment = {
   id: string;
   title: string;
   instructions: string | null;
-  pieceVersion: { piece: { title: string; composer: string | null } };
+  pieceVersion: { id: string; piece: { title: string; composer: string | null } };
   levelGoal: { id: string; code: string; title: string; area: { id: string; code: string; title: string } } | null;
   steps: { id: string; position: number; title: string; instruction: string | null }[];
 };
@@ -418,4 +418,15 @@ export function useRoleGate(allowed: "teacher" | "student") {
   }, [allowed, router]);
 
   return { me, ready };
+}
+
+export async function fetchScore(pieceVersionId: string): Promise<Blob> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  const response = await fetch(`${apiBaseUrl}/piece-versions/${pieceVersionId}/score`, { headers });
+  if (!response.ok) {
+    throw new ApiError(response.status, `Kunne ikke hente noderne (${response.status}).`);
+  }
+  return response.blob();
 }
