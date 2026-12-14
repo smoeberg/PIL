@@ -114,6 +114,18 @@ const idAndInterpretationParams = {
   properties: { id: uuid, interpretationId: uuid },
 } as const;
 
+const createRelationshipSchema = {
+  body: {
+    type: "object",
+    required: ["studentEmail"],
+    additionalProperties: false,
+    properties: {
+      studentEmail: { type: "string", format: "email", maxLength: 200 },
+      studentName: { type: "string", minLength: 1, maxLength: 200 },
+    },
+  },
+} as const;
+
 const createAssignmentSchema = {
   body: {
     type: "object",
@@ -407,6 +419,172 @@ export async function buildServer(options: BuildServerOptions = {}) {
           .filter((link) => link.studentId === user.id)
           .map((link) => ({ relationshipId: link.id, teacher: link.teacher })),
       };
+    },
+  );
+
+  app.post(
+    "/relationships",
+    { preHandler: [app.authenticate], schema: createRelationshipSchema },
+    async (request, reply) => {
+      const body = request.body as { studentEmail: string; studentName?: string };
+      const email = body.studentEmail.trim().toLowerCase();
+
+      const me = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { email: true },
+      });
+      if (me?.email === email) {
+        return reply.code(400).send({ error: "You cannot invite yourself." });
+      }
+
+      let student = await prisma.user.findFirst({
+        where: { email },
+        select: { id: true, displayName: true, email: true },
+      });
+      if (!student) {
+        student = await prisma.user.create({
+          data: { displayName: body.studentName ?? null, email },
+          select: { id: true, displayName: true, email: true },
+        });
+      }
+
+      const existing = await prisma.teachingRelationship.findFirst({
+        where: {
+          teacherId: request.user.sub,
+          studentId: student.id,
+          status: { in: ["PENDING", "ACTIVE"] },
+        },
+      });
+      if (existing) {
+        return reply
+          .code(409)
+          .send({ error: existing.status === "ACTIVE" ? "An active relationship already exists." : "An invitation is already pending." });
+      }
+
+      const relationship = await prisma.teachingRelationship.create({
+        data: { teacherId: request.user.sub, studentId: student.id, status: "PENDING" },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "relationship.invited",
+          resource: "TeachingRelationship",
+          resourceId: relationship.id,
+        },
+      });
+      return reply.code(201).send(relationship);
+    },
+  );
+
+  app.get(
+    "/relationships",
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      return prisma.teachingRelationship.findMany({
+        where: {
+          OR: [{ teacherId: request.user.sub }, { studentId: request.user.sub }],
+        },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/relationships/:id/accept",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const link = await prisma.teachingRelationship.findUnique({
+        where: { id: request.params.id },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      if (!link) {
+        return reply.code(404).send({ error: "Teaching relationship not found." });
+      }
+      if (link.studentId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the invited student can accept." });
+      }
+      if (link.status !== "PENDING") {
+        return reply.code(409).send({ error: "This invitation is no longer pending." });
+      }
+      const updated = await prisma.teachingRelationship.update({
+        where: { id: link.id },
+        data: { status: "ACTIVE", startsAt: new Date() },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "relationship.accepted",
+          resource: "TeachingRelationship",
+          resourceId: link.id,
+        },
+      });
+      return updated;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/relationships/:id/end",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const link = await prisma.teachingRelationship.findUnique({
+        where: { id: request.params.id },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      if (!link) {
+        return reply.code(404).send({ error: "Teaching relationship not found." });
+      }
+      if (link.teacherId !== request.user.sub && link.studentId !== request.user.sub) {
+        return reply.code(403).send({ error: "You are not part of this relationship." });
+      }
+      let status: "ENDED" | "REVOKED";
+      let action: string;
+      if (link.status === "PENDING") {
+        if (link.teacherId !== request.user.sub) {
+          return reply.code(403).send({ error: "Only the teacher can revoke a pending invitation." });
+        }
+        status = "REVOKED";
+        action = "relationship.revoked";
+      } else if (link.status === "ACTIVE") {
+        status = "ENDED";
+        action = "relationship.ended";
+      } else {
+        return reply.code(409).send({ error: "This relationship is already finished." });
+      }
+      const updated = await prisma.teachingRelationship.update({
+        where: { id: link.id },
+        data: { status, endsAt: new Date() },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action,
+          resource: "TeachingRelationship",
+          resourceId: link.id,
+        },
+      });
+      return updated;
     },
   );
 

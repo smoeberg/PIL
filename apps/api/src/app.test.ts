@@ -54,6 +54,9 @@ function setupFake() {
     status: "ACTIVE",
     teacherId: ids.teacher,
     studentId: ids.student,
+    organizationId: null,
+    startsAt: null,
+    endsAt: null,
   };
   state.pieces[ids.piece] = {
     id: ids.piece,
@@ -180,6 +183,138 @@ test("/me returns active relationships for teacher and student", async () => {
   assert.equal(studentMe.statusCode, 200);
   assert.equal(studentMe.json().studentOf.length, 1);
   assert.equal(studentMe.json().studentOf[0].teacher.displayName, "Maria Lorenzen");
+  await app.close();
+});
+
+test("teachers invite students and the relationship lifecycle is enforced", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const unauthenticated = await app.inject({ method: "GET", url: "/relationships" });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const invited = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: "Ny.Elev@Example.test", studentName: "Ny Elev" },
+  });
+  assert.equal(invited.statusCode, 201);
+  assert.equal(invited.json().status, "PENDING");
+  assert.equal(invited.json().student.email, "ny.elev@example.test");
+  const relationshipId = invited.json().id as string;
+
+  const duplicate = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: "ny.elev@example.test" },
+  });
+  assert.equal(duplicate.statusCode, 409);
+
+  const selfInvite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: emails.teacher },
+  });
+  assert.equal(selfInvite.statusCode, 400);
+
+  const invalidEmail = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: "ikke-en-mail" },
+  });
+  assert.equal(invalidEmail.statusCode, 400);
+
+  const acceptAsTeacher = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(acceptAsTeacher.statusCode, 403);
+
+  const acceptAsOutsider = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(acceptAsOutsider.statusCode, 403);
+
+  const teacherList = await app.inject({ method: "GET", url: "/relationships", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(teacherList.statusCode, 200);
+  assert.equal(teacherList.json().length, 2);
+  assert.ok(teacherList.json().some((link: { id: string; status: string }) => link.id === relationshipId && link.status === "PENDING"));
+
+  const newStudentToken = await login(app, "ny.elev@example.test");
+
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().status, "ACTIVE");
+  assert.ok(accepted.json().startsAt);
+
+  const acceptAgain = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(acceptAgain.statusCode, 409);
+
+  const revoke = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: emails.outsider },
+  });
+  assert.equal(revoke.statusCode, 201);
+  const pendingId = revoke.json().id as string;
+  const revokeAsStudent = await app.inject({
+    method: "POST",
+    url: `/relationships/${pendingId}/end`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(revokeAsStudent.statusCode, 403);
+  const revoked = await app.inject({
+    method: "POST",
+    url: `/relationships/${pendingId}/end`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(revoked.statusCode, 200);
+  assert.equal(revoked.json().status, "REVOKED");
+
+  const ended = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/end`,
+    headers: { authorization: `Bearer ${newStudentToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+  assert.equal(ended.json().status, "ENDED");
+
+  const endAgain = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/end`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(endAgain.statusCode, 409);
+
+  const studentList = await app.inject({ method: "GET", url: "/relationships", headers: { authorization: `Bearer ${newStudentToken}` } });
+  assert.equal(studentList.statusCode, 200);
+  assert.equal(studentList.json().length, 1);
+  assert.equal(studentList.json()[0].status, "ENDED");
+
+  const actions = state.auditEvents.map((event) => event.action);
+  assert.ok(actions.includes("relationship.invited"));
+  assert.ok(actions.includes("relationship.accepted"));
+  assert.ok(actions.includes("relationship.revoked"));
+  assert.ok(actions.includes("relationship.ended"));
   await app.close();
 });
 

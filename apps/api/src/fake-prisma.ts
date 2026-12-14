@@ -3,7 +3,15 @@ import { pianoLevelCatalog, type PrismaClient } from "@pil/database";
 type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
 type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
 type UserRow = { id: string; displayName: string; email: string };
-type RelationshipRow = { id: string; status: string; teacherId: string; studentId: string };
+type RelationshipRow = {
+  id: string;
+  status: string;
+  teacherId: string;
+  studentId: string;
+  organizationId: string | null;
+  startsAt: Date | null;
+  endsAt: Date | null;
+};
 type PieceRow = { id: string; title: string; composer: string; versions: { id: string; pieceId: string; version: number }[] };
 type AssignmentRow = {
   id: string;
@@ -168,32 +176,71 @@ export function createFakePrisma() {
       findFirst: async ({ where }: { where: { email: string } }) =>
         Object.values(users).find((user) => user.email === where.email) ?? null,
       findUnique: async ({ where }: { where: { id: string } }) => users[where.id] ?? null,
+      create: async ({ data }: { data: { displayName?: string | null; email: string } }) => {
+        const row: UserRow = {
+          id: crypto.randomUUID(),
+          displayName: data.displayName ?? data.email.split("@")[0],
+          email: data.email,
+        };
+        users[row.id] = row;
+        return { ...row };
+      },
     },
 
     teachingRelationship: {
       findUnique: async ({ where }: { where: { id: string } }) => relationships[where.id] ?? null,
-      findFirst: async ({ where }: { where: { status: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
-        const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
-        const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
+      create: async ({ data }: { data: { teacherId: string; studentId: string; status?: string; organizationId?: string | null } }) => {
+        const row: RelationshipRow = {
+          id: crypto.randomUUID(),
+          teacherId: data.teacherId,
+          studentId: data.studentId,
+          organizationId: data.organizationId ?? null,
+          status: data.status ?? "PENDING",
+          startsAt: null,
+          endsAt: null,
+        };
+        relationships[row.id] = row;
+        return {
+          ...row,
+          teacher: users[row.teacherId] ?? null,
+          student: users[row.studentId] ?? null,
+        };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { status?: string; startsAt?: Date; endsAt?: Date } }) => {
+        const row = relationships[where.id];
+        if (!row) throw new Error("Record not found");
+        if (data.status !== undefined) row.status = data.status;
+        if (data.startsAt !== undefined) row.startsAt = data.startsAt;
+        if (data.endsAt !== undefined) row.endsAt = data.endsAt;
+        return {
+          ...row,
+          teacher: users[row.teacherId] ?? null,
+          student: users[row.studentId] ?? null,
+        };
+      },
+      findFirst: async ({ where }: { where: { status?: string | { in: string[] }; teacherId?: string; studentId?: string; OR?: { teacherId?: string; studentId?: string }[] } }) => {
+        const teacherFilter = where.teacherId ?? where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.studentId ?? where.OR?.find((clause) => "studentId" in clause)?.studentId;
+        const statuses = typeof where.status === "string" ? [where.status] : (where.status?.in ?? []);
         return (
           Object.values(relationships).find(
             (link) =>
-              link.status === where.status &&
+              (statuses.length === 0 || statuses.includes(link.status)) &&
               (!teacherFilter || link.teacherId === teacherFilter) &&
               (!studentFilter || link.studentId === studentFilter),
           ) ?? null
         );
       },
-      findMany: async ({ where }: { where: { status: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
+      findMany: async ({ where }: { where: { status?: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
         const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
         const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
         return Object.values(relationships)
-          .filter((link) => link.status === where.status)
+          .filter((link) => !where.status || link.status === where.status)
           .filter((link) => link.teacherId === teacherFilter || link.studentId === studentFilter)
           .map((link) => ({
             ...link,
-            teacher: users[link.teacherId] ? { id: link.teacherId, displayName: users[link.teacherId].displayName } : null,
-            student: users[link.studentId] ? { id: link.studentId, displayName: users[link.studentId].displayName } : null,
+            teacher: users[link.teacherId] ?? null,
+            student: users[link.studentId] ?? null,
           }));
       },
     },
