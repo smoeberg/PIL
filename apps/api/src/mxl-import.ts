@@ -202,6 +202,8 @@ export async function importMxl(
   const structure = parseMusicXml(xml);
   const stored = await storage.put(archive);
   const safeFilename = originalFilename
+    // Kontroltegn og skråstreger fjernes bevidst fra filnavnet fÃ¸r lagring.
+    // eslint-disable-next-line no-control-regex
     .replace(/[\\/\u0000-\u001f\u007f]/g, "_")
     .trim()
     .slice(0, 180) || "score.mxl";

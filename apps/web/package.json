@@ -1,1 +1,27 @@
-{"name":"@pil/web","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start","typecheck":"tsc --noEmit","test":"node -e \"console.log('No web tests configured yet')\""},"dependencies":{"next":"^15.2.0","react":"^19.0.0","react-dom":"^19.0.0"},"devDependencies":{"@types/node":"^22.13.10","@types/react":"^19.0.10","@types/react-dom":"^19.0.4","typescript":"^5.8.2"}}
+{
+  "name": "@pil/web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10",
+    "@testing-library/react": "^16",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4",
+    "jsdom": "^25",
+    "typescript": "^5.8.2",
+    "vitest": "^3"
+  }
+}

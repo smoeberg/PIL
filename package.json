@@ -14,7 +14,8 @@
     "db:build": "pnpm --filter @pil/database build",
     "typecheck": "pnpm db:generate && pnpm db:build && pnpm -r typecheck",
     "test": "pnpm -r test",
-    "build": "pnpm db:generate && pnpm -r build"
+    "build": "pnpm db:generate && pnpm -r build",
+    "lint": "eslint ."
   },
   "pnpm": {
     "overrides": {
@@ -22,5 +23,10 @@
       "effect": ">=3.22.1 <4",
       "deepmerge-ts": ">=8.0.0"
     }
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "eslint": "^9",
+    "typescript-eslint": "^8"
   }
 }

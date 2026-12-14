@@ -1,4 +1,4 @@
-import type { ProgressionRepository, TeacherDecisionInput } from "./progression-routes.js";
+import type { ProgressionRepository } from "./progression-routes.js";
 
 export function createPrismaProgressionRepository(prisma: any): ProgressionRepository {
   return {
