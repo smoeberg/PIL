@@ -698,7 +698,12 @@ export async function buildServer(options: BuildServerOptions = {}) {
           return reply.code(400).send({ error: "Audio piece version must match the assignment." });
         }
       } else if (body.kind === "REFERENCE") {
-        return reply.code(400).send({ error: "Reference audio must be linked to a teacher assignment." });
+        const teacherLink = await prisma.teachingRelationship.findFirst({
+          where: { status: "ACTIVE", OR: [{ teacherId: request.user.sub }] },
+        });
+        if (!teacherLink) {
+          return reply.code(403).send({ error: "Only a teacher with an active teaching relationship can add reference audio." });
+        }
       }
       const pieceVersionId = body.pieceVersionId ?? assignment?.pieceVersionId;
       if (pieceVersionId) {
