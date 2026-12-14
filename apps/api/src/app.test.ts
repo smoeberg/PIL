@@ -635,3 +635,152 @@ test("teacher feedback is visible to the student only", async () => {
   assert.equal(outsiderList.json().length, 0);
   await app.close();
 });
+
+
+test("audio sharing scope is enforced for lists and analysis details", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  const assignmentId = assignment.json().id as string;
+
+  const privateRecording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+  });
+  assert.equal(privateRecording.statusCode, 201);
+  const teacherPrivateList = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherPrivateList.statusCode, 200);
+  assert.equal(teacherPrivateList.json().length, 0);
+
+  const privateJob = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${privateRecording.json().id}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {},
+  });
+  assert.equal(privateJob.statusCode, 202);
+  const deniedPrivateJob = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${privateJob.json().id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(deniedPrivateJob.statusCode, 403);
+
+  const sharedRecording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "TEACHER" },
+  });
+  assert.equal(sharedRecording.statusCode, 201);
+  const teacherSharedList = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherSharedList.statusCode, 200);
+  assert.equal(teacherSharedList.json().length, 1);
+
+  const sharedJob = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${sharedRecording.json().id}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {},
+  });
+  const teacherJob = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${sharedJob.json().id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherJob.statusCode, 200);
+  assert.equal("storageKey" in teacherJob.json().audioAsset, false);
+  await app.close();
+});
+
+test("audio assets must match the assignment role and piece version", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  const assignmentId = assignment.json().id as string;
+
+  const studentReference = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "REFERENCE", assignmentId, format: "audio/mpeg" },
+  });
+  assert.equal(studentReference.statusCode, 403);
+
+  const mismatch = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      kind: "REFERENCE",
+      assignmentId,
+      pieceVersionId: "99999999-9999-4999-8999-999999999999",
+      format: "audio/mpeg",
+    },
+  });
+  assert.equal(mismatch.statusCode, 400);
+  await app.close();
+});
+
+test("draft feedback is hidden from the student until shared", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  const assignmentId = assignment.json().id as string;
+
+  const draft = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Intern kladde", status: "DRAFT" },
+  });
+  assert.equal(draft.statusCode, 201);
+
+  const studentList = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentList.statusCode, 200);
+  assert.equal(studentList.json().length, 0);
+
+  const teacherList = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherList.statusCode, 200);
+  assert.equal(teacherList.json().length, 1);
+  await app.close();
+});
