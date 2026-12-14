@@ -1,5 +1,7 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { PrismaClient } from "@pil/database";
+import type { NormalizedMeasure } from "../musicxml.js";
+import { AnchorValidationError, parseOptionalMusicalAnchor } from "../musical-anchor.js";
 import { idParams, uuid } from "./shared.js";
 import { Prisma } from "@pil/database";
 
@@ -37,6 +39,43 @@ const updateNoteSchema = {
 export function registerNoteRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
   const { prisma } = deps;
 
+  const validateAnchor = async (
+    reply: FastifyReply,
+    anchor: unknown,
+    assignmentId: string | null | undefined,
+  ): Promise<boolean> => {
+    if (anchor === undefined || anchor === null) return true;
+    if (!assignmentId) {
+      await reply.code(400).send({ error: "Et anker kræver en lektie med noder." });
+      return false;
+    }
+    const assignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId },
+      select: { pieceVersionId: true },
+    });
+    if (!assignment?.pieceVersionId) {
+      await reply.code(400).send({ error: "Lektien har ingen nodeversion, så anker kan ikke bruges." });
+      return false;
+    }
+    const structure = await prisma.musicStructure.findUnique({
+      where: { pieceVersionId: assignment.pieceVersionId },
+    });
+    try {
+      parseOptionalMusicalAnchor(
+        anchor,
+        structure ? { measures: structure.measures as unknown as NormalizedMeasure[] } : null,
+        assignment.pieceVersionId,
+      );
+    } catch (error) {
+      if (error instanceof AnchorValidationError) {
+        await reply.code(400).send({ error: error.message });
+        return false;
+      }
+      throw error;
+    }
+    return true;
+  };
+
   app.get(
     "/notes",
     { preHandler: [app.authenticate] },
@@ -66,6 +105,9 @@ export function registerNoteRoutes(app: FastifyInstance, deps: { prisma: PrismaC
           return reply.code(403).send({ error: "Only the assigned student can attach a note to this assignment." });
         }
       }
+      if (!(await validateAnchor(reply, body.anchor, body.assignmentId))) {
+        return reply;
+      }
       const note = await prisma.studentNote.create({
         data: {
           studentId: request.user.sub,
@@ -92,6 +134,9 @@ export function registerNoteRoutes(app: FastifyInstance, deps: { prisma: PrismaC
       }
       if (note.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the note's author can edit it." });
+      }
+      if (!(await validateAnchor(reply, body.anchor, note.assignmentId))) {
+        return reply;
       }
       const updated = await prisma.studentNote.update({
         where: { id: note.id },

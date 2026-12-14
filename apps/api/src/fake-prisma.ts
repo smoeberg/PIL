@@ -1,4 +1,4 @@
-import { pianoLevelCatalog, type PrismaClient } from "@pil/database";
+import { Prisma, pianoLevelCatalog, type PrismaClient } from "@pil/database";
 
 type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
 type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
@@ -655,7 +655,7 @@ export function createFakePrisma() {
           id: crypto.randomUUID(),
           studentId: data.studentId,
           assignmentId: data.assignmentId ?? null,
-          anchor: data.anchor ?? null,
+          anchor: data.anchor === Prisma.JsonNull || data.anchor === Prisma.DbNull || data.anchor === Prisma.AnyNull ? null : (data.anchor ?? null),
           content: data.content,
           createdAt: new Date(),
           updatedAt: new Date(),
@@ -679,7 +679,9 @@ export function createFakePrisma() {
         const row = notes.find((note) => note.id === where.id);
         if (!row) return null;
         if (data.content !== undefined) row.content = data.content;
-        if (data.anchor !== undefined) row.anchor = data.anchor;
+        if (data.anchor !== undefined) {
+          row.anchor = data.anchor === Prisma.JsonNull || data.anchor === Prisma.DbNull || data.anchor === Prisma.AnyNull ? null : data.anchor;
+        }
         row.updatedAt = new Date();
         return {
           ...row,
@@ -713,7 +715,7 @@ export function createFakePrisma() {
           uploaderId: data.uploaderId,
           assignmentId: data.assignmentId ?? null,
           pieceVersionId: data.pieceVersionId ?? null,
-          anchor: data.anchor ?? null,
+          anchor: data.anchor === Prisma.JsonNull || data.anchor === Prisma.DbNull || data.anchor === Prisma.AnyNull ? null : (data.anchor ?? null),
           format: data.format,
           durationSec: data.durationSec ?? null,
           checksum: data.checksum ?? null,

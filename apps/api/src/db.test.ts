@@ -275,7 +275,7 @@ test("endpoints work against a real database", async (t) => {
     method: "POST",
     url: "/notes",
     headers: { authorization: `Bearer ${studentToken}` },
-    payload: { assignmentId, content: "Integrationstest-note", anchor: { measure: 2 } },
+    payload: { assignmentId, content: "Integrationstest-note" },
   });
   assert.equal(note.statusCode, 201);
   const noteList = await app.inject({
