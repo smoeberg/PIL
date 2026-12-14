@@ -47,6 +47,10 @@ const statusLabels: Record<string, string> = {
   ACHIEVED: "Gennemført",
 };
 
+function initialsOf(name:string|null){
+ return (name??"").trim().split(/\s+/).map(part=>part[0]??"").join("").toUpperCase().slice(0,2)||"?";
+}
+
 export default function StudentPage(){
  const [showFeedback,setShowFeedback]=useState(false);
  const [myAssignments,setMyAssignments]=useState<Assignment[]|null>(null);
@@ -192,9 +196,9 @@ export default function StudentPage(){
    <Link className="active" href="/student"><span className="nav-icon">⌂</span><span className="nav-text">Mit øverum</span></Link>
    <Link href="#opgaver"><span className="nav-icon">♫</span><span className="nav-text">Mine opgaver</span></Link>
    <Link href="#progression"><span className="nav-icon">↗</span><span className="nav-text">Min progression</span></Link>
-  </nav><div className="side-bottom">Elevprofil<br/>Eksempelprofil · demo</div></aside>
+  </nav><div className="side-bottom">Elevprofil<br/>{me?.user.email??"Ikke logget ind"}</div></aside>
   <main className="main-area">
-   <header className="page-head"><div><span className="demo-note">DEMO · EKSEMPELDATA</span><h1>Hej, Alma!</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions"><div className="avatar">AJ</div></div></header>
+   <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<div className="avatar">{initialsOf(me.user.displayName)}</div>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig.</p></div></div>
     <div className="goal-list">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
@@ -249,9 +253,9 @@ export default function StudentPage(){
    </section>}
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Øvesessioner i gang</div><div className="stat-value">{sessions.filter(s=>!s.endedAt).length}</div><div className="stat-foot">Startet af dig</div></div>
-    <div className="stat-card"><div className="stat-label">Denne uge</div><div className="stat-value">4</div><div className="stat-foot">Øvedage registreret</div></div>
-    <div className="stat-card"><div className="stat-label">Dit fokus</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>Bladspil</div><div className="stat-foot">Næste lille skridt</div></div>
-    <div className="stat-card"><div className="stat-label">Din lærer</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>Maria</div><div className="stat-foot">Sidste lektion: mandag</div></div>
+    <div className="stat-card"><div className="stat-label">Mine lektier</div><div className="stat-value">{myAssignments?myAssignments.length:"–"}</div><div className="stat-foot">Fra din lærer</div></div>
+    <div className="stat-card"><div className="stat-label">Gennemførte sessioner</div><div className="stat-value">{sessions.filter(s=>s.endedAt).length}</div><div className="stat-foot">øvesessioner, du har afsluttet</div></div>
+    <div className="stat-card"><div className="stat-label">Din lærer</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>{me?.studentOf[0]?.teacher.displayName??"–"}</div><div className="stat-foot">Din underviser i Pil</div></div>
    </section>
    <div className="practice-layout">
     <section className="panel" id="opgaver"><div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
@@ -259,14 +263,10 @@ export default function StudentPage(){
      {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title" style={{textDecoration:item.checked?"line-through":"none",color:item.checked?"#89958c":"inherit"}}>{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start en øvesession på en lektie ovenfor, så dukker trinene op her.</p>}
     </section>
     <div>
-     <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Dagens stykke</h2><p className="panel-hint">Menuet i G · Repertoire</p></div></div>
-      <div className="sheet-placeholder"><span className="section-kicker">NODEVISNING · DEMO</span><div className="staff"/><div className="staff"/><div className="staff"/></div>
+     <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Noder og lyd</h2><p className="panel-hint">Visning af noder og reference-lyd tilknyttes lektierne.</p></div></div>
+      <div className="sheet-placeholder"><span className="section-kicker">NODEVISNING · IKKE TILSLUTTET</span><div className="staff"/><div className="staff"/><div className="staff"/></div>
       <div className="player"><button className="play-button" disabled aria-label="Referenceafspiller ikke tilsluttet">▶</button><div className="player-line"><span/></div><span className="player-time">Lyd ikke tilsluttet</span></div>
       <p className="task-desc" style={{marginTop:10}}>Reference-lyd og rigtige noder tilknyttes, når materialerne er forbundet.</p>
-     </section>
-     <section className="panel" id="progression"><div className="panel-head"><div><h2 className="panel-title">Din progression</h2><p className="panel-hint">Du udvikler dig på flere områder.</p></div></div>
-      {[["Skalaer & teknik",75],["Etuder",60],["Repertoire",85],["Bladspil",40]].map(([name,value])=><div className="progress-cell" style={{marginBottom:13}} key={name as string}><div className="progress-caption"><span>{name}</span><span>{value}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:value+"%"}}/></div></div>)}
-      <p className="task-desc">Procenterne er kun en visning af demoens øveprogression – ikke karakterer eller en officiel prøvebedømmelse.</p>
      </section>
     </div>
    </div>
