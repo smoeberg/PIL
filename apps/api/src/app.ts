@@ -4,10 +4,12 @@ import fastifyJwt from "@fastify/jwt";
 import { frameworkDescription, Prisma, PrismaClient } from "@pil/database";
 import { registerProgressionRoutes } from "./progression-routes.js";
 import { createPrismaProgressionRepository } from "./prisma-progression-repository.js";
+import { registerMuseBridgeRoutes } from "./muse-bridge.js";
 
 export type BuildServerOptions = {
   prisma?: PrismaClient;
   jwtSecret?: string;
+  museBridgeApiKey?: string;
 };
 
 declare module "@fastify/jwt" {
@@ -87,6 +89,11 @@ type CreateAnalysisJobBody = {
 type CreateFeedbackBody = {
   content: string;
   status?: "DRAFT" | "SHARED";
+  interpretationId?: string;
+};
+
+type InterpretationDecisionBody = {
+  status: "ACCEPTED" | "ADJUSTED" | "REJECTED";
 };
 
 const uuid = { type: "string", format: "uuid" } as const;
@@ -229,14 +236,45 @@ const createFeedbackSchema = {
     properties: {
       content: { type: "string", minLength: 1, maxLength: 4000 },
       status: { enum: ["DRAFT", "SHARED"] },
+      interpretationId: uuid,
     },
   },
 } as const;
+
+const interpretationDecisionSchema = {
+  body: {
+    type: "object",
+    required: ["status"],
+    additionalProperties: false,
+    properties: {
+      status: { enum: ["ACCEPTED", "ADJUSTED", "REJECTED"] },
+    },
+  },
+} as const;
+
+function canAccessAnalysisJob(
+  asset: {
+    uploaderId: string;
+    sharingScope: string;
+    assignment?: { relationship?: { status: string; teacherId: string; studentId: string } | null } | null;
+  } | null | undefined,
+  sub: string,
+): boolean {
+  if (!asset) return false;
+  if (asset.uploaderId === sub) return true;
+  const link = asset.assignment?.relationship;
+  return (
+    link?.status === "ACTIVE" &&
+    ((asset.sharingScope === "ASSIGNMENT" && (link.teacherId === sub || link.studentId === sub)) ||
+      (asset.sharingScope === "TEACHER" && link.teacherId === sub))
+  );
+}
 
 export async function buildServer(options: BuildServerOptions = {}) {
   const prisma = options.prisma ?? new PrismaClient();
   const jwtSecret = options.jwtSecret ?? process.env.JWT_SECRET ?? "pil-dev-secret-change-me";
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED !== "false" && process.env.NODE_ENV !== "production";
+  const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
 
   const app = Fastify({ logger: true });
 
@@ -781,20 +819,63 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
       }
-      const asset = job.audioAsset;
-      if (asset.uploaderId !== request.user.sub) {
-        const link = asset.assignment?.relationship;
-        const canAccess =
-          link?.status === "ACTIVE" &&
-          ((asset.sharingScope === "ASSIGNMENT" &&
-            (link.teacherId === request.user.sub || link.studentId === request.user.sub)) ||
-            (asset.sharingScope === "TEACHER" && link.teacherId === request.user.sub));
-        if (!canAccess) {
-          return reply.code(403).send({ error: "You are not allowed to access this analysis." });
-        }
+      if (!canAccessAnalysisJob(job.audioAsset, request.user.sub)) {
+        return reply.code(403).send({ error: "You are not allowed to access this analysis." });
       }
-      const { storageKey: _storageKey, ...safeAudioAsset } = asset;
+      const { storageKey: _storageKey, ...safeAudioAsset } = job.audioAsset;
       return { ...job, audioAsset: safeAudioAsset };
+    },
+  );
+
+  app.post<{ Params: { id: string; interpretationId: string } }>(
+    "/analysis-jobs/:id/interpretations/:interpretationId/decision",
+    { preHandler: [app.authenticate], schema: interpretationDecisionSchema },
+    async (request, reply) => {
+      const body = request.body as InterpretationDecisionBody;
+      const interpretation = await prisma.aIInterpretation.findUnique({
+        where: { id: request.params.interpretationId },
+        include: {
+          job: { include: { audioAsset: { include: { assignment: { include: { relationship: true } } } } } },
+        },
+      });
+      if (!interpretation || interpretation.jobId !== request.params.id) {
+        return reply.code(404).send({ error: "AI interpretation not found." });
+      }
+      if (!canAccessAnalysisJob(interpretation.job.audioAsset, request.user.sub)) {
+        return reply.code(403).send({ error: "You are not allowed to access this analysis." });
+      }
+      if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED") {
+        return reply.code(409).send({ error: "This interpretation is already finally decided." });
+      }
+      const updated = await prisma.aIInterpretation.update({
+        where: { id: interpretation.id },
+        data: { status: body.status },
+      });
+      const asset = interpretation.job.audioAsset;
+      await prisma.empiricalEvent.create({
+        data: {
+          studentRef: asset?.assignment?.relationship?.studentId ?? asset?.uploaderId ?? "unknown",
+          action: `ai_interpretation.${body.status.toLowerCase()}`,
+          context: {
+            jobId: interpretation.jobId,
+            modelVersion: interpretation.modelVersion,
+            promptVersion: interpretation.promptVersion,
+            confidence: interpretation.confidence,
+          } as Prisma.InputJsonValue,
+          sourceRef: interpretation.id,
+          occurredAt: new Date(),
+          interpretationId: interpretation.id,
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: `ai_interpretation.${body.status.toLowerCase()}`,
+          resource: "AIInterpretation",
+          resourceId: interpretation.id,
+        },
+      });
+      return updated;
     },
   );
 
@@ -813,6 +894,17 @@ export async function buildServer(options: BuildServerOptions = {}) {
       if (assignment.relationship.teacherId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the assignment's teacher can give feedback." });
       }
+      let source: "TEACHER" | "AI_SUGGESTION" = "TEACHER";
+      if (body.interpretationId) {
+        const interpretation = await prisma.aIInterpretation.findUnique({
+          where: { id: body.interpretationId },
+          include: { job: { include: { audioAsset: { select: { assignmentId: true } } } } },
+        });
+        if (!interpretation || interpretation.job.audioAsset?.assignmentId !== assignment.id) {
+          return reply.code(400).send({ error: "AI interpretation does not belong to this assignment." });
+        }
+        source = "AI_SUGGESTION";
+      }
       const feedback = await prisma.feedback.create({
         data: {
           studentId: assignment.relationship.studentId,
@@ -820,6 +912,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
           createdById: request.user.sub,
           content: body.content,
           status: body.status,
+          source,
+          interpretationId: body.interpretationId,
         },
       });
       await prisma.auditEvent.create({
@@ -848,6 +942,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
       });
     },
   );
+
+  registerMuseBridgeRoutes(app, { prisma, apiKey: museBridgeApiKey });
 
   registerProgressionRoutes(app, {
     authenticate: async (request, studentId) => {

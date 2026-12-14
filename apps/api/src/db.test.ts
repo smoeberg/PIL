@@ -317,3 +317,149 @@ test("endpoints work against a real database", async (t) => {
   await app.close();
   await prisma.$disconnect();
 });
+
+test("muse bridge drives an analysis job against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+
+  await prisma.user.upsert({
+    where: { id: ids.teacher },
+    update: { email: emails.teacher },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+  });
+  await prisma.user.upsert({
+    where: { id: ids.student },
+    update: { email: emails.student },
+    create: { id: ids.student, displayName: "Testelev", email: emails.student },
+  });
+  await prisma.teachingRelationship.upsert({
+    where: { id: ids.relationship },
+    update: { status: "ACTIVE" },
+    create: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
+  });
+  await prisma.piece.upsert({
+    where: { id: ids.piece },
+    update: {},
+    create: { id: ids.piece, title: "Teststykke", composer: "Testkomponist" },
+  });
+  await prisma.pieceVersion.upsert({
+    where: { pieceId_version: { pieceId: ids.piece, version: 1 } },
+    update: {},
+    create: { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" },
+  });
+
+  const app = await buildServer({ prisma, museBridgeApiKey: "muse-db-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-db-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Muse-bro-test" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 45, sharingScope: "TEACHER" },
+  });
+  assert.equal(recording.statusCode, 201);
+  const assetId = recording.json().id as string;
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  assert.equal(job.statusCode, 202);
+  const jobId = job.json().id as string;
+
+  const queue = await app.inject({ method: "GET", url: "/bridge/analysis-jobs", headers: bridgeHeaders });
+  assert.equal(queue.statusCode, 200);
+  assert.ok(queue.json().some((item: { id: string }) => item.id === jobId));
+
+  const running = await app.inject({
+    method: "PATCH",
+    url: `/bridge/analysis-jobs/${jobId}/status`,
+    headers: bridgeHeaders,
+    payload: { status: "RUNNING" },
+  });
+  assert.equal(running.statusCode, 200);
+
+  const observations = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: bridgeHeaders,
+    payload: { observations: [{ kind: "pitch", confidence: 0.9, payload: { midi: 67 } }] },
+  });
+  assert.equal(observations.statusCode, 201);
+  const observationId = observations.json()[0].id as string;
+
+  const interpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: {
+      suggestion: "\u00d8v overgangen langsomt.",
+      modelVersion: "mistral-small-latest",
+      promptVersion: "pianist-feedback-v1",
+      observationIds: [observationId],
+    },
+  });
+  assert.equal(interpretation.statusCode, 201);
+  const interpretationId = interpretation.json().id as string;
+
+  const completed = await app.inject({
+    method: "PATCH",
+    url: `/bridge/analysis-jobs/${jobId}/status`,
+    headers: bridgeHeaders,
+    payload: { status: "COMPLETED" },
+  });
+  assert.equal(completed.statusCode, 200);
+
+  const decision = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED" },
+  });
+  assert.equal(decision.statusCode, 200);
+  assert.equal(decision.json().status, "ADJUSTED");
+
+  const events = await prisma.empiricalEvent.findMany({ where: { interpretationId } });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].action, "ai_interpretation.adjusted");
+  assert.equal(events[0].studentRef, ids.student);
+
+  const aiFeedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "AI-forslag justeret af l\u00e6reren.", interpretationId },
+  });
+  assert.equal(aiFeedback.statusCode, 201);
+  assert.equal(aiFeedback.json().source, "AI_SUGGESTION");
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.json().status, "COMPLETED");
+  assert.equal(detail.json().observations.length, 1);
+  assert.equal(detail.json().interpretations.length, 1);
+  assert.equal(detail.json().interpretations[0].status, "ADJUSTED");
+
+  await app.close();
+  await prisma.$disconnect();
+});
