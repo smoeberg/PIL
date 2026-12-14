@@ -512,6 +512,7 @@ model AudioAsset {
   assignment     Assignment?        @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
   pieceVersion   PieceVersion?      @relation(fields: [pieceVersionId], references: [id], onDelete: SetNull)
   analysisJobs   AudioAnalysisJob[]
+  feedback       Feedback[]         @relation("FeedbackAudioAsset")
 
   @@index([uploaderId, kind])
   @@index([assignmentId])
@@ -612,13 +613,17 @@ model Feedback {
   content          String
   status           FeedbackStatus    @default(SHARED)
   interpretationId String?           @db.Uuid
+  audioAssetId     String?           @db.Uuid
+  positionSec      Int?
   createdAt        DateTime          @default(now())
   student          User              @relation("FeedbackStudent", fields: [studentId], references: [id], onDelete: Cascade)
   createdBy        User              @relation("FeedbackCreator", fields: [createdById], references: [id])
   assignment       Assignment?       @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
   interpretation   AIInterpretation? @relation(fields: [interpretationId], references: [id], onDelete: SetNull)
+  audioAsset       AudioAsset?       @relation("FeedbackAudioAsset", fields: [audioAssetId], references: [id], onDelete: SetNull)
 
   @@index([studentId, createdAt])
+  @@index([audioAssetId])
 }
 
 model AuditEvent {

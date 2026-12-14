@@ -116,6 +116,8 @@ type FeedbackRow = {
   source: string;
   content: string;
   status: string;
+  audioAssetId: string | null;
+  positionSec: number | null;
   createdAt: Date;
 };
 
@@ -164,6 +166,12 @@ export function createFakePrisma() {
   const empiricalEvents: EmpiricalEventRow[] = [];
   const feedback: FeedbackRow[] = [];
   const loginTokens: { id: string; userId: string; tokenHash: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }[] = [];
+
+  const feedbackAudioAssetView = (assetId: string | null) => {
+    if (!assetId) return null;
+    const asset = audioAssets.find((item) => item.id === assetId);
+    return asset ? { id: asset.id, format: asset.format, durationSec: asset.durationSec } : null;
+  };
 
   const assertSingleActiveTeacher = (studentId: string, exceptId: string) => {
     const clash = Object.values(relationships).some(
@@ -968,7 +976,7 @@ export function createFakePrisma() {
       create: async ({
         data,
       }: {
-        data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string; source?: string; interpretationId?: string };
+        data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string; source?: string; interpretationId?: string; audioAssetId?: string | null; positionSec?: number | null };
       }) => {
         const row: FeedbackRow = {
           id: crypto.randomUUID(),
@@ -978,10 +986,16 @@ export function createFakePrisma() {
           source: data.source ?? "TEACHER",
           content: data.content,
           status: data.status ?? "SHARED",
+          audioAssetId: data.audioAssetId ?? null,
+          positionSec: data.positionSec ?? null,
           createdAt: new Date(),
         };
         feedback.push(row);
-        return { ...row, interpretationId: data.interpretationId ?? null };
+        return {
+          ...row,
+          interpretationId: data.interpretationId ?? null,
+          audioAsset: feedbackAudioAssetView(row.audioAssetId),
+        };
       },
       findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string; status?: { in: string[] } }[] } }) => {
         const studentClause = where.OR.find((clause) => clause.studentId);
@@ -1002,6 +1016,7 @@ export function createFakePrisma() {
             createdBy: users[item.createdById]
               ? { id: item.createdById, displayName: users[item.createdById].displayName }
               : null,
+            audioAsset: feedbackAudioAssetView(item.audioAssetId),
           }));
       },
       findUnique: async ({ where }: { where: { id: string } }) => {
@@ -1017,13 +1032,21 @@ export function createFakePrisma() {
           createdBy: users[row.createdById]
             ? { id: row.createdById, displayName: users[row.createdById].displayName }
             : null,
+          audioAsset: feedbackAudioAssetView(row.audioAssetId),
         };
       },
-      update: async ({ where, data }: { where: { id: string }; data: { content?: string; status?: string } }) => {
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: { content?: string; status?: string; positionSec?: number | null };
+      }) => {
         const row = feedback.find((item) => item.id === where.id);
         if (!row) return null;
         if (data.content !== undefined) row.content = data.content;
         if (data.status !== undefined) row.status = data.status;
+        if (data.positionSec !== undefined) row.positionSec = data.positionSec;
         const assignment = row.assignmentId ? assignments.find((item) => item.id === row.assignmentId) : undefined;
         return {
           ...row,
@@ -1032,6 +1055,7 @@ export function createFakePrisma() {
           createdBy: users[row.createdById]
             ? { id: row.createdById, displayName: users[row.createdById].displayName }
             : null,
+          audioAsset: feedbackAudioAssetView(row.audioAssetId),
         };
       },
       delete: async ({ where }: { where: { id: string } }) => {

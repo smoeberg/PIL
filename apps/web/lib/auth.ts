@@ -76,9 +76,11 @@ export type Feedback = {
   content: string;
   status: "DRAFT" | "SHARED" | "ACKNOWLEDGED";
   source: "TEACHER" | "AI_SUGGESTION";
+  positionSec: number | null;
   createdAt: string;
   assignment: { id: string; title: string } | null;
   createdBy: { id: string; displayName: string | null } | null;
+  audioAsset: { id: string; format: string; durationSec: number | null } | null;
 };
 
 export type AudioAsset = {
@@ -352,10 +354,14 @@ export async function postPiece(input: { title: string; composer?: string }): Pr
   });
 }
 
-export async function postFeedback(assignmentId: string, content: string): Promise<Feedback> {
+export async function postFeedback(
+  assignmentId: string,
+  content: string,
+  input?: { audioAssetId?: string; positionSec?: number },
+): Promise<Feedback> {
   return apiFetch<Feedback>(`/assignments/${assignmentId}/feedback`, {
     method: "POST",
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, ...input }),
   });
 }
 
