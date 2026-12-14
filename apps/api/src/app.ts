@@ -1,6 +1,8 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import fastifyJwt from "@fastify/jwt";
+import rateLimit from "@fastify/rate-limit";
+import helmet from "@fastify/helmet";
 import { frameworkDescription, Prisma, PrismaClient } from "@pil/database";
 import { registerProgressionRoutes } from "./progression-routes.js";
 import { createPrismaProgressionRepository } from "./prisma-progression-repository.js";
@@ -386,6 +388,12 @@ export async function buildServer(options: BuildServerOptions = {}) {
     credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
   });
+  await app.register(helmet, { contentSecurityPolicy: false });
+  await app.register(rateLimit, {
+    global: true,
+    max: 300,
+    timeWindow: "1 minute",
+  });
   await app.register(fastifyJwt, { secret: jwtSecret });
 
   app.addHook("onClose", async () => {
@@ -406,7 +414,13 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   app.get("/health", async () => ({ status: "ok", service: "pil-api" }));
 
-  app.post("/auth/dev-login", { schema: devLoginSchema }, async (request, reply) => {
+  app.post(
+    "/auth/dev-login",
+    {
+      schema: devLoginSchema,
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    },
+    async (request, reply) => {
     if (!devLoginEnabled) {
       return reply.code(404).send({ error: "Dev login is disabled." });
     }

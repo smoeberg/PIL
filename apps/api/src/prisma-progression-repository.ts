@@ -69,6 +69,15 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
             where: { id: profile.id },
             data: { currentLevelId: target.id, targetLevelId: next?.id ?? target.id },
           });
+          await tx.auditEvent.create({
+            data: {
+              actorId: teacherId,
+              action: "progression.advance_level",
+              resource: "TeacherProgressDecision",
+              resourceId: created.id,
+              metadata: { studentId, fromLevelId: current.id, toLevelId: target.id },
+            },
+          });
           return created;
         }
 
@@ -126,6 +135,16 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
             update: { status: decision.approvedStatus },
           });
         }
+
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacherId,
+            action: `progression.${decision.decision.toLowerCase()}`,
+            resource: "TeacherProgressDecision",
+            resourceId: created.id,
+            metadata: { studentId, goalId: goal.id, assessmentId: decision.assessmentId ?? null },
+          },
+        });
 
         return created;
       });

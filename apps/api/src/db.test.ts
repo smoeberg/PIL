@@ -258,6 +258,18 @@ test("endpoints work against a real database", async (t) => {
   assert.equal(advancedProfile?.currentLevelId, levelTwoId);
   assert.equal(advancedProfile?.targetLevelId, levelThreeId);
 
+  const decisionAudits = await prisma.auditEvent.findMany({
+    where: { resource: "TeacherProgressDecision" },
+    orderBy: { occurredAt: "asc" },
+  });
+  assert.ok(
+    decisionAudits.some((event) => event.resourceId === approve.json().decision.id && event.action === "progression.approve_goal"),
+  );
+  assert.ok(
+    decisionAudits.some((event) => event.resourceId === advance.json().decision.id && event.action === "progression.advance_level"),
+  );
+  assert.ok(decisionAudits.every((event) => event.actorId === ids.teacher));
+
   const note = await app.inject({
     method: "POST",
     url: "/notes",

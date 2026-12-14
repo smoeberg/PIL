@@ -93,6 +93,22 @@ test("health and level endpoints are public", async () => {
   assert.equal(level.json().title, "Udvidelse");
   const invalid = await app.inject({ method: "GET", url: "/levels/9" });
   assert.equal(invalid.statusCode, 400);
+  assert.equal(health.headers["x-frame-options"], "SAMEORIGIN");
+  assert.equal(health.headers["x-powered-by"], undefined);
+  await app.close();
+});
+
+test("dev-login er rate limited", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  let last: Awaited<ReturnType<typeof app.inject>> | undefined;
+  for (let attempt = 0; attempt < 11; attempt += 1) {
+    last = await app.inject({
+      method: "POST",
+      url: "/auth/dev-login",
+      payload: { email: emails.teacher },
+    });
+  }
+  assert.equal(last?.statusCode, 429);
   await app.close();
 });
 
