@@ -3,7 +3,7 @@ process.env.JWT_SECRET = "test-jwt-secret";
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pianoLevelCatalog, PrismaClient } from "@pil/database";
+import { levelGoalsCatalog, pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
 import { createLocalSourceStorage } from "./source-storage.js";
 
@@ -179,14 +179,14 @@ test("endpoints work against a real database", async (t) => {
     create: { levelId: levelOneId, code: "SCALES_TECHNIQUE", title: "Skalaer & teknik", position: 1 },
   });
   const goal = await prisma.levelGoal.upsert({
-    where: { areaId_code: { areaId: area.id, code: "G_DUR_SKALA" } },
+    where: { areaId_code: { areaId: area.id, code: "DB_TEST_MAL" } },
     update: {},
     create: {
       areaId: area.id,
-      code: "G_DUR_SKALA",
+      code: "DB_TEST_MAL",
       title: "G-dur skala over to oktaver",
       description: "Jævn puls og ensartet klang i begge hænder.",
-      position: 1,
+      position: 900,
     },
   });
   const profile = await prisma.studentLevelProfile.upsert({
@@ -325,6 +325,10 @@ test("endpoints work against a real database", async (t) => {
   });
   assert.equal(studentFeedback.statusCode, 200);
   assert.ok(studentFeedback.json().some((item: { id: string }) => item.id === feedback.json().id));
+
+  await prisma.studentAreaProgress.deleteMany({ where: { profileId: profile.id, goalId: goal.id } });
+  await prisma.progressEvidence.deleteMany({ where: { goalId: goal.id } });
+  await prisma.levelGoal.delete({ where: { id: goal.id } });
 
   await app.close();
   await prisma.$disconnect();
@@ -562,6 +566,29 @@ test("piece creation and scoping work against a real database", async (t) => {
   await prisma.assignment.delete({ where: { id: assignment.json().id } });
   await prisma.piece.delete({ where: { id: pieceId } });
   await app.close();
+  await prisma.$disconnect();
+});
+
+test("seeded level goals cover the goal catalog against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  for (const [levelNumber, goals] of Object.entries(levelGoalsCatalog)) {
+    const levelId = levelIdForNumber(Number(levelNumber));
+    for (const seedGoal of goals) {
+      const area = await prisma.levelArea.findUnique({
+        where: { levelId_code: { levelId, code: seedGoal.area } },
+      });
+      assert.ok(area, `Manglende område ${seedGoal.area} på niveau ${levelNumber}`);
+      const goal = await prisma.levelGoal.findUnique({
+        where: { areaId_code: { areaId: area.id, code: seedGoal.code } },
+      });
+      assert.ok(goal, `Manglende seedet mål ${seedGoal.code} på niveau ${levelNumber}`);
+      assert.equal(goal.title, seedGoal.title);
+    }
+  }
   await prisma.$disconnect();
 });
 

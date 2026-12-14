@@ -1,4 +1,4 @@
-import { PrismaClient, pianoLevelCatalog } from "../src/index.js";
+import { levelGoalsCatalog, PrismaClient, pianoLevelCatalog } from "../src/index.js";
 
 const prisma = new PrismaClient();
 
@@ -55,6 +55,44 @@ async function seedLevels() {
       });
     }
   }
+}
+
+async function seedLevelGoals() {
+  let goalCount = 0;
+  for (const [levelNumber, goals] of Object.entries(levelGoalsCatalog)) {
+    const levelId = levelIdForNumber(Number(levelNumber));
+    const codes = goals.map((goal) => goal.code);
+    const areas = await prisma.levelArea.findMany({ where: { levelId } });
+    for (const area of areas) {
+      await prisma.studentAreaProgress.deleteMany({
+        where: { areaId: area.id, goal: { code: { notIn: codes } } },
+      });
+      await prisma.levelGoal.deleteMany({
+        where: { areaId: area.id, code: { notIn: codes } },
+      });
+    }
+    for (const [index, goal] of goals.entries()) {
+      const area = await prisma.levelArea.findUnique({
+        where: { levelId_code: { levelId, code: goal.area } },
+      });
+      if (!area) {
+        throw new Error(`Ukendt fagomraade i maalkataloget: niveau ${levelNumber}, ${goal.area}`);
+      }
+      await prisma.levelGoal.upsert({
+        where: { areaId_code: { areaId: area.id, code: goal.code } },
+        update: { title: goal.title, description: goal.description, position: index + 1 },
+        create: {
+          areaId: area.id,
+          code: goal.code,
+          title: goal.title,
+          description: goal.description,
+          position: index + 1,
+        },
+      });
+      goalCount += 1;
+    }
+  }
+  return goalCount;
 }
 
 async function seedDemoData() {
@@ -122,8 +160,9 @@ async function seedDemoData() {
 async function main() {
   try {
     await seedLevels();
+    const goalCount = await seedLevelGoals();
     await seedDemoData();
-    console.log("Seed gennemført: niveaukatalog og demo-data.");
+    console.log(`Seed gennemført: niveaukatalog, ${goalCount} læringsmål (selvformulerede) og demo-data.`);
   } catch (error) {
     console.error("Seed fejlede:", error);
     process.exitCode = 1;
