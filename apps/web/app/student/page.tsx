@@ -8,12 +8,16 @@ import {
   fetchAudioAssets,
   fetchFeedback,
   fetchNotes,
+  fetchPracticeSessions,
   fetchStudentProgression,
   getToken,
   postAnalysisJob,
   postAudioAsset,
   postNote,
   probeAudioDuration,
+  setStepProgress,
+  startPracticeSession,
+  updateSessionReflection,
   uploadAudioAssetFile,
   type AnalysisJob,
   type Assignment,
@@ -21,6 +25,7 @@ import {
   type Feedback,
   type Me,
   type Note,
+  type PracticeSession,
   type StudentProgression,
 } from "../../lib/auth";
 
@@ -42,16 +47,11 @@ const statusLabels: Record<string, string> = {
   ACHIEVED: "Gennemført",
 };
 
-const initialTasks=[
- {id:1,title:"G-dur skala",desc:"Spil med begge hænder. Lyt efter jævn puls og afslappede håndled.",area:"Skalaer & teknik",time:"5 min",done:false},
- {id:2,title:"Lille etude – takt 1–8",desc:"Øv højre hånd langsomt. Sæt tempoet op, når det føles sikkert.",area:"Etuder",time:"8 min",done:false},
- {id:3,title:"Menuet i G",desc:"Arbejd med frasering. Lyt til referenceeksemplet før du spiller.",area:"Repertoire",time:"10 min",done:true},
- {id:4,title:"Læs en ny melodi",desc:"Find tonearten, klap rytmen og spil melodien uden at stoppe.",area:"Bladspil",time:"5 min",done:false},
-];
 export default function StudentPage(){
- const [tasks,setTasks]=useState(initialTasks);
  const [showFeedback,setShowFeedback]=useState(false);
  const [myAssignments,setMyAssignments]=useState<Assignment[]|null>(null);
+ const [sessions,setSessions]=useState<PracticeSession[]>([]);
+ const [reflectionDrafts,setReflectionDrafts]=useState<Record<string,string>>({});
  const [apiNote,setApiNote]=useState<string|null>(null);
  const [me,setMe]=useState<Me|null>(null);
  const [progression,setProgression]=useState<StudentProgression|null|undefined>(undefined);
@@ -72,6 +72,7 @@ export default function StudentPage(){
  useEffect(()=>{
   if(!getToken())return;
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
+  fetchPracticeSessions().then(setSessions).catch(()=>{});
   apiFetch<Me>("/me").then(async (data)=>{
    setMe(data);
    await Promise.all([
@@ -146,8 +147,46 @@ export default function StudentPage(){
    setApiNote("Noten er gemt i databasen.");
   }catch{setApiNote("Kunne ikke gemme noten i API'et.");}
  }
- const done=useMemo(()=>tasks.filter(t=>t.done).length,[tasks]);
- const toggle=(id:number)=>setTasks(current=>current.map(t=>t.id===id?{...t,done:!t.done}:t));
+ function activeSessionFor(assignmentId:string){
+  return sessions.find(s=>s.assignmentId===assignmentId&&!s.endedAt);
+ }
+ async function refreshSessions(){
+  try{setSessions(await apiFetch<PracticeSession[]>("/practice-sessions"));}catch{setApiNote("Kunne ikke hente dine øvesessioner.");}
+ }
+ async function beginSession(assignmentId:string){
+  try{
+   await startPracticeSession(assignmentId);
+   await refreshSessions();
+   setApiNote("Øvesessionen er startet – sæt flueben, efterhånden som du gennemfører trinene.");
+  }catch{setApiNote("Kunne ikke starte øvesessionen.");}
+ }
+ async function toggleStep(assignmentId:string,stepId:string,completed:boolean){
+  const session=activeSessionFor(assignmentId);
+  if(!session)return;
+  try{
+   await setStepProgress(session.id,stepId,completed);
+   await refreshSessions();
+  }catch{setApiNote("Kunne ikke gemme trinnets status.");}
+ }
+ async function saveReflection(assignmentId:string){
+  const session=activeSessionFor(assignmentId);
+  const text=(reflectionDrafts[assignmentId]??"").trim();
+  if(!session||!text)return;
+  try{
+   await updateSessionReflection(session.id,text);
+   setReflectionDrafts(current=>({...current,[assignmentId]:""}));
+   await refreshSessions();
+   setApiNote("Din refleksion er gemt i databasen.");
+  }catch{setApiNote("Kunne ikke gemme refleksionen.");}
+ }
+ const planSteps=useMemo(()=>{
+  return (myAssignments??[]).flatMap(a=>{
+   const session=activeSessionFor(a.id);
+   if(!session)return [];
+   return a.steps.map(step=>({assignmentId:a.id,title:step.title,instruction:step.instruction,checked:session.progress.some(p=>p.stepId===step.id&&p.completed),stepId:step.id}));
+  });
+ },[myAssignments,sessions]);
+ const planDone=planSteps.filter(item=>item.checked).length;
  return <div className="app-shell">
   <aside className="sidebar"><Link href="/" className="side-brand">pil<span>.</span></Link><div className="side-label">MIT KLAVER</div><nav className="side-nav">
    <Link className="active" href="/student"><span className="nav-icon">⌂</span><span className="nav-text">Mit øverum</span></Link>
@@ -161,7 +200,29 @@ export default function StudentPage(){
     <div className="goal-list">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
    </section>}
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
-    {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=><div className="task-card" key={a.id}><div className="task-content"><div className="task-title">{a.title}</div>{a.instructions&&<div className="task-desc">{a.instructions}</div>}<div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div></div></div>)}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
+    {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
+     const session=activeSessionFor(a.id);
+     const lastSession=sessions.filter(s=>s.assignmentId===a.id).sort((x,y)=>Date.parse(y.startedAt)-Date.parse(x.startedAt))[0];
+     const completedCount=session?session.progress.filter(p=>p.completed).length:0;
+     return <div className="task-card" key={a.id}><div className="task-content">
+      <div className="task-title">{a.title}</div>
+      {a.instructions&&<div className="task-desc">{a.instructions}</div>}
+      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span><span className="task-time">{a.steps.length} trin</span></div>
+      <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
+       const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
+       return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
+      })}</div>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}>
+       {!session&&<button className="primary-small" onClick={()=>void beginSession(a.id)}>Start øvesession</button>}
+       {session&&<span className="mini-tag">Session i gang · {completedCount}/{a.steps.length} trin</span>}
+      </div>
+      {session&&<div style={{marginTop:10}}>
+       <textarea className="reflection" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
+       <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem refleksion</button></div>
+      </div>}
+      {!session&&lastSession?.reflection&&<p className="task-desc" style={{marginTop:8}}>Sidste refleksion: {lastSession.reflection}</p>}
+     </div></div>;
+    })}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
    </section>
    {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registrér dine øveoptagelser og lad Pils analyse kigge på dem.</p></div></div>
@@ -187,15 +248,15 @@ export default function StudentPage(){
     <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
    </section>}
    <section className="grid-4" style={{marginTop:16}}>
-    <div className="stat-card"><div className="stat-label">Dagens øveopgaver</div><div className="stat-value">{done}/{tasks.length}</div><div className="stat-foot">Gennemført</div></div>
+    <div className="stat-card"><div className="stat-label">Øvesessioner i gang</div><div className="stat-value">{sessions.filter(s=>!s.endedAt).length}</div><div className="stat-foot">Startet af dig</div></div>
     <div className="stat-card"><div className="stat-label">Denne uge</div><div className="stat-value">4</div><div className="stat-foot">Øvedage registreret</div></div>
     <div className="stat-card"><div className="stat-label">Dit fokus</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>Bladspil</div><div className="stat-foot">Næste lille skridt</div></div>
     <div className="stat-card"><div className="stat-label">Din lærer</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>Maria</div><div className="stat-foot">Sidste lektion: mandag</div></div>
    </section>
    <div className="practice-layout">
-    <section className="panel" id="opgaver"><div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{done}/{tasks.length}</div></div>
-     <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(done/tasks.length*100)+"%",background:"#527b58"}}/></div>
-     <div className="task-list">{tasks.map(t=><label className="task-card" key={t.id}><input className="task-check" type="checkbox" checked={t.done} onChange={()=>toggle(t.id)}/><div className="task-content"><div className="task-title" style={{textDecoration:t.done?"line-through":"none",color:t.done?"#89958c":"inherit"}}>{t.title}</div><div className="task-desc">{t.desc}</div><div className="task-meta"><span className="mini-tag">{t.area}</span><span className="task-time">{t.time}</span></div></div></label>)}</div>
+    <section className="panel" id="opgaver"><div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
+     <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%",background:"#527b58"}}/></div>
+     {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title" style={{textDecoration:item.checked?"line-through":"none",color:item.checked?"#89958c":"inherit"}}>{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start en øvesession på en lektie ovenfor, så dukker trinene op her.</p>}
     </section>
     <div>
      <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Dagens stykke</h2><p className="panel-hint">Menuet i G · Repertoire</p></div></div>

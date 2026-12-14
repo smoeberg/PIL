@@ -74,15 +74,6 @@ export type Feedback = {
   createdBy: { id: string; displayName: string | null } | null;
 };
 
-export type PracticeSession = {
-  id: string;
-  startedAt: string;
-  endedAt: string | null;
-  reflection: string | null;
-  assignmentId: string;
-  studentId: string;
-};
-
 export type AudioAsset = {
   id: string;
   kind: "REFERENCE" | "STUDENT_RECORDING";
@@ -217,6 +208,42 @@ export async function postTeacherDecision(studentId: string, input: TeacherDecis
 
 export async function fetchNotes(): Promise<Note[]> {
   return apiFetch<Note[]>("/notes");
+}
+
+export type PracticeSession = {
+  id: string;
+  assignmentId: string;
+  studentId: string;
+  startedAt: string;
+  endedAt: string | null;
+  reflection: string | null;
+  progress: { stepId: string; completed: boolean }[];
+  assignment: { steps: { id: string; position: number; title: string; instruction: string | null }[] };
+};
+
+export async function fetchPracticeSessions(): Promise<PracticeSession[]> {
+  return apiFetch<PracticeSession[]>("/practice-sessions");
+}
+
+export async function startPracticeSession(assignmentId: string): Promise<PracticeSession> {
+  return apiFetch<PracticeSession>("/practice-sessions", {
+    method: "POST",
+    body: JSON.stringify({ assignmentId }),
+  });
+}
+
+export async function setStepProgress(sessionId: string, stepId: string, completed: boolean): Promise<void> {
+  await apiFetch(`/practice-sessions/${sessionId}/progress`, {
+    method: "PUT",
+    body: JSON.stringify({ stepId, completed }),
+  });
+}
+
+export async function updateSessionReflection(sessionId: string, reflection: string): Promise<void> {
+  await apiFetch(`/practice-sessions/${sessionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ reflection }),
+  });
 }
 
 export async function postNote(content: string, assignmentId?: string): Promise<Note> {
