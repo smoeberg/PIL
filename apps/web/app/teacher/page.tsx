@@ -29,18 +29,11 @@ const audioKindLabels: Record<string, string> = {
   STUDENT_RECORDING: "Elevens optagelse",
 };
 
-type Student = { name: string; initials: string; level: number; target: number; area: string; progress: number; status: "I god udvikling" | "Kræver opmærksomhed" | "Stabil"; last: string };
-const initialStudents: Student[] = [
-  {name:"Alma Jensen",initials:"AJ",level:3,target:4,area:"Bladspil",progress:72,status:"I god udvikling",last:"I går"},
-  {name:"William Sørensen",initials:"WS",level:2,target:3,area:"Skalaer & teknik",progress:48,status:"Kræver opmærksomhed",last:"For 3 dage siden"},
-  {name:"Freja Nielsen",initials:"FN",level:5,target:6,area:"Repertoire",progress:84,status:"I god udvikling",last:"I dag"},
-  {name:"Noah Larsen",initials:"NL",level:1,target:2,area:"Koordination",progress:35,status:"Stabil",last:"I går"},
-];
-const filters = ["Alle", "I god udvikling", "Kræver opmærksomhed"];
+function initialsOf(name:string|null){
+  return (name??"").trim().split(/\s+/).map(part=>part[0]??"").join("").toUpperCase().slice(0,2)||"?";
+}
 
 export default function TeacherPage() {
-  const [filter,setFilter]=useState("Alle");
-  const [students]=useState(initialStudents);
   const [showLevels,setShowLevels]=useState(false);
   const [me,setMe]=useState<Me|null>(null);
   const [apiAssignments,setApiAssignments]=useState<Assignment[]|null>(null);
@@ -172,7 +165,6 @@ export default function TeacherPage() {
       setTitle("");setStepsText("");setApiNote("Lektien er gemt i databasen.");
     }catch{setApiNote("Kunne ikke oprette lektien i API'et.");}
   }
-  const visible=useMemo(()=>filter==="Alle"?students:students.filter(s=>s.status===filter),[filter,students]);
   const stats=useMemo(()=>{
     if(!me)return null;
     const now=new Date();
@@ -194,6 +186,28 @@ export default function TeacherPage() {
       standingStill,
     };
   },[me,progressions,sessions,apiAssignments]);
+  const focusAreas=useMemo(()=>{
+    if(!me)return [];
+    const counts=new Map<string,number>();
+    for(const link of me.teacherOf){
+      const area=progressions[link.student.id]?.areaProgress.find(item=>item.status==="IN_PROGRESS")?.area.title;
+      if(area)counts.set(area,(counts.get(area)??0)+1);
+    }
+    return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4);
+  },[me,progressions]);
+  const recentActivity=useMemo(()=>{
+    const studentNames=new Map((me?.teacherOf??[]).map(link=>[link.student.id,link.student.displayName??"Elev"]));
+    const assignmentTitles=new Map((apiAssignments??[]).map(a=>[a.id,a.title]));
+    return [...sessions]
+      .sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))
+      .slice(0,3)
+      .map(session=>({
+        key:session.id,
+        name:studentNames.get(session.studentId)??"En elev",
+        detail:assignmentTitles.get(session.assignmentId)??"Uden titel",
+        when:new Date(session.startedAt).toLocaleString("da-DK",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),
+      }));
+  },[me,sessions,apiAssignments]);
   return <div className="app-shell">
     <aside className="sidebar">
       <Link href="/" className="side-brand">pil<span>.</span></Link>
@@ -204,19 +218,18 @@ export default function TeacherPage() {
         <Link href="#lektier"><span className="nav-icon">▤</span><span className="nav-text">Lektier</span></Link>
         <Link href="#niveauer"><span className="nav-icon">↗</span><span className="nav-text">Niveauer</span></Link>
       </nav>
-      <div className="side-bottom">Lærerarbejdsplads<br/>Eksempelprofil · demo</div>
+      <div className="side-bottom">Lærerarbejdsplads<br/>{me?.user.email??"Ikke logget ind"}</div>
     </aside>
     <main className="main-area">
-      <header className="page-head"><div><span className="demo-note">DEMO · EKSEMPELDATA</span><h1>Godmorgen, Maria</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions"><button className="icon-button" aria-label="Notifikationer">♧</button><div className="avatar">ML</div></div></header>
+      <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<div className="avatar">{initialsOf(me.user.displayName)}</div>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       <section className="grid-4">
-        <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:12}</div><div className="stat-foot">{stats?"Aktive undervisningsrelationer":"På tværs af niveau 1–6"}</div></div>
-        <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:18}</div><div className="stat-foot">{stats?"Oprettet i databasen":"Fordelt på 12 elever"}</div></div>
-        <div className="stat-card"><div className="stat-label">Øvesessioner denne uge</div><div className="stat-value">{stats?stats.sessionsThisWeek:34}</div><div className="stat-foot positive">{stats?"Siden mandag morgen":"↑ 6 fra sidste uge"}</div></div>
-        <div className="stat-card"><div className="stat-label">Kræver opmærksomhed</div><div className="stat-value">{stats?stats.standingStill:2}</div><div className="stat-foot">{stats?"Uden ny godkendt progression i 14 dage":"Elever med mål, der står stille"}</div></div>
+        <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:"–"}</div><div className="stat-foot">Aktive undervisningsrelationer</div></div>
+        <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:"–"}</div><div className="stat-foot">Oprettet i databasen</div></div>
+        <div className="stat-card"><div className="stat-label">Øvesessioner denne uge</div><div className="stat-value">{stats?stats.sessionsThisWeek:"–"}</div><div className="stat-foot">Siden mandag morgen</div></div>
+        <div className="stat-card"><div className="stat-label">Kræver opmærksomhed</div><div className="stat-value">{stats?stats.standingStill:"–"}</div><div className="stat-foot">Uden ny godkendt progression i 14 dage</div></div>
       </section>
       <section className="panel" id="elever">
         <div className="panel-head"><div><h2 className="panel-title">Dine elever</h2><p className="panel-hint">Aktuelt niveau, målniveau og vigtigste fokusområde.</p></div><button className="primary-small" onClick={()=>document.getElementById("lektier-api")?.scrollIntoView({behavior:"smooth",block:"start"})}>＋ Ny lektie</button></div>
-        <div className="filter-row">{filters.map(f=><button key={f} className={filter===f?"filter-chip selected":"filter-chip"} onClick={()=>setFilter(f)}>{f}</button>)}</div>
         {me?<div className="student-list">{me.teacherOf.map(link=>{
           const progression=progressions[link.student.id];
           const name=link.student.displayName??"Elev";
@@ -230,12 +243,7 @@ export default function TeacherPage() {
             <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:pct+"%"}}/></div></div>
             <div className="status-text"><span className="status-dot"/>{progression?"Progression i gang":"Venter på opstart"}</div>
           </div>;
-        })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu.</div>}</div>:<div className="student-list">{visible.map(s=><div className="student-row" key={s.name}>
-          <div className="student-info"><div className="student-avatar">{s.initials}</div><div><div className="student-name">{s.name}</div><div className="student-meta">Senest øvet: {s.last}</div></div></div>
-          <div><span className="level-tag">Niveau {s.level} → {s.target}</span></div>
-          <div className="progress-cell"><div className="progress-caption"><span>{s.area}</span><span>{s.progress}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:s.progress+"%"}}/></div></div>
-          <div className="status-text"><span className="status-dot"/>{s.status}</div>
-        </div>)}{visible.length===0&&<div className="empty-state">Ingen elever i denne kategori.</div>}</div>}
+        })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
       </section>
       <section className="panel" id="lektier-api">
         <div className="panel-head"><div><h2 className="panel-title">Lektier fra databasen</h2><p className="panel-hint">{me?"Dine lektier, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
@@ -332,13 +340,9 @@ export default function TeacherPage() {
 
       <div className="two-col">
         <section className="panel" id="niveauer"><div className="panel-head"><div><h2 className="panel-title">Fokus denne uge</h2><p className="panel-hint">Områder, hvor eleverne arbejder mod næste niveau.</p></div><button className="text-link" onClick={()=>setShowLevels(v=>!v)}>{showLevels?"Skjul niveauer":"Se niveauer ↗"}</button></div><div className="goal-list">
-          {[["Skalaer & teknik","7 elever"],["Repertoire","6 elever"],["Bladspil","4 elever"],["Hørelære & teori","3 elever"]].map(([a,b])=><div className="goal-item" key={a}><span>{a}</span><span>{b}</span></div>)}
+          {focusAreas.length>0?focusAreas.map(([area,count])=><div className="goal-item" key={area}><span>{area}</span><span>{count} {count===1?"elev":"elever"}</span></div>):<p className="task-desc">Ingen elever har mål i gang endnu.</p>}
         </div>{showLevels&&<LevelsOverview/>}</section>
-        <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Seneste aktivitet</h2><p className="panel-hint">Fra elevens øverum.</p></div></div><div className="activity-list">
-          <div className="activity-item"><div className="activity-mark">♪</div><div className="activity-copy"><strong>Freja har øvet sit repertoire</strong><small>12 min. · I dag kl. 08.42</small></div></div>
-          <div className="activity-item"><div className="activity-mark">✓</div><div className="activity-copy"><strong>Alma har gennemført en øveopgave</strong><small>Skalaer · I går kl. 17.15</small></div></div>
-          <div className="activity-item"><div className="activity-mark">✎</div><div className="activity-copy"><strong>William har skrevet en refleksion</strong><small>Etude · I går kl. 16.30</small></div></div>
-        </div></section>
+        <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Seneste aktivitet</h2><p className="panel-hint">Fra elevens øverum.</p></div></div><div className="activity-list">{recentActivity.length>0?recentActivity.map(item=><div className="activity-item" key={item.key}><div className="activity-mark">♪</div><div className="activity-copy"><strong>{item.name} har startet en øvesession</strong><small>{item.detail} · {item.when}</small></div></div>):<div className="empty-state">Ingen øvesessioner endnu.</div>}</div></section>
       </div>
     </main>
   </div>;
