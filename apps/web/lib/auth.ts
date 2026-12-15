@@ -105,6 +105,50 @@ export type AudioAsset = {
   pieceVersion: { id: string; version: number; piece: { id: string; title: string } } | null;
 };
 
+export type TeacherAnalysisObservation = {
+  id: string;
+  kind: string;
+  anchor: unknown;
+  confidence: number | null;
+  payload: unknown;
+  createdAt: string;
+};
+
+export type TeacherAnalysisInterpretation = {
+  id: string;
+  suggestion: string;
+  adjustedSuggestion: string | null;
+  status: "SUGGESTED" | "ACCEPTED" | "ADJUSTED" | "REJECTED";
+  confidence: number | null;
+  modelVersion: string | null;
+  promptVersion: string | null;
+  createdAt: string;
+  observations: TeacherAnalysisObservation[];
+};
+
+export type TeacherAnalysisJob = {
+  id: string;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  engineName: string | null;
+  engineVersion: string | null;
+  createdAt: string;
+  audioAsset: {
+    id: string;
+    kind: "STUDENT_RECORDING";
+    assignmentId: string | null;
+    format: string;
+    durationSec: number | null;
+    createdAt: string;
+    assignment: {
+      id: string;
+      title: string;
+      relationship: { student: { id: string; displayName: string | null } | null } | null;
+    } | null;
+  };
+  observations: TeacherAnalysisObservation[];
+  interpretations: TeacherAnalysisInterpretation[];
+};
+
 export type AnalysisJob = {
   id: string;
   audioAssetId: string;
@@ -394,6 +438,21 @@ export async function postFeedback(
   return apiFetch<Feedback>(`/assignments/${assignmentId}/feedback`, {
     method: "POST",
     body: JSON.stringify({ content, ...input }),
+  });
+}
+
+export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {
+  return apiFetch<TeacherAnalysisJob[]>("/teacher/analysis-jobs");
+}
+
+export async function decideTeacherInterpretation(
+  jobId: string,
+  interpretationId: string,
+  input: { status: "ACCEPTED" | "ADJUSTED" | "REJECTED"; adjustedText?: string },
+): Promise<void> {
+  await apiFetch(`/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`, {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }
 
