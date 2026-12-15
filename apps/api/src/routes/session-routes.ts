@@ -181,7 +181,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         shareTargetId = null;
       }
 
-      return prisma.practiceSession.update({
+      const updated = await prisma.practiceSession.update({
         where: { id: request.params.id },
         data: {
           endedAt: body.endedAt ? new Date(body.endedAt) : undefined,
@@ -189,6 +189,8 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
           ...(shareTargetId !== undefined ? { reflectionSharedWithRelationshipId: shareTargetId } : {}),
         },
       });
+      const { reflectionSharedWithRelationshipId: _shareTarget, ...safeUpdated } = updated;
+      return safeUpdated;
     },
   );
 
