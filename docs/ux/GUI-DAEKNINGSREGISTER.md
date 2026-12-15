@@ -70,7 +70,6 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
 | STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
-| STU-17 | Deling af øverefleksioner | Findes – TCH-11 | Refleksioner er private som standard; eleven kan dele med den aktuelle undervisningsrelation og tilbagekalde delingen. API-redaktion og lærerskift skal være dækket af tests. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
 | STU-18 | Samlet læringshistorik | Delvist – PR #136; CI/browsertest afventer | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Historikken viser seneste 40 hændelser; browseraccepttest afventer. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
@@ -104,7 +103,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | TCH-08 | Afslutte relation | Findes | Afslutning er bekræftet, auditeret og afskærer fremtidig adgang efter reglerne. |
 | TCH-09 | Adgang til elevhistorik | Delvist | Lærer kan anmode om adgang; status og begrænsninger er tydelige indtil elevens godkendelse. |
 | TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
-| TCH-11 | Elevens refleksioner | Mangler | Eleven kan vælge at dele relevante refleksioner; lærerens visning respekterer privatlivsindstillinger. |
+| TCH-11 | Elevens refleksioner | Delvist – implementeret i kode, CI/browseraccepttest afventer | Refleksioner er private som standard; eleven kan dele en refleksion med sin aktuelle undervisningsrelation og tilbagekalde delingen. Delte historiske refleksioner vises uden at åbne adgang til resten af den gamle session. |
 | TCH-12 | Lærerens private undervisningsnoter | Delvist – PR under review | Læreren kan oprette, læse, redigere og slette egne noter på den aktive elevprofil. API kontrollerer lærerrolle, aktiv relation og noteophav; noter er adskilt fra elevens noter og historik. Browseraccepttest, retentionpolitik og audit-review mangler. |
 | TCH-13 | Undervisningsjournal | Mangler | Lærer kan dokumentere lektioner, observationer, aftaler og næste skridt. |
 | TCH-14 | Kalender og planlægning | Mangler | Lærer kan planlægge lektioner, se kommende aftaler og håndtere ændringer. |
