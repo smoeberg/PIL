@@ -1,0 +1,142 @@
+import type { FastifyInstance } from "fastify";
+import type { PrismaClient } from "@pil/database";
+import type { Mailer } from "../mailer.js";
+import { encryptSmtpPassword, verifyConfiguredMailServer } from "../email-service.js";
+
+const configSchema = {
+  body: {
+    type: "object",
+    required: ["host", "port", "fromEmail", "fromName"],
+    additionalProperties: false,
+    properties: {
+      host: { type: "string", minLength: 1, maxLength: 255 },
+      port: { type: "integer", minimum: 1, maximum: 65535 },
+      secure: { type: "boolean" },
+      username: { type: ["string", "null"], maxLength: 255 },
+      password: { type: "string", maxLength: 1000 },
+      fromEmail: { type: "string", format: "email", maxLength: 255 },
+      fromName: { type: "string", minLength: 1, maxLength: 255 },
+      enabled: { type: "boolean" },
+    },
+  },
+} as const;
+
+export function registerAdminMailRoutes(
+  app: FastifyInstance,
+  deps: { prisma: PrismaClient; mailer: Mailer },
+) {
+  const { prisma, mailer } = deps;
+
+  const requirePilAdmin = async (request: Parameters<typeof app.authenticate>[0], reply: Parameters<typeof app.authenticate>[1]) => {
+    const user = await prisma.user.findUnique({
+      where: { id: request.user.sub },
+      select: { role: true, email: true },
+    });
+    if (user?.role !== "PIL_ADMIN") {
+      await reply.code(403).send({ error: "Kun PIL-administratorer har adgang til mailadministration." });
+      return null;
+    }
+    return user;
+  };
+
+  app.get("/admin/mail", { preHandler: [app.authenticate] }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    const [config, templates] = await Promise.all([
+      prisma.mailServerConfig.findUnique({ where: { id: "global" } }),
+      prisma.emailTemplate.findMany({
+        orderBy: [{ key: "asc" }, { locale: "asc" }],
+        select: { id: true, key: true, locale: true, subject: true, textBody: true, htmlBody: true, version: true, updatedAt: true },
+      }),
+    ]);
+    return {
+      config: config ? {
+        host: config.host, port: config.port, secure: config.secure,
+        username: config.username, passwordConfigured: Boolean(config.encryptedPassword),
+        fromEmail: config.fromEmail, fromName: config.fromName, enabled: config.enabled,
+        updatedAt: config.updatedAt,
+      } : null,
+      templates,
+    };
+  });
+
+  app.put("/admin/mail/config", {
+    preHandler: [app.authenticate],
+    schema: configSchema,
+  }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    const body = request.body as {
+      host: string; port: number; secure?: boolean; username?: string | null;
+      password?: string; fromEmail: string; fromName: string; enabled?: boolean;
+    };
+    let encryptedPassword: string | undefined;
+    if (body.password) {
+      try {
+        encryptedPassword = encryptSmtpPassword(body.password);
+      } catch {
+        return reply.code(503).send({ error: "SMTP-krypteringsnøglen er ikke korrekt konfigureret." });
+      }
+    }
+    const saved = await prisma.mailServerConfig.upsert({
+      where: { id: "global" },
+      create: {
+        id: "global", host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
+        username: body.username?.trim() || null, encryptedPassword: encryptedPassword ?? null,
+        fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
+      },
+      update: {
+        host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
+        username: body.username?.trim() || null,
+        ...(encryptedPassword ? { encryptedPassword } : {}),
+        fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
+      },
+    });
+    await prisma.auditEvent.create({
+      data: {
+        actorId: request.user.sub, action: "admin.mail.config.updated",
+        resource: "MailServerConfig", resourceId: "global",
+        metadata: { host: saved.host, port: saved.port, enabled: saved.enabled, passwordChanged: Boolean(encryptedPassword) },
+      },
+    });
+    return {
+      host: saved.host, port: saved.port, secure: saved.secure, username: saved.username,
+      passwordConfigured: Boolean(saved.encryptedPassword), fromEmail: saved.fromEmail,
+      fromName: saved.fromName, enabled: saved.enabled, updatedAt: saved.updatedAt,
+    };
+  });
+
+  app.post("/admin/mail/verify", { preHandler: [app.authenticate] }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    try {
+      await verifyConfiguredMailServer(prisma);
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "admin.mail.server.verified", resource: "MailServerConfig", resourceId: "global" },
+      });
+      return { status: "verified" };
+    } catch {
+      return reply.code(400).send({ error: "Forbindelsen til mailserveren kunne ikke verificeres. Kontrollér indstillingerne." });
+    }
+  });
+
+  app.post("/admin/mail/test", { preHandler: [app.authenticate] }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    if (!admin.email) return reply.code(400).send({ error: "Administratorens konto mangler en e-mailadresse." });
+    try {
+      const accepted = await mailer.sendMail({
+        to: admin.email,
+        subject: "Testmail fra PIL",
+        text: "Dette er en testmail fra PIL's mailadministration. Mailserveren har accepteret meddelelsen.",
+      });
+      if (!accepted) return reply.code(503).send({ error: "Mailserveren er ikke aktiveret eller konfigureret." });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "admin.mail.test.sent", resource: "MailServerConfig", resourceId: "global" },
+      });
+      return { status: "accepted", recipient: admin.email };
+    } catch {
+      return reply.code(502).send({ error: "Testmailen kunne ikke sendes." });
+    }
+  });
+}
