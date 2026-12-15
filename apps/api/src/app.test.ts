@@ -58,7 +58,9 @@ function setupFake() {
   state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher, role: "TEACHER" };
   state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student, role: "STUDENT" };
   state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider, role: "STUDENT" };
-  state.users[ids.organizationAdmin] = { id: ids.organizationAdmin, displayName: "Organisationsadmin", email: emails.organizationAdmin, role: "ORGANIZATION_ADMIN" };\n  state.users[ids.invitedStudent] = { id: ids.invitedStudent, displayName: "Inviteret elev", email: "invited@example.test", role: "STUDENT" };\n  state.users[ids.unassignedAdmin] = { id: ids.unassignedAdmin, displayName: "Uden organisation", email: emails.unassignedAdmin, role: "ORGANIZATION_ADMIN" };
+  state.users[ids.organizationAdmin] = { id: ids.organizationAdmin, displayName: "Organisationsadmin", email: emails.organizationAdmin, role: "ORGANIZATION_ADMIN" };
+  state.users[ids.invitedStudent] = { id: ids.invitedStudent, displayName: "Inviteret elev", email: "invited@example.test", role: "STUDENT" };
+  state.users[ids.unassignedAdmin] = { id: ids.unassignedAdmin, displayName: "Uden organisation", email: emails.unassignedAdmin, role: "ORGANIZATION_ADMIN" };
   state.relationships[ids.relationship] = {
     id: ids.relationship,
     status: "ACTIVE",
