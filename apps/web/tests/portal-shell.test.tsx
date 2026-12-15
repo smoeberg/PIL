@@ -1,0 +1,41 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import PortalShell from "../components/portal-shell";
+
+afterEach(cleanup);
+
+describe("PortalShell", () => {
+  it("renders a labelled navigation with an explicit current page", () => {
+    render(
+      <PortalShell
+        sectionLabel="UNDERVISNING"
+        userLabel="teacher@example.test"
+        navigation={[
+          { href: "/teacher", label: "Overblik", icon: "⌂", active: true },
+          { href: "#elever", label: "Mine elever", icon: "♙" },
+        ]}
+      >
+        <main>Arbejdsområde</main>
+      </PortalShell>,
+    );
+
+    expect(screen.getByRole("navigation", { name: "UNDERVISNING" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Overblik" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Mine elever" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByText("teacher@example.test")).toBeTruthy();
+    expect(screen.getByRole("main").textContent).toContain("Arbejdsområde");
+  });
+
+  it("keeps all supplied navigation items available to keyboard and assistive technology", () => {
+    render(
+      <PortalShell
+        sectionLabel="ELEV"
+        navigation={[{ href: "#opgaver", label: "Mine opgaver", icon: "♫" }]}
+      >
+        <main>Elevområde</main>
+      </PortalShell>,
+    );
+
+    expect(screen.getByRole("link", { name: "Mine opgaver" })).toBeTruthy();
+  });
+});
