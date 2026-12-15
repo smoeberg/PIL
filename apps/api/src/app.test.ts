@@ -41,6 +41,8 @@ const ids = {
   organization: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   otherOrganization: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   pendingRelationship: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  invitedStudent: "abababab-abab-4aba-8aba-abababababab",
+  unassignedAdmin: "acacacac-acac-4aca-8aca-acacacacacac",
 };
 
 const emails = {
@@ -48,6 +50,7 @@ const emails = {
   student: "alma@example.test",
   outsider: "outsider@example.test",
   organizationAdmin: "admin@example.test",
+  unassignedAdmin: "unassigned-admin@example.test",
 };
 
 function setupFake() {
@@ -55,7 +58,7 @@ function setupFake() {
   state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher, role: "TEACHER" };
   state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student, role: "STUDENT" };
   state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider, role: "STUDENT" };
-  state.users[ids.organizationAdmin] = { id: ids.organizationAdmin, displayName: "Organisationsadmin", email: emails.organizationAdmin, role: "ORGANIZATION_ADMIN" };
+  state.users[ids.organizationAdmin] = { id: ids.organizationAdmin, displayName: "Organisationsadmin", email: emails.organizationAdmin, role: "ORGANIZATION_ADMIN" };\n  state.users[ids.invitedStudent] = { id: ids.invitedStudent, displayName: "Inviteret elev", email: "invited@example.test", role: "STUDENT" };\n  state.users[ids.unassignedAdmin] = { id: ids.unassignedAdmin, displayName: "Uden organisation", email: emails.unassignedAdmin, role: "ORGANIZATION_ADMIN" };
   state.relationships[ids.relationship] = {
     id: ids.relationship,
     status: "ACTIVE",
@@ -3401,7 +3404,7 @@ test("organization administration is scoped to active memberships and exposes no
   );
   state.relationships[ids.relationship].organizationId = ids.organization;
   state.relationships[ids.pendingRelationship] = {
-    id: ids.pendingRelationship, status: "PENDING", teacherId: ids.teacher, studentId: ids.outsider,
+    id: ids.pendingRelationship, status: "PENDING", teacherId: ids.teacher, studentId: ids.invitedStudent,
     organizationId: ids.organization, startsAt: null, endsAt: null,
     invitationEmailStatus: "QUEUED", invitationEmailAttempts: 0,
     invitationEmailLastError: null, invitationEmailSentAt: null,
@@ -3418,12 +3421,20 @@ test("organization administration is scoped to active memberships and exposes no
   });
   assert.equal(teacherRead.statusCode, 403);
 
-  const unassignedAdminToken = await login(app, emails.outsider);
+  const unassignedAdminToken = await login(app, emails.unassignedAdmin);
   const unassignedAdminRead = await app.inject({
     method: "GET", url: "/organization-admin/overview",
     headers: { authorization: `Bearer ${unassignedAdminToken}` },
   });
   assert.equal(unassignedAdminRead.statusCode, 403);
+
+  const otherOrgAdminToken = await login(app, emails.outsider);
+  const otherOrgResponse = await app.inject({
+    method: "GET", url: "/organization-admin/overview",
+    headers: { authorization: `Bearer ${otherOrgAdminToken}` },
+  });
+  assert.equal(otherOrgResponse.statusCode, 200);
+  assert.deepEqual(otherOrgResponse.json().organizations.map((item: { id: string }) => item.id), [ids.otherOrganization]);
 
   const adminToken = await login(app, emails.organizationAdmin);
   const response = await app.inject({
