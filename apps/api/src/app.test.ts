@@ -1515,14 +1515,21 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(queue.json()[0].id, jobId);
   assert.ok(!JSON.stringify(queue.json()).includes("storageKey"));
 
-  const running = await app.inject({
-    method: "PATCH",
-    url: `/bridge/analysis-jobs/${jobId}/status`,
+  const claim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
     headers: bridgeHeaders,
-    payload: { status: "RUNNING" },
   });
-  assert.equal(running.statusCode, 200);
-  assert.equal(running.json().status, "RUNNING");
+  assert.equal(claim.statusCode, 200);
+  assert.equal(claim.json().status, "RUNNING");
+
+  const audioForWorker = await app.inject({
+    method: "GET",
+    url: `/bridge/analysis-jobs/${jobId}/audio`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(audioForWorker.statusCode, 404);
+  assert.ok(audioForWorker.json().error.includes("No file"));
 
   const observations = await app.inject({
     method: "POST",
@@ -1571,10 +1578,9 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(completed.statusCode, 200);
   const afterTerminal = await app.inject({
-    method: "PATCH",
-    url: `/bridge/analysis-jobs/${jobId}/status`,
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
     headers: bridgeHeaders,
-    payload: { status: "RUNNING" },
   });
   assert.equal(afterTerminal.statusCode, 409);
   const observationsAfterTerminal = await app.inject({
@@ -1649,6 +1655,122 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     payload: { content: "Pas ikke", interpretationId: "99999999-9999-4999-8999-999999999997" },
   });
   assert.equal(wrongInterpretationFeedback.statusCode, 400);
+
+  await app.close();
+});
+
+test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", async () => {
+  const { storage } = memoryStorage();
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Worker-lyd" },
+  });
+  const assignmentId = created.json().id as string;
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 45, sharingScope: "TEACHER" },
+  });
+  const assetId = recording.json().id as string;
+
+  const audioBytes = Buffer.from("wav-lyd-til-muse-worker");
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: audioBytes,
+  });
+  assert.equal(upload.statusCode, 200);
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  assert.equal(job.statusCode, 202);
+  const jobId = job.json().id as string;
+
+  const withoutKey = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/audio` });
+  assert.equal(withoutKey.statusCode, 401);
+
+  const wrongKey = await app.inject({
+    method: "GET",
+    url: `/bridge/analysis-jobs/${jobId}/audio`,
+    headers: { "x-api-key": "forkert" },
+  });
+  assert.equal(wrongKey.statusCode, 401);
+
+  const download = await app.inject({
+    method: "GET",
+    url: `/bridge/analysis-jobs/${jobId}/audio`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(download.statusCode, 200);
+  assert.equal(download.headers["content-type"], "audio/webm");
+  assert.equal(Buffer.compare(download.rawPayload, audioBytes), 0);
+
+  const premature = await app.inject({
+    method: "PATCH",
+    url: `/bridge/analysis-jobs/${jobId}/status`,
+    headers: bridgeHeaders,
+    payload: { status: "COMPLETED" },
+  });
+  assert.equal(premature.statusCode, 409);
+
+  const firstClaim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(firstClaim.statusCode, 200);
+  assert.equal(firstClaim.json().status, "RUNNING");
+
+  const secondClaim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(secondClaim.statusCode, 409);
+
+  const failureWithoutReason = await app.inject({
+    method: "PATCH",
+    url: `/bridge/analysis-jobs/${jobId}/status`,
+    headers: bridgeHeaders,
+    payload: { status: "FAILED" },
+  });
+  assert.equal(failureWithoutReason.statusCode, 400);
+
+  const failure = await app.inject({
+    method: "PATCH",
+    url: `/bridge/analysis-jobs/${jobId}/status`,
+    headers: bridgeHeaders,
+    payload: { status: "FAILED", error: "Muse kunne ikke afkode optagelsen." },
+  });
+  assert.equal(failure.statusCode, 200);
+  assert.equal(failure.json().status, "FAILED");
+  assert.equal(failure.json().error, "Muse kunne ikke afkode optagelsen.");
+
+  const claimAfterFailure = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(claimAfterFailure.statusCode, 409);
+
+  const actions = state.auditEvents.map((event) => event.action);
+  assert.ok(actions.includes("audio_asset.worker_downloaded"));
+  assert.ok(actions.includes("analysis_job.claimed"));
+  assert.ok(actions.includes("analysis_job.failed"));
 
   await app.close();
 });
