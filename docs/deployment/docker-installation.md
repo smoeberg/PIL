@@ -59,8 +59,6 @@ docker compose ps
 
 API-containeren kører Prisma-migrationer før serveren starter. De øvrige services venter på API'ets readiness-check; analyse-workeren venter desuden på begge runtime-services.
 
-Analyse-worker, retention-worker og begge mail-workers eksponerer en intern `/healthz`-endpoint på port 8080. Docker Compose bruger endpointet til at opdage processer, der er stoppet eller ikke længere gennemfører deres polling-/arbejdscyklus. Porten er kun intern i Compose-netværket og publiceres ikke på værten. Mail-workerens healthcheck bekræfter, at den kan gennemføre outbox-polling; det er ikke en garanti for, at SMTP har accepteret alle mails. Kontroller derfor stadig outbox-status og workerlogs ved mailproblemer.
-
 Kontrollér:
 
 ```bash
@@ -101,16 +99,27 @@ docker compose ps
 
 Slet ikke volumes ved normal opdatering. `docker compose down -v` sletter persistente data og må ikke bruges som almindelig stop-/deploy-kommando.
 
-Backup skal omfatte begge persistente volumes:
+Backup skal omfatte både PostgreSQL og det private filvolume. Brug de medfølgende scripts fra repository-roden:
 
-- PostgreSQL-volumet `pil-postgres-data`.
-- Filvolumet `pil-filer`, som indeholder private elevoptagelser og nodefiler.
+```bash
+bash scripts/backup-compose.sh
+```
 
-Tag databasebackup med `pg_dump`, og tag en separat konsistent backup af filvolumet. Test også, at backup kan gendannes. Opbevar `.env` og især krypteringsnøgler sikkert og separat fra serveren.
+Backup-scriptet stopper først API, web, analyse-worker, retention-worker og mail-workers, hvis de kører. Dermed tages databasebackup og filarkiv fra en quiescent applikationstilstand. Det tager en custom-format `pg_dump`, arkiverer `/data` fra det eksisterende `pil-filer`-volume, skriver SHA-256-checksummer og genstarter kun de services, der var kørende før backup. Backupmappen får begrænsede filrettigheder. Opbevar den krypteret og uden for serveren.
+
+En backup er først accepteret, når den er gendannet i et isoleret miljø:
+
+```bash
+bash scripts/test-compose-restore.sh ./backups/ÅÅÅÅMMDDTHHMMSSZ
+```
+
+Restore-testen verificerer checksums, gendanner databasen i en midlertidig PostgreSQL-container og gendanner filarkivet i et midlertidigt Docker-volume. Den kontrollerer, at databasen indeholder tabeller, og at filantallet stemmer med arkivet. Den ændrer ikke PILs produktionsdatabase eller volumes. Slet ikke testbackup'en, før testen er bestået.
+
+Opbevar `.env` og især krypteringsnøgler sikkert og separat fra serveren. En database- og filbackup uden de tilhørende krypteringsnøgler er ikke en komplet gendannelsesmulighed.
 
 ## 6. Testplan for installationsdagen
 
-- [ ] Alle services er startet og bliver `healthy`; Compose healthchecks dækker PostgreSQL, API, web, Muse/Transkun, PM2S, analyse-worker, retention-worker og begge mail-workers.
+- [ ] Alle services er startet og bliver `healthy`, hvor healthchecks findes.
 - [ ] API `/health` og `/ready` svarer.
 - [ ] Webappen kan åbnes via HTTPS-domænet.
 - [ ] Login/magic link virker med SMTP.
