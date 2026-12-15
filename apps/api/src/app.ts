@@ -21,6 +21,7 @@ import { registerSessionRoutes } from "./routes/session-routes.js";
 import { registerNoteRoutes } from "./routes/note-routes.js";
 import { registerAudioRoutes } from "./routes/audio-routes.js";
 import { registerAccessGrantRoutes } from "./routes/access-grant-routes.js";
+import { registerScoreLayerRoutes } from "./routes/score-layer-routes.js";
 import { createMailerFromEnv, type Mailer } from "./mailer.js";
 
 function createDefaultStorage(directoryEnv: string, fallbackDirectory: string): SourceStorage {
@@ -154,6 +155,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerNoteRoutes(app, { prisma });
   registerAudioRoutes(app, { prisma, audioStorage, audioRetentionDays });
   registerAccessGrantRoutes(app, { prisma });
+  registerScoreLayerRoutes(app, { prisma });
 
   registerMuseBridgeRoutes(app, {
     prisma,

@@ -190,6 +190,21 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
 
       const assignment = await prisma.assignment.create({
         data: {
+          scoreLayers: {
+            create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
+              kind,
+              basePieceVersionId: body.pieceVersionId,
+              currentRevision: 1,
+              createdById: request.user.sub,
+              revisions: {
+                create: {
+                  revision: 1,
+                  content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                  createdById: request.user.sub,
+                },
+              },
+            })),
+          },
           relationshipId: body.relationshipId,
           pieceVersionId: body.pieceVersionId,
           levelGoalId: body.levelGoalId,

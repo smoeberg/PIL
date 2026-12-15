@@ -691,6 +691,57 @@ test("only the relationship's teacher can create assignments", async () => {
   await app.close();
 });
 
+test("assignments initialize immutable base-linked teacher and student score layers", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Lagtest" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const teacherView = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}/score-layers`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherView.statusCode, 200);
+  const result = teacherView.json();
+  assert.equal(result.basePieceVersionId, ids.pieceVersion);
+  assert.deepEqual(result.layers.map((layer: { kind: string }) => layer.kind).sort(), ["STUDENT", "TEACHER"]);
+  for (const layer of result.layers as { basePieceVersionId: string; currentRevision: number; revisions: { revision: number; content: unknown }[] }[]) {
+    assert.equal(layer.basePieceVersionId, ids.pieceVersion);
+    assert.equal(layer.currentRevision, 1);
+    assert.equal(layer.revisions.length, 1);
+    assert.equal(layer.revisions[0].revision, 1);
+    assert.deepEqual(layer.revisions[0].content, { schema: "pil.score-layer-content", version: 1, entries: [] });
+  }
+
+  const studentView = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}/score-layers`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentView.statusCode, 200);
+
+  const outsiderView = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}/score-layers`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderView.statusCode, 403);
+  assert.equal(state.scoreLayers.length, 2);
+  assert.equal(state.scoreLayerRevisions.length, 2);
+  await app.close();
+});
+
 test("assignment creation validates relationship and piece version", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   const token = await login(app, emails.teacher);
