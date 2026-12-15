@@ -158,7 +158,7 @@ export function createDatabaseMailer(
         templateContent = revision;
       }
       const subject = renderEmailTemplate(templateContent.subject, input.variables);
-      if (/[\\r\\n]/.test(subject)) throw new Error("Mailskabelonens emne må ikke indeholde linjeskift.");
+      if (/[\r\n]/.test(subject)) throw new Error("Mailskabelonens emne må ikke indeholde linjeskift.");
       const text = renderEmailTemplate(templateContent.textBody, input.variables);
       const html = templateContent.htmlBody ? renderEmailTemplate(templateContent.htmlBody, input.variables, true) : undefined;
       return send({ to: input.to, subject, text, html });
