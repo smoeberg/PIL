@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alignScorePerformance } from "./score-performance-alignment.js";
+import { alignScorePerformance, type PerformanceNoteEvent } from "./score-performance-alignment.js";
 import type { NormalizedMeasure, NormalizedNoteEvent } from "./musicxml.js";
 
 const rational = (value: number) => Number.isInteger(value)
@@ -27,7 +27,7 @@ const event = (id: string, onset: number, midi: number): NormalizedNoteEvent => 
 const perf = (id: string, onset: number, midiPitch: number, confidence = 0.98, duration = 1) => ({
   id, onset: rational(onset), duration: rational(duration), midiPitch, confidence,
 });
-const input = (scoreEvents: NormalizedNoteEvent[], performanceEvents: ReturnType<typeof perf>[]) => ({
+const input = (scoreEvents: NormalizedNoteEvent[], performanceEvents: PerformanceNoteEvent[]) => ({
   measures, scoreEvents, performanceEvents, partId: "P1", staffId: "staff-1-1", voiceId: "voice-1-1-1",
 });
 
