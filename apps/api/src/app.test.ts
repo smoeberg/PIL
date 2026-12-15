@@ -257,6 +257,68 @@ test("PIL operations snapshot is restricted to PIL admins and reports queue pres
   await app.close();
 });
 
+test("PIL operations snapshot is restricted to PIL admins and reports queue pressure", async () => {
+  const { prisma } = setupFake();
+  const models = prisma as unknown as {
+    audioAnalysisJob: {
+      count: (args: { where: { status: string; leaseUntil?: unknown } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt?: Date; updatedAt?: Date; attempts?: number } | null>;
+    };
+    invitationEmailOutbox: {
+      count: (args: { where: { status: string; nextAttemptAt?: unknown; leaseUntil?: unknown } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt: Date } | null>;
+    };
+    organizationInvitationEmailOutbox: {
+      count: (args: { where: { status: string; nextAttemptAt?: unknown; leaseUntil?: unknown } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt: Date } | null>;
+    };
+  };
+  Object.assign(models.audioAnalysisJob, {
+    count: async ({ where }: { where: { status: string; leaseUntil?: unknown } }) =>
+      where.status === "PENDING" ? 2 : where.status === "RUNNING" ? (where.leaseUntil ? 1 : 3) : where.status === "FAILED" ? 4 : 9,
+    findFirst: async ({ where }: { where: { status: string } }) => where.status === "PENDING"
+      ? { createdAt: new Date(Date.now() - 5_000) }
+      : { updatedAt: new Date("2026-12-15T20:00:00Z"), attempts: 3 },
+  });
+  const outboxCount = async ({ where }: { where: { status: string; nextAttemptAt?: unknown; leaseUntil?: unknown } }) =>
+    where.status === "PENDING" ? 2 : where.status === "PROCESSING" ? (where.leaseUntil ? 1 : 3)
+      : where.status === "FAILED" ? (where.nextAttemptAt ? 1 : 2) : 5;
+  Object.assign(models.invitationEmailOutbox, {
+    count: outboxCount,
+    findFirst: async () => ({ createdAt: new Date(Date.now() - 7_000) }),
+  });
+  Object.assign(models.organizationInvitationEmailOutbox, {
+    count: outboxCount,
+    findFirst: async () => ({ createdAt: new Date(Date.now() - 9_000) }),
+  });
+
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.pilAdmin);
+  const adminResponse = await app.inject({
+    method: "GET",
+    url: "/admin/operations",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(adminResponse.statusCode, 200);
+  const snapshot = adminResponse.json();
+  assert.equal(snapshot.analysis.pending, 2);
+  assert.equal(snapshot.analysis.expiredLeases, 1);
+  assert.equal(snapshot.analysis.oldestPendingAgeSeconds >= 5, true);
+  assert.equal(snapshot.invitationMail.deadLetters, 2);
+  assert.equal(snapshot.invitationMail.retryScheduled, 1);
+  assert.equal(snapshot.organizationInvitationMail.expiredLeases, 1);
+  assert.equal(JSON.stringify(snapshot).includes("recipient@example.test"), false);
+
+  const teacherToken = await login(app, emails.teacher);
+  const denied = await app.inject({
+    method: "GET",
+    url: "/admin/operations",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(denied.statusCode, 403);
+  await app.close();
+});
+
 test("health and level endpoints are public", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   const health = await app.inject({ method: "GET", url: "/health" });
