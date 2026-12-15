@@ -8,6 +8,17 @@ const progression = {
   targetLevelId: "level-2",
   currentLevel: { number: 1, title: "Begynder" },
   targetLevel: { number: 2, title: "Let øvet" },
+  history: [
+    {
+      id: "decision-1",
+      decision: "APPROVE_GOAL",
+      approvedStatus: "ACHIEVED",
+      createdAt: "2026-12-14T10:00:00.000Z",
+      goal: { title: "Spil C-dur-skala", area: { title: "Teknik" } },
+      fromLevel: null,
+      toLevel: null,
+    },
+  ],
   areaProgress: [
     {
       id: "progress-1",
@@ -54,6 +65,8 @@ describe("buildStudentProgressionSummary", () => {
     expect(summary.nextGoals.map((item) => item.goal.title)).toEqual(["Hold en stabil puls"]);
     expect(summary.achievedCount).toBe(1);
     expect(summary.totalCount).toBe(3);
+    expect(summary.history).toHaveLength(1);
+    expect(summary.history[0].goal?.title).toBe("Spil C-dur-skala");
   });
 
   it("does not invent an assignment when a goal is not linked to a current assignment", () => {
@@ -71,5 +84,6 @@ describe("buildStudentProgressionSummary", () => {
     expect(summary.nextGoals).toEqual([]);
     expect(summary.achievedCount).toBe(0);
     expect(summary.totalCount).toBe(0);
+    expect(summary.history).toHaveLength(1);
   });
 });
