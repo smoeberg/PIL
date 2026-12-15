@@ -369,7 +369,7 @@ export default function TeacherPage() {
   return <PortalShell sectionLabel="UNDERVISNING" userLabel={me?.user.email ?? "Lærerarbejdsplads"} navigation={[
     { href: "/teacher", label: "Overblik", icon: "⌂", active: true },
     { href: "#elever", label: "Mine elever", icon: "♙" },
-    { href: "#lektier", label: "Lektier", icon: "▤" },
+    { href: "#lektier-api", label: "Lektier", icon: "▤" },
     { href: "#niveauer", label: "Niveauer", icon: "↗" },
   ]}>
     <main className="main-area">
