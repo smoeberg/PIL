@@ -47,9 +47,12 @@ jobs:
 
           ready=0
           for attempt in $(seq 1 60); do
-            if docker exec "$container" pg_isready -U pil -d pil >/dev/null 2>&1; then
-              ready=1
-              break
+            # Ignore the temporary PostgreSQL server used by the image initializer.
+            if docker logs "$container" 2>&1 | grep -q "PostgreSQL init process complete; ready for start up."; then
+              if docker exec "$container" psql -U pil -d pil -v ON_ERROR_STOP=1 -Atc "SELECT 1" >/dev/null 2>&1; then
+                ready=1
+                break
+              fi
             fi
             sleep 1
           done
