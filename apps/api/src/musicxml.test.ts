@@ -63,3 +63,47 @@ test("rejects empty documents and excessive input size", () => {
   assert.throws(() => parseMusicXml("  "), /empty/);
   assert.throws(() => parseMusicXml(" ".repeat(5 * 1024 * 1024 + 1)), /5 MiB/);
 });
+
+
+test("normalizes stable note events with pitch, onset, duration, voice and chord position", () => {
+  const xml = score('<part id="P1"><measure number="1"><attributes><divisions>4</divisions></attributes>' +
+    '<note><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><duration>2</duration><voice>1</voice><staff>1</staff><tie type="start"/></note>' +
+    '<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice><staff>1</staff></note>' +
+    '<note><rest/><duration>4</duration><voice>1</voice><staff>1</staff></note></measure></part>');
+  const first = parseMusicXml(xml);
+  const second = parseMusicXml(xml);
+  assert.equal(first.events.length, 3);
+  assert.deepEqual(first.events, second.events);
+  assert.deepEqual(first.events[0], {
+    id: "event-1-1-1", partId: "P1", measureId: "measure-1-1",
+    staffId: "staff-1-1", voiceId: "voice-1-1-1",
+    onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 2 },
+    pitch: { step: "C", alter: 1, octave: 4 }, isRest: false, isGrace: false,
+    isChordTone: false, tieStart: true, tieStop: false,
+  });
+  assert.deepEqual(first.events[1]!.onset, { numerator: 0, denominator: 1 });
+  assert.equal(first.events[1]!.isChordTone, true);
+  assert.equal(first.events[2]!.isRest, true);
+  assert.equal(first.events[2]!.pitch, null);
+  assert.deepEqual(first.events[2]!.onset, { numerator: 1, denominator: 2 });
+});
+
+test("normalizes grace notes without advancing the rhythmic cursor and records tie stop", () => {
+  const xml = score('<part id="P1"><measure number="1"><attributes><divisions>2</divisions></attributes>' +
+    '<note><pitch><step>D</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice></note>' +
+    '<note><grace/><pitch><step>E</step><octave>5</octave></pitch><voice>1</voice></note>' +
+    '<note><pitch><step>D</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><tie type="stop"/></note>' +
+    '</measure></part>');
+  const events = parseMusicXml(xml).events;
+  assert.equal(events.length, 3);
+  assert.equal(events[1]!.isGrace, true);
+  assert.deepEqual(events[1]!.duration, { numerator: 0, denominator: 1 });
+  assert.deepEqual(events[1]!.onset, { numerator: 1, denominator: 1 });
+  assert.equal(events[2]!.tieStop, true);
+  assert.deepEqual(events[2]!.onset, { numerator: 1, denominator: 1 });
+});
+
+test("rejects malformed written pitch values in note events", () => {
+  const xml = score('<part id="P1"><measure number="1"><note><pitch><step>H</step><octave>4</octave></pitch><duration>1</duration></note></measure></part>');
+  assert.throws(() => parseMusicXml(xml), /pitch step must be A-G/);
+});
