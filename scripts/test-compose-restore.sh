@@ -38,9 +38,13 @@ docker run -d --name "$container" \
 
 ready=0
 for attempt in $(seq 1 60); do
-  if docker exec "$container" pg_isready -U pil -d pil_restore >/dev/null 2>&1; then
-    ready=1
-    break
+  # The official image briefly starts a temporary server while initializing.
+  # Wait for its init-complete marker before accepting a successful SQL probe.
+  if docker logs "$container" 2>&1 | grep -q "PostgreSQL init process complete; ready for start up."; then
+    if docker exec "$container" psql -U pil -d pil_restore -v ON_ERROR_STOP=1 -Atc "SELECT 1" >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
   fi
   sleep 1
 done
