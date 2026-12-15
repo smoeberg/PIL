@@ -629,7 +629,6 @@ model StudentNote {
   @@index([studentId, updatedAt])
 }
 
-
 model TeacherNote {
   id             String               @id @default(uuid()) @db.Uuid
   relationshipId String               @db.Uuid
@@ -638,7 +637,6 @@ model TeacherNote {
   updatedAt      DateTime             @updatedAt
   relationship   TeachingRelationship @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
 
-  @@index([relationshipId, updatedAt])
   @@index([relationshipId, updatedAt])
 }
 
