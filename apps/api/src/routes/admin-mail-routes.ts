@@ -205,4 +205,64 @@ export function registerAdminMailRoutes(
     };
   });
 
+  app.get("/admin/mail/templates/:key/revisions", {
+    preHandler: [app.authenticate],
+    schema: {
+      params: {
+        type: "object", required: ["key"], additionalProperties: false,
+        properties: { key: { type: "string", enum: ["magic_link", "invitation"] } },
+      },
+    },
+  }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    const { key } = request.params as { key: "magic_link" | "invitation" };
+    const template = await prisma.emailTemplate.findUnique({
+      where: { key_locale: { key, locale: "da-DK" } },
+      select: {
+        revisions: {
+          orderBy: { version: "desc" },
+          select: { id: true, version: true, subject: true, textBody: true, htmlBody: true, createdAt: true },
+        },
+      },
+    });
+    return { revisions: template?.revisions ?? [] };
+  });
+
+  app.post("/admin/mail/templates/:key/test", {
+    preHandler: [app.authenticate],
+    schema: {
+      params: {
+        type: "object", required: ["key"], additionalProperties: false,
+        properties: { key: { type: "string", enum: ["magic_link", "invitation"] } },
+      },
+    },
+  }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    if (!admin.email) return reply.code(400).send({ error: "Administratorens konto mangler en e-mailadresse." });
+    const { key } = request.params as { key: "magic_link" | "invitation" };
+    const variables = key === "magic_link"
+      ? { link: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login?preview=1` }
+      : { teacherName: "Testunderviser", loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login` };
+    const fallback = key === "magic_link"
+      ? { subject: "Forhåndsvisning: log ind-link", text: `Testlink: ${variables.link}` }
+      : { subject: "Forhåndsvisning: elevinvitation", text: `${variables.teacherName} inviterer dig. ${variables.loginUrl}` };
+    try {
+      const accepted = mailer.sendTemplateMail
+        ? await mailer.sendTemplateMail({ to: admin.email, key, variables, fallback })
+        : await mailer.sendMail({ to: admin.email, ...fallback });
+      if (!accepted) return reply.code(503).send({ error: "Mailserveren er ikke aktiveret eller konfigureret." });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub, action: "admin.mail.template.test.sent",
+          resource: "EmailTemplate", resourceId: key, metadata: { key, locale: "da-DK" },
+        },
+      });
+      return { status: "accepted", recipient: admin.email };
+    } catch {
+      return reply.code(502).send({ error: "Testmailen kunne ikke sendes. Kontrollér skabelonens variabler." });
+    }
+  });
+
 }
