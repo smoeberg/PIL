@@ -10,6 +10,7 @@ const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
 import type {AnchoredNote} from "../piano-keyboard";
 import type {AnchorLike} from "../musical-anchors";
 import {formatFromMimeType, formatRecordedSeconds, isRecordingSupported} from "../media-recorder";
+import {referenceAssetsForAssignment} from "../reference-audio";
 import {
   apiFetch,
   logout,
@@ -143,6 +144,9 @@ export default function StudentPage(){
   audioRef.current=null;
   if(audioUrlRef.current){URL.revokeObjectURL(audioUrlRef.current);audioUrlRef.current=null;}
   setPlayingId(null);
+ }
+ function referenceAssetsFor(assignmentId:string){
+  return referenceAssetsForAssignment(audioAssets,assignmentId);
  }
  async function playAsset(asset:AudioAsset,fromSec?:number){
   if(playingId===asset.id&&!fromSec){stopPlayback();return;}
@@ -412,7 +416,7 @@ export default function StudentPage(){
      return <div className="task-card" key={a.id}><div className="task-content">
       <div className="task-title">{a.title}</div>
       {a.instructions&&<div className="task-desc">{a.instructions}</div>}
-      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}</div>
+      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}{referenceAssetsFor(a.id).map(asset=><button key={asset.id} className="text-link" title={asset.provenance??undefined} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop referencelyd ■":"Hør referencelyd ▶"}{asset.durationSec?` (${formatRecordedSeconds(asset.durationSec)})`:""}</button>)}</div>
       <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
        return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
