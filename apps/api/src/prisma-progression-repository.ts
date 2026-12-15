@@ -11,10 +11,29 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
           currentLevel: true,
           targetLevel: true,
           areaProgress: { include: { area: true, goal: true }, orderBy: { updatedAt: "desc" } },
+          decisions: {
+            where: { decision: { in: ["APPROVE_GOAL", "SET_GOAL_STATUS", "ADVANCE_LEVEL"] } },
+            select: {
+              id: true,
+              decision: true,
+              approvedStatus: true,
+              createdAt: true,
+              goal: { select: { title: true, area: { select: { title: true } } } },
+              fromLevel: { select: { number: true, title: true } },
+              toLevel: { select: { number: true, title: true } },
+            },
+            orderBy: { createdAt: "desc" },
+          },
         },
       });
-      // AI assessments and unapproved proposals are deliberately excluded from this projection.
-      return profile;
+      if (!profile) return null;
+      // Only explicit, student-safe teacher decisions are included; AI assessments,
+      // rejected suggestions, evidence references and private teacher rationale stay hidden.
+      return {
+        ...profile,
+        history: profile.decisions,
+        decisions: undefined,
+      };
     },
 
     async getTeacherView(studentId, teacherId) {

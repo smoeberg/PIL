@@ -52,6 +52,16 @@ export type LevelWithAreas = {
   areas: { id: string; code: string; title: string; goals: { id: string; code: string; title: string; description: string | null }[] }[];
 };
 
+export type StudentProgressionEvent = {
+  id: string;
+  decision: "APPROVE_GOAL" | "SET_GOAL_STATUS" | "ADVANCE_LEVEL";
+  approvedStatus: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED" | null;
+  createdAt: string;
+  goal: { title: string; area: { title: string } } | null;
+  fromLevel: { number: number; title: string } | null;
+  toLevel: { number: number; title: string } | null;
+};
+
 export type StudentProgression = {
   id: string;
   currentLevelId: string;
@@ -59,9 +69,10 @@ export type StudentProgression = {
   currentLevel: { number: number; title: string };
   targetLevel: { number: number; title: string };
   areaProgress: AreaProgress[];
+  history: StudentProgressionEvent[];
 };
 
-export type TeacherProgression = StudentProgression & {
+export type TeacherProgression = Omit<StudentProgression, "history"> & {
   currentLevel: LevelWithAreas;
   targetLevel: LevelWithAreas;
 };
