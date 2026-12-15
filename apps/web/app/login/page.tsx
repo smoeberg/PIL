@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch, devLogin, registerTeacher, requestMagicLink, type Me } from "../../lib/auth";
 
-function destinationForRole(role: Me["user"]["role"]) {
-  if (role === "TEACHER") return "/teacher";
-  if (role === "STUDENT") return "/student";
-  if (role === "ORGANIZATION_ADMIN") return "/organization-admin";
+function destinationForMe(me: Me) {
+  if (me.memberships.some((membership) => membership.active && membership.role === "ORGANIZATION_ADMIN")) {
+    return "/organization-admin";
+  }
+  if (me.user.role === "TEACHER") return "/teacher";
+  if (me.user.role === "STUDENT") return "/student";
+  if (me.user.role === "ORGANIZATION_ADMIN") return "/organization-admin";
   return "/admin/mail";
 }
 
@@ -36,7 +39,7 @@ export default function LoginPage() {
     } else if (params.get("magisk") === "ok") {
       setNotice("Du er logget ind – sender dig videre…");
       apiFetch<Me>("/me")
-        .then((me) => router.push(destinationForRole(me.user.role)))
+        .then((me) => router.push(destinationForMe(me)))
         .catch(() => setError("Log ind fejlede. Prøv igen."));
     }
   }, [router]);
