@@ -130,7 +130,7 @@ test("pipeline rejects a PM2S event mapping that loses or duplicates Transkun ID
     return new Response(JSON.stringify(pm2s(["transkun:0:0", "transkun:0:0"])), { status: 200 });
   }) as typeof fetch;
   const engine = createMusePipelineEngine({
-    transkunUrl: "http://transkun", pm2sUrl: "http://pm2s", fetchImpl,
+    transkunUrl: "http://transkun", pm2sUrl: "http://pm2s", runtimeApiKey: "test-runtime-key", fetchImpl,
   });
   await assert.rejects(
     engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
