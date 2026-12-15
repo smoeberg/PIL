@@ -16,7 +16,7 @@ export type SessionUser = {
 
 export type Me = {
   user: SessionUser;
-  memberships: { organizationId: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN"; active: boolean }[];
+  memberships: { organizationId: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN"; active: boolean }[];
   teacherOf: { relationshipId: string; student: { id: string; displayName: string | null } }[];
   studentOf: { relationshipId: string; teacher: { id: string; displayName: string | null } }[];
 };
