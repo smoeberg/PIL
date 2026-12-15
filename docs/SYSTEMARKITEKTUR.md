@@ -56,14 +56,38 @@ Dette er en logisk målarkitektur, ikke et krav om separate deploybare services 
 | Database | PostgreSQL + Prisma | Eksisterende skelet |
 | Filopbevaring | Privat S3-kompatibelt objektlager | Ikke valgt |
 | Lydanalyse | Muse via Python bridge/worker | Central produktkomponent; integration skal valideres |
-| Muse-pipeline | Demucs, Transkun V2, PM2S | Beskrevet pipeline; versions-/licens-/ydelsescheck udestår |
+| Muse-pipeline | Demucs, Transkun V2, PM2S | Pipeline af tre åbne projekter – se [Muse-pipelinen](#5-muse-pipelinen) |
 | AI-fortolkning | Mistral AI via adapter | Ekstern service/modelvalg og databehandlerforhold udestår |
 | Empiri | Pil-ejet modul og datalag | Skal designes og implementeres |
 | Jobkø | PostgreSQL-baseret kø eller Redis/RabbitMQ | Ikke valgt |
 | Login | Magic link via e-mail (SMTP) | Implementeret; e-mailleverandør vælges til drift |
 | Nodekilde | Musicalion-adapter + direkte MusicXML/MXL | Musicalion-vilkår skal afklares |
 
-## 5. Materialer og lyd
+## 5. Muse-pipelinen
+**Muse er ikke et enkelt eksternt produkt** – det er Pil's navn for den samlede lydanalysepipeline, sammensat af tre åbne projekter. Navnet skal ikke forveksles med MusE-sequenceren (et selvstændigt DAW-projekt, som ikke indgår i Pil).
+
+| Trin | Projekt | Link | Licens (kode) | Rolle |
+|---|---|---|---|---|
+| 1 (valgfrit) | Demucs | <https://github.com/adefossez/demucs> | MIT | Kildeseparator: fjerner baggrundslyd fra optagelser med støj |
+| 2 | Transkun V2 | <https://github.com/Yujia-Yan/Transkun> | MIT | Klavertransskription: lyd → performance-MIDI (kernen i pipelinen) |
+| 3 | PM2S | <https://github.com/cheriell/PM2S> | MIT | Performance-MIDI → score-repræsentation (rytmekvantisering, takt/beat), så resultatet kan sammenlignes med nodeversionen |
+
+**Kendte begrænsninger (vigtige):**
+
+- **Demucs er ikke en pålidelig klaverseparator.** Standardmodellerne adskiller vokal/trommer/bas/øvrige instrumenter; den eksperimentelle sekstkildemodel har klaver, men projektets egen dokumentation advarer om, at klaverseparationen ikke fungerer særlig godt. Demucs er derfor et **valgfrit forbehandlingstrin for støjfyldte optagelser** og er markeret eksperimentelt, indtil kvaliteten er dokumenteret på Pil's optagelser. For rene solo-klaveroptagelser springes trin 1 over, og lyden sendes direkte til Transkun.
+- **Modelvægte:** alle tre repos er MIT for koden; tilgængelighed og licens for de konkrete modelvægte (især PM2S' checkpoints) verificeres i POC'en.
+
+**Input, output og valideringskrav pr. trin:**
+
+| Trin | Input | Output | Valideringskrav (POC) |
+|---|---|---|---|
+| Demucs (valgfrit) | WAV/MP3 fra telefon/computer | Klaverstem (16/48 kHz) | Separationskvalitet på reelle børneoptagelser med baggrundsstøj; ellers udelades |
+| Transkun V2 | Klaverlyd | Performance-MIDI (noder, onset/offset, hastighed, konfidens) | Nøjagtighed på børnespil (fejl, langsomt tempo, ujævn timing), på både telefon- og computerlyd |
+| PM2S | Performance-MIDI | Score-repræsentation (beat/takt, kvantiserede noter) | Konvergens med Pil's nodeversion og passageankre; outputkontrakt fastlægges først derefter |
+
+Pil ejer konteksten omkring pipelinen: nodeversion, forventede events, passageankre og lærerens intention. Pipelinen producerer kun estimater med konfidens – aldrig endelige bedømmelser (ADR 0005).
+
+## 6. Materialer og lyd
 En lektie kan knytte fire særskilte materialetyper sammen:
 1. Noder og nodeversion.
 2. Undervisningsnoter, markeringer og øveplan.
@@ -72,7 +96,7 @@ En lektie kan knytte fire særskilte materialetyper sammen:
 
 Reference-lyd og elevoptagelser har forskellige formål, rettigheder, adgangsregler og retention. Binære filer ligger i privat objektlager; PostgreSQL gemmer metadata og relationer. Alignment mellem lydtid og musikalske ankre er eksplicit og kan have usikkerhed.
 
-## 6. Sikkerhed, empiri og databeskyttelse
+## 7. Sikkerhed, empiri og databeskyttelse
 - Send kun nødvendige, strukturerede data til Mistral; rå lyd sendes ikke til AI-fortolkeren som standard.
 - Elevoptagelser er ikke automatisk træningsdata.
 - Gem model-, prompt- og pipelineversioner, konfidens og evidensreferencer.
@@ -81,7 +105,7 @@ Reference-lyd og elevoptagelser har forskellige formål, rettigheder, adgangsreg
 - Rå lyd får særskilt retention; sletning skal omfatte afledte data efter fastlagt politik.
 - Afklar dataansvar, behandlingsgrundlag, børneinformation, databehandleraftaler og region før pilot.
 
-## 7. Udviklingsrækkefølge
+## 8. Udviklingsrækkefølge
 1. Stabilt node-/undervisningsdomæne og reference-lyd som materiale.
 2. Muse proof-of-concept på reelle akustiske og digitale klaveroptagelser.
 3. Muse bridge og valideret outputkontrakt.
@@ -93,7 +117,7 @@ Reference-lyd og elevoptagelser har forskellige formål, rettigheder, adgangsreg
 Se [containerarkitektur](architecture/container-architecture.md), [system context](architecture/system-context.md), [dataflows](architecture/dataflows.md) og [ADR 0004](ADR/0004-muse-mistral-og-empiri.md).
 
 
-## 8. Elev- og læreroplevelser samt niveauprogression
+## 9. Elev- og læreroplevelser samt niveauprogression
 Pil har to rollebaserede arbejdsflader på samme domæne og datagrundlag.
 
 ### Lærerens arbejdsplads

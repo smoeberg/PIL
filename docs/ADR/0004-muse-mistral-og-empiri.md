@@ -10,7 +10,8 @@ Pil skal forbinde elevens faktiske klaverspil med nodegrundlag og lærerens unde
 ## Beslutning / arbejdsretning
 
 - Muse er den centrale lytte- og transskriptionsmotor i Pils lydforståelse. Den skal ikke sidestilles med en tilfældig udskiftelig analyse-worker.
-- Muse integreres gennem en afgrænset runtime/bridge. Den konkrete integrationsform, outputkontrakt, licens og pipeline skal verificeres mod Muse-projektet.
+- **Muse er navnet på Pil's samlede analysepipeline, ikke et enkelt eksternt produkt.** Pipelinen består af tre åbne projekter: [Demucs](https://github.com/adefossez/demucs) (valgfri kildeseparator for støjfyldte optagelser – klaverseparation er eksperimentel og skal kvalitetsdokumenteres før brug), [Transkun V2](https://github.com/Yujia-Yan/Transkun) (klavertransskription: lyd → performance-MIDI) og [PM2S](https://github.com/cheriell/PM2S) (performance-MIDI → score-repræsentation). Navnet må ikke forveksles med MusE-sequenceren, et selvstændigt DAW-projekt uden relation til Pil. Se detaljer og valideringskrav i [SYSTEMARKITEKTUR.md, afsnit 5](../SYSTEMARKITEKTUR.md#5-muse-pipelinen).
+- Muse integreres gennem en afgrænset runtime/bridge. Koden i alle tre pipelinerepos er MIT-licenseret; licens og tilgængelighed for de konkrete modelvægte (særligt PM2S' checkpoints) verificeres i POC'en, ligesom outputkontrakt og versionsstabilitet.
 - Pil ejer den musikalske og pædagogiske kontekst: nodeversion, forventede events, passage, tempo, lærerens instruktioner og elevens progression.
 - Mistral AI bruges som fortolknings- og dialogkomponent via en adapter. Mistral modtager strukturerede observationer og nødvendig kontekst; den skal ikke gætte på rå lyd eller erstatte Muse.
 - Pil Empirical Learning opsamler kvalitetssikrede hændelser, feedback, lærerrettelser og efterfølgende resultater.
