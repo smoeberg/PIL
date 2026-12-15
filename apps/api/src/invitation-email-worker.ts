@@ -88,12 +88,13 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
     if (!accepted) throw new Error("SMTP er ikke konfigureret eller accepterede ikke meddelelsen.");
 
     const sentAt = new Date();
-    await prisma.$transaction([
-      prisma.invitationEmailOutbox.updateMany({
+    await prisma.$transaction(async (tx) => {
+      const completed = await tx.invitationEmailOutbox.updateMany({
         where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
         data: { status: "SENT", sentAt, nextAttemptAt: null, leaseUntil: null, lockedBy: null, lastError: null },
-      }),
-      prisma.teachingRelationship.update({
+      });
+      if (completed.count !== 1) throw new Error("Outbox lease was lost before completion.");
+      await tx.teachingRelationship.update({
         where: { id: job.relationshipId },
         data: {
           invitationEmailStatus: "SENT",
@@ -101,8 +102,8 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
           invitationEmailLastError: null,
           invitationEmailSentAt: sentAt,
         },
-      }),
-    ]);
+      });
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Ukendt afsendelsesfejl.";
     const nextAttemptAt = retryAt(job.attempts, new Date());
