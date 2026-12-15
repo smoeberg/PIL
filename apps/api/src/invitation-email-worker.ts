@@ -3,7 +3,7 @@ import { PrismaClient } from "@pil/database";
 import { createMailerFromEnv, invitationEmail } from "./mailer.js";
 
 const MAX_ATTEMPTS = Math.max(1, Number(process.env.INVITATION_EMAIL_MAX_ATTEMPTS ?? 6));
-const LEASE_MS = Math.max(10_000, Number(process.env.INVITATION_EMAIL_LEASE_MS ?? 60_000));
+const LEASE_MS = Math.max(10_000, Number(process.env.INVITATION_EMAIL_LEASE_MS ?? 900_000));
 const POLL_MS = Math.max(500, Number(process.env.INVITATION_EMAIL_POLL_MS ?? 5_000));
 const WEB_ORIGIN = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const prisma = new PrismaClient();
