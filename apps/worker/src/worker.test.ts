@@ -351,3 +351,53 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
   await new Promise((resolve) => server.close(resolve));
 });
 
+
+
+test("runOnce afslutter uden forslag når Muse afstår uden validerede observationer", async () => {
+  const state: StubState = {
+    jobs: [{
+      id: jobId(5),
+      audioAssetId: assetId(5),
+      engineName: "muse",
+      engineVersion: "0.1",
+      status: "PENDING",
+      createdAt: new Date().toISOString(),
+    }],
+    audio: new Map([[assetId(5), Buffer.from("optagelsesdata")]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(5),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [] },
+      measures: [{ number: 1 }],
+      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
+    },
+  };
+  const server = await stubBridge(state);
+  const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  let mistralCalls = 0;
+  const adapter = createMistralAdapter({
+    apiKey: "test",
+    fetchImpl: (async () => {
+      mistralCalls += 1;
+      throw new Error("Mistral must not be called for an empty observation set");
+    }) as unknown as typeof fetch,
+  });
+  const result = await runOnce({
+    bridge,
+    adapter,
+    muse: { analyze: async () => [] },
+  });
+  assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
+  assert.equal(state.jobs[0].status, "COMPLETED");
+  assert.equal(mistralCalls, 0);
+  assert.equal(state.observations.size, 0);
+  assert.equal(state.interpretations.length, 0);
+  await new Promise((resolve) => server.close(resolve));
+});
