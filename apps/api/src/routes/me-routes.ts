@@ -27,6 +27,34 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
           where: { status: "ACTIVE", OR: [{ teacherId: userId }, { studentId: userId }] },
           data: { status: "ENDED", endsAt: now },
         });
+        // Elevlaget og dets revisioner/forslag indeholder elevens personoplysninger
+        // og slettes med kontoen (ADR 0007). Underviserens eget lærerlag bevares.
+        // Analysejobs er låst til elevlagsrevisioner (Restrict) og fjernes først.
+        const studentAssignments = await tx.assignment.findMany({
+          where: { relationship: { studentId: userId } },
+          select: { id: true },
+        });
+        const studentAssignmentIds = studentAssignments.map((row: { id: string }) => row.id);
+        if (studentAssignmentIds.length) {
+          const studentLayers = await tx.scoreLayer.findMany({
+            where: { assignmentId: { in: studentAssignmentIds }, kind: "STUDENT" },
+            select: { id: true },
+          });
+          const studentLayerIds = studentLayers.map((row: { id: string }) => row.id);
+          if (studentLayerIds.length) {
+            const studentRevisions = await tx.scoreLayerRevision.findMany({
+              where: { layerId: { in: studentLayerIds } },
+              select: { id: true },
+            });
+            const studentRevisionIds = studentRevisions.map((row: { id: string }) => row.id);
+            if (studentRevisionIds.length) {
+              await tx.audioAnalysisJob.deleteMany({
+                where: { studentScoreLayerRevisionId: { in: studentRevisionIds } },
+              });
+            }
+            await tx.scoreLayer.deleteMany({ where: { id: { in: studentLayerIds } } });
+          }
+        }
         await tx.audioAsset.deleteMany({ where: { uploaderId: userId } });
         await tx.empiricalEvent.deleteMany({ where: { studentRef: userId } });
         await tx.studentNote.deleteMany({ where: { studentId: userId } });

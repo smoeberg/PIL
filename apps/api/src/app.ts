@@ -72,6 +72,12 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const audioStorage = options.audioStorage ?? createDefaultStorage("AUDIO_STORAGE_DIR", ".pil-audio");
   const sourceStorage = options.sourceStorage ?? createDefaultStorage("SOURCE_STORAGE_DIR", ".pil-sources");
   const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
+  // Uden SCORE_LAYER_RETENTION_DAYS bevares elevlagets historik (ADR 0007, princip 1);
+  // sættes variablen, sletter purge-jobbet udløbne elevlag.
+  const rawScoreLayerRetentionDays = process.env.SCORE_LAYER_RETENTION_DAYS;
+  const scoreLayerRetentionDays = rawScoreLayerRetentionDays === undefined || rawScoreLayerRetentionDays === ""
+    ? null
+    : Math.max(1, Number(rawScoreLayerRetentionDays));
 
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
   const mailer = options.mailer ?? createMailerFromEnv(app.log);
@@ -150,7 +156,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerLevelRoutes(app, { prisma });
   registerRelationshipRoutes(app, { prisma });
   registerPieceRoutes(app, { prisma, sourceStorage });
-  registerAssignmentRoutes(app, { prisma });
+  registerAssignmentRoutes(app, { prisma, scoreLayerRetentionDays });
   registerSessionRoutes(app, { prisma });
   registerNoteRoutes(app, { prisma });
   registerAudioRoutes(app, { prisma, audioStorage, audioRetentionDays });

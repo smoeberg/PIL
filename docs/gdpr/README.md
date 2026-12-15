@@ -31,7 +31,7 @@ Datatilsynets og WP29's kriterier for, hvornår en DPIA er påkrævet, er opfyld
 
 ## Åbne kodehuller før første rigtige elev
 
-- **Elevlagets revisionshistorik slettes ikke i dag.** Ved self-service-sletning (`DELETE /me`) slettes notater, lyd, empiriske events og adgange – men elevlagets revisioner (`ScoreLayerRevision`) og lærerforslag med elevens beslutninger kan overleve sletningen via lektien. Krav: udvid sletningen til også at omfatte (eller permanent anonymisere) disse data, eller håndhæv retention for dem. Se ADR 0007, afsnittet "GDPR på elevlagets revisionshistorik".
+- ~~Elevlagets revisionshistorik slettes ikke i dag~~ **Lukket:** self-service-sletningen (`DELETE /me`) omfatter nu elevlaget med dets revisioner og lærerforslag (samt analysejobs, der peger på elevlagsrevisioner). Underviserens eget lærerlag bevares med ophav (ADR 0007). Derudover kan en valgfri retention sættes med `SCORE_LAYER_RETENTION_DAYS`, så purge-jobbet sletter elevlag efter et konfigureret antal dage; uden variablen bevares historikken.
 
 ## Handlingsplan (foreslået rækkefølge)
 
