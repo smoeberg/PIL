@@ -304,7 +304,7 @@ model OrganizationInvitationEmailOutbox {
   tokenCiphertext String
   status         InvitationOutboxStatus @default(PENDING)
   attempts       Int                    @default(0)
-  nextAttemptAt  DateTime               @default(now())
+  nextAttemptAt  DateTime?              @default(now())
   leaseUntil     DateTime?
   lockedBy       String?
   lastError      String?
