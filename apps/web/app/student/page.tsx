@@ -9,6 +9,7 @@ const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
 const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
 import type {AnchoredNote} from "../piano-keyboard";
 import type {AnchorLike} from "../musical-anchors";
+import {formatFromMimeType, formatRecordedSeconds, isRecordingSupported} from "../media-recorder";
 import {
   apiFetch,
   logout,
@@ -92,6 +93,14 @@ export default function StudentPage(){
  const [recordingDuration,setRecordingDuration]=useState("");
  const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
  const [recordingFile,setRecordingFile]=useState<File|null>(null);
+ const [micRecorder,setMicRecorder]=useState<MediaRecorder|null>(null);
+ const [micBlob,setMicBlob]=useState<Blob|null>(null);
+ const [micSeconds,setMicSeconds]=useState(0);
+ const [micError,setMicError]=useState<string|null>(null);
+ const micChunksRef=useRef<Blob[]>([]);
+ const micTimerRef=useRef<ReturnType<typeof setInterval>|null>(null);
+ const micStreamRef=useRef<MediaStream|null>(null);
+ const micSecondsRef=useRef(0);
  const [analysisJobs,setAnalysisJobs]=useState<AnalysisJob[]>([]);
  const [playingId,setPlayingId]=useState<string|null>(null);
  const [relationships,setRelationships]=useState<Relationship[]>([]);
@@ -157,8 +166,54 @@ export default function StudentPage(){
    void probeAudioDuration(file).then(seconds=>{if(seconds)setRecordingDuration(String(seconds));});
   }
  }
+ async function startMicRecording(){
+  if(micRecorder)return;
+  if(!isRecordingSupported()){setMicError("Din browser understøtter ikke optagelse – upload en fil i stedet.");return;}
+  setMicError(null);
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   micStreamRef.current=stream;
+   const recorder=new MediaRecorder(stream);
+   micChunksRef.current=[];
+   recorder.ondataavailable=event=>{if(event.data.size>0)micChunksRef.current.push(event.data);};
+   recorder.onstop=()=>{
+    const type=recorder.mimeType||"audio/webm";
+    setMicBlob(new Blob(micChunksRef.current,{type}));
+    setRecordingFormat(formatFromMimeType(type));
+    setRecordingDuration(String(micSecondsRef.current));
+    for(const track of micStreamRef.current?.getTracks()??[])track.stop();
+    micStreamRef.current=null;
+   };
+   recorder.start();
+   setMicRecorder(recorder);
+   setMicSeconds(0);
+   setMicBlob(null);
+   micSecondsRef.current=0;
+   micTimerRef.current=setInterval(()=>{
+    micSecondsRef.current+=1;
+    setMicSeconds(micSecondsRef.current);
+   },1000);
+  }catch{
+   setMicError("Mikrofonen kunne ikke startes. Tjek browserens tilladelser.");
+   for(const track of micStreamRef.current?.getTracks()??[])track.stop();
+   micStreamRef.current=null;
+  }
+ }
+ function stopMicRecording(){
+  if(micTimerRef.current){clearInterval(micTimerRef.current);micTimerRef.current=null;}
+  if(micRecorder&&micRecorder.state!=="inactive")micRecorder.stop();
+  setMicRecorder(null);
+ }
+ function discardMicRecording(){
+  if(micRecorder){stopMicRecording();return;}
+  setMicBlob(null);
+  setMicSeconds(0);
+  setRecordingDuration("");
+  micSecondsRef.current=0;
+ }
  async function saveRecording(){
   if(!recordingAssignmentId)return;
+  const micReady=micBlob!==null&&!micRecorder;
   try{
    const created=await postAudioAsset({
     kind:"STUDENT_RECORDING",
@@ -167,13 +222,15 @@ export default function StudentPage(){
     durationSec:recordingDuration?Number(recordingDuration):undefined,
     sharingScope:recordingScope,
    });
-   if(recordingFile)await uploadAudioAssetFile(created.id,recordingFile);
-   setAudioAssets(current=>[{...created,checksum:recordingFile?"uploadet":null},...current]);
+   const file=micReady?micBlob:recordingFile;
+   if(file)await uploadAudioAssetFile(created.id,file);
+   setAudioAssets(current=>[{...created,checksum:"uploadet"},...current]);
    setRecordingFile(null);
    setRecordingDuration("");
+   discardMicRecording();
    const fileInput=document.getElementById("optagelse-fil") as HTMLInputElement|null;
    if(fileInput)fileInput.value="";
-   setApiNote(recordingFile?"Optagelsen er uploadet og gemt i databasen.":"Optagelsen er registreret i databasen.");
+   setApiNote("Optagelsen er uploadet og gemt i databasen.");
   }catch{setApiNote("Kunne ikke registrere optagelsen i API'et.");}
  }
  async function startAnalysis(asset:AudioAsset){
@@ -374,10 +431,12 @@ export default function StudentPage(){
    {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registrér dine øveoptagelser og lad Pils analyse kigge på dem.</p></div></div>
     <form className="composer-form" onSubmit={e=>{e.preventDefault();void saveRecording()}}>
      <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>Vælg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
-     <label>Lydoptagelse<input id="optagelse-fil" type="file" accept="audio/*" onChange={e=>pickRecordingFile(e.target.files?.[0]??null)}/></label>
+     <label>Mikrofon{micRecorder?<button type="button" className="primary-small" style={{marginLeft:8}} onClick={stopMicRecording}>Stop optagelse ■</button>:<button type="button" className="text-link" style={{marginLeft:8}} onClick={()=>void startMicRecording()}>Start optagelse ●</button>}{micRecorder&&<span className="mini-tag" style={{marginLeft:8}}>{formatRecordedSeconds(micSeconds)}</span>}{micBlob&&!micRecorder&&<span className="mini-tag" style={{marginLeft:8}}>Optagelse klar · {formatRecordedSeconds(micSeconds)}<button type="button" className="text-link" style={{marginLeft:6}} onClick={discardMicRecording}>Kassér</button></span>}</label>
+     {micError&&<p className="task-desc">{micError}</p>}
+     <label>Eller upload en lydfil<input id="optagelse-fil" type="file" accept="audio/*" onChange={e=>pickRecordingFile(e.target.files?.[0]??null)}/></label>
      <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Udfyldes automatisk"/></label>
      <label>Deling<select value={recordingScope} onChange={e=>setRecordingScope(e.target.value as "PRIVATE"|"TEACHER")}><option value="PRIVATE">Kun mig</option><option value="TEACHER">Del med min lærer</option></select></label>
-     <button className="primary-small" type="submit" disabled={!recordingAssignmentId}>Upload optagelse</button>
+     <button className="primary-small" type="submit" disabled={!recordingAssignmentId||(micRecorder!==null)}>{micBlob?"Gem optagelsen":"Upload optagelse"}</button>
     </form>
     {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
      const job=analysisJobs.find(candidate=>candidate.audioAssetId===asset.id);
