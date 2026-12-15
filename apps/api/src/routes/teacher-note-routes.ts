@@ -46,7 +46,7 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
         return reply.code(404).send({ error: "Ingen aktiv undervisningsrelation fundet." });
       }
       return prisma.teacherNote.findMany({
-        where: { teacherId: request.user.sub, relationshipId: relationship.id },
+        where: { relationshipId: relationship.id },
         orderBy: { updatedAt: "desc" },
       });
     },
@@ -69,7 +69,7 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       const content = errorText(request.body.content);
       if (!content) return reply.code(400).send({ error: "Noten må ikke være tom." });
       const note = await prisma.teacherNote.create({
-        data: { teacherId: request.user.sub, relationshipId: relationship.id, content },
+        data: { relationshipId: relationship.id, content },
       });
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "teacher_note.created", resource: "TeacherNote", resourceId: note.id },
@@ -85,9 +85,9 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       if (!(await requireTeacher(request.user.sub))) {
         return reply.code(403).send({ error: "Kun aktive lærere kan redigere private undervisningsnoter." });
       }
-      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id } });
+      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id }, include: { relationship: { select: { teacherId: true } } } });
       if (!note) return reply.code(404).send({ error: "Noten findes ikke." });
-      if (note.teacherId !== request.user.sub) {
+      if (note.relationship.teacherId !== request.user.sub) {
         return reply.code(403).send({ error: "Kun notens forfatter kan redigere den." });
       }
       const content = errorText(request.body.content);
