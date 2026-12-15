@@ -53,10 +53,10 @@ export default function AdminMailPage() {
     [templates, selectedKey],
   );
   const previewText = useMemo(() => {
-    const values = selectedKey === "magic_link"
+    const values: Record<string, string> = selectedKey === "magic_link"
       ? { link: "https://pil.example/login?preview=1" }
       : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
-    return textBody.replace(/{{\\s*([a-zA-Z][a-zA-Z0-9_]*)\\s*}}/g, (_match, key: string) => values[key as keyof typeof values] ?? `{{${key}}}`);
+    return textBody.replace(/{{\\s*([a-zA-Z][a-zA-Z0-9_]*)\\s*}}/g, (_match, key: string) => values[key] ?? `{{${key}}}`);
   }, [textBody, selectedKey]);
 
   const load = useCallback(async () => {
