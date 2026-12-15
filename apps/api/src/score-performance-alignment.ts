@@ -8,7 +8,6 @@ export type PerformanceNoteEvent = {
   duration: Rational;
   /** MIDI note number (0–127), already expressed in the same written/concert-pitch convention as the score. */
   midiPitch: number;
-  /** Transcription model confidence, not alignment confidence. */
   /** Optional because Transkun V2 does not provide calibrated per-note confidence. */
   confidence?: number | null;
 };
