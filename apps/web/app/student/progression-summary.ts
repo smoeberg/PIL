@@ -36,5 +36,8 @@ export function buildStudentProgressionSummary(
       .slice(0, 3),
     achievedCount: progression.areaProgress.filter((item) => item.status === "ACHIEVED").length,
     totalCount: progression.areaProgress.length,
+    history: [...progression.history].sort(
+      (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
+    ),
   };
 }
