@@ -10,13 +10,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/transkun
+COPY apps/muse-runtime/patch_transkun_evidence.py ./patch_transkun_evidence.py
 ARG TRANSKUN_COMMIT=c5cb8370e17b4a1650b5971ba87ee4b0d208e5b6
 RUN git init . \
     && git remote add origin https://github.com/Yujia-Yan/Transkun.git \
     && git fetch --depth 1 origin ${TRANSKUN_COMMIT} \
     && git checkout --detach FETCH_HEAD \
     && python -c "from pathlib import Path; p=Path('setup.py'); s=p.read_text(); old='install_requires=['+chr(10)+'        requirements'+chr(10)+'    ],'; new='install_requires=requirements,'; assert old in s; p.write_text(s.replace(old,new))" \
-    && python -c "from pathlib import Path; p=Path('transkun/transcribe.py'); s=p.read_text(); old='AudioSegment.from_mp3(path)'; new='AudioSegment.from_file(path)'; assert old in s; p.write_text(s.replace(old,new))"
+    && python -c "from pathlib import Path; p=Path('transkun/transcribe.py'); s=p.read_text(); old='AudioSegment.from_mp3(path)'; new='AudioSegment.from_file(path)'; assert old in s; p.write_text(s.replace(old,new))" \
+    && python patch_transkun_evidence.py
 
 RUN pip install --index-url https://download.pytorch.org/whl/cpu \
     torch==2.5.1 torchaudio==2.5.1 \
