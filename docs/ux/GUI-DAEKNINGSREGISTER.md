@@ -2,7 +2,7 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved commit [`1dd81f59562d0415fcdc518de0bd306352ecec6a`](https://github.com/smoeberg/PIL/commit/1dd81f59562d0415fcdc518de0bd306352ecec6a) (15. december 2026; efter merge af PR #71).  
+**Baseline:** `main` ved commit [`843f68aef18aeb1e7ceea2699cf88c1648e317b6`](https://github.com/smoeberg/PIL/commit/843f68aef18aeb1e7ceea2699cf88c1648e317b6) (15. december 2026; efter merge af PR #111 og #112).  
 **Auditmetode:** Statisk kildegennemgang af samtlige webapp-ruter, elev- og lærersider, klientens rolle-/API-lag, registrerede API-rutemoduler, relevante Prisma-modeller, udvalgte integrationstests og UX-/organisationsdokumentation. Status er kodeverificeret, men ikke browser-/accepttestet. CI på baseline-commit er grøn; det er ikke det samme som accepttest af brugerrejser.
 
 ## 1. Statusdefinitioner
@@ -74,7 +74,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-18 | Sessionens historik | Delvist | Eleven kan se tidligere sessioner, varighed, gennemførte trin og refleksioner. GUI'en tæller afsluttede sessioner og viser seneste refleksion, men har ikke en samlet historik/tidslinje. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
-| STU-21 | Browseroptagelse af klaverspil | Mangler | Eleven kan optage direkte i understøttede browsere med tydelig mikrofonstatus og genafspilning. Aktuel GUI understøtter filupload, ikke `MediaRecorder`/mikrofonoptagelse. |
+| STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
 | STU-22 | Upload eksisterende lydfil | Findes | Filtype, størrelse, varighed og uploadstatus valideres og vises. |
 | STU-23 | Optagelsesbibliotek | Delvist | Sortering, filtrering, afspilning, sletning og retentionstatus er tilgængelig. |
 | STU-24 | Delingskontrol for lyd | Findes | Privat/delt med lærer vises og kan ændres efter en tydelig bekræftelse. |
@@ -131,7 +131,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 
 ## 6. Organisationsadministratorens GUI
 
-**Nuværende indgang:** Ingen verificeret administrationsside.
+**Nuværende indgang:** `/admin/mail` – PIL-administratorens mailserver- og skabelonadministration. Der er endnu ikke et samlet platformdashboard.
 
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
@@ -164,7 +164,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | ADM-06 | Auditlog | Mangler | Søgbar log over sikkerheds- og administrative handlinger. |
 | ADM-07 | Analysejob og worker | Mangler | Kø, retries, lease, fejl, motorversion og jobhistorik. |
 | ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
-| ADM-09 | E-maillevering | Mangler | Leveringsstatus, afvisninger, retries og fejlsøgning. |
+| ADM-09 | E-maillevering | Delvist | Mailserver, afsender og mailskabeloner kan konfigureres i `/admin/mail`; samlet overvågning af outbox, retries og fejlsøgning mangler. |
 | ADM-10 | Fillager | Mangler | Kapacitet, fejlede uploads, checksum og retentionstatus. |
 | ADM-11 | Retention og slettejobs | Mangler | Status for planlagte og gennemførte oprydninger. |
 | ADM-12 | Backup og restore | Mangler | Backupstatus og dokumenterede restore-kontroller. |
@@ -202,8 +202,8 @@ Disse punkter skal genkontrolleres mod den aktuelle kode, når de rettes:
 4. `docs/organisation/README.md` indeholder fortsat Uni-Login som en mulig senere integration og beskriver OIDC/ExternalIdentity som noget, der kan genoptages. Dette er i konflikt med den aktuelle produktbeslutning om at droppe Uni-Login og skal ryddes op i separat dokumentationsændring.
 5. API-/datamodelrollerne omfatter organisations- og PIL-administrator, men der er ikke fundet tilsvarende web-GUI. Rollen må ikke anses som leveret alene fordi den findes i databasen.
 6. Lærersiden er i høj grad én lang side. Funktionerne bør opdeles i tydelige arbejdsområder og individuelle elev-/lektiedetaljer frem for blot at tilføje flere paneler.
-7. `useRoleGate("student")` tillader alle roller, der ikke er `TEACHER`. Da datamodellen også har `ORGANIZATION_ADMIN` og `PIL_ADMIN`, er dette en fail-open rolleklassifikation. Der er ikke dermed påvist adgang til andre brugeres data, men rollegrænsen er forkert og skal lukkes før admin-GUI bygges.
-8. Invitationsruten returnerer succes, selv hvis `mailer.sendMail` fejler; læreren får derfor en fejlagtig “sendt”-kvittering. Leveringsstatus skal være sandfærdig og kunne genforsøges.
+7. Rolle-gates er siden rettet til eksakte rollekrav: kun `TEACHER` kan åbne lærerportalen, og kun `STUDENT` kan åbne elevportalen. `ORGANIZATION_ADMIN` og `PIL_ADMIN` sendes ikke ind i elevportalen. Der mangler fortsat en egentlig organisationsadministratorportal og en samlet PIL-administratorportal.
+8. Invitationer bruger nu en outbox-/købaseret leveringsstatus. GUI'en skal fortsat accepttestes mod kø, afsendelse, fejl og genforsøg, så oprettelse af invitation ikke forveksles med faktisk levering.
 9. PR #71 har tilføjet score-layer API og revisionsmodeller, men PR'en udelukker eksplicit editor/UI. De nye API-funktioner må derfor ikke tælles som leveret GUI.
 
 ## 10. Fælles acceptkrav for at lukke et registerpunkt
@@ -272,3 +272,20 @@ Følgende links er de konkrete kodekilder for den aktuelle baseline. Linjeankre 
 - Hold rollegrænser og elevens kontrol med historikadgang intakte ved alle ændringer.
 
 **Baselinekonklusion:** Elevens øverum og lærerens arbejdsplads har implementeret grundfunktioner, men er ikke fuldt dækkende. Organisationsadministrator og PIL-administrator har ingen verificeret selvstændig GUI. Dette register er derfor en startbaseline, som skal suppleres med browser-/accepttest og konkrete kode-/testlinks, før det kan bruges som endelig release-godkendelse.
+## 13. Statusopdatering efter PR #104–#112 (15. december 2026)
+
+Denne baseline indarbejder de seneste merges, men er fortsat en statisk kildeaudit – ikke en godkendt release-/browseraccepttest.
+
+| Ændring | Betydning for GUI-dækningen |
+|---|---|
+| PR #104 | Lærerens AI-analyse-reviewflow er tilføjet: læreren kan gennemgå og beslutte over analyseforslag. Det gør ikke AI-resultater automatisk produktionsvaliderede. |
+| PR #106 | Elevens godkendte progression og aktuelle/næste fokusmål vises i elevportalen. |
+| PR #107 | Elevens tidslinje over lærerens progressionsbeslutninger vises uden private lærerbegrundelser eller interne AI-data. |
+| PR #109 | Et dokumenteret E2E-kerneløb er tilføjet. Det skal ikke forveksles med browserbaseret E2E-test af alle roller. |
+| PR #110 | Alignment afstår fra musikalske matches, når brugbar Transkun-confidence mangler. Dette er en sikkerhedsgrænse i analyseflowet, ikke en ny GUI-funktion. |
+| PR #111 | PM2S leverer et konservativt beat-grid med eksplicit abstention; GUI'en må ikke præsentere det som sikker musikalsk vurdering. |
+| PR #112 | Direkte mikrofonoptagelse i elevportalen er implementeret. Browser-/mobilaccepttest mangler. |
+
+**Aktuel rollekonklusion:** Elev- og lærerportalerne har betydelig funktionalitet, men mangler stadig sammenhængende arbejdsforløb og accepttest. PIL-administratoren har en afgrænset mailadministrationsside. Organisationsadministratoren har fortsat ingen selvstændig GUI. Rolle-gates er eksplicitte, men det er ikke det samme som komplet admin-routing eller administrationsfunktionalitet.
+
+**Næste tekniske leverancer:** Afslut elevens sessionflow (PR #113 – endnu ikke merged), opbyg lærerens individuelle elevprofil, implementér organisationsadministratorens medlems-/rolleadministration med organisationsscope, og udbyg PIL-administrationen med bruger-, organisations-, audit- og driftsvisninger.
