@@ -185,6 +185,17 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
           data: { status: "REVOKED" },
         });
         if (changed.count !== 1) return false;
+        await tx.organizationInvitationEmailOutbox.updateMany({
+          where: { invitationId: invitation.id, status: { in: ["PENDING", "FAILED", "PROCESSING"] } },
+          data: {
+            status: "CANCELLED",
+            tokenCiphertext: "",
+            nextAttemptAt: null,
+            leaseUntil: null,
+            lockedBy: null,
+            lastError: "Invitationen er tilbagekaldt.",
+          },
+        });
         await tx.auditEvent.create({
           data: {
             actorId: request.user.sub,
@@ -259,6 +270,17 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
             where: { userId_organizationId_role: { userId, organizationId: invitation.organizationId, role: invitation.role } },
             create: { userId, organizationId: invitation.organizationId, role: invitation.role, active: true },
             update: { active: true },
+          });
+          await tx.organizationInvitationEmailOutbox.updateMany({
+            where: { invitationId: invitation.id, status: { in: ["PENDING", "FAILED", "PROCESSING"] } },
+            data: {
+              status: "CANCELLED",
+              tokenCiphertext: "",
+              nextAttemptAt: null,
+              leaseUntil: null,
+              lockedBy: null,
+              lastError: "Invitationen er accepteret.",
+            },
           });
           await tx.auditEvent.create({
             data: {
