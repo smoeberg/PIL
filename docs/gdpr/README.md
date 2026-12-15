@@ -10,6 +10,7 @@ Den kommunale musikskolen er **dataansvarlig** for behandlingen af elevernes per
 | [Underdatabehandlere](underdatabehandlere.md) | Liste over underleverandører med formål, data og opbevaring | Levende liste – opdateres ved driftsvalg |
 | [Risikovurdering](risikovurdering.md) | Risikoanalyse for behandlingen med eksisterende og planlagte afbødninger | Udkast – input til kommunens vurdering |
 | [Input til konsekvensvurdering (DPIA)](dpia-input.md) | Struktureret input til kommunens forudgående konsekvensvurdering efter art. 35 | Udkast – børn, lyd og AI udløser sandsynligvis DPIA-pligt |
+| [AI Act-forhåndsvurdering](ai-act-forhandsvurdering.md) | Teknisk vurdering af, om pil's AI-funktioner er højrisiko efter bilag III, med status pr. krav | Forhåndsvurdering – afklares juridisk før 2. dec. 2027 |
 
 ## Hvorfor konsekvensvurdering sandsynligvis er påkrævet
 
