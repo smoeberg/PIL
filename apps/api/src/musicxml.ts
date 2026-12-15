@@ -361,6 +361,7 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
       if (totalMeasures > MAX_MEASURES) return fail("document contains too many measures");
       const result = measureDuration(measure, divisions, partIndex, measureIndex, partId);
       totalNotes += result.noteCount;
+      if (events.length + result.events.length > MAX_NOTES) return fail("document contains too many note events");
       events.push(...result.events);
       if (totalNotes > MAX_NOTES) return fail("document contains too many notes");
       divisions = result.divisions;
