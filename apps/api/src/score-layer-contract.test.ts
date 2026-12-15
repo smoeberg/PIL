@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  assertScoreLayerContentBase,
+  assertScoreLayerProposalBase,
   parseScoreLayerContent,
   parseScoreLayerProposalChanges,
 } from "../../../packages/database/src/score-layer-contract.js";
@@ -86,4 +88,23 @@ test("teacher proposals reject empty change sets", () => {
     targetEntryId: "student-correction-1",
     changes: [],
   }), /between 1 and/);
+});
+
+test("score layer entries cannot point to another immutable base version", () => {
+  const content = parseScoreLayerContent({
+    schema: "pil.score-layer-content",
+    version: 1,
+    entries: [{ id: "annotation-1", type: "annotation", anchor: { type: "measure", pieceVersionId: "old-version", partId: "P1", measureId: "m1" }, kind: "comment", text: "Note" }],
+  });
+  assert.throws(() => assertScoreLayerContentBase(content, "current-version"), /different base piece version/);
+});
+
+test("proposal changes cannot point outside the student's immutable base version", () => {
+  const proposal = parseScoreLayerProposalChanges({
+    schema: "pil.score-layer-proposal",
+    version: 1,
+    targetEntryId: "student-correction-1",
+    changes: [{ id: "change-1", type: "correction", operation: "remove_event", target: { ...eventAnchor, pieceVersionId: "other-version" } }],
+  });
+  assert.throws(() => assertScoreLayerProposalBase(proposal, "current-version"), /different base piece version/);
 });
