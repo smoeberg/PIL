@@ -89,14 +89,8 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
   const { prisma } = deps;
 
   const requireAdminForOrganization = async (request: FastifyRequest, reply: FastifyReply, organizationId: string) => {
-    const user = await prisma.user.findUnique({
-      where: { id: request.user.sub },
-      select: { role: true, status: true },
-    });
-    if (user?.status !== "ACTIVE" || user.role !== "ORGANIZATION_ADMIN") {
-      await reply.code(403).send({ error: "Kun organisationsadministratorer har adgang." });
-      return false;
-    }
+    // Adgang afgøres af aktivt administrator-medlemskab i netop denne organisation.
+    // Den globale brugerrolle er uafhængig af organisationsrollen.
     const membership = await prisma.membership.findFirst({
       where: { userId: request.user.sub, organizationId, role: "ORGANIZATION_ADMIN", active: true },
       select: { id: true },
@@ -251,7 +245,9 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
           let userId: string;
           if (existingUser) {
             if (!authenticatedUserId || authenticatedUserId !== existingUser.id) throw new Error("LOGIN_REQUIRED");
-            if (existingUser.status !== "ACTIVE" || existingUser.role !== invitation.role) throw new Error("ROLE_CONFLICT");
+            if (existingUser.status !== "ACTIVE") throw new Error("ACCOUNT_INACTIVE");
+            // Bevar kontoens globale rolle. Invitationens rolle oprettes kun
+            // som medlemsrolle i den inviterende organisation.
             userId = existingUser.id;
           } else {
             if (authenticatedUserId) throw new Error("EMAIL_MISMATCH");
@@ -298,7 +294,7 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
         const message = error instanceof Error ? error.message : "";
         if (message === "LOGIN_REQUIRED") return reply.code(401).send({ error: "Log ind med den inviterede e-mailadresse for at acceptere." });
         if (message === "EMAIL_MISMATCH") return reply.code(403).send({ error: "Log ud, og åbn invitationen med den inviterede e-mailadresse." });
-        if (message === "ROLE_CONFLICT") return reply.code(409).send({ error: "Invitationens rolle stemmer ikke med kontoens eksisterende rolle. Kontoens rolle er ikke ændret." });
+        if (message === "ACCOUNT_INACTIVE") return reply.code(403).send({ error: "Kontoen er ikke aktiv og kan ikke tilknyttes organisationen." });
         if (message === "INVITATION_ALREADY_USED") return reply.code(410).send({ error: "Invitationen er allerede brugt eller tilbagekaldt." });
         throw error;
       }

@@ -26,7 +26,7 @@ Status beskriver GUI-dækning – ikke alene om en model, API-rute eller databas
 | **Organisationsadministrator (ORGANIZATION_ADMIN)** | Administrere egen organisations brugere og organisatoriske opsætning | Afgrænset til egen organisation; ingen automatisk adgang til private elevoptagelser, elevnoter eller lærerens private faglige bidrag. |
 | **PIL-administrator (PIL_ADMIN)** | Forvalte platform, sikkerhed og drift | Systemadministration med mindst mulige privilegier. Følsomt indhold kræver særskilt, begrundet og auditeret adgang. |
 
-Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow og sider er primært bygget til lærer og elev. Der er ikke fundet en selvstændig administrations-GUI i webappens aktuelle sideoversigt.
+PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den konkrete organisationsrolle (`Membership.role`). En bruger kan derfor være fx underviser globalt og organisationsadministrator i én eller flere organisationer. Organisationsadministratoradgang afgøres altid af et aktivt `ORGANIZATION_ADMIN`-medlemskab i den konkrete organisation; den globale rolle giver ikke i sig selv organisationsadgang. `PIL_ADMIN` er fortsat en global platformrolle. Webklientens lærer- og elevportaler bruger fortsat den globale konto-/portalrolle.
 
 **Loginbeslutning:** PIL bruger magic link. Uni-Login er fravalgt og er ikke et krav eller et åbent GUI-mangelpunkt. OIDC/SAML med skoleidentitet indgår ikke i dette register.
 

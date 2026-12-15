@@ -18,7 +18,7 @@ async function setup() {
     id: adminId,
     displayName: "Organisationsadmin",
     email: adminEmail,
-    role: "ORGANIZATION_ADMIN",
+    role: "TEACHER",
     status: "ACTIVE",
   };
   state.organizations.push(
@@ -64,6 +64,24 @@ test("organisationsadministrator kan oprette og se en invitation i egen organisa
   assert.equal(listed.statusCode, 200);
   assert.equal(listed.json().invitations.length, 1);
   assert.equal(listed.json().invitations[0].emailDelivery.status, "PENDING");
+
+  const overview = await app.inject({
+    method: "GET",
+    url: "/organization-admin/overview",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(overview.statusCode, 200);
+  assert.deepEqual(overview.json().organizations.map((organization: { id: string }) => organization.id), [orgId]);
+
+  const me = await app.inject({
+    method: "GET",
+    url: "/me",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(me.statusCode, 200);
+  assert.equal(me.json().memberships.some((membership: { organizationId: string; role: string }) =>
+    membership.organizationId === orgId && membership.role === "ORGANIZATION_ADMIN",
+  ), true);
   await app.close();
 });
 
@@ -136,5 +154,56 @@ test("ny konto oprettes først ved accept, og invitationstokenet kan kun bruges 
     payload: { token: rawToken },
   });
   assert.equal(replay.statusCode, 410);
+  await app.close();
+});
+
+test("eksisterende konto kan acceptere en organisationsrolle uden at ændre sin globale rolle", async () => {
+  const { app, token, state } = await setup();
+  const existingUserId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const existingEmail = "existing-teacher@example.test";
+  state.users[existingUserId] = {
+    id: existingUserId,
+    displayName: "Eksisterende underviser",
+    email: existingEmail,
+    role: "TEACHER",
+    status: "ACTIVE",
+  };
+  const created = await app.inject({
+    method: "POST",
+    url: "/organization-admin/invitations",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { organizationId: orgId, email: existingEmail, role: "ORGANIZATION_ADMIN" },
+  });
+  assert.equal(created.statusCode, 201);
+  const [version, ivText, tagText, encryptedText] = state.organizationInvitationEmailOutbox[0].tokenCiphertext.split(":");
+  assert.equal(version, "v1");
+  const key = createHash("sha256").update("test-jwt-secret").digest();
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  const rawToken = Buffer.concat([
+    decipher.update(Buffer.from(encryptedText, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+  const existingLogin = await app.inject({
+    method: "POST",
+    url: "/auth/dev-login",
+    payload: { email: existingEmail },
+  });
+  assert.equal(existingLogin.statusCode, 200);
+  const accepted = await app.inject({
+    method: "POST",
+    url: "/organization-invitations/accept",
+    headers: { authorization: `Bearer ${existingLogin.json().token}` },
+    payload: { token: rawToken },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().role, "ORGANIZATION_ADMIN");
+  assert.equal(state.users[existingUserId].role, "TEACHER");
+  assert.equal(state.memberships.some((membership) =>
+    membership.userId === existingUserId &&
+    membership.organizationId === orgId &&
+    membership.role === "ORGANIZATION_ADMIN" &&
+    membership.active,
+  ), true);
   await app.close();
 });
