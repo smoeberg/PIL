@@ -6,6 +6,7 @@ import unittest
 import torch
 
 from crf_marginals import decoded_interval_marginals
+from transkun.CRF.NeuralSemiCRFInterval import computeLogZ, forward_backward
 
 
 class DecodedIntervalMarginalTests(unittest.TestCase):
@@ -36,6 +37,16 @@ class DecodedIntervalMarginalTests(unittest.TestCase):
 
         self.assertAlmostEqual(float(result[0][0]["rawMarginal"]), 0.75, places=7)
         self.assertAlmostEqual(float(result[1][0]["rawMarginal"]), 0.25, places=7)
+
+    def test_fast_forward_backward_marginals_match_autograd_partition_gradient(self) -> None:
+        torch.manual_seed(7)
+        score = torch.randn((5, 5, 2), dtype=torch.float64)
+        noise_score = torch.randn((4, 2), dtype=torch.float64)
+        score_for_grad = score.detach().requires_grad_(True)
+        partition = computeLogZ(score_for_grad, noise_score)
+        reference, = torch.autograd.grad(partition.sum(), score_for_grad)
+        _, actual, _ = forward_backward(score, noise_score)
+        torch.testing.assert_close(actual, reference, rtol=1e-7, atol=1e-8)
 
     def test_rejects_mismatched_track_count_and_out_of_range_intervals(self) -> None:
         score = torch.zeros((2, 2, 1))
