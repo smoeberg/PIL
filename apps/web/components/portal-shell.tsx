@@ -34,6 +34,7 @@ export default function PortalShell({
               key={item.href}
               className={item.active ? "active" : undefined}
               href={item.href}
+              aria-label={item.label}
               aria-current={item.active ? "page" : undefined}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>
