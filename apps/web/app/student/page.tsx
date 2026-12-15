@@ -5,6 +5,9 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
+const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
+const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
+import type {AnchoredNote} from "../piano-keyboard";
 import {
   apiFetch,
   logout,
@@ -80,6 +83,8 @@ export default function StudentPage(){
  const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
  const [recordingAssignmentId,setRecordingAssignmentId]=useState("");
   const [scoreTaskId,setScoreTaskId]=useState<string|null>(null);
+  const [visTastatur,setVisTastatur]=useState(true);
+  const [scoreNotes,setScoreNotes]=useState<AnchoredNote[]>([]);
  const [recordingFormat,setRecordingFormat]=useState("audio/webm");
  const [recordingDuration,setRecordingDuration]=useState("");
  const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
@@ -91,6 +96,13 @@ export default function StudentPage(){
  const [accessGrants,setAccessGrants]=useState<AccessGrant[]>([]);
  const audioRef=useRef<HTMLAudioElement|null>(null);
  const audioUrlRef=useRef<string|null>(null);
+
+ useEffect(()=>{
+  try{const stored=window.localStorage.getItem("pil.visTastatur");if(stored!==null)setVisTastatur(stored==="1");}catch{/* instilling er kosmetisk */}
+ },[]);
+ const toggleTastatur=()=>{
+  setVisTastatur(current=>{const next=!current;try{window.localStorage.setItem("pil.visTastatur",next?"1":"0");}catch{/* instilling er kosmetisk */}return next;});
+ };
 
  const gate=useRoleGate("student");
 
@@ -315,7 +327,14 @@ export default function StudentPage(){
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
        return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
       })}</div>
-      {scoreTaskId===a.id&&a.pieceVersion&&<div style={{marginTop:10}}><ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(a=>a!=null)}/></div>}
+      {scoreTaskId===a.id&&a.pieceVersion&&<div style={{marginTop:10}}>
+       <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
+        <button className="text-link" onClick={toggleTastatur} aria-pressed={visTastatur}>{visTastatur?"Skjul tastatur":"Vis tastatur"}</button>
+       </div>
+       <ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
+       {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
+       <div style={{marginTop:10}}><Metronome/></div>
+      </div>}
       <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}>
        {!session&&<button className="primary-small" onClick={()=>void beginSession(a.id)}>Start øvesession</button>}
        {session&&<span className="mini-tag">Session i gang · {completedCount}/{a.steps.length} trin</span>}
