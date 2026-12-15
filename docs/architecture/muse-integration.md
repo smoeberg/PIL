@@ -1,10 +1,10 @@
 # Muse-integration: analysekontrakt (specifikation)
 
-**Status:** Forslag til afklaring før valg af Muse-motor. Denne spec fastlægger kontrakten mellem Pils API, analyse-workeren og den fremtidige Muse-motor, så AI-evidenskravene i ADR 0004 kan opfyldes.
+**Status:** Implementeret worker-/bridge-skelet; faktisk Muse-runtime og event-transskription er endnu ikke koblet på. Denne spec fastlægger kontrakten mellem Pils API, analyse-workeren og Muse-pipelinen, så AI-evidenskravene i ADR 0004 kan opfyldes.
 
 ## Problemstilling
 
-Pil har i dag en fungerende pipeline: analysejob → bro → worker → Mistral-forslag → menneskelig vurdering → empirisk hændelse. Men workerens forslag bygger på optagelsens **metadata** (motornavn, version, filstørrelse) – ikke på optagelsens musikalske indhold. Et forslag, der ikke er baseret på reel analyse, må ikke fremstå som evidensbaseret musikalsk fund.
+PIL har en implementeret job-/bridge-/worker-kontrakt, men ikke en fungerende lydanalysepipeline endnu. Den nuværende produktions-entrypoint starter workeren uden en MuseEngine; jobs fejler derfor kontrolleret med besked om, at motoren ikke er koblet på. Dette er bevidst: metadata må aldrig præsenteres som musikalsk evidens.
 
 ## Kontraktens parter
 
@@ -12,8 +12,30 @@ Pil har i dag en fungerende pipeline: analysejob → bro → worker → Mistral-
 |---|---|
 | Pil API | Ejer jobkø, adgang, audit og retention. Udleverer aldrig rå lyd eller `storageKey` uden om broen. |
 | Worker (orchestration) | Claimer jobs atomisk, kalder Muse-motoren og Mistral-adapteren, skriver resultater tilbage via broen. TypeScript i dag; motoren kan være et andet sprog. |
-| Muse-motor | Analysere rå lyd og producerer **strukturerede musikalske observationer**. Motor ikke valgt endnu (kandidater beskrevet i SYSTEMARKITEKTUR: Demucs → Transkun V2 → PM2S). |
+| Muse-motor | Analysere rå lyd og producerer **strukturerede musikalske observationer**. Runtime er endnu ikke implementeret; upstream-kandidaternes faktiske input-/outputkontrakter er beskrevet i SYSTEMARKITEKTUR og Muse-POC-planen. |
 | Mistral-adapter | Fortolker kun observationer, der kommer fra Muse. Må aldrig modtage en anmodning om at "gætte" uden observationer. |
+
+## Verificeret upstream-kontrakt (kildekodegennemgang)
+
+Dette afsnit beskriver upstream-adfærd i de offentlige repositories; det er **ikke** dokumentation for, at modellerne er installeret eller kørt i PIL.
+
+### Transkun V2
+
+- Den officielle CLI er `transkun <audioPath> <outPath>`; outputtet er en Standard MIDI-fil. Modellen kan også kaldes direkte via Python og returnerer note-events med start/slut, pitch, velocity samt flags for event-onset/-offset.
+- Den officielle MIDI-serialisering skriver note-start, note-slut, pitch og velocity samt understøttede pedal-CC-events. Den serialiserer ikke et kalibreret confidence-felt pr. note.
+- PIL må derfor ikke udfylde `PerformanceNoteEvent.confidence` med en konstant eller udlede en sandsynlighed af velocity. Event-confidence kræver en separat, valideret metode; indtil da skal alignment afstå fra påstande, der kræver confidence.
+
+### PM2S
+
+- PM2S læser performance-MIDI som en onset-sorteret note-sekvens med pitch, onset i sekunder, varighed i sekunder og velocity.
+- Dets særskilte processorer estimerer beats/downbeats, kvantiserede onset-/noteværdier, håndfordeling, toneart og taktart. `CRNNJointPM2S.convert()` omsætter dette til en ny, kvantiseret score-MIDI.
+- Den færdige score-MIDI er ikke en event-for-event sammenligning med PIL's immutable nodegrundlag. PIL skal bevare den oprindelige Transkun-eventliste og en eksplicit indeks-/ID-mapping gennem PM2S-processorerne. De faktiske onset-/offsettider i sekunder skal bevares, så timingafvigelser ikke erstattes af kvantiserede værdier.
+
+### Runtime- og reproducerbarhedsrisici
+
+- Transkun og PM2S er separate Python/PyTorch-projekter; PM2S README angiver Python 3.8 og PyTorch 1.12.0 som det testede miljø. Fælles runtime må først vælges efter kompatibilitetstest.
+- PM2S downloader som standard model-checkpoints fra Zenodo ved initialisering, hvis lokale vægte mangler. PIL's drift må pinne versioner/checksums og have vægte tilgængelige lokalt; jobkørsel må ikke være afhængig af implicitte downloads.
+- Model-/vægtversioner, licens og eventuelle modelinterne confidence-signaler skal registreres i POC-resultatet før implementering.
 
 ## Input til Muse-motoren
 
