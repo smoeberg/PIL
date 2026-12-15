@@ -3275,3 +3275,29 @@ test("global mail administration is denied to teacher, student and organization 
 
   await app.close();
 });
+
+
+test("teacher analysis queue requires authentication and the teacher role", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const unauthenticated = await app.inject({ method: "GET", url: "/teacher/analysis-jobs" });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const studentToken = await login(app, emails.student);
+  const student = await app.inject({
+    method: "GET",
+    url: "/teacher/analysis-jobs",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(student.statusCode, 403);
+
+  const teacherToken = await login(app, emails.teacher);
+  const teacher = await app.inject({
+    method: "GET",
+    url: "/teacher/analysis-jobs",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacher.statusCode, 200);
+  assert.deepEqual(teacher.json(), []);
+  await app.close();
+});
+
