@@ -70,7 +70,7 @@ export async function processOneOrganizationInvitationEmail(now = new Date()): P
   if (invitation.status !== "PENDING" || invitation.expiresAt <= now) {
     await prisma.organizationInvitationEmailOutbox.updateMany({
       where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
-      data: { status: "FAILED", nextAttemptAt: null, leaseUntil: null, lockedBy: null, lastError: "Invitationen er ikke længere aktiv." },
+      data: { status: "CANCELLED", tokenCiphertext: "", nextAttemptAt: null, leaseUntil: null, lockedBy: null, lastError: "Invitationen er ikke længere aktiv." },
     });
     return true;
   }
@@ -83,15 +83,31 @@ export async function processOneOrganizationInvitationEmail(now = new Date()): P
       text: `Hej\n\n${invitation.inviter.displayName ?? "En organisationsadministrator"} har inviteret dig til ${invitation.organization.name} som ${invitation.role}.\n\nAccepter invitationen her (linket udløber efter 7 dage):\n${inviteUrl}\n\nHvis du ikke forventede invitationen, kan du ignorere denne e-mail.\n`,
     });
     if (!accepted) throw new Error("Mailserveren accepterede ikke meddelelsen.");
-    await prisma.organizationInvitationEmailOutbox.updateMany({
+    const sentAt = new Date();
+    const completed = await prisma.organizationInvitationEmailOutbox.updateMany({
       where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
-      data: { status: "SENT", sentAt: new Date(), nextAttemptAt: null, leaseUntil: null, lockedBy: null, lastError: null },
+      data: { status: "SENT", tokenCiphertext: "", sentAt, nextAttemptAt: null, leaseUntil: null, lockedBy: null, lastError: null },
     });
+    if (completed.count === 1) {
+      await prisma.auditEvent.create({
+        data: {
+          actorId: null,
+          action: "organization.invitation.email_sent",
+          resource: "OrganizationInvitation",
+          resourceId: invitation.id,
+          metadata: { organizationId: invitation.organizationId },
+        },
+      });
+    }
   } catch (error) {
     await prisma.organizationInvitationEmailOutbox.updateMany({
       where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
       data: {
-        status: "FAILED", nextAttemptAt: retryAt(job.attempts, new Date()), leaseUntil: null, lockedBy: null,
+        status: "FAILED",
+        nextAttemptAt: retryAt(job.attempts, new Date()),
+        ...(retryAt(job.attempts, new Date()) === null ? { tokenCiphertext: "" } : {}),
+        leaseUntil: null,
+        lockedBy: null,
         lastError: "Afsendelse kunne ikke gennemføres; worker forsøger igen efter planlagt backoff.",
       },
     });
