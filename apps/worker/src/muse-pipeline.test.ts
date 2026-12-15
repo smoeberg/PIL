@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMusePipelineEngine } from "./muse-pipeline.js";
+import type { BridgeScoreSnapshot } from "./bridge-client.js";
+
+const snapshot: BridgeScoreSnapshot = {
+  schema: "pil.analysis-score-snapshot",
+  version: 1,
+  jobId: "job-1",
+  basePieceVersionId: "piece-version-1",
+  studentScoreLayerRevisionId: "student-revision-1",
+  studentLayerRevision: 2,
+  studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [] },
+  measures: [{
+    id: "measure-1-1", partId: "P1", index: 1, sourceNumber: "1",
+    duration: { numerator: 4, denominator: 1 }, staffIds: ["staff-1-1"],
+    voiceIds: ["voice-1-1-1"], noteCount: 2,
+  }],
+  baseScoreEvents: [
+    {
+      id: "event-1-1-1", partId: "P1", measureId: "measure-1-1",
+      staffId: "staff-1-1", voiceId: "voice-1-1-1",
+      onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 1 },
+      pitch: { step: "C", alter: 0, octave: 4 }, effectivePitch: { step: "C", alter: 0, octave: 4 },
+      isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
+    },
+    {
+      id: "event-1-1-2", partId: "P1", measureId: "measure-1-1",
+      staffId: "staff-1-1", voiceId: "voice-1-1-1",
+      onset: { numerator: 1, denominator: 1 }, duration: { numerator: 1, denominator: 1 },
+      pitch: { step: "D", alter: 0, octave: 4 }, effectivePitch: { step: "D", alter: 0, octave: 4 },
+      isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
+    },
+  ],
+};
+
+const transcription = {
+  schema: "pil.transkun-performance-midi",
+  version: 1,
+  timeUnit: "seconds",
+  pitchConvention: "midi-note-number",
+  confidence: null,
+  confidenceStatus: "not-provided-by-transkun-checkpoint",
+  events: [
+    { eventId: "transkun:0:0", instrumentIndex: 0, pitch: 60, velocity: 80, startSeconds: 0, endSeconds: 0.4 },
+    { eventId: "transkun:0:1", instrumentIndex: 0, pitch: 62, velocity: 80, startSeconds: 0.5, endSeconds: 0.9 },
+  ],
+  controlChanges: [],
+};
+
+function pm2s(ids: string[]) {
+  return {
+    schema: "pil.pm2s-performance-context",
+    version: 1,
+    source: "PM2S-ONNX",
+    events: ids.map((eventId) => ({ eventId, sequenceIndex: 0, beatProbability: 0.8 })),
+    beatGrid: {
+      status: "AVAILABLE",
+      reason: null,
+      beatTimesSeconds: [0, 0.5, 1],
+      beatAnchors: [],
+      downbeatTimesSeconds: [],
+      downbeatAnchors: [],
+    },
+  };
+}
+
+function webmAudio(): Buffer {
+  return Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00]);
+}
+
+test("pipeline calls Transkun and PM2S, preserves event IDs and abstains without note confidence", async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("/v1/transcribe")) {
+      const form = init?.body as FormData;
+      const audio = form.get("audio") as File;
+      assert.equal(audio.name, "performance-audio.webm");
+      return new Response(JSON.stringify(transcription), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    }
+    const body = JSON.parse(String(init?.body)) as { events: { eventId: string }[] };
+    assert.deepEqual(body.events.map((event) => event.eventId), ["transkun:0:0", "transkun:0:1"]);
+    return new Response(JSON.stringify(pm2s(body.events.map((event) => event.eventId))), {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun",
+    pm2sUrl: "http://pm2s",
+    fetchImpl,
+  });
+  const observations = await engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot });
+  assert.deepEqual(observations, []);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0]?.url, "http://transkun/v1/transcribe");
+  assert.equal(calls[1]?.url, "http://pm2s/v1/context");
+});
+
+test("pipeline abstains when PM2S cannot construct a beat grid", async () => {
+  let calls = 0;
+  const fetchImpl = (async (url: RequestInfo | URL) => {
+    calls += 1;
+    if (String(url).endsWith("/v1/transcribe")) {
+      return new Response(JSON.stringify(transcription), { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      ...pm2s(["transkun:0:0", "transkun:0:1"]),
+      beatGrid: { status: "ABSTAINED", reason: "INSUFFICIENT_BEAT_ANCHORS", beatTimesSeconds: [] },
+    }), { status: 200 });
+  }) as typeof fetch;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun", pm2sUrl: "http://pm2s", fetchImpl,
+  });
+  assert.deepEqual(await engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }), []);
+  assert.equal(calls, 2);
+});
+
+test("pipeline rejects a PM2S event mapping that loses or duplicates Transkun IDs", async () => {
+  const fetchImpl = (async (url: RequestInfo | URL) => {
+    if (String(url).endsWith("/v1/transcribe")) {
+      return new Response(JSON.stringify(transcription), { status: 200 });
+    }
+    return new Response(JSON.stringify(pm2s(["transkun:0:0", "transkun:0:0"])), { status: 200 });
+  }) as typeof fetch;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun", pm2sUrl: "http://pm2s", fetchImpl,
+  });
+  await assert.rejects(
+    engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
+    /eventId-mapping/,
+  );
+});
