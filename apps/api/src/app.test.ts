@@ -742,6 +742,137 @@ test("assignments initialize immutable base-linked teacher and student score lay
   await app.close();
 });
 
+test("score layers preserve ownership and teacher proposals require student approval", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Laglivscyklus" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+  const eventAnchor = {
+    type: "event", pieceVersionId: ids.pieceVersion, partId: "P1",
+    measureId: "measure-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1",
+  };
+  const initialStudentContent = {
+    schema: "pil.score-layer-content", version: 1,
+    entries: [{
+      id: "student-correction-1", type: "correction", operation: "set_pitch",
+      target: eventAnchor, pitch: { step: "C", alter: 0, octave: 4 },
+    }],
+  };
+  const studentWrite = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { expectedRevision: 1, content: initialStudentContent },
+  });
+  assert.equal(studentWrite.statusCode, 201);
+  assert.equal(studentWrite.json().revision, 2);
+
+  const forbiddenTeacherWrite = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { expectedRevision: 2, content: initialStudentContent },
+  });
+  assert.equal(forbiddenTeacherWrite.statusCode, 403);
+
+  const proposal = {
+    schema: "pil.score-layer-proposal", version: 1, targetEntryId: "student-correction-1",
+    changes: [{
+      id: "teacher-proposed-correction-1", type: "correction", operation: "set_pitch",
+      target: eventAnchor, pitch: { step: "D", alter: 0, octave: 4 },
+    }],
+  };
+  const proposed = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { expectedRevision: 2, proposal, reason: "Ret denne tone" },
+  });
+  assert.equal(proposed.statusCode, 201);
+  assert.equal(proposed.json().status, "PENDING");
+
+  const beforeApproval = state.scoreLayers.find((layer) => layer.kind === "STUDENT");
+  assert.equal(beforeApproval?.currentRevision, 2);
+  assert.equal(state.scoreLayerRevisions.filter((revision) => revision.layerId === beforeApproval?.id).length, 2);
+
+  const teacherDecision = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals/${proposed.json().id}/decision`,
+    headers: { authorization: `Bearer ${teacherToken}` }, payload: { decision: "accept" },
+  });
+  assert.equal(teacherDecision.statusCode, 403);
+
+  const accepted = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals/${proposed.json().id}/decision`,
+    headers: { authorization: `Bearer ${studentToken}` }, payload: { decision: "accept" },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().revision.revision, 3);
+  assert.equal(accepted.json().proposal.status, "ACCEPTED");
+  assert.equal(accepted.json().proposal.acceptedRevisionId, accepted.json().revision.id);
+  const finalContent = accepted.json().revision.content;
+  assert.equal(finalContent.entries.length, 1);
+  assert.equal(finalContent.entries[0].id, "teacher-proposed-correction-1");
+  assert.equal(finalContent.entries[0].pitch.step, "D");
+
+  const staleWrite = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { expectedRevision: 2, content: initialStudentContent },
+  });
+  assert.equal(staleWrite.statusCode, 409);
+  await app.close();
+});
+
+test("rejecting a teacher score proposal records the decision without changing student revision", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const created = await app.inject({
+    method: "POST", url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Afvisningstest" },
+  });
+  const assignmentId = created.json().id as string;
+  const target = {
+    type: "event", pieceVersionId: ids.pieceVersion, partId: "P1",
+    measureId: "measure-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1",
+  };
+  const content = {
+    schema: "pil.score-layer-content", version: 1,
+    entries: [{ id: "student-correction", type: "correction", operation: "set_pitch", target, pitch: { step: "C", alter: 0, octave: 4 } }],
+  };
+  const write = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` }, payload: { expectedRevision: 1, content },
+  });
+  assert.equal(write.statusCode, 201);
+  const proposal = {
+    schema: "pil.score-layer-proposal", version: 1, targetEntryId: "student-correction",
+    changes: [{ id: "teacher-change", type: "correction", operation: "set_pitch", target, pitch: { step: "D", alter: 0, octave: 4 } }],
+  };
+  const proposed = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals`,
+    headers: { authorization: `Bearer ${teacherToken}` }, payload: { expectedRevision: 2, proposal },
+  });
+  assert.equal(proposed.statusCode, 201);
+  const rejected = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals/${proposed.json().id}/decision`,
+    headers: { authorization: `Bearer ${studentToken}` }, payload: { decision: "reject" },
+  });
+  assert.equal(rejected.statusCode, 200);
+  assert.equal(rejected.json().proposal.status, "REJECTED");
+  const studentLayer = state.scoreLayers.find((layer) => layer.kind === "STUDENT");
+  assert.equal(studentLayer?.currentRevision, 2);
+  assert.equal(state.scoreLayerRevisions.filter((revision) => revision.layerId === studentLayer?.id).length, 2);
+  await app.close();
+});
+
 test("assignment creation validates relationship and piece version", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   const token = await login(app, emails.teacher);
