@@ -257,13 +257,50 @@ export function registerAudioRoutes(
       if (asset.kind !== "STUDENT_RECORDING") {
         return reply.code(409).send({ error: "Only student recordings can be analyzed." });
       }
-      const job = await prisma.audioAnalysisJob.create({
-        data: {
-          audioAssetId: asset.id,
-          engineName: body.engineName,
-          engineVersion: body.engineVersion,
-        },
+      const snapshot = await prisma.$transaction(async (tx) => {
+        if (!asset.assignmentId) {
+          const job = await tx.audioAnalysisJob.create({
+            data: {
+              audioAssetId: asset.id,
+              basePieceVersionId: asset.pieceVersionId,
+              studentScoreLayerRevisionId: null,
+              engineName: body.engineName,
+              engineVersion: body.engineVersion,
+            },
+          });
+          return { job, error: null };
+        }
+
+        // Lock the STUDENT layer row so a concurrent revision write cannot
+        // change the active revision between snapshot selection and job creation.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "ScoreLayer" WHERE "assignmentId" = ${asset.assignmentId}::uuid AND "kind" = 'STUDENT' FOR UPDATE`;
+        if (locked.length !== 1) return { job: null, error: "Student score layer is unavailable for this assignment." };
+
+        const layer = await tx.scoreLayer.findFirst({
+          where: { id: locked[0]!.id, assignmentId: asset.assignmentId, kind: "STUDENT" },
+          include: { revisions: { orderBy: { revision: "desc" }, take: 1 } },
+        });
+        const currentRevision = layer?.revisions[0];
+        if (!layer || !currentRevision || currentRevision.revision !== layer.currentRevision ||
+            layer.basePieceVersionId !== asset.pieceVersionId) {
+          return { job: null, error: "The assignment's current student score revision is unavailable or does not match the recording's base score." };
+        }
+
+        const job = await tx.audioAnalysisJob.create({
+          data: {
+            audioAssetId: asset.id,
+            basePieceVersionId: layer.basePieceVersionId,
+            studentScoreLayerRevisionId: currentRevision.id,
+            engineName: body.engineName,
+            engineVersion: body.engineVersion,
+          },
+        });
+        return { job, error: null };
       });
+      if (!snapshot.job) {
+        return reply.code(409).send({ error: snapshot.error ?? "Could not pin the score revision for this analysis." });
+      }
+      const job = snapshot.job;
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "audio_analysis_job.created", resource: "AudioAnalysisJob", resourceId: job.id },
       });

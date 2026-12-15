@@ -106,6 +106,8 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       return {
         id: job?.id ?? request.params.id,
         audioAssetId: job?.audioAssetId,
+        basePieceVersionId: job?.basePieceVersionId,
+        studentScoreLayerRevisionId: job?.studentScoreLayerRevisionId,
         engineName: job?.engineName,
         engineVersion: job?.engineVersion,
         status: job?.status,

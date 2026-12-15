@@ -1768,6 +1768,21 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(job.statusCode, 202);
   const jobId = job.json().id as string;
+  const studentLayer = state.scoreLayers.find((layer) => layer.assignmentId === assignmentId && layer.kind === "STUDENT");
+  const studentRevision = state.scoreLayerRevisions.find((revision) => revision.layerId === studentLayer?.id && revision.revision === studentLayer?.currentRevision);
+  assert.equal(job.json().basePieceVersionId, ids.pieceVersion);
+  assert.equal(job.json().studentScoreLayerRevisionId, studentRevision?.id);
+  assert.ok(studentRevision, "analysis job must pin the current student score revision");
+
+  // A later student edit must not change the score snapshot already attached to this job.
+  const laterStudentEdit = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] } },
+  });
+  assert.equal(laterStudentEdit.statusCode, 201);
+  assert.equal(laterStudentEdit.json().revision, 2);
 
   const queue = await app.inject({ method: "GET", url: "/bridge/analysis-jobs", headers: bridgeHeaders });
   assert.equal(queue.statusCode, 200);
@@ -1782,6 +1797,8 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(claim.statusCode, 200);
   assert.equal(claim.json().status, "RUNNING");
+  assert.equal(claim.json().basePieceVersionId, ids.pieceVersion);
+  assert.equal(claim.json().studentScoreLayerRevisionId, studentRevision?.id);
 
   const audioForWorker = await app.inject({
     method: "GET",
