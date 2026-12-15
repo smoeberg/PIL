@@ -14,6 +14,7 @@ type EmailTemplate = {
   subject: string; textBody: string; htmlBody: string | null;
   version: number; updatedAt: string;
 };
+type EmailTemplateRevision = { id: string; version: number; subject: string; textBody: string; htmlBody: string | null; createdAt: string };
 type MailAdminResponse = { config: MailConfig | null; templates: EmailTemplate[] };
 
 const inputStyle = {
@@ -33,6 +34,7 @@ export default function AdminMailPage() {
   const [notice, setNotice] = useState("");
   const [config, setConfig] = useState<MailConfig | null>(null);
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
+  const [revisions, setRevisions] = useState<EmailTemplateRevision[]>([]);
   const [host, setHost] = useState("");
   const [port, setPort] = useState("587");
   const [secure, setSecure] = useState(false);
@@ -50,6 +52,12 @@ export default function AdminMailPage() {
     () => templates.find((item) => item.key === selectedKey && item.locale === "da-DK"),
     [templates, selectedKey],
   );
+  const previewText = useMemo(() => {
+    const values = selectedKey === "magic_link"
+      ? { link: "https://pil.example/login?preview=1" }
+      : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
+    return textBody.replace(/{{\\s*([a-zA-Z][a-zA-Z0-9_]*)\\s*}}/g, (_match, key: string) => values[key as keyof typeof values] ?? `{{${key}}}`);
+  }, [textBody, selectedKey]);
 
   const load = useCallback(async () => {
     const data = await apiFetch<MailAdminResponse>("/admin/mail");
@@ -80,6 +88,13 @@ export default function AdminMailPage() {
     setTextBody(selectedTemplate.textBody);
     setHtmlBody(selectedTemplate.htmlBody ?? "");
   }, [selectedTemplate]);
+
+  useEffect(() => {
+    if (loading) return;
+    apiFetch<{ revisions: EmailTemplateRevision[] }>(`/admin/mail/templates/${selectedKey}/revisions`)
+      .then((result) => setRevisions(result.revisions))
+      .catch(() => setRevisions([]));
+  }, [selectedKey, loading]);
 
   async function saveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice("");
@@ -167,11 +182,30 @@ export default function AdminMailPage() {
           <label style={labelStyle}>Emne<input style={inputStyle} value={subject} onChange={(e) => setSubject(e.target.value)} required /></label>
           <label style={labelStyle}>Tekstversion<textarea style={{ ...inputStyle, minHeight: 180, resize: "vertical" }} value={textBody} onChange={(e) => setTextBody(e.target.value)} required /></label>
           <label style={labelStyle}>HTML-version (valgfri)<textarea style={{ ...inputStyle, minHeight: 130, resize: "vertical" }} value={htmlBody} onChange={(e) => setHtmlBody(e.target.value)} placeholder="<p>Hej ...</p>" /></label>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <button style={buttonStyle} type="submit">Gem ny version</button>
+            <button type="button" style={{ ...buttonStyle, background: "#e8eee8", color: "#315f4c" }} onClick={() => runAction(`/admin/mail/templates/${selectedKey}/test`, "Mailserveren har accepteret testskabelonen til din administratoradresse.")}>Send test af skabelon</button>
             <span className="panel-hint">{selectedTemplate ? `Aktuel version: ${selectedTemplate.version}` : "Standardindhold"}</span>
           </div>
         </form>
+        <div style={{ marginTop: 20, padding: 16, borderRadius: 8, background: "#f5f7f2", border: "1px solid #e2e6df" }}>
+          <p className="eyebrow">FORHÅNDSVISNING · TESTDATA</p>
+          <strong style={{ display: "block", marginBottom: 8 }}>{subject}</strong>
+          <pre style={{ whiteSpace: "pre-wrap", font: "inherit", fontSize: 13, lineHeight: 1.6, margin: 0 }}>{previewText}</pre>
+        </div>
+        <div style={{ marginTop: 20 }}>
+          <h3 className="panel-title">Tidligere versioner</h3>
+          {revisions.length === 0 ? <p className="panel-hint">Der er endnu ingen tidligere versioner.</p> : (
+            <div style={{ display: "grid", gap: 7 }}>
+              {revisions.map((revision) => (
+                <div key={revision.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "9px 0", borderBottom: "1px solid #edf0eb" }}>
+                  <span style={{ fontSize: 12 }}>Version {revision.version} · {new Date(revision.createdAt).toLocaleString("da-DK")} · {revision.subject}</span>
+                  <button type="button" className="text-link" onClick={() => { setSubject(revision.subject); setTextBody(revision.textBody); setHtmlBody(revision.htmlBody ?? ""); }}>Indlæs i editor</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
       <p className="panel-hint" style={{ marginTop: 16 }}>Adgang til denne side og dens API er begrænset til rollen PIL_ADMIN. Ændringer registreres i auditloggen.</p>
     </main>
