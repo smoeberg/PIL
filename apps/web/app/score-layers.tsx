@@ -14,6 +14,7 @@ import {
 } from "../lib/auth";
 import { measureLabel, type ScoreMeasure, type ScoreStructure } from "./score-events";
 import { scoreEntryLabel, scoreEventLabel, scorePitchLabel } from "./score-layer-labels";
+import { buildAnnotationEntry, buildCorrectionEntry } from "./score-layer-entries";
 
 const STEPS = ["C", "D", "E", "F", "G", "A", "B"] as const;
 const ALTERS: { value: number; label: string }[] = [
@@ -36,6 +37,7 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pitchStep, setPitchStep] = useState<(typeof STEPS)[number]>("C");
   const [pitchAlter, setPitchAlter] = useState(0);
@@ -75,6 +77,9 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
     [structure],
   );
   const events = structure?.events ?? [];
+  const currentTeacherEntries = teacherLayer
+    ? teacherLayer.revisions.find((revision) => revision.revision === teacherLayer.currentRevision)?.content.entries ?? []
+    : [];
   const currentStudentEntries = studentLayer
     ? studentLayer.revisions.find((revision) => revision.revision === studentLayer.currentRevision)?.content.entries ?? []
     : [];
@@ -86,39 +91,54 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
     return revision.createdById === userId ? "af dig" : "af eleven";
   };
 
-  const stale = () => setNotice("Nodevia-laget er ændret et andet sted. Genindlæs, før du prøver igen.");
+  // 409 fra backendens CAS-kontrol: den gældende revision overskrives aldrig.
+  // Brugeren genindlæser selv og fortsætter manuelt – ingen automatisk rebase.
+  const stale = (text: string) => {
+    setConflict(true);
+    setNotice(text);
+  };
+
+  const reloadAfterConflict = async () => {
+    setConflict(false);
+    setNotice(null);
+    await refresh();
+  };
+
+  function currentEntriesForOwnLayer() {
+    return role === "student" ? currentStudentEntries : currentTeacherEntries;
+  }
+
+  function currentLayerRevision() {
+    return role === "student" ? studentLayer?.currentRevision : teacherLayer?.currentRevision;
+  }
 
   async function addCorrection() {
     const event = events.find((item) => item.id === correctionEventId);
-    if (!event || !event.pitch || !studentLayer) return;
-    const entry: ScoreCorrectionInput = {
+    const expectedRevision = currentLayerRevision();
+    if (!event || !event.pitch || !expectedRevision) return;
+    const entry = buildCorrectionEntry({
       id: crypto.randomUUID(),
-      type: "correction",
-      operation: "set_pitch",
-      target: {
-        type: "event",
-        pieceVersionId,
-        partId: event.partId,
-        measureId: event.measureId,
-        staffId: event.staffId,
-        voiceId: event.voiceId,
-        eventId: event.id,
-      },
+      pieceVersionId,
+      event,
       pitch: { step: pitchStep, alter: pitchAlter, octave: pitchOctave },
-    };
+    });
     setBusy("correction");
     setNotice(null);
+    setConflict(false);
     try {
-      await postScoreLayerRevision(assignmentId, "student", studentLayer.currentRevision, {
+      await postScoreLayerRevision(assignmentId, role, expectedRevision, {
         schema: "pil.score-layer-content",
         version: 1,
-        entries: [...currentStudentEntries, entry],
+        entries: [...currentEntriesForOwnLayer(), entry],
       });
-      setNotice("Din rettelse er gemt som den nye gældende revision.");
+      setNotice(role === "student"
+        ? "Din rettelse er gemt som den nye gældende revision."
+        : "Din rettelse er gemt i lærerlaget – elevens nodegrundlag er uændret.");
       await refresh();
     } catch (err) {
-      if (err instanceof Error && err.message.includes("(409)")) stale();
-      else setNotice("Rettelsen kunne ikke gemmes. Prøv igen.");
+      if (err instanceof Error && err.message.includes("(409)")) {
+        stale("Nodevia-laget er ændret et andet sted. Genindlæs den aktuelle version, og gem rettelsen igen.");
+      } else setNotice("Rettelsen kunne ikke gemmes. Prøv igen.");
     } finally {
       setBusy(null);
     }
@@ -126,28 +146,31 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
 
   async function addAnnotation() {
     const measure = measures.find((item) => item.id === annotationMeasureId);
-    if (!measure || !annotationText.trim() || !studentLayer) return;
-    const entry: ScoreLayerEntry = {
+    const expectedRevision = currentLayerRevision();
+    if (!measure || !annotationText.trim() || !expectedRevision) return;
+    const entry = buildAnnotationEntry({
       id: crypto.randomUUID(),
-      type: "annotation",
-      anchor: { type: "measure", pieceVersionId, partId: measure.partId, measureId: measure.id },
-      kind: "comment",
+      pieceVersionId,
+      measure,
+      kind: role === "student" ? "comment" : "instruction",
       text: annotationText.trim(),
-    };
+    });
     setBusy("annotation");
     setNotice(null);
+    setConflict(false);
     try {
-      await postScoreLayerRevision(assignmentId, "student", studentLayer.currentRevision, {
+      await postScoreLayerRevision(assignmentId, role, expectedRevision, {
         schema: "pil.score-layer-content",
         version: 1,
-        entries: [...currentStudentEntries, entry],
+        entries: [...currentEntriesForOwnLayer(), entry],
       });
       setAnnotationText("");
-      setNotice("Din note er gemt i elevlaget.");
+      setNotice(role === "student" ? "Din note er gemt i elevlaget." : "Din note er gemt i lærerlaget.");
       await refresh();
     } catch (err) {
-      if (err instanceof Error && err.message.includes("(409)")) stale();
-      else setNotice("Noten kunne ikke gemmes. Prøv igen.");
+      if (err instanceof Error && err.message.includes("(409)")) {
+        stale("Nodevia-laget er ændret et andet sted. Genindlæs den aktuelle version, og gem noten igen.");
+      } else setNotice("Noten kunne ikke gemmes. Prøv igen.");
     } finally {
       setBusy(null);
     }
@@ -183,6 +206,7 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
     };
     setBusy(`proposal-${targetEntry.id}`);
     setNotice(null);
+    setConflict(false);
     try {
       await postScoreLayerProposal(
         assignmentId,
@@ -195,8 +219,9 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
       setNotice("Dit forslag er sendt – eleven beslutter selv, om det skal gælde.");
       await refresh();
     } catch (err) {
-      if (err instanceof Error && err.message.includes("(409)")) stale();
-      else setNotice("Forslaget kunne ikke sendes. Prøv igen.");
+      if (err instanceof Error && err.message.includes("(409)")) {
+        stale("Elevlaget er ændret, siden du så det. Genindlæs den aktuelle revision, og foreslå igen.");
+      } else setNotice("Forslaget kunne ikke sendes. Prøv igen.");
     } finally {
       setBusy(null);
     }
@@ -212,7 +237,7 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
       </p>
       {loading && <p className="task-desc" role="status">Henter nodevia-lag…</p>}
       {error && <p className="task-desc" role="alert">{error} <button className="text-link" type="button" onClick={() => void refresh()}>Prøv igen</button></p>}
-      {notice && <p className="task-desc" role="status">{notice}</p>}
+      {notice && <p className="task-desc" role="status">{notice}{conflict && <> <button className="text-link" type="button" onClick={() => void reloadAfterConflict()}>Genindlæs</button></>}</p>}
       {!loading && !error && data && <>
         {pendingProposals.length > 0 && role === "student" && <div style={{ marginBottom: 12 }}>
           <strong>Forslag fra din lærer</strong>
@@ -277,8 +302,8 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
           </div>)}
         </div>}
 
-        {studentLayer && role === "student" && <details style={{ marginBottom: 12 }}>
-          <summary>Tilføj rettelse eller note i mit lag</summary>
+        {(role === "student" ? studentLayer : teacherLayer) && <details style={{ marginBottom: 12 }}>
+          <summary>{role === "student" ? "Tilføj rettelse eller note i mit lag" : "Tilføj rettelse eller note i lærerlaget"}</summary>
           <div className="composer-form" style={{ marginTop: 8 }}>
             <label>Rettelse af tonehøjde
               <select value={correctionEventId} onChange={(event) => setCorrectionEventId(event.target.value)}>
@@ -306,26 +331,10 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
                   <option value="" disabled>Vælg takt</option>
                   {measures.map((measure) => <option key={measure.id} value={measure.id}>Takt {measureLabel(measure)}</option>)}
                 </select>
-                <input aria-label="Notetekst" placeholder="Fx husk b for hvornår?" value={annotationText} onChange={(event) => setAnnotationText(event.target.value)} style={{ flex: 1 }}/>
+                <input aria-label="Notetekst" placeholder={role === "student" ? "Fx husk b for hvornår?" : "Fx spil roligt her"} value={annotationText} onChange={(event) => setAnnotationText(event.target.value)} style={{ flex: 1 }}/>
               </span>
             </label>
             <button className="primary-small" type="button" disabled={!annotationMeasureId || !annotationText.trim() || busy === "annotation"} onClick={() => void addAnnotation()}>Gem note</button>
-          </div>
-        </details>}
-
-        {teacherLayer && role === "teacher" && <details style={{ marginBottom: 12 }}>
-          <summary>Tilføj note i lærerlaget</summary>
-          <div className="composer-form" style={{ marginTop: 8 }}>
-            <label>Egen note på noderne
-              <span style={{ display: "flex", gap: 8 }}>
-                <select aria-label="Takt" value={annotationMeasureId} onChange={(event) => setAnnotationMeasureId(event.target.value)}>
-                  <option value="" disabled>Vælg takt</option>
-                  {measures.map((measure) => <option key={measure.id} value={measure.id}>Takt {measureLabel(measure)}</option>)}
-                </select>
-                <input aria-label="Notetekst" placeholder="Fx spil roligt her" value={annotationText} onChange={(event) => setAnnotationText(event.target.value)} style={{ flex: 1 }}/>
-              </span>
-            </label>
-            <button className="primary-small" type="button" disabled={!annotationMeasureId || !annotationText.trim() || busy === "annotation"} onClick={() => void addTeacherAnnotation()}>Gem note</button>
           </div>
         </details>}
 
@@ -344,34 +353,4 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
       </>}
     </div>
   );
-
-  async function addTeacherAnnotation() {
-    const measure = measures.find((item) => item.id === annotationMeasureId);
-    if (!measure || !annotationText.trim() || !teacherLayer) return;
-    const teacherEntries = teacherLayer.revisions.find((revision) => revision.revision === teacherLayer.currentRevision)?.content.entries ?? [];
-    const entry: ScoreLayerEntry = {
-      id: crypto.randomUUID(),
-      type: "annotation",
-      anchor: { type: "measure", pieceVersionId, partId: measure.partId, measureId: measure.id },
-      kind: "instruction",
-      text: annotationText.trim(),
-    };
-    setBusy("annotation");
-    setNotice(null);
-    try {
-      await postScoreLayerRevision(assignmentId, "teacher", teacherLayer.currentRevision, {
-        schema: "pil.score-layer-content",
-        version: 1,
-        entries: [...teacherEntries, entry],
-      });
-      setAnnotationText("");
-      setNotice("Din note er gemt i lærerlaget.");
-      await refresh();
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("(409)")) stale();
-      else setNotice("Noten kunne ikke gemmes. Prøv igen.");
-    } finally {
-      setBusy(null);
-    }
-  }
 }
