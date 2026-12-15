@@ -11,6 +11,7 @@ type ProfileRow = {
   createdAt: Date;
   updatedAt: Date;
 };
+type InvitationOutboxRow = { id: string; relationshipId: string; status: string; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
 type RelationshipRow = {
   id: string;
   status: string;
@@ -154,6 +155,7 @@ export function createFakePrisma() {
 
   const users: Record<string, UserRow> = {};
   const relationships: Record<string, RelationshipRow> = {};
+  const invitationEmailOutbox: InvitationOutboxRow[] = [];
   const profiles: Record<string, ProfileRow> = {};
   const levelGoals: Record<string, { id: string; code: string; title: string; areaId: string; area: { id: string; code: string; title: string; levelId: string } }> = {};
   const pieces: Record<string, PieceRow> = {};
@@ -288,6 +290,39 @@ export function createFakePrisma() {
         };
         users[row.id] = row;
         return { ...row, status: row.status, role: row.role };
+      },
+    },
+
+    invitationEmailOutbox: {
+      create: async ({ data }: { data: { relationshipId: string; status?: string; nextAttemptAt?: Date } }) => {
+        const row: InvitationOutboxRow = {
+          id: crypto.randomUUID(),
+          relationshipId: data.relationshipId,
+          status: data.status ?? "PENDING",
+          attempts: 0,
+          nextAttemptAt: data.nextAttemptAt ?? new Date(),
+          leaseUntil: null,
+          lockedBy: null,
+          lastError: null,
+          sentAt: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        invitationEmailOutbox.push(row);
+        return { ...row };
+      },
+      findUnique: async ({ where }: { where: { id?: string; relationshipId?: string } }) => {
+        const row = invitationEmailOutbox.find((item) =>
+          (where.id !== undefined && item.id === where.id) ||
+          (where.relationshipId !== undefined && item.relationshipId === where.relationshipId),
+        );
+        return row ? { ...row } : null;
+      },
+      updateMany: async ({ where, data }: { where: { id: string; status?: string }; data: Partial<InvitationOutboxRow> }) => {
+        const row = invitationEmailOutbox.find((item) => item.id === where.id && (!where.status || item.status === where.status));
+        if (!row) return { count: 0 };
+        Object.assign(row, data, { updatedAt: new Date() });
+        return { count: 1 };
       },
     },
 
