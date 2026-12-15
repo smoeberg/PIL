@@ -2,8 +2,8 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved commit `8b340aabba87a4f6c85aa89109935f8769699532` (15. december 2026).  
-**Auditmetode:** Statisk gennemgang af webappens sider, klientens API-kald, udvalgte API-ruter, Prisma-datamodel og eksisterende UX-/organisationsdokumentation. Dette er en kodebaseret baseline – ikke en gennemført browser-/accepttest af alle brugerrejser.
+**Baseline:** `main` ved commit [`1dd81f59562d0415fcdc518de0bd306352ecec6a`](https://github.com/smoeberg/PIL/commit/1dd81f59562d0415fcdc518de0bd306352ecec6a) (15. december 2026; efter merge af PR #71).  
+**Auditmetode:** Statisk kildegennemgang af samtlige webapp-ruter, elev- og lærersider, klientens rolle-/API-lag, registrerede API-rutemoduler, relevante Prisma-modeller, udvalgte integrationstests og UX-/organisationsdokumentation. Status er kodeverificeret, men ikke browser-/accepttestet. CI på baseline-commit er grøn; det er ikke det samme som accepttest af brugerrejser.
 
 ## 1. Statusdefinitioner
 
@@ -36,8 +36,8 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 |---|---|---|---|
 | COM-01 | Offentlig forside og indgang | Findes | Bruger kan forstå PIL's formål og finde login. |
 | COM-02 | Magic-link-login | Findes | Login, udløb, genbrug, fejl og gensendt link er forståelige og sikre. |
-| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. |
-| COM-04 | Rollebaseret landing og navigation | Delvist | Alle fire roller sendes til korrekt arbejdsområde; ukendt/ikke-tilladt rolle afvises sikkert. |
+| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. **Aktuel fejl:** invitationsruten logger SMTP-fejl, men returnerer stadig 201; lærersiden viser derefter “Invitationen er sendt”. |
+| COM-04 | Rollebaseret landing og navigation | Delvist | Alle fire roller sendes til korrekt arbejdsområde; ukendt/ikke-tilladt rolle afvises sikkert. **Aktuel fejl:** klientens elev-gate bruger `!isTeacher`, så `ORGANIZATION_ADMIN` og `PIL_ADMIN` klassificeres som elev i stedet for at blive afvist. |
 | COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
 | COM-06 | Notifikationscenter | Mangler | Invitationer, feedback, nye lektier, analyseafslutning og vigtige systembeskeder kan ses og markeres læst. |
 | COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
@@ -69,17 +69,17 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
-| STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan styre hele sessionens livscyklus; afslutning gemmer tid, trin og refleksion. |
+| STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan styre hele sessionens livscyklus; afslutning gemmer tid, trin og refleksion. API'et accepterer `endedAt` via PATCH, men elev-GUI'en tilbyder ikke afslutningshandling. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
-| STU-18 | Sessionens historik | Delvist | Eleven kan se tidligere sessioner, varighed, gennemførte trin og refleksioner. |
+| STU-18 | Sessionens historik | Delvist | Eleven kan se tidligere sessioner, varighed, gennemførte trin og refleksioner. GUI'en tæller afsluttede sessioner og viser seneste refleksion, men har ikke en samlet historik/tidslinje. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
-| STU-21 | Browseroptagelse af klaverspil | Mangler | Eleven kan optage direkte i understøttede browsere med tydelig mikrofonstatus og genafspilning. |
+| STU-21 | Browseroptagelse af klaverspil | Mangler | Eleven kan optage direkte i understøttede browsere med tydelig mikrofonstatus og genafspilning. Aktuel GUI understøtter filupload, ikke `MediaRecorder`/mikrofonoptagelse. |
 | STU-22 | Upload eksisterende lydfil | Findes | Filtype, størrelse, varighed og uploadstatus valideres og vises. |
 | STU-23 | Optagelsesbibliotek | Delvist | Sortering, filtrering, afspilning, sletning og retentionstatus er tilgængelig. |
 | STU-24 | Delingskontrol for lyd | Findes | Privat/delt med lærer vises og kan ændres efter en tydelig bekræftelse. |
 | STU-25 | Analysejobstatus | Findes | Kø, behandling, fejl og færdig status vises. |
-| STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. |
+| STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. Aktuel elev-GUI viser analysejobbets status, men ikke observationer eller fortolkninger. |
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
 | STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
 | STU-29 | Ugeplan og kommende øveopgaver | Delvist | Eleven kan se dagens og ugens prioriterede plan. |
@@ -116,8 +116,8 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | TCH-21 | Komplet lektieeditor | Delvist | Kan angive passager, instruktion, hånd, tempo, fokus, reference-lyd og mål. |
 | TCH-22 | Redigere lektie | Delvist | Alle relevante felter kan redigeres med versions-/historikregler. |
 | TCH-23 | Slette/arkivere lektie | Delvist | Sletning og arkivering følger historik- og retentionregler. |
-| TCH-24 | Lærerens scorelag/annotationer | Delvist | Lærer kan oprette og revidere annotationer med revisionshistorik. |
-| TCH-25 | Elevens scorelag og forslag | Delvist | Elevens ændringer holdes adskilt; lærer kan gennemgå og afgøre forslag. |
+| TCH-24 | Lærerens scorelag/annotationer | Delvist | API/datamodel understøtter versionsstyrede lærer-scorelag, men portalen har endnu ikke editor eller visning af laget. |
+| TCH-25 | Elevens scorelag og forslag | Delvist | API/datamodel understøtter elevens separate scorelag og lærerforslag, som eleven accepterer/afviser; portalernes redigerings- og beslutningsflow mangler. |
 | TCH-26 | Reference-lyd | Findes | Kan uploades/tilknyttes med kilde og delingsscope. |
 | TCH-27 | Elevoptagelser | Findes | Lærer kan kun afspille optagelser, som eleven har delt og givet adgang til. |
 | TCH-28 | Feedback | Findes | Lærer kan skrive, tidsfæste, kladde og udgive feedback. |
@@ -202,6 +202,9 @@ Disse punkter skal genkontrolleres mod den aktuelle kode, når de rettes:
 4. `docs/organisation/README.md` indeholder fortsat Uni-Login som en mulig senere integration og beskriver OIDC/ExternalIdentity som noget, der kan genoptages. Dette er i konflikt med den aktuelle produktbeslutning om at droppe Uni-Login og skal ryddes op i separat dokumentationsændring.
 5. API-/datamodelrollerne omfatter organisations- og PIL-administrator, men der er ikke fundet tilsvarende web-GUI. Rollen må ikke anses som leveret alene fordi den findes i databasen.
 6. Lærersiden er i høj grad én lang side. Funktionerne bør opdeles i tydelige arbejdsområder og individuelle elev-/lektiedetaljer frem for blot at tilføje flere paneler.
+7. `useRoleGate("student")` tillader alle roller, der ikke er `TEACHER`. Da datamodellen også har `ORGANIZATION_ADMIN` og `PIL_ADMIN`, er dette en fail-open rolleklassifikation. Der er ikke dermed påvist adgang til andre brugeres data, men rollegrænsen er forkert og skal lukkes før admin-GUI bygges.
+8. Invitationsruten returnerer succes, selv hvis `mailer.sendMail` fejler; læreren får derfor en fejlagtig “sendt”-kvittering. Leveringsstatus skal være sandfærdig og kunne genforsøges.
+9. PR #71 har tilføjet score-layer API og revisionsmodeller, men PR'en udelukker eksplicit editor/UI. De nye API-funktioner må derfor ikke tælles som leveret GUI.
 
 ## 10. Fælles acceptkrav for at lukke et registerpunkt
 
@@ -240,7 +243,26 @@ Et punkt må først ændres til **Findes – verificeret**, når alle relevante 
 13. GDPR-/compliance-arbejdsgange og kontrolleret supportadgang.
 14. Rapportering og eksport efter dokumenterede adgangsregler.
 
-## 12. Sådan vedligeholdes registeret
+## 12. Kildeverificering på main `1dd81f5`
+
+Følgende links er de konkrete kodekilder for den aktuelle baseline. Linjeankre er pejlemærker; ved større ændringer skal de genkontrolleres.
+
+| Område | Kildegrundlag |
+|---|---|
+| Elevportal og elevhandlinger | [Student page](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/web/app/student/page.tsx#L220-L386) |
+| Lærerportal og navigation | [Teacher page](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/web/app/teacher/page.tsx#L329-L511) |
+| Rolle-gate og klientens rolletype | [auth.ts](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/web/lib/auth.ts#L1-L35) · [useRoleGate](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/web/lib/auth.ts#L450-L480) |
+| API-ruteregistrering | [app.ts](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/app.ts#L148-L184) |
+| Invitation, accept og afslut relation | [relationship-routes.ts](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/routes/relationship-routes.ts#L39-L315) |
+| Øvesessionens backend-livscyklus | [session-routes.ts](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/routes/session-routes.ts#L55-L180) |
+| Historikadgang | [access-grant-routes.ts](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/routes/access-grant-routes.ts#L1-L88) |
+| Score-layer API | [score-layer-routes.ts](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/routes/score-layer-routes.ts#L90-L308) |
+| Roller, organisation, medlemskab, relationer og scorelag | [schema.prisma](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/packages/database/prisma/schema.prisma#L23-L25) · [User/Organization/Membership](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/packages/database/prisma/schema.prisma#L123-L230) · [PracticeSession](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/packages/database/prisma/schema.prisma#L310-L330) · [ScoreLayer](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/packages/database/prisma/schema.prisma#L704-L763) |
+| Rolle-/login-tests og scorelagstests | [Web auth tests](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/web/tests/auth.test.tsx) · [API database tests](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/db.test.ts) · [Score-layer contract tests](https://github.com/smoeberg/PIL/blob/1dd81f59562d0415fcdc518de0bd306352ecec6a/apps/api/src/score-layer-contract.test.ts) |
+
+**Verifikationsgrænse:** Kilderne bekræfter kode og API-kontrakter. De bekræfter ikke, at alle skærmbilleder, responsivt layout, tastaturflow eller brugerrejser er browser-/accepttestet. Den aktuelle CI-kørsel på baseline-commit er gennemført med `success`.
+
+## 13. Sådan vedligeholdes registeret
 
 - Hvert punkt har et stabilt ID. Bevar ID'et, når status eller implementering ændres.
 - Ændr ikke status alene på baggrund af en backend-rute eller database-model.
