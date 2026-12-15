@@ -1,0 +1,122 @@
+# Installation af PIL med Docker Compose
+
+Denne vejledning beskriver en enkelt-server-installation af PIL. Compose starter PostgreSQL, API, web, Muse/Transkun-runtime, PM2S-runtime, analyse-worker og begge mail-workers.
+
+## Forudsætninger
+
+- Linux-server med Docker Engine og Docker Compose v2.
+- Nok diskplads til Node/Python-images og de musikalske modelvægte, som runtime-images henter under build.
+- Et domæne og en HTTPS reverse proxy (fx Caddy, Traefik eller Nginx) til offentlig drift.
+- SMTP-adgang, som efter opstart konfigureres i PILs mailadministration.
+
+## 1. Konfigurér miljøet
+
+Kopiér skabelonen:
+
+```bash
+cp .env.example .env
+```
+
+Generér fem uafhængige hemmeligheder:
+
+```bash
+openssl rand -hex 32   # POSTGRES_PASSWORD
+openssl rand -hex 32   # JWT_SECRET
+openssl rand -hex 32   # MUSE_BRIDGE_API_KEY
+openssl rand -base64 32 # SMTP_CREDENTIALS_ENCRYPTION_KEY
+openssl rand -base64 32 # ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY
+```
+
+Indsæt hver værdi i den tilsvarende variabel i `.env`. Brug aldrig samme værdi til flere formål. Gem en sikker kopi af de to krypteringsnøgler: mister man dem, kan PIL ikke dekryptere eksisterende SMTP-adgangskoder eller ventende organisationsinvitationers leveringstokens.
+
+Til lokal installation kan standardadresserne i `.env.example` bruges. På en server med domæne skal mindst disse værdier ændres:
+
+- `WEB_ORIGIN`: webappens offentlige origin, fx `https://pil.example.dk`.
+- `NEXT_PUBLIC_API_URL`: API'ets offentlige HTTPS-adresse, fx `https://api.example.dk`. Værdien indbygges i web-imaget ved build.
+- `POSTGRES_BIND_ADDRESS`, `API_BIND_ADDRESS`, `WEB_BIND_ADDRESS`: behold som `127.0.0.1`, når en reverse proxy på samme server skal være eneste offentlige indgang.
+
+De publicerede PostgreSQL-, API- og webporte er som standard kun bundet til loopback. Eksponér ikke PostgreSQL direkte på internettet. Reverse proxy skal terminere HTTPS og videresende web- og API-domænet til henholdsvis port 3000 og 4000.
+
+`MISTRAL_API_KEY` er valgfri ved opstart. Uden den kan Muse-workeren køre, men Mistral-fortolkning er deaktiveret.
+
+## 2. Kontrollér og byg
+
+Kør fra repository-roden:
+
+```bash
+docker compose config --quiet
+docker compose build
+```
+
+Første build kan tage lang tid, fordi Muse- og PM2S-runtime-images installerer Python-afhængigheder og henter modelartefakter. Vent på, at alle images er bygget, før installationen startes.
+
+## 3. Start PIL
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+API-containeren kører Prisma-migrationer før serveren starter. De øvrige services venter på API'ets readiness-check; analyse-workeren venter desuden på begge runtime-services.
+
+Kontrollér:
+
+```bash
+curl --fail http://127.0.0.1:4000/health
+curl --fail http://127.0.0.1:4000/ready
+curl --fail http://127.0.0.1:3000/
+docker compose ps
+```
+
+Se logfiler ved fejl:
+
+```bash
+docker compose logs --tail=200 api web worker muse-runtime pm2s-runtime invitation-mailer organization-invitation-mailer
+```
+
+## 4. Konfigurér mail og invitationer
+
+Når PIL er startet:
+
+1. Log ind med en administratorkonto, der er oprettet via den aftalte onboarding/provisionering.
+2. Åbn mailadministrationen og konfigurér SMTP-vært, port, afsender og eventuelle loginoplysninger.
+3. Gem og verificér SMTP-konfigurationen.
+4. Kontrollér, at `invitation-mailer` og `organization-invitation-mailer` kører uden gentagne fejl i loggen.
+5. Send en testinvitation, kontrollér at mailen modtages, og gennemfør acceptflowet.
+
+SMTP-adgangskoder gemmes krypteret med `SMTP_CREDENTIALS_ENCRYPTION_KEY`. Organisationsinvitationers leveringstokens krypteres separat med `ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY`. Begge nøgler skal være stabile på tværs af genstarter og deployments.
+
+## 5. Opdatering og backup
+
+Opdatering af kode/images:
+
+```bash
+git pull
+docker compose build
+docker compose up -d
+docker compose ps
+```
+
+Slet ikke volumes ved normal opdatering. `docker compose down -v` sletter persistente data og må ikke bruges som almindelig stop-/deploy-kommando.
+
+Backup skal omfatte begge persistente volumes:
+
+- PostgreSQL-volumet `pil-postgres-data`.
+- Filvolumet `pil-filer`, som indeholder private elevoptagelser og nodefiler.
+
+Tag databasebackup med `pg_dump`, og tag en separat konsistent backup af filvolumet. Test også, at backup kan gendannes. Opbevar `.env` og især krypteringsnøgler sikkert og separat fra serveren.
+
+## 6. Testplan for installationsdagen
+
+- [ ] Alle services er startet og bliver `healthy`, hvor healthchecks findes.
+- [ ] API `/health` og `/ready` svarer.
+- [ ] Webappen kan åbnes via HTTPS-domænet.
+- [ ] Login/magic link virker med SMTP.
+- [ ] Lærer kan invitere en elev; mail modtages og invitationen kan accepteres.
+- [ ] Organisationsadministrator kan invitere en bruger; mail modtages, accept aktiverer medlemskabet, og invitationen kan ikke bruges igen.
+- [ ] Elev kan optage lyd; filen kan afspilles efter genindlæsning.
+- [ ] Lyd og nodefiler er stadig til stede efter genstart af containere.
+- [ ] Analyse-worker kan nå Muse- og PM2S-runtime; et testjob gennemløber pipeline.
+- [ ] Backup af database og filvolumet er gennemført.
+
+En grøn containerstatus er ikke i sig selv en godkendt produktionsaccepttest. Gennemfør hele brugerflowet og verificér mail, filpersistens og analyse separat.

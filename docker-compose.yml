@@ -3,10 +3,10 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: pil
-      POSTGRES_PASSWORD: pil_local_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: pil
     ports:
-      - "5432:5432"
+      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - pil-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -14,26 +14,28 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
     environment:
-      DATABASE_URL: postgresql://pil:pil_local_dev@postgres:5432/pil?schema=public
-      JWT_SECRET: ${JWT_SECRET:-change-me-local-dev}
+      DATABASE_URL: postgresql://pil:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pil?schema=public
+      API_PORT: "4000"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
-      MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:-}
+      MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:?Set MUSE_BRIDGE_API_KEY in .env}
       ANALYSIS_LEASE_SECONDS: ${ANALYSIS_LEASE_SECONDS:-2100}
       AUDIO_STORAGE_DIR: /data/audio
       SOURCE_STORAGE_DIR: /data/sources
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:-}
-      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: ${ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY:-}
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:?Set SMTP_CREDENTIALS_ENCRYPTION_KEY in .env}
+      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: ${ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY:?Set ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY in .env}
     volumes:
       - pil-filer:/data
     ports:
-      - "4000:4000"
+      - "${API_BIND_ADDRESS:-127.0.0.1}:${API_HOST_PORT:-4000}:4000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,6 +45,8 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
+    restart: unless-stopped
+    init: true
 
   muse-runtime:
     build:
@@ -60,6 +64,7 @@ services:
       retries: 5
       start_period: 120s
     restart: unless-stopped
+    init: true
 
   pm2s-runtime:
     build:
@@ -74,6 +79,7 @@ services:
       retries: 5
       start_period: 30s
     restart: unless-stopped
+    init: true
 
   worker:
     build:
@@ -81,7 +87,7 @@ services:
       dockerfile: Dockerfile.worker
     environment:
       MUSE_BRIDGE_URL: http://api:4000
-      MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:-}
+      MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:?Set MUSE_BRIDGE_API_KEY in .env}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
       MUSE_WORKER_INTERVAL_MS: ${MUSE_WORKER_INTERVAL_MS:-5000}
@@ -96,6 +102,7 @@ services:
       pm2s-runtime:
         condition: service_healthy
     restart: unless-stopped
+    init: true
 
   invitation-mailer:
     build:
@@ -103,9 +110,9 @@ services:
       dockerfile: Dockerfile.api
     command: ["pnpm", "--filter", "@pil/api", "worker:invitations"]
     environment:
-      DATABASE_URL: postgresql://pil:pil_local_dev@postgres:5432/pil?schema=public
+      DATABASE_URL: postgresql://pil:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pil?schema=public
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
-      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:-}
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:?Set SMTP_CREDENTIALS_ENCRYPTION_KEY in .env}
       INVITATION_EMAIL_POLL_MS: ${INVITATION_EMAIL_POLL_MS:-5000}
       INVITATION_EMAIL_LEASE_MS: ${INVITATION_EMAIL_LEASE_MS:-900000}
       INVITATION_EMAIL_MAX_ATTEMPTS: ${INVITATION_EMAIL_MAX_ATTEMPTS:-6}
@@ -113,6 +120,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    init: true
 
   organization-invitation-mailer:
     build:
@@ -120,11 +128,11 @@ services:
       dockerfile: Dockerfile.api
     command: ["pnpm", "--filter", "@pil/api", "worker:organization-invitations"]
     environment:
-      DATABASE_URL: postgresql://pil:pil_local_dev@postgres:5432/pil?schema=public
+      DATABASE_URL: postgresql://pil:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pil?schema=public
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
-      JWT_SECRET: ${JWT_SECRET:-change-me-local-dev}
-      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:-}
-      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: ${ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:?Set SMTP_CREDENTIALS_ENCRYPTION_KEY in .env}
+      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: ${ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY:?Set ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY in .env}
       ORGANIZATION_INVITATION_EMAIL_POLL_MS: ${ORGANIZATION_INVITATION_EMAIL_POLL_MS:-5000}
       ORGANIZATION_INVITATION_EMAIL_LEASE_MS: ${ORGANIZATION_INVITATION_EMAIL_LEASE_MS:-900000}
       ORGANIZATION_INVITATION_EMAIL_MAX_ATTEMPTS: ${ORGANIZATION_INVITATION_EMAIL_MAX_ATTEMPTS:-6}
@@ -132,6 +140,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+    init: true
 
   web:
     build:
@@ -140,10 +149,12 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
     ports:
-      - "3000:3000"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_HOST_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_healthy
+    restart: unless-stopped
+    init: true
 
 volumes:
   pil-postgres-data:
