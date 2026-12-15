@@ -159,10 +159,10 @@ model User {
   piecesCreated         Piece[]                   @relation("PieceCreator")
   historyGrantsGiven    AccessGrant[]             @relation("GrantStudent")
   historyGrantsReceived AccessGrant[]             @relation("GrantTeacher")
-  scoreLayersCreated    ScoreLayer[]          @relation("ScoreLayerCreator")
-  scoreRevisionsCreated ScoreLayerRevision[]  @relation("ScoreLayerRevisionCreator")
-  scoreProposalsCreated ScoreLayerProposal[]  @relation("ScoreLayerProposalCreator")
-  scoreProposalsDecided ScoreLayerProposal[]  @relation("ScoreLayerProposalDecider")
+  scoreLayersCreated    ScoreLayer[]              @relation("ScoreLayerCreator")
+  scoreRevisionsCreated ScoreLayerRevision[]      @relation("ScoreLayerRevisionCreator")
+  scoreProposalsCreated ScoreLayerProposal[]      @relation("ScoreLayerProposalCreator")
+  scoreProposalsDecided ScoreLayerProposal[]      @relation("ScoreLayerProposalDecider")
   loginTokens           LoginToken[]
 }
 
@@ -226,42 +226,42 @@ model Membership {
 model TeachingRelationship {
   // Højst én aktiv relation pr. elev håndhæves af et delvist unikt indeks i
   // migration 20261215130000_single_active_teacher (kan ikke udtrykkes her).
-  id             String             @id @default(uuid()) @db.Uuid
-  teacherId      String             @db.Uuid
-  studentId      String             @db.Uuid
-  organizationId String?            @db.Uuid
-  status         RelationshipStatus @default(PENDING)
-  startsAt       DateTime?
-  endsAt         DateTime?
-  invitationEmailStatus InvitationEmailStatus @default(NOT_SENT)
-  invitationEmailAttempts Int @default(0)
+  id                       String                 @id @default(uuid()) @db.Uuid
+  teacherId                String                 @db.Uuid
+  studentId                String                 @db.Uuid
+  organizationId           String?                @db.Uuid
+  status                   RelationshipStatus     @default(PENDING)
+  startsAt                 DateTime?
+  endsAt                   DateTime?
+  invitationEmailStatus    InvitationEmailStatus  @default(NOT_SENT)
+  invitationEmailAttempts  Int                    @default(0)
   invitationEmailLastError String?
-  invitationEmailSentAt DateTime?
-  createdAt      DateTime           @default(now())
-  teacher        User               @relation("Teacher", fields: [teacherId], references: [id])
-  student        User               @relation("Student", fields: [studentId], references: [id])
-  organization   Organization?      @relation(fields: [organizationId], references: [id])
-  assignments    Assignment[]
-  invitationEmailOutbox InvitationEmailOutbox?
+  invitationEmailSentAt    DateTime?
+  createdAt                DateTime               @default(now())
+  teacher                  User                   @relation("Teacher", fields: [teacherId], references: [id])
+  student                  User                   @relation("Student", fields: [studentId], references: [id])
+  organization             Organization?          @relation(fields: [organizationId], references: [id])
+  assignments              Assignment[]
+  invitationEmailOutbox    InvitationEmailOutbox?
 
   @@index([teacherId, status])
   @@index([studentId, status])
 }
 
 model InvitationEmailOutbox {
-  id             String                @id @default(uuid()) @db.Uuid
-  relationshipId String                @unique @db.Uuid
+  id             String                 @id @default(uuid()) @db.Uuid
+  relationshipId String                 @unique @db.Uuid
   status         InvitationOutboxStatus @default(PENDING)
   templateVersion Int?
-  attempts       Int                   @default(0)
+  attempts       Int                    @default(0)
   nextAttemptAt  DateTime?
   leaseUntil     DateTime?
   lockedBy       String?
   lastError      String?
   sentAt         DateTime?
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
-  relationship   TeachingRelationship  @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  relationship   TeachingRelationship   @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
 
   @@index([status, nextAttemptAt, createdAt])
   @@index([status, leaseUntil])
@@ -280,18 +280,19 @@ model Piece {
 }
 
 model PieceVersion {
-  id             String          @id @default(uuid()) @db.Uuid
-  pieceId        String          @db.Uuid
-  version        Int             @default(1)
+  id             String             @id @default(uuid()) @db.Uuid
+  pieceId        String             @db.Uuid
+  version        Int                @default(1)
   sourceKind     String
   sourceRef      String?
   checksum       String?
-  createdAt      DateTime        @default(now())
-  piece          Piece           @relation(fields: [pieceId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
+  piece          Piece              @relation(fields: [pieceId], references: [id], onDelete: Cascade)
   assignments    Assignment[]
   sourceAssets   SourceAsset[]
   musicStructure MusicStructure?
   audioAssets    AudioAsset[]
+  analysisJobs   AudioAnalysisJob[] @relation("AnalysisJobBasePieceVersion")
   scoreLayers    ScoreLayer[]
 
   @@unique([pieceId, version])
@@ -602,21 +603,27 @@ model AudioAsset {
 }
 
 model AudioAnalysisJob {
-  id              String                @id @default(uuid()) @db.Uuid
-  audioAssetId    String                @db.Uuid
-  engineName      String?
-  engineVersion   String?
-  status          AnalysisJobStatus     @default(PENDING)
-  error           String?
-  attempts        Int                   @default(0)
-  leaseUntil      DateTime?
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-  audioAsset      AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)
-  observations    AnalysisObservation[]
-  interpretations AIInterpretation[]
+  id                          String                @id @default(uuid()) @db.Uuid
+  audioAssetId                String                @db.Uuid
+  basePieceVersionId          String?               @db.Uuid
+  studentScoreLayerRevisionId String?               @db.Uuid
+  engineName                  String?
+  engineVersion               String?
+  status                      AnalysisJobStatus     @default(PENDING)
+  error                       String?
+  attempts                    Int                   @default(0)
+  leaseUntil                  DateTime?
+  createdAt                   DateTime              @default(now())
+  updatedAt                   DateTime              @updatedAt
+  audioAsset                  AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)
+  observations                AnalysisObservation[]
+  interpretations             AIInterpretation[]
+  basePieceVersion            PieceVersion?         @relation("AnalysisJobBasePieceVersion", fields: [basePieceVersionId], references: [id], onDelete: Restrict)
+  studentScoreLayerRevision   ScoreLayerRevision?   @relation("AnalysisJobStudentScoreRevision", fields: [studentScoreLayerRevisionId], references: [id], onDelete: Restrict)
 
   @@index([audioAssetId, status])
+  @@index([basePieceVersionId])
+  @@index([studentScoreLayerRevisionId])
 }
 
 model AnalysisObservation {
@@ -737,20 +744,23 @@ model LoginToken {
   @@index([userId])
 }
 
-
 // Tre adskilte scorelag: PieceVersion er det uforanderlige nodegrundlag;
 // TEACHER og STUDENT er separate, assignment-specifikke overlays.
 model ScoreLayer {
-  id                 String          @id @default(uuid()) @db.Uuid
-  assignmentId       String          @db.Uuid
+  id                 String               @id @default(uuid()) @db.Uuid
+  assignmentId       String               @db.Uuid
   kind               ScoreLayerKind
-  basePieceVersionId String          @db.Uuid
-  currentRevision    Int             @default(1)
-  createdById        String          @db.Uuid
-  createdAt          DateTime        @default(now())
-  assignment         Assignment      @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  basePieceVersion   PieceVersion    @relation(fields: [basePieceVersionId], references: [id], onDelete: Restrict)
-  createdBy          User            @relation("ScoreLayerCreator", fields: [createdById], references: [id])
+  basePieceVersionId String               @db.Uuid
+  currentRevision    Int                  @default(1)
+  createdById        String               @db.Uuid
+  createdAt          DateTime             @default(now())
+  /**
+   * Kun elevlaget får retention sat (hvis SCORE_LAYER_RETENTION_DAYS er konfigureret); lærerlaget bevares.
+   */
+  retentionUntil     DateTime?
+  assignment         Assignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  basePieceVersion   PieceVersion         @relation(fields: [basePieceVersionId], references: [id], onDelete: Restrict)
+  createdBy          User                 @relation("ScoreLayerCreator", fields: [createdById], references: [id])
   revisions          ScoreLayerRevision[]
   proposals          ScoreLayerProposal[]
 
@@ -759,19 +769,20 @@ model ScoreLayer {
 }
 
 model ScoreLayerRevision {
-  id                 String              @id @default(uuid()) @db.Uuid
-  layerId            String              @db.Uuid
-  revision           Int
-  content            Json
-  createdById        String              @db.Uuid
-  parentRevisionId   String?             @db.Uuid
-  createdAt          DateTime            @default(now())
-  layer              ScoreLayer          @relation(fields: [layerId], references: [id], onDelete: Cascade)
-  createdBy          User                @relation("ScoreLayerRevisionCreator", fields: [createdById], references: [id])
-  parentRevision     ScoreLayerRevision? @relation("ScoreRevisionHistory", fields: [parentRevisionId], references: [id], onDelete: Restrict)
-  childRevisions     ScoreLayerRevision[] @relation("ScoreRevisionHistory")
-  targetProposals    ScoreLayerProposal[] @relation("ProposalTargetRevision")
-  acceptedProposal   ScoreLayerProposal?  @relation("ProposalAcceptedRevision")
+  id               String               @id @default(uuid()) @db.Uuid
+  layerId          String               @db.Uuid
+  revision         Int
+  content          Json
+  createdById      String               @db.Uuid
+  parentRevisionId String?              @db.Uuid
+  createdAt        DateTime             @default(now())
+  layer            ScoreLayer           @relation(fields: [layerId], references: [id], onDelete: Cascade)
+  createdBy        User                 @relation("ScoreLayerRevisionCreator", fields: [createdById], references: [id])
+  parentRevision   ScoreLayerRevision?  @relation("ScoreRevisionHistory", fields: [parentRevisionId], references: [id], onDelete: Restrict)
+  childRevisions   ScoreLayerRevision[] @relation("ScoreRevisionHistory")
+  targetProposals  ScoreLayerProposal[] @relation("ProposalTargetRevision")
+  acceptedProposal ScoreLayerProposal?  @relation("ProposalAcceptedRevision")
+  analysisJobs     AudioAnalysisJob[]   @relation("AnalysisJobStudentScoreRevision")
 
   @@unique([layerId, revision])
   @@index([layerId, createdAt])
@@ -779,22 +790,22 @@ model ScoreLayerRevision {
 }
 
 model ScoreLayerProposal {
-  id                  String              @id @default(uuid()) @db.Uuid
-  layerId             String              @db.Uuid
-  targetRevisionId    String              @db.Uuid
-  changes             Json
-  reason              String?
-  status              ScoreProposalStatus @default(PENDING)
-  createdById         String              @db.Uuid
-  decidedById         String?             @db.Uuid
-  decidedAt           DateTime?
-  acceptedRevisionId  String?             @unique @db.Uuid
-  createdAt           DateTime            @default(now())
-  layer               ScoreLayer          @relation(fields: [layerId], references: [id], onDelete: Cascade)
-  targetRevision      ScoreLayerRevision  @relation("ProposalTargetRevision", fields: [targetRevisionId], references: [id], onDelete: Restrict)
-  createdBy           User                @relation("ScoreLayerProposalCreator", fields: [createdById], references: [id])
-  decidedBy           User?               @relation("ScoreLayerProposalDecider", fields: [decidedById], references: [id])
-  acceptedRevision    ScoreLayerRevision? @relation("ProposalAcceptedRevision", fields: [acceptedRevisionId], references: [id], onDelete: Restrict)
+  id                 String              @id @default(uuid()) @db.Uuid
+  layerId            String              @db.Uuid
+  targetRevisionId   String              @db.Uuid
+  changes            Json
+  reason             String?
+  status             ScoreProposalStatus @default(PENDING)
+  createdById        String              @db.Uuid
+  decidedById        String?             @db.Uuid
+  decidedAt          DateTime?
+  acceptedRevisionId String?             @unique @db.Uuid
+  createdAt          DateTime            @default(now())
+  layer              ScoreLayer          @relation(fields: [layerId], references: [id], onDelete: Cascade)
+  targetRevision     ScoreLayerRevision  @relation("ProposalTargetRevision", fields: [targetRevisionId], references: [id], onDelete: Restrict)
+  createdBy          User                @relation("ScoreLayerProposalCreator", fields: [createdById], references: [id])
+  decidedBy          User?               @relation("ScoreLayerProposalDecider", fields: [decidedById], references: [id])
+  acceptedRevision   ScoreLayerRevision? @relation("ProposalAcceptedRevision", fields: [acceptedRevisionId], references: [id], onDelete: Restrict)
 
   @@index([layerId, status, createdAt])
   @@index([targetRevisionId])
