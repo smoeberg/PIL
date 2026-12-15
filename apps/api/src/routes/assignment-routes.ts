@@ -120,8 +120,11 @@ const updateFeedbackSchema = {
   },
 } as const;
 
-export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
-  const { prisma } = deps;
+export function registerAssignmentRoutes(
+  app: FastifyInstance,
+  deps: { prisma: PrismaClient; scoreLayerRetentionDays: number | null },
+) {
+  const { prisma, scoreLayerRetentionDays } = deps;
 
   app.post(
     "/assignments",
@@ -222,6 +225,11 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
               basePieceVersionId: body.pieceVersionId,
               currentRevision: 1,
               createdById: request.user.sub,
+              // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
+              retentionUntil:
+                kind === "STUDENT" && scoreLayerRetentionDays
+                  ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
+                  : undefined,
               revisions: {
                 create: {
                   revision: 1,

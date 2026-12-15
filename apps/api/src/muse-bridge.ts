@@ -106,10 +106,59 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       return {
         id: job?.id ?? request.params.id,
         audioAssetId: job?.audioAssetId,
+        basePieceVersionId: job?.basePieceVersionId,
+        studentScoreLayerRevisionId: job?.studentScoreLayerRevisionId,
         engineName: job?.engineName,
         engineVersion: job?.engineVersion,
         status: job?.status,
         updatedAt: job?.updatedAt,
+      };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/bridge/analysis-jobs/:id/score-snapshot",
+    { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
+    async (request, reply) => {
+      const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
+      if (!job) return reply.code(404).send({ error: "Analysis job not found." });
+      if (job.status !== "RUNNING") {
+        return reply.code(409).send({ error: "Analysis job must be RUNNING before its score snapshot can be read." });
+      }
+      if (!job.basePieceVersionId || !job.studentScoreLayerRevisionId) {
+        return reply.code(409).send({ error: "This analysis job has no pinned student score snapshot." });
+      }
+
+      const asset = await prisma.audioAsset.findUnique({ where: { id: job.audioAssetId } });
+      if (!asset?.assignmentId || asset.pieceVersionId !== job.basePieceVersionId) {
+        return reply.code(409).send({ error: "The recording and pinned base score do not match an assignment." });
+      }
+      const revision = await prisma.scoreLayerRevision.findUnique({
+        where: { id: job.studentScoreLayerRevisionId },
+        include: { layer: true },
+      });
+      if (!revision || revision.layer.kind !== "STUDENT" ||
+          revision.layer.assignmentId !== asset.assignmentId ||
+          revision.layer.basePieceVersionId !== job.basePieceVersionId) {
+        return reply.code(409).send({ error: "The pinned revision is not a student revision for this assignment and base score." });
+      }
+      const structure = await prisma.musicStructure.findUnique({
+        where: { pieceVersionId: job.basePieceVersionId },
+      });
+      if (!structure || !Array.isArray(structure.measures) || !Array.isArray(structure.events)) {
+        return reply.code(409).send({ error: "The pinned base score has no valid normalized MusicXML structure." });
+      }
+
+      return {
+        schema: "pil.analysis-score-snapshot",
+        version: 1,
+        jobId: job.id,
+        basePieceVersionId: job.basePieceVersionId,
+        studentScoreLayerRevisionId: revision.id,
+        studentLayerRevision: revision.revision,
+        studentLayerContent: revision.content,
+        measures: structure.measures,
+        baseScoreEvents: structure.events,
       };
     },
   );
