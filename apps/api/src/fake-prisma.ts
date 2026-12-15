@@ -1421,6 +1421,15 @@ export function createFakePrisma() {
     },
 
     scoreLayerRevision: {
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { layer?: boolean } }) => {
+        const revision = scoreLayerRevisions.find((item) => item.id === where.id);
+        if (!revision) return null;
+        if (include?.layer) {
+          const layer = scoreLayers.find((item) => item.id === revision.layerId);
+          return layer ? { ...revision, layer: { ...layer } } : null;
+        }
+        return { ...revision };
+      },
       create: async ({ data }: { data: { layerId: string; revision: number; content: unknown; createdById: string; parentRevisionId: string | null } }) => {
         const row = { id: crypto.randomUUID(), ...data, createdAt: new Date() };
         scoreLayerRevisions.push(row);
