@@ -16,9 +16,25 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
     return true;
   };
 
+  const probeService = async (url: string | undefined) => {
+    if (!url) return "not-configured" as const;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+      return response.ok ? "healthy" as const : "unhealthy" as const;
+    } catch {
+      return "unhealthy" as const;
+    }
+  };
+
   app.get("/admin/operations", { preHandler: [app.authenticate] }, async (request, reply) => {
     if (!await requirePilAdmin(request, reply)) return;
     const now = new Date();
+    const [museWorker, retentionWorker, invitationMailer, organizationInvitationMailer] = await Promise.all([
+      probeService(process.env.MUSE_WORKER_HEALTH_URL),
+      probeService(process.env.RETENTION_WORKER_HEALTH_URL),
+      probeService(process.env.INVITATION_MAILER_HEALTH_URL),
+      probeService(process.env.ORGANIZATION_INVITATION_MAILER_HEALTH_URL),
+    ]);
 
     const [
       analysisPending, analysisRunning, analysisCompleted, analysisFailed,
@@ -58,6 +74,12 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
 
     return {
       generatedAt: now.toISOString(),
+      workers: [
+        { service: "muse-worker", status: museWorker },
+        { service: "retention-worker", status: retentionWorker },
+        { service: "invitation-mailer", status: invitationMailer },
+        { service: "organization-invitation-mailer", status: organizationInvitationMailer },
+      ],
       analysis: {
         pending: analysisPending,
         running: analysisRunning,
