@@ -193,6 +193,27 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         // defines whether the base version is still editable.
         const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "PieceVersion" WHERE "id" = ${body.pieceVersionId}::uuid FOR UPDATE`;
         if (!locked.length) return null;
+
+        // Revalidate anchors against the structure protected by this lock. The
+        // earlier validation is only a fast failure; it cannot guard a race.
+        const lockedStructure = await tx.musicStructure.findUnique({
+          where: { pieceVersionId: body.pieceVersionId },
+        });
+        try {
+          const anchorStructure = lockedStructure
+            ? { measures: lockedStructure.measures as unknown as NormalizedMeasure[] }
+            : null;
+          for (const passage of body.passages ?? []) {
+            parseMusicalAnchor(passage.anchor, anchorStructure!, body.pieceVersionId);
+          }
+          for (const step of body.steps ?? []) {
+            parseOptionalMusicalAnchor(step.anchor, anchorStructure, body.pieceVersionId);
+          }
+        } catch (error) {
+          if (error instanceof AnchorValidationError) return { invalidAnchor: error.message };
+          throw error;
+        }
+
         return tx.assignment.create({
         data: {
           scoreLayers: {
@@ -243,6 +264,9 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
       });
       if (!assignment) {
         return reply.code(404).send({ error: "Piece version not found." });
+      }
+      if ("invalidAnchor" in assignment) {
+        return reply.code(400).send({ error: assignment.invalidAnchor });
       }
 
       await prisma.auditEvent.create({
