@@ -8,7 +8,7 @@ test("SMTP password encryption uses authenticated AES-GCM ciphertext", () => {
   assert.notEqual(encrypted, "a secret password");
   assert.equal(decryptSmtpPassword(encrypted), "a secret password");
   const parts = encrypted.split(":");
-  parts[2] = `A${parts[2].slice(1)}`;
+  parts[2] = `${parts[2][0] === "A" ? "B" : "A"}${parts[2].slice(1)}`;
   assert.throws(() => decryptSmtpPassword(parts.join(":")));
 });
 
