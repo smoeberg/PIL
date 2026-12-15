@@ -11,12 +11,31 @@ export type NormalizedMeasure = {
   noteCount: number;
 };
 
+export type NormalizedNoteEvent = {
+  /** Deterministic within this immutable PieceVersion; never use across score versions. */
+  id: string;
+  partId: string;
+  measureId: string;
+  staffId: string;
+  voiceId: string;
+  onset: Rational;
+  duration: Rational;
+  /** Written MusicXML pitch. Key-signature context is not resolved in this parser version. */
+  pitch: { step: "A" | "B" | "C" | "D" | "E" | "F" | "G"; alter: number; octave: number } | null;
+  isRest: boolean;
+  isGrace: boolean;
+  isChordTone: boolean;
+  tieStart: boolean;
+  tieStop: boolean;
+};
+
 export type NormalizedMusicStructure = {
   schema: "pil.music-structure";
   version: 1;
   sourceFormat: "musicxml";
   parts: { id: string; name: string | null }[];
   measures: NormalizedMeasure[];
+  events: NormalizedNoteEvent[];
 };
 
 type XmlNode = { name: string; attributes: Record<string, string>; children: XmlNode[]; text: string };
@@ -223,13 +242,16 @@ function compare(left: Rational, right: Rational): number {
   return Math.sign(difference);
 }
 
-function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: number) {
+function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: number, measureIndex: number, partId: string) {
   let divisions = initialDivisions;
   let cursor: Rational = { numerator: 0, denominator: 1 };
   let maximum: Rational = cursor;
   let noteCount = 0;
+  let eventIndex = 0;
+  let previousOnset: Rational = cursor;
   const staffs = new Set<string>();
   const voices = new Set<string>();
+  const events: NormalizedNoteEvent[] = [];
   for (const child of measure.children) {
     const name = localName(child.name);
     if (name === "attributes") {
@@ -244,23 +266,62 @@ function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: 
       cursor = name === "backup" ? subtract(cursor, delta) : add(cursor, delta);
       if (compare(cursor, maximum) > 0) maximum = cursor;
     } else if (name === "note") {
-      if (firstChild(child, "grace")) continue;
-      noteCount += 1;
-      if (noteCount > MAX_NOTES) return fail("measure contains too many notes");
-      const staff = childText(child, "staff") ?? "1";
-      const voice = childText(child, "voice") ?? "1";
-      staffs.add("staff-" + (partIndex + 1) + "-" + staff);
-      voices.add("voice-" + (partIndex + 1) + "-" + staff + "-" + voice);
-      if (!firstChild(child, "chord")) {
-        const duration = integerText(childText(child, "duration"), "note duration", 1);
-        cursor = add(cursor, rational(duration, divisions));
-        if (compare(cursor, maximum) > 0) maximum = cursor;
+      const grace = Boolean(firstChild(child, "grace"));
+      const chord = Boolean(firstChild(child, "chord"));
+      const rest = Boolean(firstChild(child, "rest"));
+      if (!grace) {
+        noteCount += 1;
+        if (noteCount > MAX_NOTES) return fail("measure contains too many notes");
+      }
+      const staffNumber = childText(child, "staff") ?? "1";
+      const voiceNumber = childText(child, "voice") ?? "1";
+      const staffId = "staff-" + (partIndex + 1) + "-" + staffNumber;
+      const voiceId = "voice-" + (partIndex + 1) + "-" + staffNumber + "-" + voiceNumber;
+      staffs.add(staffId);
+      voices.add(voiceId);
+      const onset = chord ? previousOnset : cursor;
+      if (!chord) previousOnset = cursor;
+      const rawDuration = grace ? 0 : integerText(childText(child, "duration"), "note duration", 1);
+      const duration = rational(rawDuration, divisions);
+      const pitchNode = firstChild(child, "pitch");
+      let pitch: NormalizedNoteEvent["pitch"] = null;
+      if (pitchNode) {
+        const step = childText(pitchNode, "step");
+        if (!step || !["A", "B", "C", "D", "E", "F", "G"].includes(step)) return fail("note pitch step must be A-G");
+        const octave = integerText(childText(pitchNode, "octave"), "pitch octave", 0);
+        if (octave > 9) return fail("pitch octave is outside the supported range");
+        const alterText = childText(pitchNode, "alter");
+        const alter = alterText === undefined ? 0 : Number(alterText);
+        if (!Number.isSafeInteger(alter) || alter < -2 || alter > 2) return fail("pitch alteration is outside the supported range");
+        pitch = { step: step as NonNullable<NormalizedNoteEvent["pitch"]>["step"], alter, octave };
+      }
+      const ties = children(child, "tie").map((tie) => tie.attributes.type);
+      const measureId = "measure-" + (partIndex + 1) + "-" + (measureIndex + 1);
+      eventIndex += 1;
+      events.push({
+        id: "event-" + (partIndex + 1) + "-" + (measureIndex + 1) + "-" + eventIndex,
+        partId,
+        measureId,
+        staffId,
+        voiceId,
+        onset,
+        duration,
+        pitch,
+        isRest: rest,
+        isGrace: grace,
+        isChordTone: chord,
+        tieStart: ties.includes("start"),
+        tieStop: ties.includes("stop"),
+      });
+      if (!grace) {
+        const eventEnd = add(onset, duration);
+        if (compare(eventEnd, maximum) > 0) maximum = eventEnd;
+        if (!chord) cursor = eventEnd;
       }
     }
   }
-  return { divisions, duration: maximum, noteCount, staffIds: [...staffs].sort(), voiceIds: [...voices].sort() };
+  return { divisions, duration: maximum, noteCount, staffIds: [...staffs].sort(), voiceIds: [...voices].sort(), events };
 }
-
 /**
  * Reads the structural subset needed by Pil's stable, version-bound passage anchors.
  * External DTDs are ignored and never fetched; entity declarations and internal subsets are rejected.
@@ -282,6 +343,7 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
   const seenPartIds = new Set<string>();
   const parts: NormalizedMusicStructure["parts"] = [];
   const measures: NormalizedMeasure[] = [];
+  const events: NormalizedNoteEvent[] = [];
   let totalMeasures = 0;
   let totalNotes = 0;
   if (sourceParts.length > 128) return fail("document contains too many parts");
@@ -297,8 +359,9 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
     for (const [measureIndex, measure] of sourceMeasures.entries()) {
       totalMeasures += 1;
       if (totalMeasures > MAX_MEASURES) return fail("document contains too many measures");
-      const result = measureDuration(measure, divisions, partIndex);
+      const result = measureDuration(measure, divisions, partIndex, measureIndex, partId);
       totalNotes += result.noteCount;
+      events.push(...result.events);
       if (totalNotes > MAX_NOTES) return fail("document contains too many notes");
       divisions = result.divisions;
       measures.push({
@@ -313,5 +376,5 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
       });
     }
   });
-  return { schema: "pil.music-structure", version: 1, sourceFormat: "musicxml", parts, measures };
+  return { schema: "pil.music-structure", version: 1, sourceFormat: "musicxml", parts, measures, events };
 }
