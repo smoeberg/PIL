@@ -2,6 +2,7 @@ import { createMistralAdapter } from "./mistral.js";
 import { createBridgeClient } from "./bridge-client.js";
 import { createMusePipelineEngine } from "./muse-pipeline.js";
 import { runLoop } from "./worker.js";
+import { startWorkerHealthServer } from "./health.js";
 
 const bridgeUrl = process.env.MUSE_BRIDGE_URL;
 const bridgeApiKey = process.env.MUSE_BRIDGE_API_KEY;
@@ -32,14 +33,35 @@ const muse = createMusePipelineEngine({ transkunUrl: transkunRuntimeUrl, pm2sUrl
 
 console.log(`PIL Muse-worker kører mod ${bridgeUrl} med Transkun ${transkunRuntimeUrl}, PM2S ${pm2sRuntimeUrl} og model ${adapter?.model ?? "disabled (no key)"}.`);
 const controller = new AbortController();
+const healthStartedAt = Date.now();
+let cycleStartedAt: number | null = null;
+let lastSuccessfulCycleAt: number | null = null;
+const healthServer = startWorkerHealthServer({
+  service: "pil-muse-worker",
+  port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
+  isHealthy: () => {
+    if (cycleStartedAt !== null) return Date.now() - cycleStartedAt <= museTimeoutMs + 60_000;
+    if (lastSuccessfulCycleAt !== null) return Date.now() - lastSuccessfulCycleAt <= Math.max(60_000, intervalMs * 12);
+    return Date.now() - healthStartedAt <= 60_000;
+  },
+});
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     console.log(`Modtog ${signal} – færdiggør igangværende job og stopper.`);
     controller.abort();
   });
 }
-await runLoop(
-  { bridge, adapter, muse, log: (message) => console.log(message), signal: controller.signal },
-  intervalMs,
-);
+try {
+  await runLoop(
+    { bridge, adapter, muse, log: (message) => console.log(message), signal: controller.signal },
+    intervalMs,
+    {
+      onCycleStart: () => { cycleStartedAt = Date.now(); },
+      onCycleComplete: () => { lastSuccessfulCycleAt = Date.now(); cycleStartedAt = null; },
+      onCycleError: () => { cycleStartedAt = null; },
+    },
+  );
+} finally {
+  await new Promise<void>((resolve, reject) => healthServer.close((error) => error ? reject(error) : resolve()));
+}
 console.log("PIL Muse-worker er stoppet.");
