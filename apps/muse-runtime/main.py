@@ -131,6 +131,7 @@ async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
             result = subprocess.run(
                 command, capture_output=True, text=True,
                 timeout=TRANSKUN_TIMEOUT_SECONDS, check=False,
+                env={**os.environ, "PIL_TRANSKUN_EVIDENCE_PATH": str(evidence_path)},
             )
         except subprocess.TimeoutExpired as exc:
             raise HTTPException(status_code=504, detail="Transkun transcription timed out") from exc
