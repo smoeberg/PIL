@@ -88,9 +88,13 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
         });
         const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
         const link = `${webOrigin}/login/magisk?token=${rawToken}`;
-        const { subject, text } = magicLinkEmail(link);
+        const fallback = magicLinkEmail(link);
         try {
-          await mailer.sendMail({ to: email, subject, text });
+          if (mailer.sendTemplateMail) {
+            await mailer.sendTemplateMail({ to: email, key: "magic_link", variables: { link }, fallback });
+          } else {
+            await mailer.sendMail({ to: email, ...fallback });
+          }
         } catch (error) {
           app.log.error(error, "Kunne ikke sende log ind-mail.");
         }
