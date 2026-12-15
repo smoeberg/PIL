@@ -56,7 +56,7 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
     async (request, reply) => {
       const user = await prisma.user.findUnique({
         where: { id: request.user.sub },
-        select: { id: true, displayName: true, email: true },
+        select: { id: true, displayName: true, email: true, role: true },
       });
       if (!user) {
         return reply.code(404).send({ error: "User not found." });

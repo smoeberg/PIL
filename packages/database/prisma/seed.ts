@@ -98,14 +98,14 @@ async function seedLevelGoals() {
 async function seedDemoData() {
   await prisma.user.upsert({
     where: { id: demoIds.teacher },
-    update: { displayName: "Maria Lorenzen", email: "maria@example.test" },
-    create: { id: demoIds.teacher, displayName: "Maria Lorenzen", email: "maria@example.test" },
+    update: { displayName: "Maria Lorenzen", email: "maria@example.test", role: "TEACHER" },
+    create: { id: demoIds.teacher, displayName: "Maria Lorenzen", email: "maria@example.test", role: "TEACHER" },
   });
 
   await prisma.user.upsert({
     where: { id: demoIds.student },
-    update: { displayName: "Alma Jensen", email: "alma@example.test" },
-    create: { id: demoIds.student, displayName: "Alma Jensen", email: "alma@example.test" },
+    update: { displayName: "Alma Jensen", email: "alma@example.test", role: "STUDENT" },
+    create: { id: demoIds.student, displayName: "Alma Jensen", email: "alma@example.test", role: "STUDENT" },
   });
 
   await prisma.teachingRelationship.upsert({

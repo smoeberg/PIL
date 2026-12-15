@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@pil/database";
+import { invitationEmail, type Mailer } from "../mailer.js";
 import { idParams } from "./shared.js";
 
 const createRelationshipSchema = {
@@ -32,8 +33,8 @@ const studentIdParams = {
   properties: { studentId: { type: "string", format: "uuid" } },
 } as const;
 
-export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
-  const { prisma } = deps;
+export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; mailer: Mailer }) {
+  const { prisma, mailer } = deps;
 
   app.post(
     "/relationships",
@@ -52,12 +53,12 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
 
       let student = await prisma.user.findFirst({
         where: { email },
-        select: { id: true, displayName: true, email: true },
+        select: { id: true, displayName: true, email: true, role: true },
       });
       if (!student) {
         student = await prisma.user.create({
-          data: { displayName: body.studentName ?? null, email },
-          select: { id: true, displayName: true, email: true },
+          data: { displayName: body.studentName ?? null, email, role: "STUDENT" },
+          select: { id: true, displayName: true, email: true, role: true },
         });
       }
 
@@ -96,6 +97,17 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
           resourceId: relationship.id,
         },
       });
+      const teacher = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { displayName: true },
+      });
+      const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+      const { subject, text } = invitationEmail(teacher?.displayName ?? "Din kommende underviser", `${webOrigin}/login`);
+      try {
+        await mailer.sendMail({ to: email, subject, text });
+      } catch (error) {
+        app.log.error(error, "Kunne ikke sende invitationsmail.");
+      }
       return reply.code(201).send(relationship);
     },
   );

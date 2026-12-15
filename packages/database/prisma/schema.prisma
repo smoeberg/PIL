@@ -112,6 +112,7 @@ model User {
   displayName           String?
   email                 String?                   @unique
   status                String                    @default("ACTIVE")
+  role                  UserRole                  @default(STUDENT)
   createdAt             DateTime                  @default(now())
   updatedAt             DateTime                  @updatedAt
   identities            ExternalIdentity[]

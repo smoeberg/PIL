@@ -47,9 +47,9 @@ const emails = {
 
 function setupFake() {
   const { prisma, state } = createFakePrisma();
-  state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher };
-  state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student };
-  state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider };
+  state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher, role: "TEACHER" };
+  state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student, role: "STUDENT" };
+  state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider, role: "STUDENT" };
   state.relationships[ids.relationship] = {
     id: ids.relationship,
     status: "ACTIVE",
@@ -2562,6 +2562,42 @@ test("afsluttet underviser mister adgang til stykker og noder, eleven beholder s
     headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(revokedStructure.statusCode, 404);
+
+  await app.close();
+});
+
+test("magic link og invitation sendes med maileren, og roller følger brugeren", async () => {
+  const { prisma, state } = setupFake();
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const mailer = { sendMail: async (input: { to: string; subject: string; text: string }) => void sent.push(input) };
+  const app = await buildServer({ prisma, mailer });
+  const teacherToken = await login(app, emails.teacher);
+
+  const me = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(me.statusCode, 200);
+  assert.equal(me.json().user.role, "TEACHER");
+
+  const magic = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.student } });
+  assert.equal(magic.statusCode, 202);
+  assert.ok(magic.json().devLink);
+  const magicMail = sent.find((mail) => mail.to === emails.student);
+  assert.ok(magicMail);
+  assert.ok(magicMail.text.includes("/login/magisk?token="));
+
+  const studentEmail = "ny-elev@example.test";
+  const invite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail, studentName: "Ny Elev" },
+  });
+  assert.equal(invite.statusCode, 201);
+  const invitationMail = sent.find((mail) => mail.to === studentEmail);
+  assert.ok(invitationMail);
+  assert.ok(invitationMail.text.includes("inviteret"));
+
+  // Nyoprettede elever får rollen STUDENT ved invitationen.
+  assert.equal(Object.values(state.users).find((user) => user.email === studentEmail)?.role, "STUDENT");
 
   await app.close();
 });

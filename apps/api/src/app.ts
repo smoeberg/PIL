@@ -21,6 +21,7 @@ import { registerSessionRoutes } from "./routes/session-routes.js";
 import { registerNoteRoutes } from "./routes/note-routes.js";
 import { registerAudioRoutes } from "./routes/audio-routes.js";
 import { registerAccessGrantRoutes } from "./routes/access-grant-routes.js";
+import { createMailerFromEnv, type Mailer } from "./mailer.js";
 
 function createDefaultStorage(directoryEnv: string, fallbackDirectory: string): SourceStorage {
   const bucket = process.env.S3_BUCKET;
@@ -44,6 +45,7 @@ export type BuildServerOptions = {
   museBridgeApiKey?: string;
   audioStorage?: SourceStorage;
   sourceStorage?: SourceStorage;
+  mailer?: Mailer;
 };
 
 declare module "@fastify/jwt" {
@@ -71,6 +73,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
 
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+  const mailer = options.mailer ?? createMailerFromEnv(app.log);
 
   await app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
@@ -130,9 +133,9 @@ export async function buildServer(options: BuildServerOptions = {}) {
   });
 
   registerMeRoutes(app, { prisma, audioStorage });
-  registerAuthRoutes(app, { prisma });
+  registerAuthRoutes(app, { prisma, mailer });
   registerLevelRoutes(app, { prisma });
-  registerRelationshipRoutes(app, { prisma });
+  registerRelationshipRoutes(app, { prisma, mailer });
   registerPieceRoutes(app, { prisma, sourceStorage });
   registerAssignmentRoutes(app, { prisma });
   registerSessionRoutes(app, { prisma });
