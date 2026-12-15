@@ -444,13 +444,14 @@ export function createFakePrisma() {
         }
         return { count };
       },
-      findMany: async ({ where }: { where: { status?: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
-        const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
-        const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
+      findMany: async ({ where, select }: { where: { status?: string; organizationId?: string; OR?: { teacherId?: string; studentId?: string }[] }; select?: Record<string, unknown> }) => {
+        const teacherFilter = where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.OR?.find((clause) => "studentId" in clause)?.studentId;
         return Object.values(relationships)
           .filter((link) => !where.status || link.status === where.status)
-          .filter((link) => link.teacherId === teacherFilter || link.studentId === studentFilter)
-          .map((link) => ({
+          .filter((link) => !where.organizationId || link.organizationId === where.organizationId)
+          .filter((link) => !where.OR || link.teacherId === teacherFilter || link.studentId === studentFilter)
+          .map((link) => select ? { id: link.id } : ({
             ...link,
             teacher: users[link.teacherId] ?? null,
             student: users[link.studentId] ?? null,
