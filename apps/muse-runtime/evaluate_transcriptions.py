@@ -222,17 +222,21 @@ def main() -> None:
 
     manifest: list[dict[str, str]] = []
     seen_ids: set[str] = set()
+    group_splits: dict[str, str] = {}
     for line_number, line in enumerate(args.manifest.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         item = json.loads(line)
-        if not all(isinstance(item.get(key), str) and item[key] for key in ("id", "split", "audio", "reference_midi")):
-            raise ValueError(f"Manifest line {line_number} requires id, split, audio and reference_midi.")
+        if not all(isinstance(item.get(key), str) and item[key] for key in ("id", "split", "group_id", "audio", "reference_midi")):
+            raise ValueError(f"Manifest line {line_number} requires id, split, group_id, audio and reference_midi.")
         if item["split"] not in {"train", "validation", "test"}:
             raise ValueError(f"Manifest line {line_number} has an invalid split.")
         if item["id"] in seen_ids:
             raise ValueError(f"Duplicate recording id in manifest: {item['id']}")
         seen_ids.add(item["id"])
+        previous_split = group_splits.setdefault(item["group_id"], item["split"])
+        if previous_split != item["split"]:
+            raise ValueError(f"Performer/session group {item['group_id']} appears in multiple splits.")
         manifest.append(item)
 
     recordings: list[dict[str, Any]] = []
@@ -252,10 +256,14 @@ def main() -> None:
         recordings.append({"id": item["id"], "split": item["split"], **result})
 
     calibration_model: dict[str, Any] | None = None
+    required_splits = {"train", "validation", "test"}
+    present_splits = {item["split"] for item in manifest}
     train_scores = [score for item in recordings if item["split"] == "train" for score in item["calibrationScores"]]
     train_labels = [label for item in recordings if item["split"] == "train" for label in item["calibrationLabels"]]
     calibration_status = "not-fitted"
-    if len(train_scores) >= args.minimum_calibration_events and len(set(train_labels)) == 2:
+    if not required_splits.issubset(present_splits):
+        calibration_status = "missing-train-validation-or-test-split"
+    elif len(train_scores) >= args.minimum_calibration_events and len(set(train_labels)) == 2:
         calibration_model = fit_isotonic(train_scores, train_labels)
         calibration_status = "evaluation-only-not-activated"
     elif len(train_scores) < args.minimum_calibration_events:
