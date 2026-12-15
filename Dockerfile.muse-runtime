@@ -24,7 +24,7 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu \
     numpy==1.26.4 scipy==1.14.1 ncls==0.0.68 pretty_midi==0.2.10 \
     mir_eval==0.8.2 pydub==0.25.1 seaborn==0.13.2 matplotlib==3.9.4 \
     tensorboard==2.18.0 tqdm==4.67.1 torch_optimizer==0.3.0 \
-    sox==1.5.0 soxr==0.5.0.post1 moduleconf==0.1.7 setuptools==75.6.0 \
+    sox==1.5.0 soxr==0.5.0.post1 moduleconf==0.1.4 setuptools==75.6.0 \
     && pip install --no-deps . \
     && python -c "import torch; from pathlib import Path; assert Path('transkun/pretrained/2.0.pt').is_file(); print('Transkun checkpoint present; torch', torch.__version__)"
 
