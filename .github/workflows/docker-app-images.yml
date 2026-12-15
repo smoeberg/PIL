@@ -19,5 +19,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet
-      - name: Build application images
-        run: docker compose build api worker web invitation-mailer
+      - name: Build every Compose service image
+        run: docker compose build
