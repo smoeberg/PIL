@@ -53,6 +53,14 @@ services:
       - "127.0.0.1:8001:8000"
     restart: unless-stopped
 
+  pm2s-runtime:
+    build:
+      context: .
+      dockerfile: Dockerfile.pm2s-runtime
+    ports:
+      - "127.0.0.1:8002:8000"
+    restart: unless-stopped
+
   worker:
     build:
       context: .
