@@ -78,26 +78,29 @@ export function registerAdminMailRoutes(
         return reply.code(503).send({ error: "SMTP-krypteringsnøglen er ikke korrekt konfigureret." });
       }
     }
-    const saved = await prisma.mailServerConfig.upsert({
-      where: { id: "global" },
-      create: {
-        id: "global", host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
-        username: body.username?.trim() || null, encryptedPassword: encryptedPassword ?? null,
-        fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
-      },
-      update: {
-        host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
-        username: body.username?.trim() || null,
-        ...(encryptedPassword ? { encryptedPassword } : {}),
-        fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
-      },
-    });
-    await prisma.auditEvent.create({
-      data: {
-        actorId: request.user.sub, action: "admin.mail.config.updated",
-        resource: "MailServerConfig", resourceId: "global",
-        metadata: { host: saved.host, port: saved.port, enabled: saved.enabled, passwordChanged: Boolean(encryptedPassword) },
-      },
+    const saved = await prisma.$transaction(async (tx) => {
+      const result = await tx.mailServerConfig.upsert({
+        where: { id: "global" },
+        create: {
+          id: "global", host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
+          username: body.username?.trim() || null, encryptedPassword: encryptedPassword ?? null,
+          fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
+        },
+        update: {
+          host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
+          username: body.username?.trim() || null,
+          ...(encryptedPassword ? { encryptedPassword } : {}),
+          fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: request.user.sub, action: "admin.mail.config.updated",
+          resource: "MailServerConfig", resourceId: "global",
+          metadata: { host: result.host, port: result.port, enabled: result.enabled, passwordChanged: Boolean(encryptedPassword) },
+        },
+      });
+      return result;
     });
     return {
       host: saved.host, port: saved.port, secure: saved.secure, username: saved.username,
