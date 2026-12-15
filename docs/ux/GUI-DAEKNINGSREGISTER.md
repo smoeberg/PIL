@@ -2,7 +2,7 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved commit [`8a21ac9ef8bd85a2c61b0bb83f88e7ed639a0077`](https://github.com/smoeberg/PIL/commit/8a21ac9ef8bd85a2c61b0bb83f88e7ed639a0077) (15. december 2026; efter merge af PR #131).  
+**Baseline:** `main` ved commit [`d4b55ed699b13162205a3031643a3689b013ca46`](https://github.com/smoeberg/PIL/commit/d4b55ed699b13162205a3031643a3689b013ca46) (15. december 2026; efter merge af PR #134).  
 **Auditmetode:** Statisk kildegennemgang af samtlige webapp-ruter, elev- og lærersider, klientens rolle-/API-lag, registrerede API-rutemoduler, relevante Prisma-modeller, udvalgte integrationstests og UX-/organisationsdokumentation. Status er kodeverificeret, men ikke browser-/accepttestet. CI på baseline-commit er grøn; det er ikke det samme som accepttest af brugerrejser.
 
 ## 1. Statusdefinitioner
@@ -60,7 +60,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-04 | Progressionshistorik/tidslinje | Delvist | Eleven kan se ændringer over tid og hvem der traf afgørelsen. |
 | STU-05 | Lærer og aktiv relation | Findes | Aktiv lærer og relationens status fremgår. |
 | STU-06 | Modtage og acceptere lærerinvitation | Findes | Invitationens afsender og konsekvenser er tydelige. |
-| STU-07 | Afvise invitation | Implementeret i PR (afventer CI/merge) | Eleven kan afvise invitation uden at aktivere relationen; afvisningen registreres særskilt og auditeres. |
+| STU-07 | Afvise invitation | Findes – PR #134 | Eleven kan afvise invitation uden at aktivere relationen; afvisningen registreres særskilt og auditeres. Browseraccepttest afventer. |
 | STU-08 | Afslutte aktiv lærerrelation | Findes | Bekræftelse, konsekvens og historikbevarelse forklares. |
 | STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
 | STU-10 | Historik over tidligere lærere | Delvist | Eleven kan se tidligere relationer og tilknyttede undervisningsforløb. |
@@ -69,9 +69,9 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
-| STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan styre hele sessionens livscyklus; afslutning gemmer tid, trin og refleksion. API'et accepterer `endedAt` via PATCH, men elev-GUI'en tilbyder ikke afslutningshandling. |
+| STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
-| STU-18 | Sessionens historik | Delvist | Eleven kan se tidligere sessioner, varighed, gennemførte trin og refleksioner. GUI'en tæller afsluttede sessioner og viser seneste refleksion, men har ikke en samlet historik/tidslinje. |
+| STU-18 | Samlet læringshistorik | Delvist – implementeres i PR | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Historikken viser seneste 40 hændelser; browseraccepttest afventer. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
 | STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
@@ -320,3 +320,9 @@ Efter PR #121 er næste organisationsleverance implementeret i draft PR #122:
 ## 16. Elevinvitation – afvisning
 
 Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt status `DECLINED`, et student-ejet API-endpoint og en auditeret hændelse `relationship.declined`. Elevens GUI viser både accept og afvisning med bekræftelse. Afvisning må ikke genbruges som lærerens tilbagekaldelse (`REVOKED`) eller som afslutning af en aktiv relation (`ENDED`). Status må først ændres til **Findes**, når CI og browseraccepttest er gennemført.
+
+
+## 17. Seneste GUI-ændringer efter baseline
+
+- **PR #134:** Elevens afvisning af lærerinvitation er merged. Status `DECLINED` er adskilt fra tilbagekaldelse og afslutning af en aktiv relation. Browseraccepttest mangler.
+- **Næste PR:** Samlet elevhistorik samler afsluttede øvesessioner, lærerens delte feedback, elevens private noter og lærerens godkendte progressionsbeslutninger i én kronologisk visning. Private elevnoter forbliver elevens egne og deles ikke gennem denne visning med læreren.
