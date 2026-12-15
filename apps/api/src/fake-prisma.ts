@@ -26,7 +26,7 @@ type OrganizationInvitationWhere = {
   expiresAt?: { gt: Date };
 };
 type OrganizationInvitationOutboxWhere = {
-  id?: string; status?: string; lockedBy?: string;
+  id?: string; invitationId?: string; status?: string | { in: string[] }; lockedBy?: string;
   leaseUntil?: { lt: Date }; nextAttemptAt?: { lte: Date };
   OR?: [
     { status: string; nextAttemptAt: { lte: Date } },
@@ -483,7 +483,9 @@ export function createFakePrisma() {
       },
       updateMany: async ({ where, data }: { where: OrganizationInvitationOutboxWhere; data: Omit<Partial<OrganizationInvitationOutboxRow>, "attempts"> & { attempts?: number | { increment: number } } }) => {
         const row = organizationInvitationEmailOutbox.find((item) =>
-          item.id === where.id && (!where.status || item.status === where.status) &&
+          (!where.id || item.id === where.id) &&
+          (!where.invitationId || item.invitationId === where.invitationId) &&
+          (!where.status || (typeof where.status === "string" ? item.status === where.status : where.status.in.includes(item.status))) &&
           (!where.leaseUntil?.lt || (item.leaseUntil !== null && item.leaseUntil < where.leaseUntil.lt)) &&
           (!where.nextAttemptAt?.lte || (item.nextAttemptAt !== null && item.nextAttemptAt <= where.nextAttemptAt.lte)) &&
           (!where.lockedBy || item.lockedBy === where.lockedBy));
