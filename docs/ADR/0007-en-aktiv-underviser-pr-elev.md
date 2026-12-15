@@ -26,3 +26,17 @@ Relationens livscyklus: **Ingen → Invitation (PENDING) → Aktiv (ACTIVE) → 
 - `POST /relationships` afviser en invitation, hvis eleven allerede har en aktiv underviser (409), og `POST /relationships/:id/accept` afviser accept, hvis en anden relation er aktiv – også ved samtidige kald, hvor databasen udløser begrænsningen (unikhedskonflikt → 409).
 - Elevens vedvarende læringsdata, underviserens historiske faglige bidrag og den aktuelle undervisers adgang holdes adskilt: adgangsstyring går altid gennem relationens status, og historiske bidrag ændres ikke, når en relation afsluttes.
 - Historikadgang for en ny underviser er implementeret som en separat `AccessGrant`-arbejdsgang: relationen kan aktiveres, men historikadgangen er først aktiv efter elevens godkendelse; eleven kan senere tilbagekalde den. Se [access-grant-routes.ts](../../apps/api/src/routes/access-grant-routes.ts) og elevens [øverum](../../apps/web/app/student/page.tsx).
+
+## Lærerlaget ved relationsafslutning
+
+Score-lagene ([osmd-online-score-platform.md](../architecture/osmd-online-score-platform.md)) er lektie-scoped overlays over det uforanderlige nodegrundlag (`ScoreLayer` med `ScoreLayerKind.TEACHER`/`STUDENT`). Sådan forholder de sig til en afsluttet relation:
+
+1. **Lærerlaget er underviserens faglige bidrag og bevares.** Revisioner af lærerlaget slettes eller ændres ikke, når relationen afsluttes (princip 6 og 7). Hver revision bevarer sit ophav via `createdById`, så det altid kan ses, hvem der har skrevet hvad.
+2. **Skriveadgangen forsvinder straks.** Kun en underviser med `status = ACTIVE` på lektiens relation kan oprette revisioner og forslag. Ved ENDED/REVOKED mister den tidligere underviser skriveadgangen omgående (princip 5).
+3. **Læseadgangen følger lektiehistorikkens regel.** Eleven bevarer adgang til alle sine lektiers lag – også efter et underviserskifte. Den tidligere underviser mister læseadgangen, medmindre eleven har givet historikadgang via `AccessGrant`. En ny underviser kan dermed se tidligere lærerlags-bidrag – men først efter elevens godkendelse, og altid med bevaret ophav (princip 4 og 7).
+
+## GDPR på elevlagets revisionshistorik
+
+1. **Elevlaget er elevens personoplysninger.** Revisioner af elevlaget (`ScoreLayerRevision.content`) kan indeholde rettelser, øveinstruktioner og notater med personlige vurderinger, og lærerforslag og elevens accept/afvisning er ligeledes knyttet til personen. Revisionshistorikken behandles derfor som en del af elevens læringsdata og følger elevens permanente profil (princip 1) – ikke undervisningsrelationen.
+2. **Ophav og godkendelse indgår i historikken.** Accepterede lærerforslag indgår i elevlaget med registreret ophav og elevens eksplicitte godkendelse; afviste forslag gemmes kun som beslutningshistorik med aktør og tidspunkt. Intet af det tilskrives en senere underviser.
+3. **Sletning skal omfatte elevlaget.** Self-service-sletningen (`DELETE /me`) omfatter i dag notater, lyd, empiriske events, login-tokens, `AccessGrant` og anonymisering af brugeren – men **ikke** elevlagets revisionshistorik, som i dag kan overleve en konto-sletning via lektien. Før piloten med rigtige elever skal konto-sletning derfor også slette eller permanent anonymisere elevlagets revisioner (og forslag med elevens beslutninger), eller en håndhævet retention skal gælde for dem. Kravet er ført ind i [docs/gdpr/README.md](../gdpr/README.md).

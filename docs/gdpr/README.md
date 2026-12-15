@@ -29,6 +29,10 @@ Datatilsynets og WP29's kriterier for, hvornår en DPIA er påkrævet, er opfyld
 - Rå lyd deles aldrig med Mistral: only strukturerede observationer sendes via broen (ADR 0004); broen er deaktiveret uden API-nøgle.
 - Lyd- og nodefiler gemmes aldrig som statisk webindhold og serveres kun med adgangskontrol.
 
+## Åbne kodehuller før første rigtige elev
+
+- **Elevlagets revisionshistorik slettes ikke i dag.** Ved self-service-sletning (`DELETE /me`) slettes notater, lyd, empiriske events og adgange – men elevlagets revisioner (`ScoreLayerRevision`) og lærerforslag med elevens beslutninger kan overleve sletningen via lektien. Krav: udvid sletningen til også at omfatte (eller permanent anonymisere) disse data, eller håndhæv retention for dem. Se ADR 0007, afsnittet "GDPR på elevlagets revisionshistorik".
+
 ## Handlingsplan (foreslået rækkefølge)
 
 1. **Kontakt databeskyttelsesrådgiveren** med en kort henvendelse (punkterne under "Spørgsmål til kommunen" nedenfor) og fremsend denne mappe.
