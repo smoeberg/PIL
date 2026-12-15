@@ -157,6 +157,37 @@ describe("magic link", () => {
 });
 
 describe("useRoleGate", () => {
+  const roleCases = [
+    { role: "TEACHER", portal: "teacher", destination: "ready" },
+    { role: "TEACHER", portal: "student", destination: "/teacher" },
+    { role: "STUDENT", portal: "teacher", destination: "/student" },
+    { role: "STUDENT", portal: "student", destination: "ready" },
+    { role: "ORGANIZATION_ADMIN", portal: "teacher", destination: "/" },
+    { role: "ORGANIZATION_ADMIN", portal: "student", destination: "/" },
+    { role: "PIL_ADMIN", portal: "teacher", destination: "/" },
+    { role: "PIL_ADMIN", portal: "student", destination: "/" },
+  ] as const;
+
+  it.each(roleCases)("$role på $portal-portalen håndteres eksplicit", async ({ role, portal, destination }) => {
+    stubFetch(async () =>
+      jsonResponse(200, {
+        user: { id: "u1", displayName: "Testbruger", email: "test@example.test", role },
+        teacherOf: [],
+        studentOf: [],
+      }),
+    );
+
+    render(<Gate allowed={portal} />);
+
+    if (destination === "ready") {
+      await waitFor(() => expect(screen.getByText("Klar: Testbruger")).toBeTruthy());
+      expect(routerMock.replace).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(destination));
+      expect(screen.getByText("Venter…")).toBeTruthy();
+    }
+  });
+
   it("sender en bruger uden gylden session til login", async () => {
     stubFetch(async () => jsonResponse(401, { error: "Missing or invalid token." }));
     Object.defineProperty(window, "location", {
@@ -170,47 +201,20 @@ describe("useRoleGate", () => {
     expect(screen.getByText("Venter…")).toBeTruthy();
   });
 
-  it("lukker en lærer ind på lærerportalen", async () => {
-    stubFetch(async () =>
-      jsonResponse(200, {
-        user: { id: "u1", displayName: "Maria", email: "maria@example.test", role: "TEACHER" },
-        teacherOf: [],
-        studentOf: [],
-      }),
-    );
+  it("afviser en ukendt runtime-rolle til neutral indgang på begge portaler", async () => {
+    for (const portal of ["teacher", "student"] as const) {
+      routerMock.replace.mockClear();
+      stubFetch(async () =>
+        jsonResponse(200, {
+          user: { id: "u1", displayName: "Testbruger", email: "test@example.test", role: "UNKNOWN_ROLE" },
+          teacherOf: [],
+          studentOf: [],
+        }),
+      );
 
-    render(<Gate allowed="teacher" />);
-
-    await waitFor(() => expect(screen.getByText("Klar: Maria")).toBeTruthy());
-    expect(routerMock.replace).not.toHaveBeenCalled();
-  });
-
-  it("lukker en ny underviser uden elever ind på lærerportalen", async () => {
-    stubFetch(async () =>
-      jsonResponse(200, {
-        user: { id: "u1", displayName: "Maria", email: "maria@example.test", role: "TEACHER" },
-        teacherOf: [],
-        studentOf: [],
-      }),
-    );
-
-    render(<Gate allowed="teacher" />);
-
-    await waitFor(() => expect(screen.getByText("Klar: Maria")).toBeTruthy());
-    expect(routerMock.replace).not.toHaveBeenCalled();
-  });
-
-  it("viser en elev videre til elevportalen fra lærerportalen", async () => {
-    stubFetch(async () =>
-      jsonResponse(200, {
-        user: { id: "u2", displayName: "Alma", email: "alma@example.test", role: "STUDENT" },
-        teacherOf: [],
-        studentOf: [{ relationshipId: "r1", teacher: { id: "u1", displayName: "Maria" } }],
-      }),
-    );
-
-    render(<Gate allowed="teacher" />);
-
-    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/student"));
+      const view = render(<Gate allowed={portal} />);
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/"));
+      view.unmount();
+    }
   });
 });
