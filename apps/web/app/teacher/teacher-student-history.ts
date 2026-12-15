@@ -45,7 +45,7 @@ export function buildTeacherStudentHistory(input: Input): TeacherHistoryEvent[] 
       title: input.assignmentTitles.get(session.assignmentId) ?? "Øvesession",
       description: [
         duration(session.startedAt, session.endedAt),
-        `${completed} af ${total} trin gennemført`,
+        total > 0 ? `${completed} af ${total} trin gennemført` : null,
         reflection ? `Elevens delte refleksion: “${reflection}”` : null,
       ].filter(Boolean).join(" · "),
       status: session.endedAt ? "Afsluttet" : "I gang",
