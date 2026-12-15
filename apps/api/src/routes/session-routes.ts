@@ -99,6 +99,9 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         },
         select: { id: true, teacherId: true, studentId: true },
       });
+      const teacherRelationshipIds = activeRelationships
+        .filter((item: { id: string; teacherId: string; studentId: string }) => item.teacherId === request.user.sub)
+        .map((item: { id: string }) => item.id);
       const sessions = await prisma.practiceSession.findMany({
         where: {
           OR: [
@@ -106,11 +109,12 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
             { studentId: request.user.sub },
             { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
             ...(grantedIds.length ? [{ studentId: { in: grantedIds } }] : []),
+            ...(teacherRelationshipIds.length ? [{ reflectionSharedWithRelationshipId: { in: teacherRelationshipIds } }] : []),
           ],
         },
         include: {
           progress: true,
-          assignment: { include: { steps: { orderBy: { position: "asc" } } } },
+          assignment: { include: { steps: { orderBy: { position: "asc" } }, relationship: true } },
         },
         orderBy: { startedAt: "desc" },
       });
@@ -126,11 +130,20 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         const sharedWithCurrentRelationship = Boolean(
           activeRelationship && session.reflectionSharedWithRelationshipId === activeRelationship.id,
         );
-        const { reflectionSharedWithRelationshipId: _shareTarget, ...safeSession } = session;
+        const currentTeacherAssignment = !isStudent &&
+          session.assignment.relationship.teacherId === request.user.sub &&
+          session.assignment.relationship.status === "ACTIVE";
+        const hasHistoryGrant = grantedIds.includes(session.studentId);
+        const sharedHistoricalOnly = !isStudent && sharedWithCurrentRelationship &&
+          !currentTeacherAssignment && !hasHistoryGrant;
+        const { reflectionSharedWithRelationshipId: _shareTarget, ...sessionWithoutShareTarget } = session;
+        const { relationship: _assignmentRelationship, ...safeAssignment } = sessionWithoutShareTarget.assignment;
         return {
-          ...safeSession,
+          ...sessionWithoutShareTarget,
+          assignment: { ...safeAssignment, steps: sharedHistoricalOnly ? [] : safeAssignment.steps },
+          progress: sharedHistoricalOnly ? [] : session.progress,
           reflection: isStudent || sharedWithCurrentRelationship ? session.reflection : null,
-          reflectionShared: isStudent ? sharedWithCurrentRelationship : sharedWithCurrentRelationship,
+          reflectionShared: sharedWithCurrentRelationship,
         };
       });
     },
