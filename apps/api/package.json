@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx src/test-postgres.ts",
     "purge:retention": "tsx src/purge-retention.ts",
-    "worker:invitations": "tsx src/invitation-email-worker.ts"
+    "worker:invitations": "tsx src/invitation-email-worker.ts",
+    "worker:organization-invitations": "tsx src/organization-invitation-email-worker.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
