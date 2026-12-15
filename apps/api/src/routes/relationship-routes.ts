@@ -83,7 +83,7 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
 
       const relationship = await prisma.$transaction(async (tx) => {
         const created = await tx.teachingRelationship.create({
-          data: { teacherId: request.user.sub, studentId: student.id, status: "PENDING" },
+          data: { teacherId: request.user.sub, studentId: student.id, status: "PENDING", invitationEmailStatus: "QUEUED" },
           include: {
             teacher: { select: { id: true, displayName: true, email: true } },
             student: { select: { id: true, displayName: true, email: true } },
@@ -142,7 +142,7 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
       return prisma.teachingRelationship.update({
         where: { id: link.id },
         data: {
-          invitationEmailStatus: "NOT_SENT",
+          invitationEmailStatus: "QUEUED",
           invitationEmailLastError: null,
           invitationEmailSentAt: null,
         },
