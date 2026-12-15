@@ -5,6 +5,13 @@ import nodemailer from "nodemailer";
 
 export type Mailer = {
   sendMail(input: { to: string; subject: string; text: string }): Promise<boolean>;
+  sendTemplateMail?(input: {
+    to: string;
+    key: "magic_link" | "invitation";
+    variables: Record<string, string>;
+    version?: number;
+    fallback: { subject: string; text: string };
+  }): Promise<boolean>;
 };
 
 export function createMailerFromEnv(log: { info(msg: string): void; warn(msg: string): void }): Mailer {

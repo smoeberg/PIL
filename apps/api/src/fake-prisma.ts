@@ -11,7 +11,7 @@ type ProfileRow = {
   createdAt: Date;
   updatedAt: Date;
 };
-type InvitationOutboxRow = { id: string; relationshipId: string; status: string; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
+type InvitationOutboxRow = { id: string; relationshipId: string; status: string; templateVersion: number | null; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
 type RelationshipRow = {
   id: string;
   status: string;
@@ -165,7 +165,7 @@ export function createFakePrisma() {
   const sourceAssets: { id: string; pieceVersionId: string; kind: string; storageKey: string | null; sourceRef: string | null; checksum: string | null; createdAt: Date }[] = [];
   const musicStructures: Record<string, { id: string; pieceVersionId: string; version: number; measures: unknown; events: unknown }> = {};
   const assignments: AssignmentRow[] = [];
-  const scoreLayers: { id: string; assignmentId: string; kind: "TEACHER" | "STUDENT"; basePieceVersionId: string; currentRevision: number; createdById: string; createdAt: Date; retentionUntil: Date | null }[] = [];
+  const scoreLayers: { id: string; assignmentId: string; kind: "TEACHER" | "STUDENT"; basePieceVersionId: string; currentRevision: number; createdById: string; createdAt: Date }[] = [];
   const scoreLayerRevisions: { id: string; layerId: string; revision: number; content: unknown; createdById: string; parentRevisionId: string | null; createdAt: Date }[] = [];
   const scoreLayerProposals: { id: string; layerId: string; targetRevisionId: string; changes: unknown; reason: string | null; status: string; createdById: string; decidedById: string | null; decidedAt: Date | null; acceptedRevisionId: string | null; createdAt: Date }[] = [];
   const steps: AssignmentRow["steps"] = [];
@@ -226,8 +226,7 @@ export function createFakePrisma() {
   const prisma = {
     $disconnect: async () => {},
     $queryRaw: async (query: TemplateStringsArray, ...values: unknown[]) => {
-      const sql = query.join("?");
-      if (sql.includes('FROM "ScoreLayer"') && sql.includes("FOR UPDATE")) {
+      if (query.join("?").includes('FROM "ScoreLayer"')) {
         const assignmentId = values[0] as string;
         const layer = scoreLayers.find((item) => item.assignmentId === assignmentId && item.kind === "STUDENT");
         return layer ? [{ id: layer.id }] : [];
@@ -303,12 +302,17 @@ export function createFakePrisma() {
       },
     },
 
+    emailTemplate: {
+      findUnique: async () => null,
+    },
+
     invitationEmailOutbox: {
-      create: async ({ data }: { data: { relationshipId: string; status?: string; nextAttemptAt?: Date } }) => {
+      create: async ({ data }: { data: { relationshipId: string; status?: string; nextAttemptAt?: Date; templateVersion?: number | null } }) => {
         const row: InvitationOutboxRow = {
           id: crypto.randomUUID(),
           relationshipId: data.relationshipId,
           status: data.status ?? "PENDING",
+          templateVersion: data.templateVersion ?? null,
           attempts: 0,
           nextAttemptAt: data.nextAttemptAt ?? new Date(),
           leaseUntil: null,
@@ -546,7 +550,6 @@ export function createFakePrisma() {
             currentRevision: layerData.currentRevision ?? 1,
             createdById: layerData.createdById,
             createdAt: new Date(),
-            retentionUntil: layerData.retentionUntil ?? null,
           };
           scoreLayers.push(layer);
           const revisionData = layerData.revisions?.create;
@@ -608,15 +611,10 @@ export function createFakePrisma() {
         });
         return row ? { ...row, relationship: relationships[row.relationshipId] } : null;
       },
-      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string | { in: string[] }; status?: string } }[]; relationship?: { studentId?: string } } } = {}) => {
+      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string | { in: string[] }; status?: string } }[] } } = {}) => {
         const orClauses = where?.OR ?? [];
-        const directStudentId = where?.relationship?.studentId;
         return assignments
           .filter((row) => {
-            if (directStudentId !== undefined) {
-              const directLink = relationships[row.relationshipId];
-              if (!directLink || directLink.studentId !== directStudentId) return false;
-            }
             if (orClauses.length === 0) return true;
             const link = relationships[row.relationshipId];
             return orClauses.some((clause) => {
@@ -1073,15 +1071,6 @@ export function createFakePrisma() {
         const sorted = orderBy?.createdAt === "asc" ? [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : rows;
         return sorted.map((job) => ({ ...job }));
       },
-      deleteMany: async ({ where }: { where: { studentScoreLayerRevisionId?: { in: string[] } } }) => {
-        const revisionIds = where.studentScoreLayerRevisionId?.in;
-        const doomed = analysisJobs.filter((job) => !revisionIds || (job.studentScoreLayerRevisionId !== null && revisionIds.includes(job.studentScoreLayerRevisionId)));
-        for (let i = analysisJobs.length - 1; i >= 0; i -= 1) {
-          const job = analysisJobs[i]!;
-          if (doomed.some((candidate) => candidate.id === job.id)) analysisJobs.splice(i, 1);
-        }
-        return { count: doomed.length };
-      },
       findUnique: async ({
         where,
       }: {
@@ -1408,26 +1397,20 @@ export function createFakePrisma() {
     },
 
     scoreLayer: {
-      findFirst: async ({ where, include }: { where: { id?: string; assignmentId: string; kind: "TEACHER" | "STUDENT" }; include?: { revisions?: { orderBy?: { revision: "asc" | "desc" }; take?: number } } }) => {
-        const layer = scoreLayers.find((item) => item.assignmentId === where.assignmentId &&
-          item.kind === where.kind && (!where.id || item.id === where.id));
+      findFirst: async ({ where, include }: { where: { id?: string; assignmentId?: string; kind?: "TEACHER" | "STUDENT" }; include?: { revisions?: { orderBy?: { revision: "asc" | "desc" }; take?: number } } }) => {
+        const layer = scoreLayers.find((item) =>
+          (!where.id || item.id === where.id) &&
+          (!where.assignmentId || item.assignmentId === where.assignmentId) &&
+          (!where.kind || item.kind === where.kind),
+        );
         if (!layer) return null;
-        let revisions = scoreLayerRevisions.filter((revision) => revision.layerId === layer.id)
-          .sort((a, b) => a.revision - b.revision);
-        if (include?.revisions?.orderBy?.revision === "desc") revisions = [...revisions].reverse();
-        if (include?.revisions?.take !== undefined) revisions = revisions.slice(0, include.revisions.take);
-        return { ...layer, revisions };
+        const revisions = scoreLayerRevisions
+          .filter((revision) => revision.layerId === layer.id)
+          .sort((a, b) => include?.revisions?.orderBy?.revision === "desc" ? b.revision - a.revision : a.revision - b.revision);
+        return { ...layer, ...(include?.revisions ? { revisions: revisions.slice(0, include.revisions.take) } : {}) };
       },
-      findMany: async ({ where }: { where: { assignmentId?: string | { in: string[] }; kind?: "TEACHER" | "STUDENT"; id?: { in: string[] } } }) => scoreLayers
-        .filter((layer) => {
-          if (where.assignmentId !== undefined) {
-            const ids = typeof where.assignmentId === "string" ? [where.assignmentId] : where.assignmentId.in;
-            if (!ids.includes(layer.assignmentId)) return false;
-          }
-          if (where.kind !== undefined && layer.kind !== where.kind) return false;
-          if (where.id?.in && !where.id.in.includes(layer.id)) return false;
-          return true;
-        })
+      findMany: async ({ where }: { where: { assignmentId: string } }) => scoreLayers
+        .filter((layer) => layer.assignmentId === where.assignmentId)
         .map((layer) => ({
           ...layer,
           revisions: scoreLayerRevisions
@@ -1435,25 +1418,6 @@ export function createFakePrisma() {
             .sort((a, b) => a.revision - b.revision),
           proposals: scoreLayerProposals.filter((proposal) => proposal.layerId === layer.id),
         })),
-      deleteMany: async ({ where }: { where: { id?: { in: string[] }; kind?: "TEACHER" | "STUDENT"; retentionUntil?: { lt: Date } } }) => {
-        const doomed = scoreLayers.filter((layer) => {
-          if (where.id?.in && !where.id.in.includes(layer.id)) return false;
-          if (where.kind !== undefined && layer.kind !== where.kind) return false;
-          if (where.retentionUntil && (!layer.retentionUntil || layer.retentionUntil >= where.retentionUntil.lt)) return false;
-          return true;
-        });
-        const doomedIds = new Set(doomed.map((layer) => layer.id));
-        for (let i = scoreLayers.length - 1; i >= 0; i -= 1) {
-          if (doomedIds.has(scoreLayers[i]!.id)) scoreLayers.splice(i, 1);
-        }
-        for (let i = scoreLayerRevisions.length - 1; i >= 0; i -= 1) {
-          if (doomedIds.has(scoreLayerRevisions[i]!.layerId)) scoreLayerRevisions.splice(i, 1);
-        }
-        for (let i = scoreLayerProposals.length - 1; i >= 0; i -= 1) {
-          if (doomedIds.has(scoreLayerProposals[i]!.layerId)) scoreLayerProposals.splice(i, 1);
-        }
-        return { count: doomedIds.size };
-      },
       updateMany: async ({ where, data }: { where: { id: string; currentRevision: number }; data: { currentRevision: number } }) => {
         const row = scoreLayers.find((layer) => layer.id === where.id && layer.currentRevision === where.currentRevision);
         if (!row) return { count: 0 };
@@ -1463,24 +1427,11 @@ export function createFakePrisma() {
     },
 
     scoreLayerRevision: {
-      findUnique: async ({ where, include }: { where: { id: string }; include?: { layer?: boolean } }) => {
-        const revision = scoreLayerRevisions.find((item) => item.id === where.id);
-        if (!revision) return null;
-        if (include?.layer) {
-          const layer = scoreLayers.find((item) => item.id === revision.layerId);
-          return layer ? { ...revision, layer: { ...layer } } : null;
-        }
-        return { ...revision };
-      },
       create: async ({ data }: { data: { layerId: string; revision: number; content: unknown; createdById: string; parentRevisionId: string | null } }) => {
         const row = { id: crypto.randomUUID(), ...data, createdAt: new Date() };
         scoreLayerRevisions.push(row);
         return { ...row };
       },
-      findMany: async ({ where, select }: { where?: { layerId?: { in: string[] } }; select?: { id: true } } = {}) =>
-        scoreLayerRevisions
-          .filter((revision) => !where?.layerId?.in || where.layerId.in.includes(revision.layerId))
-          .map((revision) => (select?.id ? { id: revision.id } : { ...revision })),
     },
 
     scoreLayerProposal: {

@@ -252,6 +252,7 @@ model InvitationEmailOutbox {
   id             String                 @id @default(uuid()) @db.Uuid
   relationshipId String                 @unique @db.Uuid
   status         InvitationOutboxStatus @default(PENDING)
+  templateVersion Int?
   attempts       Int                    @default(0)
   nextAttemptAt  DateTime?
   leaseUntil     DateTime?
@@ -808,4 +809,48 @@ model ScoreLayerProposal {
 
   @@index([layerId, status, createdAt])
   @@index([targetRevisionId])
+}
+
+
+// Global platform mail configuration. The credential is authenticated
+// ciphertext; the encryption key is supplied only by the deployment.
+model MailServerConfig {
+  id                String   @id @default("global")
+  host              String
+  port              Int      @default(587)
+  secure            Boolean  @default(false)
+  username          String?
+  encryptedPassword String?
+  fromEmail         String
+  fromName          String
+  enabled           Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+}
+
+model EmailTemplate {
+  id        String                  @id @default(uuid()) @db.Uuid
+  key       String
+  locale    String                  @default("da-DK")
+  subject   String
+  textBody  String
+  htmlBody  String?
+  version   Int                     @default(1)
+  updatedAt DateTime                @updatedAt
+  revisions EmailTemplateRevision[]
+
+  @@unique([key, locale])
+}
+
+model EmailTemplateRevision {
+  id         String        @id @default(uuid()) @db.Uuid
+  templateId String        @db.Uuid
+  version    Int
+  subject    String
+  textBody   String
+  htmlBody   String?
+  createdAt  DateTime      @default(now())
+  template   EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, version])
+  @@index([templateId, createdAt])
 }

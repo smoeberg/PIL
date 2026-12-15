@@ -46,7 +46,8 @@ Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte var
 - API og invitations-worker skal bruge samme databasebaserede mailservice.
 - Mailkonfigurationen indlæses ved afsendelse, så ændringer fra administrationen træder i kraft uden genstart.
 - En manglende databasekonfiguration kan i en overgangsperiode falde tilbage til eksisterende miljøvariabler i lokale miljøer. En eksplicit deaktiveret databasekonfiguration må aldrig falde tilbage til miljøvariabler.
-- Magic-link- og invitationsmails skal bruge de aktive skabeloner. Outboxen gemmer ikke SMTP-hemmeligheder eller rå magic-link-token.
+- Magic-link-mails bruger den aktive skabelon ved afsendelse. Invitations-outboxen gemmer skabelonversionen ved køoprettelse; worker bruger den fastlåste version, også hvis administratoren redigerer skabelonen, før mailen sendes.
+- Outboxen gemmer ikke SMTP-hemmeligheder eller rå magic-link-token.
 - SMTP-serverens accept er ikke dokumentation for levering til modtagerens indbakke.
 
 ## Administrationens GUI
@@ -77,6 +78,8 @@ Alle ruter kræver autentificering og server-side `PIL_ADMIN`-kontrol:
 - `POST /admin/mail/verify` – verificer SMTP-forbindelse
 - `POST /admin/mail/test` – send testmail til administratorens egen registrerede adresse
 - `PUT /admin/mail/templates/:key` – opret ny version af en skabelon
+- `GET /admin/mail/templates/:key/revisions` – hent tidligere versioner
+- `POST /admin/mail/templates/:key/test` – send den aktive skabelon med testdata til administratoren
 
 Alle ændringer registreres i `AuditEvent` med actor, handling og ressource. Auditmetadata må kun indeholde ikke-hemmelige felter og versionsnumre.
 
@@ -93,9 +96,10 @@ Alle ændringer registreres i `AuditEvent` med actor, handling og ressource. Aud
 
 ## Udrulning
 
-1. Opret deployment-secret til krypteringsnøglen.
-2. Kør database migration.
-3. Deploy API og invitations-worker med samme secret.
-4. Konfigurer SMTP i Administration → E-mail og send testmail.
-5. Bekræft invitations- og magic-link-flow i et testmiljø.
-6. Fjern først derefter SMTP-miljøvariabler fra produktion.
+1. Generér en nøgle med `openssl rand -base64 32`; gem resultatet som `SMTP_CREDENTIALS_ENCRYPTION_KEY` i deployment-secret store. Brug samme nøgle til API og invitations-worker. Gem en sikker backup; mister man nøglen, kan SMTP-adgangskoden ikke dekrypteres.
+2. Kør database migrationerne `20261219120000_admin_managed_email` og `20261219130000_invitation_email_template_snapshot`.
+3. Sørg for, at mindst én betroet platformkonto har rollen `PIL_ADMIN` via en kontrolleret database-/administrativ bootstrap-procedure.
+4. Deploy API og invitations-worker med samme secret.
+5. Konfigurer SMTP i Administration → E-mail, verificér forbindelsen, og send testmail.
+6. Bekræft invitations- og magic-link-flow i et testmiljø.
+7. Fjern først derefter SMTP-miljøvariabler fra produktion.

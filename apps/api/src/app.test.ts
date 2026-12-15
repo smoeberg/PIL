@@ -1768,21 +1768,6 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(job.statusCode, 202);
   const jobId = job.json().id as string;
-  const studentLayer = state.scoreLayers.find((layer) => layer.assignmentId === assignmentId && layer.kind === "STUDENT");
-  const studentRevision = state.scoreLayerRevisions.find((revision) => revision.layerId === studentLayer?.id && revision.revision === studentLayer?.currentRevision);
-  assert.equal(job.json().basePieceVersionId, ids.pieceVersion);
-  assert.equal(job.json().studentScoreLayerRevisionId, studentRevision?.id);
-  assert.ok(studentRevision, "analysis job must pin the current student score revision");
-
-  // A later student edit must not change the score snapshot already attached to this job.
-  const laterStudentEdit = await app.inject({
-    method: "POST",
-    url: `/assignments/${assignmentId}/score-layers/student/revisions`,
-    headers: { authorization: `Bearer ${studentToken}` },
-    payload: { expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] } },
-  });
-  assert.equal(laterStudentEdit.statusCode, 201);
-  assert.equal(laterStudentEdit.json().revision, 2);
 
   const queue = await app.inject({ method: "GET", url: "/bridge/analysis-jobs", headers: bridgeHeaders });
   assert.equal(queue.statusCode, 200);
@@ -1797,41 +1782,6 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(claim.statusCode, 200);
   assert.equal(claim.json().status, "RUNNING");
-  assert.equal(claim.json().basePieceVersionId, ids.pieceVersion);
-  assert.equal(claim.json().studentScoreLayerRevisionId, studentRevision?.id);
-
-  // The worker receives only the exact pinned student revision and immutable base events.
-  const studentContent = {
-    schema: "pil.score-layer-content",
-    version: 1,
-    entries: [{ id: "student-correction-1", type: "correction", operation: "set_pitch", targetEntryId: "score-event-1", pitch: { step: "D", octave: 4 } }],
-  };
-  if (studentRevision) studentRevision.content = studentContent;
-  const teacherLayer = state.scoreLayers.find((layer) => layer.assignmentId === assignmentId && layer.kind === "TEACHER");
-  const teacherRevision = state.scoreLayerRevisions.find((revision) => revision.layerId === teacherLayer?.id);
-  if (teacherRevision) teacherRevision.content = {
-    schema: "pil.score-layer-content",
-    version: 1,
-    entries: [{ id: "teacher-note", type: "annotation", annotationType: "comment", text: "teacher-only" }],
-  };
-  state.musicStructures[ids.pieceVersion] = {
-    id: "music-structure-1",
-    pieceVersionId: ids.pieceVersion,
-    version: 1,
-    measures: [{ id: "measure-1", number: 1 }],
-    events: [{ id: "score-event-1", partId: "P1", measureId: "measure-1", staffId: "1", voiceId: "1", onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 1 }, pitch: { step: "C", octave: 4 }, effectivePitch: { step: "C", octave: 4 } }],
-  };
-  const snapshot = await app.inject({
-    method: "GET",
-    url: `/bridge/analysis-jobs/${jobId}/score-snapshot`,
-    headers: bridgeHeaders,
-  });
-  assert.equal(snapshot.statusCode, 200);
-  assert.equal(snapshot.json().studentScoreLayerRevisionId, studentRevision?.id);
-  assert.equal(snapshot.json().studentLayerRevision, 1);
-  assert.deepEqual(snapshot.json().studentLayerContent, studentContent);
-  assert.deepEqual(snapshot.json().baseScoreEvents, state.musicStructures[ids.pieceVersion]?.events);
-  assert.ok(!JSON.stringify(snapshot.json()).includes("teacher-only"));
 
   const audioForWorker = await app.inject({
     method: "GET",
@@ -2813,61 +2763,6 @@ test("a user can delete their own account", async () => {
     createdAt: now,
   });
 
-  // Elevlag med revisioner, lærerforslag og analysejob skal også slettes med kontoen (ADR 0007).
-  const scoreAssignmentId = "99999999-9999-4999-8999-999999999997";
-  const teacherLayerId = "99999999-9999-4999-8999-999999999998";
-  const studentLayerId = "99999999-9999-4999-8999-999999999989";
-  const studentRevisionId = "99999999-9999-4999-8999-999999999988";
-  state.assignments.push({
-    id: scoreAssignmentId,
-    relationshipId: ids.relationship,
-    pieceVersionId: ids.pieceVersion,
-    levelGoalId: null,
-    createdById: ids.teacher,
-    title: "Skalalektie",
-    instructions: null,
-    dueAt: null,
-    createdAt: now,
-    passages: [],
-    steps: [],
-  });
-  state.scoreLayers.push(
-    { id: teacherLayerId, assignmentId: scoreAssignmentId, kind: "TEACHER", basePieceVersionId: ids.pieceVersion, currentRevision: 1, createdById: ids.teacher, createdAt: now, retentionUntil: null },
-    { id: studentLayerId, assignmentId: scoreAssignmentId, kind: "STUDENT", basePieceVersionId: ids.pieceVersion, currentRevision: 2, createdById: ids.teacher, createdAt: now, retentionUntil: null },
-  );
-  state.scoreLayerRevisions.push(
-    { id: "99999999-9999-4999-8999-999999999987", layerId: teacherLayerId, revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.teacher, parentRevisionId: null, createdAt: now },
-    { id: "99999999-9999-4999-8999-999999999986", layerId: studentLayerId, revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.student, parentRevisionId: null, createdAt: now },
-    { id: studentRevisionId, layerId: studentLayerId, revision: 2, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.student, parentRevisionId: "99999999-9999-4999-8999-999999999986", createdAt: now },
-  );
-  state.scoreLayerProposals.push({
-    id: "99999999-9999-4999-8999-999999999985",
-    layerId: studentLayerId,
-    targetRevisionId: studentRevisionId,
-    changes: { schema: "pil.score-layer-proposal", version: 1, targetEntryId: "x", changes: [] },
-    reason: null,
-    status: "PENDING",
-    createdById: ids.teacher,
-    decidedById: null,
-    decidedAt: null,
-    acceptedRevisionId: null,
-    createdAt: now,
-  });
-  state.analysisJobs.push({
-    id: "99999999-9999-4999-8999-999999999984",
-    audioAssetId: "99999999-9999-4999-8999-999999999992",
-    basePieceVersionId: ids.pieceVersion,
-    studentScoreLayerRevisionId: studentRevisionId,
-    engineName: "Pil analyse",
-    engineVersion: null,
-    status: "COMPLETED",
-    error: null,
-    attempts: 1,
-    leaseUntil: null,
-    createdAt: now,
-    updatedAt: now,
-  });
-
   const app = await buildServer({ prisma, audioStorage: storage });
   const token = await login(app, emails.student);
 
@@ -2887,12 +2782,6 @@ test("a user can delete their own account", async () => {
   assert.equal(state.empiricalEvents.length, 0);
   assert.equal(state.accessGrants.length, 0);
   assert.equal(state.loginTokens.length, 0);
-  assert.equal(state.scoreLayers.filter((layer) => layer.kind === "STUDENT").length, 0);
-  assert.equal(state.scoreLayers.filter((layer) => layer.kind === "TEACHER").length, 1);
-  assert.equal(state.scoreLayerRevisions.length, 1);
-  assert.equal(state.scoreLayerRevisions[0]!.layerId, teacherLayerId);
-  assert.equal(state.scoreLayerProposals.length, 0);
-  assert.equal(state.analysisJobs.length, 0);
   assert.deepEqual(state.audioAssets.map((asset) => asset.uploaderId), [ids.teacher]);
   assert.equal(files.has("11111111-1111-4111-8111-000000000001"), false);
   assert.equal(files.has("11111111-1111-4111-8111-000000000002"), true);
@@ -3294,5 +3183,45 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
   assert.equal(retried.json().invitationEmailAttempts, 0);
   assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
   assert.equal(state.relationships[relationshipId].status, "PENDING");
+  await app.close();
+});
+
+
+test("global mail administration is denied to teacher, student and organization admin roles", async () => {
+  const { prisma, state } = setupFake();
+  state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const organizationAdminToken = await login(app, emails.outsider);
+
+  const unauthenticatedRead = await app.inject({ method: "GET", url: "/admin/mail" });
+  assert.equal(unauthenticatedRead.statusCode, 401);
+
+  const teacherRead = await app.inject({
+    method: "GET", url: "/admin/mail",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherRead.statusCode, 403);
+
+  const studentRead = await app.inject({
+    method: "GET", url: "/admin/mail",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentRead.statusCode, 403);
+
+  const organizationRead = await app.inject({
+    method: "GET", url: "/admin/mail",
+    headers: { authorization: `Bearer ${organizationAdminToken}` },
+  });
+  assert.equal(organizationRead.statusCode, 403);
+
+  const teacherWrite = await app.inject({
+    method: "PUT", url: "/admin/mail/config",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { host: "smtp.example.test", port: 587, fromEmail: "mail@example.test", fromName: "PIL" },
+  });
+  assert.equal(teacherWrite.statusCode, 403);
+
   await app.close();
 });

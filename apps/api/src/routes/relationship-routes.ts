@@ -89,8 +89,15 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
             student: { select: { id: true, displayName: true, email: true } },
           },
         });
+        const invitationTemplate = await tx.emailTemplate.findUnique({
+          where: { key_locale: { key: "invitation", locale: "da-DK" } },
+          select: { version: true },
+        });
         await tx.invitationEmailOutbox.create({
-          data: { relationshipId: created.id, status: "PENDING", nextAttemptAt: new Date() },
+          data: {
+            relationshipId: created.id, status: "PENDING", nextAttemptAt: new Date(),
+            templateVersion: invitationTemplate?.version ?? null,
+          },
         });
         await tx.auditEvent.create({
           data: {

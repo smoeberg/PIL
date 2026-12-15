@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@pil/database";
-import { createMailerFromEnv, invitationEmail } from "./mailer.js";
+import { invitationEmail } from "./mailer.js";
+import { createDatabaseMailer } from "./email-service.js";
 
 const MAX_ATTEMPTS = Math.max(1, Number(process.env.INVITATION_EMAIL_MAX_ATTEMPTS ?? 6));
 const LEASE_MS = Math.max(10_000, Number(process.env.INVITATION_EMAIL_LEASE_MS ?? 900_000));
@@ -8,7 +9,7 @@ const POLL_MS = Math.max(500, Number(process.env.INVITATION_EMAIL_POLL_MS ?? 5_0
 const WEB_ORIGIN = process.env.WEB_ORIGIN ?? "http://localhost:3000";
 const prisma = new PrismaClient();
 const workerId = `invitation-mailer:${process.env.HOSTNAME ?? "local"}:${randomUUID()}`;
-const mailer = createMailerFromEnv({
+const mailer = createDatabaseMailer(prisma, {
   info: (message) => console.info(message),
   warn: (message) => console.warn(message),
 });
@@ -92,11 +93,16 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
   }
 
   try {
-    const { subject, text } = invitationEmail(
-      job.relationship.teacher.displayName ?? "Din kommende underviser",
-      `${WEB_ORIGIN}/login`,
-    );
-    const accepted = await mailer.sendMail({ to: job.relationship.student.email, subject, text });
+    const teacherName = job.relationship.teacher.displayName ?? "Din kommende underviser";
+    const loginUrl = `${WEB_ORIGIN}/login`;
+    const fallback = invitationEmail(teacherName, loginUrl);
+    const accepted = await mailer.sendTemplateMail({
+      to: job.relationship.student.email,
+      key: "invitation",
+      variables: { teacherName, loginUrl },
+      version: job.templateVersion ?? undefined,
+      fallback,
+    });
     if (!accepted) throw new Error("SMTP er ikke konfigureret eller accepterede ikke meddelelsen.");
 
     const sentAt = new Date();
