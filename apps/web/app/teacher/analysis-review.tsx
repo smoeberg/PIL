@@ -31,7 +31,7 @@ export default function TeacherAnalysisReview() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const decide = async (job: TeacherAnalysisJob, item: TeacherAnalysisInterpretation, status: "ACCEPTED" | "ADJUSTED" | "REJECTED") => {
-    const adjustedText = drafts[item.id] ?? item.suggestion;
+    const adjustedText = drafts[item.id] ?? item.adjustedSuggestion ?? item.suggestion;
     if (status === "ADJUSTED" && !adjustedText.trim()) { setNotice("Skriv den faglige justering, før du gemmer."); return; }
     setBusy(item.id);
     setNotice(null);
@@ -79,9 +79,9 @@ export default function TeacherAnalysisReview() {
               <div className="analysis-interpretation-meta"><span>{decisionLabels[item.status]}</span><span>{confidence(item.confidence)}</span></div>
               <p className="analysis-suggestion">{item.suggestion}</p>
               {item.status === "ADJUSTED" && item.adjustedSuggestion && <p className="analysis-adjusted"><strong>Underviserens justering:</strong> {item.adjustedSuggestion}</p>}
-              {item.status === "SUGGESTED" ? <div className="analysis-decision">
+              {item.status === "SUGGESTED" || item.status === "ADJUSTED" ? <div className="analysis-decision">
                 <label htmlFor={`analysis-draft-${item.id}`}>Faglig justering</label>
-                <textarea id={`analysis-draft-${item.id}`} value={drafts[item.id] ?? item.suggestion} onChange={(event) => setDrafts((current) => ({...current,[item.id]:event.target.value}))}/>
+                <textarea id={`analysis-draft-${item.id}`} value={drafts[item.id] ?? item.adjustedSuggestion ?? item.suggestion} onChange={(event) => setDrafts((current) => ({...current,[item.id]:event.target.value}))}/>
                 <div className="analysis-decision-actions">
                   <button className="primary-small" type="button" disabled={busy === item.id} onClick={() => void decide(job,item,"ACCEPTED")}>Godkend forslag</button>
                   <button className="secondary-small" type="button" disabled={busy === item.id} onClick={() => void decide(job,item,"ADJUSTED")}>Gem justering</button>
