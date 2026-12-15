@@ -86,7 +86,8 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
       return prisma.practiceSession.findMany({
         where: {
           OR: [
-            { studentId: request.user.sub, assignment: { relationship: { status: "ACTIVE" } } },
+            // Elevens egen øvehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
+            { studentId: request.user.sub },
             { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
           ],
         },
