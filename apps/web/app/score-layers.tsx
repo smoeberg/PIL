@@ -292,7 +292,8 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
           {decidedProposals.map((proposal) => <div className="goal-item" key={proposal.id}>
             <span>
               {proposal.changes.changes.map((change) => change.operation === "set_pitch" ? `tone → ${scorePitchLabel(change.pitch)}` : change.operation).join(", ")}
-              <small style={{ opacity: 0.7 }}> · {proposal.status === "ACCEPTED" ? "godkendt" : proposal.status === "REJECTED" ? "afvist" : "udløbet"}{proposal.decidedAt ? ` ${new Date(proposal.decidedAt).toLocaleDateString("da-DK")}` : ""}</small>
+              <small style={{ opacity: 0.7 }}> · {proposal.status === "ACCEPTED" ? "godkendt" : proposal.status === "REJECTED" ? "afvist" : "udløbet"}{proposal.decidedAt ? ` ${new Date(proposal.decidedAt).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}` : ""}</small>
+              {proposal.decidedBy?.displayName && <><br /><small style={{ opacity: 0.7 }}>Besluttet af: {proposal.decidedBy.displayName}</small></>}
               {proposal.reason && <><br /><small style={{ opacity: 0.7 }}>Begrundelse: {proposal.reason}</small></>}
             </span>
           </div>)}
@@ -341,7 +342,7 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
               <span className="student-history-dot" aria-hidden="true"/>
               <div>
                 <strong>{item.layerLabel} · revision {item.revision}</strong>
-                <span>af {item.authorLabel} · {new Date(item.createdAt).toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" })}{item.parentRevision ? ` · bygger på revision ${item.parentRevision}` : ""}</span>
+                <span>af {item.authorLabel} · {new Date(item.createdAt).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" })}{item.parentRevisionId ? ` · bygger på revision ${item.parentRevision ?? "ukendt"} (${item.parentRevisionId.slice(0, 8)})` : " · startrevision"}</span>
                 {item.changes.map((change) => <span key={change} style={{ display: "block" }}>{change}</span>)}
                 {item.reason && <span style={{ opacity: 0.7 }}>Begrundelse: {item.reason}</span>}
               </div>
