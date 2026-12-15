@@ -1,0 +1,252 @@
+# PIL – GUI-dækningsregister
+
+**Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
+
+**Baseline:** `main` ved commit `8b340aabba87a4f6c85aa89109935f8769699532` (15. december 2026).  
+**Auditmetode:** Statisk gennemgang af webappens sider, klientens API-kald, udvalgte API-ruter, Prisma-datamodel og eksisterende UX-/organisationsdokumentation. Dette er en kodebaseret baseline – ikke en gennemført browser-/accepttest af alle brugerrejser.
+
+## 1. Statusdefinitioner
+
+| Status | Betydning |
+|---|---|
+| **Findes** | Funktionen er synlig i GUI og der er en konkret implementeret handling eller visning. Den er ikke dermed automatisk accepttestet. |
+| **Delvist** | Noget af brugerrejsen findes, men den samlede opgave kan ikke gennemføres, eller der mangler væsentlig funktionalitet. |
+| **Mangler** | Der er ikke fundet en brugbar GUI-funktion til opgaven. |
+| **Afklares** | Produktbeslutning, rettighed, juridisk grundlag eller teknisk kontrakt skal fastlægges, før funktionen kan specificeres færdigt. |
+| **Ikke verificeret** | Kodegennemgangen giver ikke tilstrækkeligt grundlag til at fastslå status. |
+
+Status beskriver GUI-dækning – ikke alene om en model, API-rute eller databasekolonne eksisterer.
+
+## 2. Roller og adgangsgrænser
+
+| Rolle | Formål | Adgangsprincip |
+|---|---|---|
+| **Elev (STUDENT)** | Øve, følge egen udvikling og styre deling af egne data | Kan se egen profil, egne læringsdata og data delt med eleven. |
+| **Lærer (TEACHER)** | Undervise, planlægge, give feedback og vurdere progression | Kan se elevens aktive undervisningsdata via den aktive relation og kun historik efter elevens godkendelse. |
+| **Organisationsadministrator (ORGANIZATION_ADMIN)** | Administrere egen organisations brugere og organisatoriske opsætning | Afgrænset til egen organisation; ingen automatisk adgang til private elevoptagelser, elevnoter eller lærerens private faglige bidrag. |
+| **PIL-administrator (PIL_ADMIN)** | Forvalte platform, sikkerhed og drift | Systemadministration med mindst mulige privilegier. Følsomt indhold kræver særskilt, begrundet og auditeret adgang. |
+
+Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow og sider er primært bygget til lærer og elev. Der er ikke fundet en selvstændig administrations-GUI i webappens aktuelle sideoversigt.
+
+**Loginbeslutning:** PIL bruger magic link. Uni-Login er fravalgt og er ikke et krav eller et åbent GUI-mangelpunkt. OIDC/SAML med skoleidentitet indgår ikke i dette register.
+
+## 3. Fælles platform – alle roller
+
+| ID | Funktion | Baseline | Acceptkriterium |
+|---|---|---|---|
+| COM-01 | Offentlig forside og indgang | Findes | Bruger kan forstå PIL's formål og finde login. |
+| COM-02 | Magic-link-login | Findes | Login, udløb, genbrug, fejl og gensendt link er forståelige og sikre. |
+| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. |
+| COM-04 | Rollebaseret landing og navigation | Delvist | Alle fire roller sendes til korrekt arbejdsområde; ukendt/ikke-tilladt rolle afvises sikkert. |
+| COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
+| COM-06 | Notifikationscenter | Mangler | Invitationer, feedback, nye lektier, analyseafslutning og vigtige systembeskeder kan ses og markeres læst. |
+| COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
+| COM-08 | Responsiv mobiloplevelse | Ikke verificeret | Centrale brugerrejser fungerer på mobil, tablet og desktop. |
+| COM-09 | Tilgængelighed | Ikke verificeret | Tastaturbetjening, fokus, labels, skærmlæser, kontrast og fejlmeddelelser er testet. |
+| COM-10 | Fejl-, tom- og indlæsningstilstande | Delvist | Alle lister og handlinger har tydelige loading-, empty-, success- og error-tilstande. |
+| COM-11 | Sprog og terminologi | Delvist | Dansk terminologi er konsekvent og forståelig for børn, forældre og lærere. |
+| COM-12 | Hjælp og onboarding | Mangler | Nye elever/lærere får kontekstuel hjælp og kan gennemføre første opsætning. |
+| COM-13 | Samtykke, privatliv og datadeling | Delvist | Brugeren kan forstå, hvilke data der deles, med hvem, til hvilket formål og hvordan adgang tilbagekaldes. |
+
+## 4. Elevens GUI
+
+**Nuværende indgang:** `/student` – Mit øverum.
+
+| ID | Område/funktion | Baseline | Acceptkriterium |
+|---|---|---|---|
+| STU-01 | Personligt overblik | Findes | Viser relevante næste handlinger, aktive lektier og seneste aktivitet. |
+| STU-02 | Niveau og målniveau | Findes | Aktuelt niveau og målniveau vises korrekt. |
+| STU-03 | Godkendt progression pr. fagområde | Findes | Kun lærer-godkendte statusser vises som gældende progression. |
+| STU-04 | Progressionshistorik/tidslinje | Delvist | Eleven kan se ændringer over tid og hvem der traf afgørelsen. |
+| STU-05 | Lærer og aktiv relation | Findes | Aktiv lærer og relationens status fremgår. |
+| STU-06 | Modtage og acceptere lærerinvitation | Findes | Invitationens afsender og konsekvenser er tydelige. |
+| STU-07 | Afvise invitation | Mangler | Eleven kan afvise invitation uden at aktivere relationen. |
+| STU-08 | Afslutte aktiv lærerrelation | Findes | Bekræftelse, konsekvens og historikbevarelse forklares. |
+| STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
+| STU-10 | Historik over tidligere lærere | Delvist | Eleven kan se tidligere relationer og tilknyttede undervisningsforløb. |
+| STU-11 | Lektieoversigt | Findes | Eleven ser aktive og tidligere lektier med status. |
+| STU-12 | Lektiedetalje | Delvist | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin. |
+| STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
+| STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
+| STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
+| STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan styre hele sessionens livscyklus; afslutning gemmer tid, trin og refleksion. |
+| STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
+| STU-18 | Sessionens historik | Delvist | Eleven kan se tidligere sessioner, varighed, gennemførte trin og refleksioner. |
+| STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
+| STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
+| STU-21 | Browseroptagelse af klaverspil | Mangler | Eleven kan optage direkte i understøttede browsere med tydelig mikrofonstatus og genafspilning. |
+| STU-22 | Upload eksisterende lydfil | Findes | Filtype, størrelse, varighed og uploadstatus valideres og vises. |
+| STU-23 | Optagelsesbibliotek | Delvist | Sortering, filtrering, afspilning, sletning og retentionstatus er tilgængelig. |
+| STU-24 | Delingskontrol for lyd | Findes | Privat/delt med lærer vises og kan ændres efter en tydelig bekræftelse. |
+| STU-25 | Analysejobstatus | Findes | Kø, behandling, fejl og færdig status vises. |
+| STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. |
+| STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
+| STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
+| STU-29 | Ugeplan og kommende øveopgaver | Delvist | Eleven kan se dagens og ugens prioriterede plan. |
+| STU-30 | Kalender og kommende lektioner | Mangler | Eleven kan se aftaler, ændringer og relevante deadlines. |
+| STU-31 | Personlige mål og øvepræferencer | Mangler | Eleven kan registrere egne mål/præferencer uden at ændre lærerens godkendte progression. |
+| STU-32 | Konto, e-mail og sletning | Mangler | Kontooplysninger, sikkerhed og kontosletning kan håndteres med tydelig konsekvensforklaring. |
+
+## 5. Lærerens GUI
+
+**Nuværende indgang:** `/teacher` – Lærerarbejdsplads.
+
+| ID | Område/funktion | Baseline | Acceptkriterium |
+|---|---|---|---|
+| TCH-01 | Lærer-dashboard | Findes | Viser aktive elever, lektier, øveaktivitet og opmærksomhedspunkter. |
+| TCH-02 | Elevoversigt | Findes | Viser aktive elever og relevante statusser. |
+| TCH-03 | Individuel elevprofil | Mangler | Hver elev har en selvstændig profil med læringsdata og handlinger. |
+| TCH-04 | Elevens permanente læringsprofil | Delvist | Historik følger eleven på tværs af lærerskift og er ikke bundet til relationen. |
+| TCH-05 | Elevens læringshistorik | Delvist | Samlet tidslinje over mål, lektier, sessioner, refleksioner, evidens og afgørelser. |
+| TCH-06 | Tidligere lærerrelationer | Delvist | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere lærers private noter. |
+| TCH-07 | Invitere elev | Findes | Invitation oprettes, afsendelse spores, og fejl vises korrekt. |
+| TCH-08 | Afslutte relation | Findes | Afslutning er bekræftet, auditeret og afskærer fremtidig adgang efter reglerne. |
+| TCH-09 | Adgang til elevhistorik | Delvist | Lærer kan anmode om adgang; status og begrænsninger er tydelige indtil elevens godkendelse. |
+| TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
+| TCH-11 | Elevens refleksioner | Mangler | Eleven kan vælge at dele relevante refleksioner; lærerens visning respekterer privatlivsindstillinger. |
+| TCH-12 | Lærerens private undervisningsnoter | Mangler | Noter har tydeligt ophav, privat scope, historik og retention. |
+| TCH-13 | Undervisningsjournal | Mangler | Lærer kan dokumentere lektioner, observationer, aftaler og næste skridt. |
+| TCH-14 | Kalender og planlægning | Mangler | Lærer kan planlægge lektioner, se kommende aftaler og håndtere ændringer. |
+| TCH-15 | Repertoireoversigt | Findes | Lærer kan oprette og se egne stykker. |
+| TCH-16 | Redigere repertoire og nodeversioner | Delvist | Metadata og versioner kan vedligeholdes uden at ændre historisk anvendt nodegrundlag. |
+| TCH-17 | Importere MusicXML/MXL | Delvist | GUI-flow til import, validering, fejlrapport og oprettelse af version. |
+| TCH-18 | PDF-import/OMR | Afklarer | Omfang og kvalitet fastlægges; må ikke antages som pilotkrav. |
+| TCH-19 | Licens og kildeproveniens | Delvist | Kilde, ophav, rettighedsstatus og tilladt anvendelse vises før deling. |
+| TCH-20 | Oprette lektie | Findes | Kan vælge elev, nodeversion, mål, titel og øvetrin. |
+| TCH-21 | Komplet lektieeditor | Delvist | Kan angive passager, instruktion, hånd, tempo, fokus, reference-lyd og mål. |
+| TCH-22 | Redigere lektie | Delvist | Alle relevante felter kan redigeres med versions-/historikregler. |
+| TCH-23 | Slette/arkivere lektie | Delvist | Sletning og arkivering følger historik- og retentionregler. |
+| TCH-24 | Lærerens scorelag/annotationer | Delvist | Lærer kan oprette og revidere annotationer med revisionshistorik. |
+| TCH-25 | Elevens scorelag og forslag | Delvist | Elevens ændringer holdes adskilt; lærer kan gennemgå og afgøre forslag. |
+| TCH-26 | Reference-lyd | Findes | Kan uploades/tilknyttes med kilde og delingsscope. |
+| TCH-27 | Elevoptagelser | Findes | Lærer kan kun afspille optagelser, som eleven har delt og givet adgang til. |
+| TCH-28 | Feedback | Findes | Lærer kan skrive, tidsfæste, kladde og udgive feedback. |
+| TCH-29 | Progressionsvurdering | Findes | Lærer kan ændre målstatus og foretage eksplicit niveaubeslutning. |
+| TCH-30 | AI-forslag og evidensgennemgang | Mangler | Viser observationer, kilder, usikkerhed, model-/pipelineversion og forslag separat fra godkendt progression. |
+| TCH-31 | Acceptér/ret/afvis AI-forslag | Delvist | API-beslutninger findes; komplet, forståeligt GUI-flow mangler. |
+| TCH-32 | Bed om mere evidens | Delvist | Lærer kan anmode om ny optagelse eller anden dokumentation og følge op. |
+| TCH-33 | Lærerens egne læringsmål/materialer | Mangler | Lærer kan oprette lokale mål/øvelser uden at ændre det fælles katalog. |
+| TCH-34 | Elevkommunikation og notifikationer | Delvist | Feedback findes; samlet indbakke og opfølgningsflow mangler. |
+| TCH-35 | Rapport/eksport | Mangler | Lærer kan eksportere relevant elevrapport med adgangs- og databeskyttelsesregler. |
+
+## 6. Organisationsadministratorens GUI
+
+**Nuværende indgang:** Ingen verificeret administrationsside.
+
+| ID | Område/funktion | Baseline | Acceptkriterium |
+|---|---|---|---|
+| ORG-01 | Organisationsdashboard | Mangler | Viser egen organisations medlemmer, status og administrative opgaver. |
+| ORG-02 | Organisationsprofil | Mangler | Navn, kontaktoplysninger, indstillinger og status kan vedligeholdes. |
+| ORG-03 | Invitere medlemmer | Mangler | Invitation med rolle, udløb, status og tilbagekaldelse. |
+| ORG-04 | Medlemsoversigt | Mangler | Søgning, filtrering, status og rolleændring inden for egen organisation. |
+| ORG-05 | Medlemsroller | Mangler | Tildeling/fjernelse af organisationsroller med auditspor. |
+| ORG-06 | Læreradministration | Mangler | Tilknyt/fraknyt lærere organisatorisk uden at ændre elevens læringshistorik. |
+| ORG-07 | Elevadministration | Mangler | Administrere organisatorisk tilhørsforhold uden automatisk at få privat dataadgang. |
+| ORG-08 | Undervisningsgrupper/hold | Afklarer | Skal kun bygges, hvis organisationsbehovet kræver hold-/klassefunktioner. |
+| ORG-09 | Organisationsrapporter | Afklarer | Aggregerede rapporter uden unødvendig adgang til personfølsomt indhold. |
+| ORG-10 | Fakturering/abonnement | Afklarer | Produkt- og betalingsmodel fastlægges før GUI. |
+| ORG-11 | Organisationens databeskyttelsesopsætning | Mangler | Kontaktpersoner, databehandlerinformation og relevante indstillinger. |
+| ORG-12 | Audit over administrative handlinger | Mangler | Administrator kan se egne organisatoriske handlinger og ændringer. |
+
+**Sikkerhedsregel:** Organisationsmedlemskab må ikke i sig selv give adgang til elevens private noter, private lydoptagelser, ikke-delte refleksioner eller lærerens private undervisningsnoter.
+
+## 7. PIL-administratorens GUI
+
+**Nuværende indgang:** Ingen verificeret administrationsside.
+
+| ID | Område/funktion | Baseline | Acceptkriterium |
+|---|---|---|---|
+| ADM-01 | PIL-admin dashboard | Mangler | Systemstatus, fejl, køer og kritiske hændelser. |
+| ADM-02 | Brugeradministration | Mangler | Søg, se kontostatus, deaktivér/genaktivér og håndtér sletning efter politik. |
+| ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
+| ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
+| ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
+| ADM-06 | Auditlog | Mangler | Søgbar log over sikkerheds- og administrative handlinger. |
+| ADM-07 | Analysejob og worker | Mangler | Kø, retries, lease, fejl, motorversion og jobhistorik. |
+| ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
+| ADM-09 | E-maillevering | Mangler | Leveringsstatus, afvisninger, retries og fejlsøgning. |
+| ADM-10 | Fillager | Mangler | Kapacitet, fejlede uploads, checksum og retentionstatus. |
+| ADM-11 | Retention og slettejobs | Mangler | Status for planlagte og gennemførte oprydninger. |
+| ADM-12 | Backup og restore | Mangler | Backupstatus og dokumenterede restore-kontroller. |
+| ADM-13 | Systemmonitorering | Mangler | Metrics, alarmer, healthchecks og afhængigheder. |
+| ADM-14 | Fagligt katalog | Delvist | Niveauer/mål kan ses i lærerfladen; administrativ redigering, versionering og publicering mangler. |
+| ADM-15 | Katalogændringshistorik | Mangler | Ændringer har ophav, begrundelse, version og mulighed for rollback. |
+| ADM-16 | GDPR-anmodninger | Mangler | Søgning, eksport, sletning, status og dokumentation efter godkendt proces. |
+| ADM-17 | Databehandlere og compliance | Mangler | Dokumentation, versioner, godkendelser og reviewdatoer. |
+| ADM-18 | Feature flags og driftsindstillinger | Afklarer | Kun hvis der er et konkret behov; ændringer skal auditeres. |
+| ADM-19 | Support-/fejlsøgningsadgang | Afklarer | Tidsbegrænset, begrundet, mindst privilegeret og fuldt auditeret adgang. |
+
+## 8. Tværgående faglige og tekniske brugerrejser
+
+| ID | Brugerrejse | Baseline | Krav til færdig rejse |
+|---|---|---|---|
+| FLOW-01 | Ny elev: invitation → magic link → accept → første øverum | Delvist | Hele flowet inklusive e-mailfejl og onboarding. |
+| FLOW-02 | Ny lærer: login → profil → invitér elev → elev accepterer | Delvist | Korrekt rollelanding og synlig relationsstatus. |
+| FLOW-03 | Underviserskift | Delvist | Afslut gammel relation, invitér ny lærer, elev godkender historikadgang; én aktiv lærer ad gangen. |
+| FLOW-04 | Opret lektie → elev øver → elev reflekterer → lærer følger op | Delvist | Data kan spores gennem hele forløbet. |
+| FLOW-05 | Nodeimport → nodeversion → passage → lektie | Delvist | Importfejl, versionering, ankre og rettigheder er synlige. |
+| FLOW-06 | Elevoptagelse → Muse-analyse → evidens → AI-forslag | Delvist | AI modtager faktisk musikalsk analysegrundlag; ingen konklusion ud fra filmetadata alene. |
+| FLOW-07 | AI-forslag → lærerens afgørelse → elevens progression | Delvist | Forslag, evidens og lærerafgørelse er adskilte og auditerede. |
+| FLOW-08 | Lærerfeedback → elev læser → opfølgende øvning | Delvist | Feedback kan forbindes til opgave, passage og efterfølgende session. |
+| FLOW-09 | Konto-/dataanmodning → eksport/sletning → audit | Delvist | Brugeroplevelse og administrative trin er dokumenterede. |
+| FLOW-10 | Organisation inviterer lærer/elev → medlemskab → adgang | Mangler | Organisationens grænser håndhæves gennem hele flowet. |
+| FLOW-11 | Admin håndterer driftsfejl → genopretter → dokumenterer | Mangler | Ingen skjulte manuelle databaseindgreb som normal arbejdsgang. |
+
+## 9. Kendte konkrete GUI-/dokumentationsproblemer
+
+Disse punkter skal genkontrolleres mod den aktuelle kode, når de rettes:
+
+1. Lærerens navigation har et link til `#lektier`, mens lektiesektionen i den gennemgåede side har id `lektier-api`. Link og sektion skal bringes i overensstemmelse.
+2. Elevens progression-navigation skal have et eksisterende anker, også når progression endnu ikke er oprettet.
+3. UX-dokumenterne `docs/ux/teacher-experience.md` og `docs/ux/student-experience.md` siger begge, at GUI'en ikke er implementeret. Det er forældet; dokumenterne skal beskrive nuværende funktioner og linke til dette register.
+4. `docs/organisation/README.md` indeholder fortsat Uni-Login som en mulig senere integration og beskriver OIDC/ExternalIdentity som noget, der kan genoptages. Dette er i konflikt med den aktuelle produktbeslutning om at droppe Uni-Login og skal ryddes op i separat dokumentationsændring.
+5. API-/datamodelrollerne omfatter organisations- og PIL-administrator, men der er ikke fundet tilsvarende web-GUI. Rollen må ikke anses som leveret alene fordi den findes i databasen.
+6. Lærersiden er i høj grad én lang side. Funktionerne bør opdeles i tydelige arbejdsområder og individuelle elev-/lektiedetaljer frem for blot at tilføje flere paneler.
+
+## 10. Fælles acceptkrav for at lukke et registerpunkt
+
+Et punkt må først ændres til **Findes – verificeret**, når alle relevante kriterier er opfyldt:
+
+- [ ] Rollen kan finde funktionen via tydelig navigation.
+- [ ] Hele brugerrejsen kan gennemføres uden manuel database-/API-manipulation.
+- [ ] Loading-, tom-, succes- og fejltilstande er forståelige.
+- [ ] Backend håndhæver samme adgangsregler som GUI'en; skjulte knapper er ikke adgangskontrol.
+- [ ] Data gemmes med korrekt ejer/ophav, relation, scope og historik.
+- [ ] Relevante handlinger auditeres.
+- [ ] Privatliv, sletning og retention er håndteret.
+- [ ] Automatiserede tests dækker adgangskontrol og centrale flows.
+- [ ] Browser-/accepttest er gennemført på desktop og mobil, hvor relevant.
+- [ ] Dokumentation og skærmbilleder afspejler den aktuelle funktion.
+
+## 11. Anbefalet implementeringsrækkefølge
+
+### P0 – luk hullerne i de eksisterende kerneflows
+1. Ret navigation, rollelanding og forældet login-/UX-tekst.
+2. Byg individuelle elevprofiler og samlet læringshistorik.
+3. Færdiggør elevens øvesession fra start til afslutning.
+4. Færdiggør lektieeditor og node-/passageflow.
+5. Byg AI-evidensvisning og lærerens beslutningsflow, når Muse leverer reelle musikalske observationer.
+6. Afklar og implementér administrationsroller og sikre route-/API-grænser.
+
+### P1 – komplette arbejdspladser
+7. Lærerens kalender, undervisningsjournal og private noter.
+8. Elevens historik, optagelsesbibliotek, ugeplan og kontoindstillinger.
+9. Organisationsadministratorens medlems- og rolleadministration.
+10. Fælles notifikationer, kommunikation, onboarding og tilgængelighed.
+
+### P2 – platformens administration og rapportering
+11. PIL-admin dashboard for drift, jobs, mail, lager, retention og audit.
+12. Fagligt katalog med versionering og publicering.
+13. GDPR-/compliance-arbejdsgange og kontrolleret supportadgang.
+14. Rapportering og eksport efter dokumenterede adgangsregler.
+
+## 12. Sådan vedligeholdes registeret
+
+- Hvert punkt har et stabilt ID. Bevar ID'et, når status eller implementering ændres.
+- Ændr ikke status alene på baggrund af en backend-rute eller database-model.
+- Tilføj links til relevante sider, komponenter, API-ruter, tests og PR'er, når de er verificeret.
+- Registrér beslutninger under **Afklares** i en ADR eller produktbeslutning.
+- Gennemgå registeret ved hver større GUI-PR og før pilotrelease.
+- Hold rollegrænser og elevens kontrol med historikadgang intakte ved alle ændringer.
+
+**Baselinekonklusion:** Elevens øverum og lærerens arbejdsplads har implementeret grundfunktioner, men er ikke fuldt dækkende. Organisationsadministrator og PIL-administrator har ingen verificeret selvstændig GUI. Dette register er derfor en startbaseline, som skal suppleres med browser-/accepttest og konkrete kode-/testlinks, før det kan bruges som endelig release-godkendelse.
