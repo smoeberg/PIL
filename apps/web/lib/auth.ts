@@ -399,6 +399,7 @@ export type PracticeSession = {
   startedAt: string;
   endedAt: string | null;
   reflection: string | null;
+  reflectionShared: boolean;
   progress: { stepId: string; completed: boolean }[];
   assignment: { steps: { id: string; position: number; title: string; instruction: string | null }[] };
 };
@@ -487,6 +488,13 @@ export async function updateSessionReflection(sessionId: string, reflection: str
   await apiFetch(`/practice-sessions/${sessionId}`, {
     method: "PATCH",
     body: JSON.stringify({ reflection }),
+  });
+}
+
+export async function updateSessionReflectionSharing(sessionId: string, reflectionShared: boolean): Promise<void> {
+  await apiFetch(`/practice-sessions/${sessionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ reflectionShared }),
   });
 }
 

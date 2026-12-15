@@ -69,6 +69,7 @@ type SessionRow = {
   startedAt: Date;
   endedAt: Date | null;
   reflection: string | null;
+  reflectionSharedWithRelationshipId: string | null;
 };
 type TeacherNoteRow = { id: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
 type NoteRow = {
@@ -866,11 +867,12 @@ export function createFakePrisma() {
           startedAt: new Date(),
           endedAt: null,
           reflection: null,
+          reflectionSharedWithRelationshipId: null,
         };
         sessions.push(row);
         return { ...row };
       },
-      findMany: async ({ where }: { where?: { OR?: { studentId?: string | { in: string[] }; assignment?: { relationship?: { teacherId?: string; status?: string } } }[] } } = {}) => {
+      findMany: async ({ where }: { where?: { OR?: { studentId?: string | { in: string[] }; reflectionSharedWithRelationshipId?: { in: string[] }; assignment?: { relationship?: { teacherId?: string; status?: string } } }[] } } = {}) => {
         const orClauses = where?.OR ?? [];
         return sessions
           .filter((session) => {
@@ -883,6 +885,7 @@ export function createFakePrisma() {
                   if (session.studentId !== clause.studentId) return false;
                 } else if (!clause.studentId.in.includes(session.studentId)) return false;
               }
+              if (clause.reflectionSharedWithRelationshipId !== undefined && !clause.reflectionSharedWithRelationshipId.in.includes(session.reflectionSharedWithRelationshipId ?? "")) return false;
               const rel = clause.assignment?.relationship;
               if (rel) {
                 if (!link) return false;
@@ -892,22 +895,28 @@ export function createFakePrisma() {
               return true;
             });
           })
-          .map((session) => ({
-            ...session,
-            progress: stepProgress.filter((item) => item.sessionId === session.id),
-            assignment: {
-              steps: steps.filter((step) => step.assignmentId === session.assignmentId),
-            },
-          }));
+          .map((session) => {
+            const assignment = assignments.find((item) => item.id === session.assignmentId);
+            const link = assignment ? relationships[assignment.relationshipId] : undefined;
+            return {
+              ...session,
+              progress: stepProgress.filter((item) => item.sessionId === session.id),
+              assignment: {
+                steps: steps.filter((step) => step.assignmentId === session.assignmentId),
+                relationship: link,
+              },
+            };
+          });
       },
       findUnique: async ({ where }: { where: { id: string } }) => sessions.find((session) => session.id === where.id) ?? null,
       count: async ({ where }: { where?: { assignmentId?: string } } = {}) =>
         sessions.filter((session) => !where?.assignmentId || session.assignmentId === where.assignmentId).length,
-      update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string; reflectionSharedWithRelationshipId?: string | null } }) => {
         const row = sessions.find((session) => session.id === where.id);
         if (!row) throw new Error("Record not found");
         if (data.endedAt !== undefined) row.endedAt = data.endedAt;
         if (data.reflection !== undefined) row.reflection = data.reflection;
+        if (data.reflectionSharedWithRelationshipId !== undefined) row.reflectionSharedWithRelationshipId = data.reflectionSharedWithRelationshipId;
         return { ...row };
       },
     },

@@ -9,6 +9,7 @@ type CreateSessionBody = {
 type UpdateSessionBody = {
   endedAt?: string;
   reflection?: string;
+  reflectionShared?: boolean;
 };
 
 type UpdateProgressBody = {
@@ -33,6 +34,7 @@ const updateSessionSchema = {
     properties: {
       endedAt: { type: "string", format: "date-time" },
       reflection: { type: "string", maxLength: 4000 },
+      reflectionShared: { type: "boolean" },
     },
   },
 } as const;
@@ -90,20 +92,58 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         select: { studentId: true },
       });
       const grantedIds = granted.map((row: { studentId: string }) => row.studentId);
-      return prisma.practiceSession.findMany({
+      const activeRelationships = await prisma.teachingRelationship.findMany({
+        where: {
+          status: "ACTIVE",
+          OR: [{ teacherId: request.user.sub }, { studentId: request.user.sub }],
+        },
+      });
+      const teacherRelationshipIds = activeRelationships
+        .filter((item: { id: string; teacherId: string; studentId: string }) => item.teacherId === request.user.sub)
+        .map((item: { id: string }) => item.id);
+      const sessions = await prisma.practiceSession.findMany({
         where: {
           OR: [
             // Elevens egen øvehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
             { studentId: request.user.sub },
             { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
             ...(grantedIds.length ? [{ studentId: { in: grantedIds } }] : []),
+            ...(teacherRelationshipIds.length ? [{ reflectionSharedWithRelationshipId: { in: teacherRelationshipIds } }] : []),
           ],
         },
         include: {
           progress: true,
-          assignment: { include: { steps: { orderBy: { position: "asc" } } } },
+          assignment: { include: { steps: { orderBy: { position: "asc" } }, relationship: true } },
         },
         orderBy: { startedAt: "desc" },
+      });
+
+      // En refleksion deles med én konkret aktiv relation – aldrig automatisk via
+      // en aktiv lærerrelation eller et historiktilskud.
+      return sessions.map((session) => {
+        const isStudent = session.studentId === request.user.sub;
+        const activeRelationship = isStudent
+          ? activeRelationships.find((item: { id: string; teacherId: string; studentId: string }) => item.studentId === session.studentId)
+          : activeRelationships.find((item: { id: string; teacherId: string; studentId: string }) =>
+              item.teacherId === request.user.sub && item.studentId === session.studentId);
+        const sharedWithCurrentRelationship = Boolean(
+          activeRelationship && session.reflectionSharedWithRelationshipId === activeRelationship.id,
+        );
+        const currentTeacherAssignment = !isStudent &&
+          session.assignment.relationship.teacherId === request.user.sub &&
+          session.assignment.relationship.status === "ACTIVE";
+        const hasHistoryGrant = grantedIds.includes(session.studentId);
+        const sharedHistoricalOnly = !isStudent && sharedWithCurrentRelationship &&
+          !currentTeacherAssignment && !hasHistoryGrant;
+        const { reflectionSharedWithRelationshipId: _shareTarget, ...sessionWithoutShareTarget } = session;
+        const { relationship: _assignmentRelationship, ...safeAssignment } = sessionWithoutShareTarget.assignment;
+        return {
+          ...sessionWithoutShareTarget,
+          assignment: { ...safeAssignment, steps: sharedHistoricalOnly ? [] : safeAssignment.steps },
+          progress: sharedHistoricalOnly ? [] : session.progress,
+          reflection: isStudent || sharedWithCurrentRelationship ? session.reflection : null,
+          reflectionShared: sharedWithCurrentRelationship,
+        };
       });
     },
   );
@@ -122,23 +162,47 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
       if (existing.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update it." });
       }
-      const sessionAssignment = await prisma.assignment.findUnique({
-        where: { id: existing.assignmentId },
-        include: { relationship: true },
-      });
-      if (!sessionAssignment) {
-        return reply.code(404).send({ error: "Assignment not found." });
+      if (body.endedAt !== undefined || body.reflection !== undefined) {
+        const sessionAssignment = await prisma.assignment.findUnique({
+          where: { id: existing.assignmentId },
+          include: { relationship: true },
+        });
+        if (!sessionAssignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (sessionAssignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "Teaching relationship is not active." });
+        }
       }
-      if (sessionAssignment.relationship.status !== "ACTIVE") {
-        return reply.code(409).send({ error: "Teaching relationship is not active." });
+
+      let shareTargetId: string | null | undefined;
+      if (body.reflectionShared === true) {
+        const reflection = body.reflection ?? existing.reflection;
+        if (!reflection?.trim()) {
+          return reply.code(409).send({ error: "Save a reflection before sharing it." });
+        }
+        const activeRelationship = await prisma.teachingRelationship.findFirst({
+          where: { studentId: existing.studentId, status: "ACTIVE" },
+          select: { id: true },
+        });
+        if (!activeRelationship) {
+          return reply.code(409).send({ error: "An active teaching relationship is required to share a reflection." });
+        }
+        shareTargetId = activeRelationship.id;
+      } else if (body.reflectionShared === false) {
+        shareTargetId = null;
       }
-      return prisma.practiceSession.update({
+
+      const updated = await prisma.practiceSession.update({
         where: { id: request.params.id },
         data: {
           endedAt: body.endedAt ? new Date(body.endedAt) : undefined,
           reflection: body.reflection,
+          ...(shareTargetId !== undefined ? { reflectionSharedWithRelationshipId: shareTargetId } : {}),
         },
       });
+      const { reflectionSharedWithRelationshipId: _shareTarget, ...safeUpdated } = updated;
+      return safeUpdated;
     },
   );
 

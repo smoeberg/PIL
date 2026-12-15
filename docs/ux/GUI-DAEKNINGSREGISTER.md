@@ -103,7 +103,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | TCH-08 | Afslutte relation | Findes | Afslutning er bekræftet, auditeret og afskærer fremtidig adgang efter reglerne. |
 | TCH-09 | Adgang til elevhistorik | Delvist | Lærer kan anmode om adgang; status og begrænsninger er tydelige indtil elevens godkendelse. |
 | TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
-| TCH-11 | Elevens refleksioner | Mangler | Eleven kan vælge at dele relevante refleksioner; lærerens visning respekterer privatlivsindstillinger. |
+| TCH-11 | Elevens refleksioner | Delvist – implementeret i kode, CI/browseraccepttest afventer | Refleksioner er private som standard; eleven kan dele en refleksion med sin aktuelle undervisningsrelation og tilbagekalde delingen. Delte historiske refleksioner vises uden at åbne adgang til resten af den gamle session. |
 | TCH-12 | Lærerens private undervisningsnoter | Delvist – PR under review | Læreren kan oprette, læse, redigere og slette egne noter på den aktive elevprofil. API kontrollerer lærerrolle, aktiv relation og noteophav; noter er adskilt fra elevens noter og historik. Browseraccepttest, retentionpolitik og audit-review mangler. |
 | TCH-13 | Undervisningsjournal | Mangler | Lærer kan dokumentere lektioner, observationer, aftaler og næste skridt. |
 | TCH-14 | Kalender og planlægning | Mangler | Lærer kan planlægge lektioner, se kommende aftaler og håndtere ændringer. |

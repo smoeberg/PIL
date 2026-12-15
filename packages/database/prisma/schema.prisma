@@ -254,6 +254,7 @@ model TeachingRelationship {
   organization             Organization?          @relation(fields: [organizationId], references: [id])
   assignments              Assignment[]
   privateTeachingNotes     TeacherNote[]
+  sharedPracticeReflections PracticeSession[] @relation("ReflectionShareRelationship")
   invitationEmailOutbox    InvitationEmailOutbox?
 
   @@index([teacherId, status])
@@ -405,12 +406,15 @@ model PracticeSession {
   studentId    String         @db.Uuid
   startedAt    DateTime       @default(now())
   endedAt      DateTime?
-  reflection   String?
-  assignment   Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  reflection                         String?
+  reflectionSharedWithRelationshipId String?              @db.Uuid
+  assignment                         Assignment          @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  reflectionSharedWithRelationship   TeachingRelationship? @relation("ReflectionShareRelationship", fields: [reflectionSharedWithRelationshipId], references: [id], onDelete: SetNull)
   student      User           @relation("PracticeStudent", fields: [studentId], references: [id])
   progress     StepProgress[]
 
   @@index([studentId, startedAt])
+  @@index([reflectionSharedWithRelationshipId])
 }
 
 model StepProgress {
