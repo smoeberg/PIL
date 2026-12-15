@@ -308,6 +308,61 @@ export function registerAudioRoutes(
     },
   );
 
+  // Teacher-only queue: return analyses only for students with an active
+  // teaching relationship to the authenticated teacher. Never expose storage keys.
+  app.get(
+    "/teacher/analysis-jobs",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const teacher = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { role: true },
+      });
+      if (teacher?.role !== "TEACHER") {
+        return reply.code(403).send({ error: "Kun undervisere kan hente analyseoversigten." });
+      }
+      const jobs = await prisma.audioAnalysisJob.findMany({
+        where: {
+          audioAsset: {
+            kind: "STUDENT_RECORDING",
+            sharingScope: { in: ["TEACHER", "ASSIGNMENT"] },
+            assignment: {
+              relationship: { status: "ACTIVE", teacherId: request.user.sub },
+            },
+          },
+        },
+        include: {
+          audioAsset: {
+            select: {
+              id: true,
+              kind: true,
+              assignmentId: true,
+              format: true,
+              durationSec: true,
+              createdAt: true,
+              assignment: {
+                select: {
+                  id: true,
+                  title: true,
+                  relationship: {
+                    select: { student: { select: { id: true, displayName: true } } },
+                  },
+                },
+              },
+            },
+          },
+          observations: { orderBy: { createdAt: "asc" } },
+          interpretations: {
+            orderBy: { createdAt: "asc" },
+            include: { observations: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      return jobs;
+    },
+  );
+
   app.get<{ Params: { id: string } }>(
     "/analysis-jobs/:id",
     { preHandler: [app.authenticate], schema: { params: idParams } },
