@@ -1,5 +1,6 @@
 {
   "name": "pil-platform",
+  "license": "AGPL-3.0",
   "private": true,
   "packageManager": "pnpm@10.6.5",
   "engines": {
