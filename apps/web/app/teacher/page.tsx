@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
 import TeacherAnalysisReview from "./analysis-review";
+import TeacherStudentProfile from "./student-profile";
 import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
 import { anchorLabel, type AnchorLike } from "../musical-anchors";
 
@@ -53,6 +54,7 @@ function initialsOf(name:string|null){
 
 export default function TeacherPage() {
   const [showLevels,setShowLevels]=useState(false);
+  const [selectedStudentId,setSelectedStudentId]=useState<string|null>(null);
   const [me,setMe]=useState<Me|null>(null);
   const [apiAssignments,setApiAssignments]=useState<Assignment[]|null>(null);
   const [pieces,setPieces]=useState<Piece[]>([]);
@@ -396,9 +398,23 @@ export default function TeacherPage() {
             <div><span className="level-tag">{progression?`Niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:"Niveau –"}</span></div>
             <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:pct+"%"}}/></div></div>
             <div className="status-text"><span className="status-dot"/>{progression?"Progression i gang":"Venter på opstart"}</div>
+            <button className="text-link" type="button" aria-expanded={selectedStudentId===link.student.id} onClick={()=>setSelectedStudentId(current=>current===link.student.id?null:link.student.id)}>{selectedStudentId===link.student.id?"Luk profil":"Vis profil"}</button>
           </div>;
         })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu – invitér din første elev nedenfor.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
       </section>
+      {me&&selectedStudentId&&(()=>{
+        const link=me.teacherOf.find(item=>item.student.id===selectedStudentId);
+        if(!link)return null;
+        return <TeacherStudentProfile
+          student={link.student}
+          relationshipId={link.relationshipId}
+          progression={progressions[selectedStudentId]??null}
+          assignments={apiAssignments??[]}
+          sessions={sessions}
+          feedback={feedbackList}
+          onClose={()=>setSelectedStudentId(null)}
+        />;
+      })()}
       {me&&<section className="panel" id="relationer" style={{marginTop:16}}>
         <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail – accepterer eleven, oprettes progressionsprofilen automatisk (ADR 0007: én aktiv lærer pr. elev).</p></div></div>
         <form onSubmit={e=>{e.preventDefault();void inviteStudent();}} style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
