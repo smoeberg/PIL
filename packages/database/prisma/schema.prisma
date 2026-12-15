@@ -46,6 +46,7 @@ enum InvitationOutboxStatus {
   PROCESSING
   SENT
   FAILED
+  CANCELLED
 }
 
 enum OrganizationInvitationStatus {
