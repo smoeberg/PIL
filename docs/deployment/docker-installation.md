@@ -1,6 +1,6 @@
 # Installation af PIL med Docker Compose
 
-Denne vejledning beskriver en enkelt-server-installation af PIL. Compose starter PostgreSQL, API, web, Muse/Transkun-runtime, PM2S-runtime, analyse-worker og begge mail-workers.
+Denne vejledning beskriver en enkelt-server-installation af PIL. Compose starter PostgreSQL, API, web, Muse/Transkun-runtime, PM2S-runtime, analyse-worker, retention-worker og begge mail-workers.
 
 ## Forudsætninger
 
@@ -71,7 +71,7 @@ docker compose ps
 Se logfiler ved fejl:
 
 ```bash
-docker compose logs --tail=200 api web worker muse-runtime pm2s-runtime invitation-mailer organization-invitation-mailer
+docker compose logs --tail=200 api web worker retention-worker muse-runtime pm2s-runtime invitation-mailer organization-invitation-mailer
 ```
 
 ## 4. Konfigurér mail og invitationer

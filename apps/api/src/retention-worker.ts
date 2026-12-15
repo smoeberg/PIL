@@ -1,0 +1,98 @@
+import "dotenv/config";
+import { PrismaClient } from "@pil/database";
+import { createLocalSourceStorage } from "./source-storage.js";
+import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers } from "./retention.js";
+
+type RetentionPrisma =
+  Parameters<typeof purgeExpiredAudioAssets>[0] &
+  Parameters<typeof purgeExpiredStudentScoreLayers>[0];
+
+export type RetentionCycleResult = {
+  purgedAudioAssets: number | null;
+  purgedStudentScoreLayers: number | null;
+};
+
+/**
+ * Runs the existing retention operations immediately and then on a fixed
+ * interval. Audio and score-layer cleanup are isolated so a failure in one
+ * does not prevent the other from running.
+ */
+export async function runRetentionLoop(options: {
+  prisma: RetentionPrisma;
+  storage: Parameters<typeof purgeExpiredAudioAssets>[1];
+  intervalMs: number;
+  signal: AbortSignal;
+  onCycle?: (result: RetentionCycleResult) => void;
+  onError?: (scope: "audio" | "student-score-layers", error: unknown) => void;
+}): Promise<void> {
+  if (!Number.isSafeInteger(options.intervalMs) || options.intervalMs < 1_000) {
+    throw new Error("RETENTION_INTERVAL_MS skal være et heltal på mindst 1000 ms.");
+  }
+
+  while (!options.signal.aborted) {
+    const result: RetentionCycleResult = {
+      purgedAudioAssets: null,
+      purgedStudentScoreLayers: null,
+    };
+
+    try {
+      result.purgedAudioAssets = await purgeExpiredAudioAssets(options.prisma, options.storage);
+    } catch (error) {
+      options.onError?.("audio", error);
+    }
+
+    try {
+      result.purgedStudentScoreLayers = await purgeExpiredStudentScoreLayers(options.prisma);
+    } catch (error) {
+      options.onError?.("student-score-layers", error);
+    }
+
+    options.onCycle?.(result);
+    if (options.signal.aborted) break;
+
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        options.signal.removeEventListener("abort", finish);
+        resolve();
+      };
+      if (options.signal.aborted) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(finish, options.intervalMs);
+      options.signal.addEventListener("abort", finish, { once: true });
+      if (options.signal.aborted) finish();
+    });
+  }
+}
+
+async function main(): Promise<void> {
+  const prisma = new PrismaClient();
+  const storage = createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
+  const intervalMs = Number(process.env.RETENTION_INTERVAL_MS ?? 86_400_000);
+  const controller = new AbortController();
+
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.on(signal, () => controller.abort());
+  }
+
+  console.info("PIL retention-worker startet.");
+  try {
+    await runRetentionLoop({
+      prisma,
+      storage,
+      intervalMs,
+      signal: controller.signal,
+      onCycle: (result) => console.info("Retention-cycle afsluttet.", result),
+      onError: (scope, error) => console.error(`Retention ${scope}-oprydning fejlede:`, error),
+    });
+  } finally {
+    await prisma.$disconnect();
+    console.info("PIL retention-worker stoppet.");
+  }
+}
+
+if (process.argv[1]?.endsWith("retention-worker.js") || process.argv[1]?.endsWith("retention-worker.ts")) {
+  await main();
+}
