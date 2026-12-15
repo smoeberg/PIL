@@ -149,6 +149,7 @@ export function createDatabaseMailer(
       });
       if (!template) return send({ to: input.to, ...input.fallback });
       const subject = renderEmailTemplate(template.subject, input.variables);
+      if (/[\\r\\n]/.test(subject)) throw new Error("Mailskabelonens emne må ikke indeholde linjeskift.");
       const text = renderEmailTemplate(template.textBody, input.variables);
       const html = template.htmlBody ? renderEmailTemplate(template.htmlBody, input.variables, true) : undefined;
       return send({ to: input.to, subject, text, html });
