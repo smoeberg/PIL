@@ -381,7 +381,6 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   };
   const server = await stubBridge(state);
   const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
-  let mistralCalls = 0;
   const result = await runOnce({
     bridge,
     adapter: null,
@@ -389,7 +388,6 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   });
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
   assert.equal(state.jobs[0].status, "COMPLETED");
-  assert.equal(mistralCalls, 0);
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
   await new Promise((resolve) => server.close(resolve));
