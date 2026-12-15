@@ -2780,6 +2780,61 @@ test("a user can delete their own account", async () => {
     createdAt: now,
   });
 
+  // Elevlag med revisioner, lærerforslag og analysejob skal også slettes med kontoen (ADR 0007).
+  const scoreAssignmentId = "99999999-9999-4999-8999-999999999997";
+  const teacherLayerId = "99999999-9999-4999-8999-999999999998";
+  const studentLayerId = "99999999-9999-4999-8999-999999999989";
+  const studentRevisionId = "99999999-9999-4999-8999-999999999988";
+  state.assignments.push({
+    id: scoreAssignmentId,
+    relationshipId: ids.relationship,
+    pieceVersionId: ids.pieceVersion,
+    levelGoalId: null,
+    createdById: ids.teacher,
+    title: "Skalalektie",
+    instructions: null,
+    dueAt: null,
+    createdAt: now,
+    passages: [],
+    steps: [],
+  });
+  state.scoreLayers.push(
+    { id: teacherLayerId, assignmentId: scoreAssignmentId, kind: "TEACHER", basePieceVersionId: ids.pieceVersion, currentRevision: 1, createdById: ids.teacher, createdAt: now, retentionUntil: null },
+    { id: studentLayerId, assignmentId: scoreAssignmentId, kind: "STUDENT", basePieceVersionId: ids.pieceVersion, currentRevision: 2, createdById: ids.teacher, createdAt: now, retentionUntil: null },
+  );
+  state.scoreLayerRevisions.push(
+    { id: "99999999-9999-4999-8999-999999999987", layerId: teacherLayerId, revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.teacher, parentRevisionId: null, createdAt: now },
+    { id: "99999999-9999-4999-8999-999999999986", layerId: studentLayerId, revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.student, parentRevisionId: null, createdAt: now },
+    { id: studentRevisionId, layerId: studentLayerId, revision: 2, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.student, parentRevisionId: "99999999-9999-4999-8999-999999999986", createdAt: now },
+  );
+  state.scoreLayerProposals.push({
+    id: "99999999-9999-4999-8999-999999999985",
+    layerId: studentLayerId,
+    targetRevisionId: studentRevisionId,
+    changes: { schema: "pil.score-layer-proposal", version: 1, targetEntryId: "x", changes: [] },
+    reason: null,
+    status: "PENDING",
+    createdById: ids.teacher,
+    decidedById: null,
+    decidedAt: null,
+    acceptedRevisionId: null,
+    createdAt: now,
+  });
+  state.analysisJobs.push({
+    id: "99999999-9999-4999-8999-999999999984",
+    audioAssetId: "99999999-9999-4999-8999-999999999992",
+    basePieceVersionId: ids.pieceVersion,
+    studentScoreLayerRevisionId: studentRevisionId,
+    engineName: "Pil analyse",
+    engineVersion: null,
+    status: "COMPLETED",
+    error: null,
+    attempts: 1,
+    leaseUntil: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
   const app = await buildServer({ prisma, audioStorage: storage });
   const token = await login(app, emails.student);
 
@@ -2799,6 +2854,12 @@ test("a user can delete their own account", async () => {
   assert.equal(state.empiricalEvents.length, 0);
   assert.equal(state.accessGrants.length, 0);
   assert.equal(state.loginTokens.length, 0);
+  assert.equal(state.scoreLayers.filter((layer) => layer.kind === "STUDENT").length, 0);
+  assert.equal(state.scoreLayers.filter((layer) => layer.kind === "TEACHER").length, 1);
+  assert.equal(state.scoreLayerRevisions.length, 1);
+  assert.equal(state.scoreLayerRevisions[0]!.layerId, teacherLayerId);
+  assert.equal(state.scoreLayerProposals.length, 0);
+  assert.equal(state.analysisJobs.length, 0);
   assert.deepEqual(state.audioAssets.map((asset) => asset.uploaderId), [ids.teacher]);
   assert.equal(files.has("11111111-1111-4111-8111-000000000001"), false);
   assert.equal(files.has("11111111-1111-4111-8111-000000000002"), true);
