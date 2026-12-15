@@ -36,9 +36,10 @@ Denne gennemgang er statisk læsning af upstream-kode og README'er; den er **ikk
 
 | Forudsætning | Detalje |
 |---|---|
-| Runtime | GPU (mindst 8 GB VRAM) eller CPU-tolmodighed. Transkun og PM2S har separate Python/PyTorch-afhængigheder; PM2S' dokumenterede testmiljø er Python 3.8/PyTorch 1.12.0. Test kompatibilitet før valg af fælles runtime; isoler dem i separate miljøer/containere, hvis nødvendigt. Ingen del af pipelinen kører i Pils sandbox i denne fase |
-| Repos | [Demucs](https://github.com/adefossez/demucs), [Transkun](https://github.com/Yujia-Yan/Transkun) (checkpoint "V2 No Pedal Ext"), [PM2S](https://github.com/cheriell/PM2S) |
+| Runtime | GPU (mindst 8 GB VRAM) eller CPU-tolmodighed. Transkun og PM2S har separate Python/PyTorch-afhængigheder; PM2S' dokumenterede testmiljø er Python 3.8/PyTorch 1.12.0. Test kompatibilitet før valg af fælles runtime; isoler dem i separate miljøer/containere, hvis nødvendigt. Ingen del af pipelinen kører i Pils sandbox i denne fase. **Colab er en dokumenteret genvej:** Transkun har en officiel Colab-notebook med GPU, så POC'en kan køres uden egen hardware |
+| Repos | [Demucs](https://github.com/adefossez/demucs), [Transkun](https://github.com/Yujia-Yan/Transkun) (checkpoint "V2 No Pedal Ext", `pip3 install transkun`), [PM2S](https://github.com/cheriell/PM2S) (Python 3.8 + PyTorch 1.12; v1.1 fra okt. 2024 med finere tempo-opløsning) |
 | Nodegrundlag | 1–2 små stykker importeret i Pil (MusicXML), så score-events fra `MusicStructure` kan bruges som forventet svar |
+| Lydformat | Transkun forudsætter 44,1 kHz – konvertér optagelser før analyse, hvis telefonen optager i 48 kHz |
 | Optagelser | Se testmaterialet nedenfor – optag med samme apparater, som eleverne bruger (telefon og almindelig computer) |
 | Databeskyttelse | POC-optagelser af børn må kun bruges med samtykke og slettes efter POC'en; brug i tvivlstilfælde en voksen "testpilot" med børnespil som reference |
 
@@ -57,7 +58,9 @@ Denne gennemgang er statisk læsning af upstream-kode og README'er; den er **ikk
 ## Fremgangsmåde
 
 1. **Setup:** Klon de tre repos, verificér licens- og vægtchecklisten (næste afsnit), kør hver pipeline-komponent på optagelse #1 som røgtest.
-2. **Transkun V2 først (kernen):** Kør alle optagelser igennem. Sammenlign performance-MIDI'et med det, der faktisk blev spillet (kend stykkerne). Notér: antal korrekte onsets, falske noter, manglende noter, groft forkerte oktaver. Undersøg særskilt om modelinterne scores kan udtrækkes på eventniveau; standard-MIDI-filen indeholder ikke kalibreret note-confidence.
+2. **Transkun V2 først (kernen):** Kør alle optagelser igennem. Mål med repoets eget eval-værktøj (`transkunEval` / `computeMetrics.py`, onset-tolerance 50 ms) mod det, der faktisk blev spillet (kend stykkerne). Notér: onset-precision/recall, falske noter, manglende noter, groft forkerte oktaver. **Referencepunkt fra Transkuns model card:** på Maestro V3 er note-onset F1 ≈ 0,98 og onset+offset ≈ 0,93 med standard-checkpointet – vores tal på børnespil og telefonlyd bør sammenlignes med disse. Undersøg særskilt om modelinterne scores kan udtrækkes på eventniveau; standard-MIDI-filen indeholder ikke kalibreret note-confidence.
+
+   Bemærk om checkpointet: "V2 No Pedal Ext" er trænet **uden pedal-forlængelse** af noder og **med dataaugmentering** – forfatteren angiver selv, at det passer bedre til virkelige fremførelser. Det betyder dog også, at udholdte toner kan transskriberes kortere end spillet; notér effekten i optagelse #5 (pedal).
 3. **PM2S:** Kør beat-, quantisation- og hand-part-processorer på den samme kanoniske note-sekvens fra Transkun. Bevar eventindeks og rå tider; sammenlign beat-/taktstruktur med nodeversionens score-events (fra `GET /piece-versions/:id/structure`). Notér: findes takt-/beat-strukturen, lander noter i forventede takter, og hvor stor er forskellen mellem rå performance-onset og forventet scoreposition? Brug ikke kun PM2S' færdige kvantiserede MIDI til timingmåling.
 4. **Demucs (kun hvis optagelse #4 lyder dårligt):** Separér klaverstem og gentag trin 2–3 med og uden separation. Sammenlign. Hvis kvaliteten ikke forbedres mærkbart, anbefales trin 1 udeladt.
 5. **Outputkontrakt:** Skitsér, hvordan observationer (`kind`, `anchor`, `confidence`, `payload`) kan afledes af Transkun-events plus PM2S beat-/taktkontekst. Dokumentér eventmapping og usikkerhed. Hvis event-confidence ikke kan kalibreres, skal alignment afstå; opfind ikke confidence. Afstem mod [analysekontrakten](muse-integration.md) – især ADR 0003-ankrene og afstå-reglen.
@@ -67,7 +70,7 @@ Denne gennemgang er statisk læsning af upstream-kode og README'er; den er **ikk
 | Komponent | Kodelicens | Modelvægte: navn + version | Vægtlicens/tilladelse verificeret | Kan hentes i driftsmiljøet |
 |---|---|---|---|---|
 | Demucs | MIT (verificeret) | _udfyldes_ | ☐ | ☐ |
-| Transkun V2 | MIT (verificeret) | V2 No Pedal Ext | ☐ | ☐ |
+| Transkun V2 | MIT (verificeret) | V2 No Pedal Ext (default, finjusteret fra V2 Aug; verificeret på repoets model card) | ☐ | ☐ |
 | PM2S | MIT (verificeret) | _udfyldes_ | ☐ | ☐ |
 
 **Stopkriterium:** Hvis en komponents modelvægte ikke kan hentes eller ikke må bruges i en kommune-drift, udfases komponenten eller erstattes – uanset teknisk kvalitet.
