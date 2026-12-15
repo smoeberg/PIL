@@ -932,6 +932,107 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   await prisma.$disconnect();
 });
 
+test("analysis jobs recover from a crashed worker via lease and attempt limits", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma, museBridgeApiKey: "muse-db-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-db-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Lease-recovery-test" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 30, sharingScope: "TEACHER" },
+  });
+  assert.equal(recording.statusCode, 201);
+  const assetId = recording.json().id as string;
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  assert.equal(job.statusCode, 202);
+  const jobId = job.json().id as string;
+
+  const claim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(claim.statusCode, 200);
+  let row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(row?.attempts, 1);
+  assert.ok(row?.leaseUntil);
+
+  const observations = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: bridgeHeaders,
+    payload: { observations: [{ kind: "tempo", confidence: 0.8, payload: { observedBpm: 58 } }] },
+  });
+  assert.equal(observations.statusCode, 201);
+
+  await prisma.audioAnalysisJob.update({
+    where: { id: jobId },
+    data: { leaseUntil: new Date(Date.now() - 1000) },
+  });
+
+  const queue = await app.inject({ method: "GET", url: "/bridge/analysis-jobs?status=PENDING", headers: bridgeHeaders });
+  assert.equal(queue.statusCode, 200);
+  assert.ok(queue.json().some((item: { id: string }) => item.id === jobId));
+
+  const reclaim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(reclaim.statusCode, 200);
+  row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(row?.attempts, 2);
+  const keptObservations = await prisma.analysisObservation.findMany({ where: { jobId } });
+  assert.equal(keptObservations.length, 0);
+
+  await prisma.audioAnalysisJob.update({
+    where: { id: jobId },
+    data: { leaseUntil: new Date(Date.now() - 1000), attempts: 3 },
+  });
+
+  const exhausted = await app.inject({ method: "GET", url: "/bridge/analysis-jobs", headers: bridgeHeaders });
+  assert.equal(exhausted.statusCode, 200);
+  const failedRow = exhausted.json().find((item: { id: string }) => item.id === jobId);
+  assert.ok(!failedRow || failedRow.status !== "PENDING");
+
+  const afterExhaustion = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(afterExhaustion?.status, "FAILED");
+  assert.match(afterExhaustion?.error ?? "", /Maksimalt antal forsøg/);
+
+  const lateClaim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(lateClaim.statusCode, 409);
+
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("audio file upload and playback work against a real database and storage", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");

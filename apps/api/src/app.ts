@@ -143,7 +143,13 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerAudioRoutes(app, { prisma, audioStorage, audioRetentionDays });
   registerAccessGrantRoutes(app, { prisma });
 
-  registerMuseBridgeRoutes(app, { prisma, apiKey: museBridgeApiKey, audioStorage });
+  registerMuseBridgeRoutes(app, {
+    prisma,
+    apiKey: museBridgeApiKey,
+    audioStorage,
+    leaseSeconds: Number(process.env.ANALYSIS_LEASE_SECONDS ?? 900),
+    maxAttempts: Number(process.env.ANALYSIS_MAX_ATTEMPTS ?? 3),
+  });
 
   registerProgressionRoutes(app, {
     authenticate: async (request, studentId) => {

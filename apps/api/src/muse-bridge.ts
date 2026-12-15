@@ -6,10 +6,30 @@ export type MuseBridgeOptions = {
   prisma: PrismaClient;
   apiKey: string | undefined;
   audioStorage: SourceStorage;
+  leaseSeconds?: number;
+  maxAttempts?: number;
 };
 
 export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBridgeOptions) {
   const { prisma, apiKey, audioStorage } = options;
+  const leaseSeconds = Math.max(30, options.leaseSeconds ?? 900);
+  const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+
+  // Genopretter jobs, hvor en worker er gået ned under behandlingen: en
+  // udløbet lease sendes tilbage til PENDING, medmindre forsøgsgrænsen er
+  // nået – så markeres jobbet som FAILED med en tydelig fejlbesked.
+  const recoverStaleJobs = async () => {
+    const now = new Date();
+    const stale = { status: "RUNNING" as const, leaseUntil: { lt: now } };
+    await prisma.audioAnalysisJob.updateMany({
+      where: { ...stale, attempts: { lt: maxAttempts } },
+      data: { status: "PENDING", leaseUntil: null },
+    });
+    await prisma.audioAnalysisJob.updateMany({
+      where: { ...stale, attempts: { gte: maxAttempts } },
+      data: { status: "FAILED", error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.` },
+    });
+  };
 
   const jobIdParams = {
     type: "object",
@@ -32,6 +52,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     "/bridge/analysis-jobs",
     { preHandler: [requireBridgeKey], schema: listBridgeJobsSchema },
     async (request) => {
+      await recoverStaleJobs();
       const query = request.query as { status?: "PENDING" | "RUNNING" };
       const status = query.status ?? undefined;
       return prisma.audioAnalysisJob.findMany({
@@ -44,6 +65,8 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           engineName: true,
           engineVersion: true,
           status: true,
+          attempts: true,
+          leaseUntil: true,
           createdAt: true,
         },
         orderBy: { createdAt: "asc" },
@@ -58,12 +81,20 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     async (request, reply) => {
       const claimed = await prisma.audioAnalysisJob.updateMany({
         where: { id: request.params.id, status: "PENDING" },
-        data: { status: "RUNNING" },
+        data: {
+          status: "RUNNING",
+          attempts: { increment: 1 },
+          leaseUntil: new Date(Date.now() + leaseSeconds * 1000),
+        },
       });
       if (claimed.count === 0) {
         return reply.code(409).send({ error: "Analysis job is not claimable." });
       }
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
+      if (job && job.attempts > 1) {
+        await prisma.analysisObservation.deleteMany({ where: { jobId: job.id } });
+        await prisma.aIInterpretation.deleteMany({ where: { jobId: job.id, status: "SUGGESTED" } });
+      }
       await prisma.auditEvent.create({
         data: {
           actorId: null,
@@ -144,7 +175,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       }
       const updated = await prisma.audioAnalysisJob.update({
         where: { id: job.id },
-        data: { status: body.status, error: body.status === "FAILED" ? body.error : null },
+        data: { status: body.status, error: body.status === "FAILED" ? body.error : null, leaseUntil: null },
       });
       await prisma.auditEvent.create({
         data: {
@@ -177,6 +208,9 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       }
       if (job.status === "COMPLETED" || job.status === "FAILED") {
         return reply.code(409).send({ error: "Analysis job is already finished." });
+      }
+      if (job.status !== "RUNNING") {
+        return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before observations can be added." });
       }
       await prisma.analysisObservation.createMany({
         data: body.observations.map((observation) => ({
@@ -220,6 +254,9 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       }
       if (job.status === "COMPLETED" || job.status === "FAILED") {
         return reply.code(409).send({ error: "Analysis job is already finished." });
+      }
+      if (job.status !== "RUNNING") {
+        return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before interpretations can be added." });
       }
       if (body.observationIds && body.observationIds.length > 0) {
         const found = await prisma.analysisObservation.findMany({

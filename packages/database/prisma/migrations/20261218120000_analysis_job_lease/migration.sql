@@ -1,0 +1,2 @@
+ALTER TABLE "AudioAnalysisJob" ADD COLUMN "attempts" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "AudioAnalysisJob" ADD COLUMN "leaseUntil" TIMESTAMP(3);
