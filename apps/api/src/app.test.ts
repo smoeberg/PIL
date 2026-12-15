@@ -1687,6 +1687,12 @@ test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun
     payload: { engineName: "muse", engineVersion: "0.1" },
   });
   const jobId = job.json().id as string;
+  const claim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(claim.statusCode, 200);
   const interpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,

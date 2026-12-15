@@ -75,6 +75,8 @@ type AnalysisJobRow = {
   engineVersion: string | null;
   status: string;
   error: string | null;
+  attempts: number;
+  leaseUntil: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -956,6 +958,8 @@ export function createFakePrisma() {
           engineVersion: data.engineVersion ?? null,
           status: "PENDING",
           error: null,
+          attempts: 0,
+          leaseUntil: null,
           createdAt: new Date(),
           updatedAt: new Date(),
         };
@@ -1003,11 +1007,21 @@ export function createFakePrisma() {
             .map((item) => ({ ...item, observations: [] })),
         };
       },
-      update: async ({ where, data }: { where: { id: string }; data: { status?: string; error?: string | null } }) => {
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: { status?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
+      }) => {
         const job = analysisJobs.find((item) => item.id === where.id);
         if (!job) throw new Error("Record not found");
         if (data.status !== undefined) job.status = data.status;
         if (data.error !== undefined) job.error = data.error;
+        if (data.leaseUntil !== undefined) job.leaseUntil = data.leaseUntil;
+        if (data.attempts !== undefined) {
+          job.attempts = typeof data.attempts === "object" ? job.attempts + data.attempts.increment : data.attempts;
+        }
         job.updatedAt = new Date();
         return { ...job };
       },
@@ -1015,15 +1029,29 @@ export function createFakePrisma() {
         where,
         data,
       }: {
-        where: { id: string; status?: string };
-        data: { status?: string; error?: string | null };
+        where: {
+          id?: string;
+          status?: string;
+          attempts?: { lt?: number; gte?: number };
+          leaseUntil?: { lt?: Date };
+        };
+        data: { status?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
       }) => {
         const matches = analysisJobs.filter(
-          (item) => item.id === where.id && (!where.status || item.status === where.status),
+          (item) =>
+            (!where.id || item.id === where.id) &&
+            (!where.status || item.status === where.status) &&
+            (!where.attempts?.lt || item.attempts < where.attempts.lt) &&
+            (!where.attempts?.gte || item.attempts >= where.attempts.gte) &&
+            (!where.leaseUntil?.lt || (item.leaseUntil !== null && item.leaseUntil < where.leaseUntil.lt)),
         );
         for (const job of matches) {
           if (data.status !== undefined) job.status = data.status;
           if (data.error !== undefined) job.error = data.error;
+          if (data.leaseUntil !== undefined) job.leaseUntil = data.leaseUntil;
+          if (data.attempts !== undefined) {
+            job.attempts = typeof data.attempts === "object" ? job.attempts + data.attempts.increment : data.attempts;
+          }
           job.updatedAt = new Date();
         }
         return { count: matches.length };
@@ -1044,6 +1072,13 @@ export function createFakePrisma() {
             orderBy?.createdAt === "asc" ? a.createdAt.getTime() - b.createdAt.getTime() : b.createdAt.getTime() - a.createdAt.getTime(),
           )
           .map((item) => ({ ...item })),
+      deleteMany: async ({ where }: { where: { jobId: string } }) => {
+        const before = observations.length;
+        for (let index = observations.length - 1; index >= 0; index -= 1) {
+          if (observations[index].jobId === where.jobId) observations.splice(index, 1);
+        }
+        return { count: before - observations.length };
+      },
     },
 
     aIInterpretation: {
@@ -1110,6 +1145,14 @@ export function createFakePrisma() {
         row.status = data.status;
         if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
         return { ...row, observations: [] };
+      },
+      deleteMany: async ({ where }: { where: { jobId: string; status: string } }) => {
+        const before = interpretations.length;
+        for (let index = interpretations.length - 1; index >= 0; index -= 1) {
+          const row = interpretations[index];
+          if (row.jobId === where.jobId && row.status === where.status) interpretations.splice(index, 1);
+        }
+        return { count: before - interpretations.length };
       },
     },
 

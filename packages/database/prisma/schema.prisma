@@ -550,6 +550,8 @@ model AudioAnalysisJob {
   engineVersion   String?
   status          AnalysisJobStatus     @default(PENDING)
   error           String?
+  attempts        Int                   @default(0)
+  leaseUntil      DateTime?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
   audioAsset      AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)

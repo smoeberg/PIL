@@ -1,10 +1,25 @@
 import type { BridgeClient, BridgeObservationInput } from "./bridge-client.js";
-import type { MistralAdapter, MistralSuggestInput } from "./mistral.js";
+import type { MistralAdapter } from "./mistral.js";
+
+export type MuseObservation = {
+  kind: string;
+  anchor?: Record<string, unknown>;
+  confidence?: number;
+  payload?: Record<string, unknown>;
+};
+
+// Muse-motoren analyserer rå lyd og producerer de musikalske observationer,
+// der er det eneste gyldige evidensgrundlag for et AI-forslag.
+export type MuseEngine = {
+  analyze(input: { audio: Buffer }): Promise<MuseObservation[]>;
+};
 
 export type WorkerOptions = {
   bridge: BridgeClient;
   adapter: MistralAdapter | null;
+  muse?: MuseEngine | null;
   log?: (message: string) => void;
+  signal?: AbortSignal;
 };
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -35,30 +50,37 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       if (audio.byteLength > MAX_AUDIO_BYTES) {
         throw new Error("Lydfilen er større end 25 MB.");
       }
+      if (!options.muse) {
+        throw new Error(
+          "Muse-motoren er ikke koblet på – jobbet kan ikke behandles evidensbaseret (se docs/architecture/muse-integration.md).",
+        );
+      }
       if (!adapter) {
         throw new Error("Mistral-adapteren er ikke konfigureret (MISTRAL_API_KEY mangler).");
       }
-      const input: MistralSuggestInput = {
-        engineName: job.engineName,
-        engineVersion: job.engineVersion,
-        audioByteSize: audio.byteLength,
-      };
-      const suggestion = await adapter.suggest(input);
+      const observations = await options.muse.analyze({ audio });
 
       let observationIds: string[] = [];
-      if (suggestion.observations.length > 0) {
-        const observationInputs: BridgeObservationInput[] = suggestion.observations.map((observation) => ({
+      if (observations.length > 0) {
+        const observationInputs: BridgeObservationInput[] = observations.map((observation) => ({
           kind: observation.kind,
+          anchor: observation.anchor,
           confidence: observation.confidence,
           payload: observation.payload,
         }));
         observationIds = await bridge.postObservations(job.id, observationInputs);
       }
 
+      const suggestion = await adapter.suggest({
+        engineName: job.engineName,
+        engineVersion: job.engineVersion,
+        observations,
+      });
+
       await bridge.postInterpretation(job.id, {
         suggestion: suggestion.suggestion,
         modelVersion: `mistral:${adapter.model}`,
-        promptVersion: "klaverpædagog-json-v1",
+        promptVersion: "muse-observationer-v1",
         confidence: suggestion.confidence,
         observationIds: observationIds.length > 0 ? observationIds : undefined,
       });
@@ -78,11 +100,13 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
 
 export async function runLoop(options: WorkerOptions, intervalMs: number): Promise<void> {
   for (;;) {
+    if (options.signal?.aborted) return;
     try {
       await runOnce(options);
     } catch (error) {
       options.log?.(error instanceof Error ? error.message : String(error));
     }
+    if (options.signal?.aborted) return;
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
