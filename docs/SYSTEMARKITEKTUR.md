@@ -28,6 +28,7 @@ Pil-domæne: Music Model | Assignments | Practice | Audio Assets
         |
 Muse bridge / Python runtime --> Muse pipeline
         |                         (Demucs -> Transkun V2 -> PM2S,
+        |                          links og licenser se tabellen nedenfor;
         |                          pipeline og output skal verificeres)
         |
 Pil: validering og sammenligning med node-/undervisningskontekst
@@ -56,7 +57,7 @@ Dette er en logisk målarkitektur, ikke et krav om separate deploybare services 
 | Database | PostgreSQL + Prisma | Eksisterende skelet |
 | Filopbevaring | Privat S3-kompatibelt objektlager | Ikke valgt |
 | Lydanalyse | Muse via Python bridge/worker | Central produktkomponent; integration skal valideres |
-| Muse-pipeline | Demucs, Transkun V2, PM2S | Beskrevet pipeline; versions-/licens-/ydelsescheck udestår |
+| Muse-pipeline | [Demucs](https://github.com/adefossez/demucs) → [Transkun V2](https://github.com/Yujia-Yan/Transkun) → [PM2S](https://github.com/cheriell/PM2S) | Tre MIT-licenserede open source-projekter (tjekket 2026-12-15); versions-/ydelsescheck og validering på reelle optagelser udestår |
 | AI-fortolkning | Mistral AI via adapter | Ekstern service/modelvalg og databehandlerforhold udestår |
 | Empiri | Pil-ejet modul og datalag | Skal designes og implementeres |
 | Jobkø | PostgreSQL-baseret kø eller Redis/RabbitMQ | Ikke valgt |
