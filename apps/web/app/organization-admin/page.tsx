@@ -114,6 +114,14 @@ export default function OrganizationAdminPage() {
         organization.id === organizationId ? { ...organization, name: result.organization.name } : organization,
       ));
       setNameDrafts((current) => ({ ...current, [organizationId]: result.organization.name }));
+      try {
+        const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(
+          `/organization-admin/audit?organizationId=${encodeURIComponent(organizationId)}`,
+        );
+        setAuditByOrganization((current) => ({ ...current, [organizationId]: audit.events }));
+      } catch {
+        // Profilændringen er gemt; auditlisten kan genindlæses separat.
+      }
       setSavedOrganizationId(organizationId);
     } catch {
       setError("Organisationsnavnet kunne ikke gemmes. Kontrollér din adgang, og prøv igen.");
