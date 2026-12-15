@@ -162,6 +162,19 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
       if (existing.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update it." });
       }
+      if (body.endedAt !== undefined || body.reflection !== undefined) {
+        const sessionAssignment = await prisma.assignment.findUnique({
+          where: { id: existing.assignmentId },
+          include: { relationship: true },
+        });
+        if (!sessionAssignment) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
+        if (sessionAssignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "Teaching relationship is not active." });
+        }
+      }
+
       let shareTargetId: string | null | undefined;
       if (body.reflectionShared === true) {
         const reflection = body.reflection ?? existing.reflection;
