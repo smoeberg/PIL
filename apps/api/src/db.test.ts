@@ -2283,7 +2283,7 @@ test("hele forløbet: invitation, øveuge, underviserskifte og godkendt historik
     const teacherBEmail = (await prisma.user.findUniqueOrThrow({ where: { id: loopIds.teacherB } })).email as string;
 
     const sent: { to: string; subject: string }[] = [];
-    const mailer = { sendMail: async (input: { to: string; subject: string }) => void sent.push({ to: input.to, subject: input.subject }) };
+    const mailer = { sendMail: async (input: { to: string; subject: string }) => { sent.push({ to: input.to, subject: input.subject }); return true; } };
     const app = await buildServer({ prisma, mailer });
 
     const teacherAToken = await login(app, teacherAEmail);
