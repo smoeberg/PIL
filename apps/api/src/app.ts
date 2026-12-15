@@ -22,7 +22,9 @@ import { registerNoteRoutes } from "./routes/note-routes.js";
 import { registerAudioRoutes } from "./routes/audio-routes.js";
 import { registerAccessGrantRoutes } from "./routes/access-grant-routes.js";
 import { registerScoreLayerRoutes } from "./routes/score-layer-routes.js";
-import { createMailerFromEnv, type Mailer } from "./mailer.js";
+import type { Mailer } from "./mailer.js";
+import { createDatabaseMailer } from "./email-service.js";
+import { registerAdminMailRoutes } from "./routes/admin-mail-routes.js";
 
 function createDefaultStorage(directoryEnv: string, fallbackDirectory: string): SourceStorage {
   const bucket = process.env.S3_BUCKET;
@@ -74,7 +76,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
 
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
-  const mailer = options.mailer ?? createMailerFromEnv(app.log);
+  const mailer = options.mailer ?? createDatabaseMailer(prisma, app.log);
 
   await app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? "http://localhost:3000",
@@ -147,6 +149,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   registerMeRoutes(app, { prisma, audioStorage });
   registerAuthRoutes(app, { prisma, mailer });
+  registerAdminMailRoutes(app, { prisma, mailer });
   registerLevelRoutes(app, { prisma });
   registerRelationshipRoutes(app, { prisma });
   registerPieceRoutes(app, { prisma, sourceStorage });
