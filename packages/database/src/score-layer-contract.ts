@@ -96,7 +96,7 @@ function rational(value: unknown, path: string, allowZero: boolean): RationalVal
 
 function pitch(value: unknown, path: string): ScorePitch {
   const item = record(value, path);
-  const step = string(item.step, `${path}.step", 1);
+  const step = string(item.step, `${path}.step`, 1);
   if (!["A", "B", "C", "D", "E", "F", "G"].includes(step)) invalid(`${path}.step`, "expected a diatonic pitch step A-G");
   const alter = integer(item.alter, `${path}.alter`, -2, 2);
   const octave = integer(item.octave, `${path}.octave`, 0, 9);
@@ -105,7 +105,7 @@ function pitch(value: unknown, path: string): ScorePitch {
 
 export function parseScoreAnchor(value: unknown, path = "anchor"): ScoreAnchor {
   const item = record(value, path);
-  const type = string(item.type, `${path}.type", 16);
+  const type = string(item.type, `${path}.type`, 16);
   const base: AnchorBase = {
     pieceVersionId: string(item.pieceVersionId, `${path}.pieceVersionId`),
     partId: string(item.partId, `${path}.partId`),
