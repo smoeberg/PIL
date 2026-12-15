@@ -109,27 +109,23 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
     const nextAttemptAt = retryAt(job.attempts, new Date());
     const safeError = "Afsendelse kunne ikke gennemføres; worker forsøger igen efter planlagt backoff.";
     console.warn(`Invitation ${job.id} fejlede (forsøg ${job.attempts}): ${message}`);
-    await prisma.$transaction([
-      prisma.invitationEmailOutbox.updateMany({
+    await prisma.$transaction(async (tx) => {
+      const failed = await tx.invitationEmailOutbox.updateMany({
         where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
-        data: {
-          status: "FAILED",
-          nextAttemptAt,
-          leaseUntil: null,
-          lockedBy: null,
-          lastError: safeError,
-        },
-      }),
-      prisma.teachingRelationship.update({
-        where: { id: job.relationshipId },
-        data: {
-          invitationEmailStatus: "FAILED",
-          invitationEmailAttempts: job.attempts,
-          invitationEmailLastError: safeError,
-          invitationEmailSentAt: null,
-        },
-      }),
-    ]);
+        data: { status: "FAILED", nextAttemptAt, leaseUntil: null, lockedBy: null, lastError: safeError },
+      });
+      if (failed.count === 1) {
+        await tx.teachingRelationship.update({
+          where: { id: job.relationshipId },
+          data: {
+            invitationEmailStatus: "FAILED",
+            invitationEmailAttempts: job.attempts,
+            invitationEmailLastError: safeError,
+            invitationEmailSentAt: null,
+          },
+        });
+      }
+    });
   }
   return true;
 }
