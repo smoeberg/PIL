@@ -1,6 +1,7 @@
 "use client";
 
 import { apiBaseUrl } from "./api";
+import type { ScoreStructure } from "../app/score-events";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -501,4 +502,18 @@ export async function fetchScore(pieceVersionId: string): Promise<Blob> {
     throw new ApiError(response.status, `Kunne ikke hente noderne (${response.status}).`);
   }
   return response.blob();
+}
+
+/**
+ * Henter nodeversionens normaliserede struktur med score-events (#72).
+ * 404 (aldre nodeversioner uden persistet struktur) giver null, så
+ * visningen kan falde tilbage til nodebilledets grafiske model.
+ */
+export async function fetchScoreStructure(pieceVersionId: string): Promise<ScoreStructure | null> {
+  const response = await fetch(`${apiBaseUrl}/piece-versions/${pieceVersionId}/structure`, { credentials: "include" });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new ApiError(response.status, `Kunne ikke hente nodestrukturen (${response.status}).`);
+  }
+  return (await response.json()) as ScoreStructure;
 }
