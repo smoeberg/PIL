@@ -1,4 +1,4 @@
-# Byg og kør API'et. Databasepakken bygges først, da API'et afhænger af den.
+# Byg og kør API'et. Database- og musik-analysepakker bygges før API'et.
 FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /app
@@ -6,10 +6,14 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/database/package.json packages/database/
+COPY packages/music-analysis/package.json packages/music-analysis/
 RUN pnpm install --frozen-lockfile
 
 COPY packages/database packages/database
 RUN pnpm --filter @pil/database generate && pnpm --filter @pil/database build
+
+COPY packages/music-analysis packages/music-analysis
+RUN pnpm --filter @pil/music-analysis build
 
 COPY apps/api apps/api
 RUN pnpm --filter @pil/api build
