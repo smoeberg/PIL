@@ -9,6 +9,7 @@ const demoIds = {
   piece: "44444444-4444-4444-8444-444444444444",
   pieceVersion: "45454545-4545-4545-8545-454545454545",
   assignment: "55555555-5555-4555-8555-555555555555",
+  teacher2: "66666666-6666-4666-8666-666666666666",
 };
 
 const areaCodeByName: Record<string, string> = {
@@ -100,6 +101,12 @@ async function seedDemoData() {
     where: { id: demoIds.teacher },
     update: { displayName: "Maria Lorenzen", email: "maria@example.test", role: "TEACHER" },
     create: { id: demoIds.teacher, displayName: "Maria Lorenzen", email: "maria@example.test", role: "TEACHER" },
+  });
+
+  await prisma.user.upsert({
+    where: { id: demoIds.teacher2 },
+    update: { displayName: "Kaj Møller", email: "kaj@example.test", role: "TEACHER" },
+    create: { id: demoIds.teacher2, displayName: "Kaj Møller", email: "kaj@example.test", role: "TEACHER" },
   });
 
   await prisma.user.upsert({

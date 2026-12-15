@@ -118,6 +118,19 @@ Webklient: `http://localhost:3000`
 Lærerportal: `http://localhost:3000/teacher`  
 Elevportal: `http://localhost:3000/student`
 
+## E2E-kerneløb
+
+Scriptet `apps/api/scripts/e2e-kerneloeb.mjs` gennemfører hele forløbet mod en kørende API: invitation og accept, stykke med MusicXML-upload, lektie med passager og ankre, øvesession, lydupload, feedback med tidsstempel og nodeanker, målgodkendelse – og derefter et helt lærerskifte med magic link og elevgodkendt historikadgang (ADR 0007).
+
+Kør det mod en server med dev-login slået til:
+
+```bash
+cd apps/api
+node scripts/e2e-kerneloeb.mjs
+```
+
+Scriptet kræver `API_PORT`-serveren (som standard port 4100 – justér `BASE` øverst i filen) og bruger demo-lærerne Maria og Kaj fra seed. Nye elever får unik e-mail pr. kørsel, så scriptet kan køres flere gange mod samme database.
+
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
 - [Systemarkitektur – fundament](docs/SYSTEMARKITEKTUR.md)
