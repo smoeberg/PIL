@@ -1898,3 +1898,226 @@ test("elevgodkendt historikadgang: anmodning, godkendelse og tilbagekaldelse", a
   await app.close();
   await prisma.$disconnect();
 });
+
+test("afsluttet underviser mister nodeadgang, elevgodkendt historikadgang gendanner den", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-nodehist-test-${Date.now()}`);
+  const storage = createLocalSourceStorage(storageDir);
+  const prisma = new PrismaClient();
+
+  const nodeHistIds = {
+    teacherA: "f1111111-1111-4111-8111-111111111111",
+    teacherB: "f2222222-2222-4222-8222-222222222222",
+    piece: "f4444444-4444-4444-8444-444444444444",
+    pieceVersion: "f4545454-e545-4e45-8e45-f45454545454",
+  };
+  const nodeHistEmails = {
+    teacherA: `nodehist-laerer-a-${Date.now()}@test.test`,
+    teacherB: `nodehist-laerer-b-${Date.now()}@test.test`,
+  };
+
+  const preCleanup = async () => {
+    await prisma.accessGrant.deleteMany({
+      where: {
+        OR: [
+          { student: { email: { startsWith: "nodehist-elev-" } } },
+          { teacher: { email: { startsWith: "nodehist-laerer-" } } },
+        ],
+      },
+    });
+    await prisma.assignment.deleteMany({ where: { relationship: { student: { email: { startsWith: "nodehist-elev-" } } } } });
+    await prisma.teachingRelationship.deleteMany({
+      where: {
+        OR: [
+          { student: { email: { startsWith: "nodehist-elev-" } } },
+          { teacher: { email: { startsWith: "nodehist-laerer-" } } },
+        ],
+      },
+    });
+    await prisma.studentLevelProfile.deleteMany({ where: { student: { email: { startsWith: "nodehist-elev-" } } } });
+    await prisma.user.deleteMany({
+      where: {
+        OR: [{ email: { startsWith: "nodehist-elev-" } }, { email: { startsWith: "nodehist-laerer-" } }],
+      },
+    });
+    await prisma.pieceVersion.deleteMany({ where: { id: nodeHistIds.pieceVersion } });
+    await prisma.piece.deleteMany({ where: { id: nodeHistIds.piece } });
+  };
+  await preCleanup();
+
+  try {
+    await prisma.user.create({ data: { id: nodeHistIds.teacherA, displayName: "Nodehistorik A", email: nodeHistEmails.teacherA } });
+    await prisma.user.create({ data: { id: nodeHistIds.teacherB, displayName: "Nodehistorik B", email: nodeHistEmails.teacherB } });
+    await prisma.piece.create({
+      data: { id: nodeHistIds.piece, title: "Nodehist-stykke", composer: "Test", createdById: nodeHistIds.teacherB },
+    });
+    await prisma.pieceVersion.create({
+      data: { id: nodeHistIds.pieceVersion, pieceId: nodeHistIds.piece, version: 1, sourceKind: "MANUAL" },
+    });
+
+    const app = await buildServer({ prisma, sourceStorage: storage });
+    const teacherAToken = await login(app, nodeHistEmails.teacherA);
+    const teacherBToken = await login(app, nodeHistEmails.teacherB);
+
+    const scoreXml = `<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1"><attributes><divisions>1</divisions></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice></note>
+    </measure>
+  </part>
+</score-partwise>`;
+    const upload = await app.inject({
+      method: "POST",
+      url: `/piece-versions/${nodeHistIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherBToken}`, "content-type": "application/octet-stream" },
+      payload: Buffer.from(scoreXml, "utf-8"),
+    });
+    assert.equal(upload.statusCode, 201);
+
+    // Lærer A inviterer eleven og afslutter senere relationen.
+    const stamp = Date.now();
+    const studentEmail = `nodehist-elev-${stamp}@test.test`;
+    const firstInvite = await app.inject({
+      method: "POST",
+      url: "/relationships",
+      headers: { authorization: `Bearer ${teacherAToken}` },
+      payload: { studentEmail, studentName: "Nodehist elev" },
+    });
+    assert.equal(firstInvite.statusCode, 201);
+    const firstRelationshipId = firstInvite.json().id as string;
+    const studentId = firstInvite.json().student.id as string;
+    const studentToken = await login(app, studentEmail);
+    const firstAccept = await app.inject({
+      method: "POST",
+      url: `/relationships/${firstRelationshipId}/accept`,
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(firstAccept.statusCode, 200);
+    const endedA = await app.inject({
+      method: "POST",
+      url: `/relationships/${firstRelationshipId}/end`,
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(endedA.statusCode, 200);
+
+    // Lærer B opretter stykket, uploader noderne og kobler dem til en aktiv lektie.
+    const secondInvite = await app.inject({
+      method: "POST",
+      url: "/relationships",
+      headers: { authorization: `Bearer ${teacherBToken}` },
+      payload: { studentEmail },
+    });
+    assert.equal(secondInvite.statusCode, 201);
+    const secondRelationshipId = secondInvite.json().id as string;
+    const secondAccept = await app.inject({
+      method: "POST",
+      url: `/relationships/${secondRelationshipId}/accept`,
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(secondAccept.statusCode, 200);
+    const assignment = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: { authorization: `Bearer ${teacherBToken}` },
+      payload: {
+        relationshipId: secondRelationshipId,
+        pieceVersionId: nodeHistIds.pieceVersion,
+        title: "Nodehist-lektie",
+        steps: [{ title: "Trin 1" }],
+      },
+    });
+    assert.equal(assignment.statusCode, 201);
+
+    // Lærer A er hverken ophavsmand eller aktiv underviser og kan ikke se stykket eller noderne.
+    const teacherAList = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherAToken}` } });
+    assert.ok(!teacherAList.json().some((item: { id: string }) => item.id === nodeHistIds.piece));
+    const teacherAScore = await app.inject({
+      method: "GET",
+      url: `/piece-versions/${nodeHistIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherAToken}` },
+    });
+    assert.equal(teacherAScore.statusCode, 404);
+
+    // Eleven ser stykket og kan hente noderne.
+    const studentList = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${studentToken}` } });
+    assert.ok(studentList.json().some((item: { id: string }) => item.id === nodeHistIds.piece));
+    const studentScore = await app.inject({
+      method: "GET",
+      url: `/piece-versions/${nodeHistIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(studentScore.statusCode, 200);
+
+    // Lærer B (ophavsmand og aktiv underviser) kan hente noderne.
+    const teacherBScore = await app.inject({
+      method: "GET",
+      url: `/piece-versions/${nodeHistIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherBToken}` },
+    });
+    assert.equal(teacherBScore.statusCode, 200);
+
+    // Efter elevens godkendte historikadgang får lærer A adgang til stykket igen.
+    const grants = await app.inject({
+      method: "GET",
+      url: "/access-grants",
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    const pendingGrant = grants.json().find(
+      (grant: { teacher: { id: string }; status: string }) => grant.teacher.id === nodeHistIds.teacherA && grant.status === "PENDING",
+    );
+    assert.ok(pendingGrant);
+    const approve = await app.inject({
+      method: "POST",
+      url: `/access-grants/${pendingGrant.id}/approve`,
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(approve.statusCode, 200);
+
+    const teacherAListGranted = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherAToken}` } });
+    assert.ok(teacherAListGranted.json().some((item: { id: string }) => item.id === nodeHistIds.piece));
+    const teacherAScoreGranted = await app.inject({
+      method: "GET",
+      url: `/piece-versions/${nodeHistIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherAToken}` },
+    });
+    assert.equal(teacherAScoreGranted.statusCode, 200);
+
+    // Tilbagekaldelse lukker adgangen igen.
+    const revoke = await app.inject({
+      method: "POST",
+      url: `/access-grants/${pendingGrant.id}/revoke`,
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(revoke.statusCode, 200);
+    const teacherAListRevoked = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherAToken}` } });
+    assert.ok(!teacherAListRevoked.json().some((item: { id: string }) => item.id === nodeHistIds.piece));
+    const teacherAScoreRevoked = await app.inject({
+      method: "GET",
+      url: `/piece-versions/${nodeHistIds.pieceVersion}/score`,
+      headers: { authorization: `Bearer ${teacherAToken}` },
+    });
+    assert.equal(teacherAScoreRevoked.statusCode, 404);
+
+    await prisma.auditEvent.deleteMany({ where: { resourceId: pendingGrant.id } });
+    await prisma.accessGrant.deleteMany({ where: { id: pendingGrant.id } });
+    await prisma.assignment.deleteMany({ where: { relationshipId: { in: [firstRelationshipId, secondRelationshipId] } } });
+    await prisma.studentLevelProfile.deleteMany({ where: { studentId } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [firstRelationshipId, secondRelationshipId] } } });
+    await prisma.pieceVersion.deleteMany({ where: { id: nodeHistIds.pieceVersion } });
+    await prisma.piece.deleteMany({ where: { id: nodeHistIds.piece } });
+    await prisma.user.deleteMany({ where: { id: { in: [nodeHistIds.teacherA, nodeHistIds.teacherB, studentId] } } });
+
+    await app.close();
+  } finally {
+    await rm(storageDir, { recursive: true, force: true });
+    await prisma.$disconnect();
+  }
+});

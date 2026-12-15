@@ -2478,3 +2478,90 @@ test("scores can be uploaded, downloaded and validated against ADR 0003 anchors"
 
   await app.close();
 });
+
+test("afsluttet underviser mister adgang til stykker og noder, eleven beholder sin repertoirehistorik", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  // Stykket er ikke oprettet af underviseren, så adgangen afhænger udelukkende af relationen.
+  state.pieces[ids.piece].createdById = null;
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Nodelektie" },
+  });
+  assert.equal(created.statusCode, 201);
+
+  const teacherListBefore = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.ok(teacherListBefore.json().some((item: { id: string }) => item.id === ids.piece));
+
+  const structureBefore = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(structureBefore.statusCode, 200);
+
+  state.relationships[ids.relationship].status = "ENDED";
+
+  const teacherList = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.ok(!teacherList.json().some((item: { id: string }) => item.id === ids.piece));
+
+  const structureAfter = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(structureAfter.statusCode, 404);
+
+  // Elevens repertoirehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
+  const studentList = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${studentToken}` } });
+  assert.ok(studentList.json().some((item: { id: string }) => item.id === ids.piece));
+
+  const studentStructure = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentStructure.statusCode, 200);
+
+  // En elevgodkendt historikadgang giver den nye underviser læseadgang til noderne (ADR 0007).
+  const grantId = "77777777-7777-4777-8777-777777777777";
+  state.accessGrants.push({
+    id: grantId,
+    studentId: ids.student,
+    teacherId: ids.teacher,
+    status: "GRANTED",
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+
+  const grantedTeacherList = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.ok(grantedTeacherList.json().some((item: { id: string }) => item.id === ids.piece));
+
+  const grantedStructure = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(grantedStructure.statusCode, 200);
+
+  const revoked = state.accessGrants.find((grant) => grant.id === grantId);
+  if (revoked) revoked.status = "REVOKED";
+
+  const revokedTeacherList = await app.inject({ method: "GET", url: "/pieces", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.ok(!revokedTeacherList.json().some((item: { id: string }) => item.id === ids.piece));
+
+  const revokedStructure = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(revokedStructure.statusCode, 404);
+
+  await app.close();
+});

@@ -360,18 +360,34 @@ export function createFakePrisma() {
           const relationshipClause = orClauses.find(
             (clause) => clause.versions?.some?.assignments?.some?.relationship,
           )?.versions.some.assignments.some.relationship;
-          const teacherId = relationshipClause?.OR?.find((clause: Record<string, any>) => "teacherId" in clause)?.teacherId;
-          const studentId = relationshipClause?.OR?.find((clause: Record<string, any>) => "studentId" in clause)?.studentId;
+          const relationshipSubClauses: Record<string, any>[] = relationshipClause?.OR ?? [];
+          const relationshipMatches = (relationshipId: string) => {
+            if (relationshipSubClauses.length === 0) return true;
+            const link = relationships[relationshipId];
+            if (!link) return false;
+            return relationshipSubClauses.some((sub) => {
+              if (sub.teacherId !== undefined) {
+                if (link.teacherId !== sub.teacherId) return false;
+                if (sub.status !== undefined && link.status !== sub.status) return false;
+                return true;
+              }
+              if (sub.studentId !== undefined) {
+                if (typeof sub.studentId === "string") return link.studentId === sub.studentId;
+                return sub.studentId.in.includes(link.studentId);
+              }
+              return false;
+            });
+          };
           const allowed = new Set<string>();
           if (createdById !== undefined) {
             for (const piece of list) {
               if (piece.createdById === createdById) allowed.add(piece.id);
             }
           }
-          if (teacherId !== undefined || studentId !== undefined) {
+          if (relationshipSubClauses.length > 0) {
             const relationshipIds = new Set(
               Object.values(relationships)
-                .filter((link) => (teacherId !== undefined && link.teacherId === teacherId) || (studentId !== undefined && link.studentId === studentId))
+                .filter((link) => relationshipMatches(link.id))
                 .map((link) => link.id),
             );
             for (const assignment of Object.values(assignments)) {
@@ -473,16 +489,28 @@ export function createFakePrisma() {
         assignments.push(row);
         return assignmentIncludes(row);
       },
-      findFirst: async ({ where }: { where: { pieceVersionId: string; relationship: { OR: { teacherId?: string; studentId?: string }[] } } }) => {
-        const teacherFilter = where.relationship.OR.find((clause) => "teacherId" in clause)?.teacherId;
-        const studentFilter = where.relationship.OR.find((clause) => "studentId" in clause)?.studentId;
-        return (
-          assignments.find((row) => {
-            if (row.pieceVersionId !== where.pieceVersionId) return false;
-            const link = relationships[row.relationshipId];
-            return !!link && (link.teacherId === teacherFilter || link.studentId === studentFilter);
-          }) ?? null
-        );
+      findFirst: async ({
+        where,
+      }: {
+        where: { pieceVersionId: string; relationship?: { OR?: { teacherId?: string; status?: string; studentId?: string }[] } };
+      }) => {
+        const subClauses = where.relationship?.OR;
+        const row = assignments.find((item) => {
+          if (item.pieceVersionId !== where.pieceVersionId) return false;
+          const link = relationships[item.relationshipId];
+          if (!link) return false;
+          if (!subClauses) return true;
+          return subClauses.some((clause) => {
+            if (clause.teacherId !== undefined) {
+              if (link.teacherId !== clause.teacherId) return false;
+              if (clause.status !== undefined && link.status !== clause.status) return false;
+              return true;
+            }
+            if (clause.studentId !== undefined) return link.studentId === clause.studentId;
+            return false;
+          });
+        });
+        return row ? { ...row, relationship: relationships[row.relationshipId] } : null;
       },
       findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string | { in: string[] }; status?: string } }[] } } = {}) => {
         const orClauses = where?.OR ?? [];
@@ -1228,6 +1256,7 @@ export function createFakePrisma() {
       sourceAssets,
       musicStructures,
       loginTokens,
+      accessGrants,
     },
   };
 }

@@ -29,6 +29,13 @@ export function registerPieceRoutes(
     { preHandler: [app.authenticate] },
     async (request) => {
       const userId = request.user.sub;
+      // Godkendte historikadgange udvider den aktive undervisers repertoire
+      // med de godkendte elevers stykker (ADR 0007).
+      const granted = await prisma.accessGrant.findMany({
+        where: { teacherId: userId, status: "GRANTED" },
+        select: { studentId: true },
+      });
+      const grantedIds = granted.map((row: { studentId: string }) => row.studentId);
       return prisma.piece.findMany({
         where: {
           OR: [
@@ -39,7 +46,13 @@ export function registerPieceRoutes(
                   assignments: {
                     some: {
                       relationship: {
-                        OR: [{ teacherId: userId }, { studentId: userId }],
+                        OR: [
+                          // Kun en aktiv underviser ser stykker via relationen.
+                          { teacherId: userId, status: "ACTIVE" },
+                          // Elevens egen repertoirehistorik følger eleven (ADR 0007).
+                          { studentId: userId },
+                          ...(grantedIds.length ? [{ studentId: { in: grantedIds } }] : []),
+                        ],
                       },
                     },
                   },
@@ -97,14 +110,30 @@ export function registerPieceRoutes(
     });
     if (!version) return null;
     if (version.piece.createdById === userId) return version;
+    // Kun en aktiv underviser eller eleven selv læser noderne via relationen;
+    // elevens egen historik følger eleven på tværs af afsluttede relationer (ADR 0007).
     const participant = await prisma.assignment.findFirst({
       where: {
         pieceVersionId,
-        relationship: { OR: [{ teacherId: userId }, { studentId: userId }] },
+        relationship: {
+          OR: [{ teacherId: userId, status: "ACTIVE" }, { studentId: userId }],
+        },
       },
       select: { id: true },
     });
-    return participant ? version : null;
+    if (participant) return version;
+    // En underviser med elevgodkendt historikadgang kan læse noderne (ADR 0007).
+    const related = await prisma.assignment.findFirst({
+      where: { pieceVersionId },
+      select: { relationship: { select: { studentId: true } } },
+    });
+    if (related) {
+      const grant = await prisma.accessGrant.findFirst({
+        where: { studentId: related.relationship.studentId, teacherId: userId, status: "GRANTED" },
+      });
+      if (grant) return version;
+    }
+    return null;
   };
 
   app.post(

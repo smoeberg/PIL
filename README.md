@@ -158,6 +158,9 @@ Progressionen er datamodel og API iht. ADR 0005 og 0006: eleven har én permanen
 
 Seed-scriptet fylder niveaukataloget med 67 selvformulerede læringsmål (kodet `ST`, `ET`, `RP`, `BS`, `SP` og `HT` pr. niveau), så “Godkend mål” har noget at vælge imellem fra niveau 1. Målene er skrevet til Pil og er bevidst IKKE gengivet fra EPTA's prøveprogram; de revideres, når EPTA har svaret om brugsvilkår, og registrering af EPTA's prøveresultat som evidens følger samme svar.
 
+## Rettighedsgennemgang (ACTIVE konsekvent)
+Alle endpoints der læser data via en undervisningsrelation, kræver nu `status: "ACTIVE"` for underviserens vedkommende: stykker og noder (`GET /pieces`, `GET/POST /piece-versions/:id/score`, `GET /piece-versions/:id/structure`), lyd (`GET /audio-assets`, fil-download og analysejobs via fælles adgangskontrol) og progression. En afsluttet underviser mister dermed straks adgangen til elevens repertoire, noder og optagelser (ADR 0007, princip 5). To undtagelser følger samme principper: elevens egne data (lektier, øvesessioner, stykker, noter, egne optagelser) følger eleven på tværs af afsluttede relationer, og en underviser med elevgodkendt historikadgang (`AccessGrant` i tilstanden `GRANTED`) får læseadgang til elevens tidligere lektier, øvesessioner, stykker og noder – aldrig skriveadgang.
+
 ## Elevgodkendt historikadgang
 Når en undervisningsrelation aktiveres, oprettes der automatisk en `AccessGrant` i tilstanden `PENDING` mellem eleven og den nye underviser. Eleven ser anmodningen under "Adgang til din historik" på elevsiden og kan godkende (`POST /access-grants/:id/approve`) eller – når som helst senere – tilbagekalde (`POST /access-grants/:id/revoke`) adgangen. Alle beslutninger auditlogges som `AuditEvent` (`history_access.granted` og `history_access.revoked`).
 
