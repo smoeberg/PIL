@@ -10,7 +10,7 @@ Kør worker-processen separat fra API-processen:
 pnpm --filter @pil/api worker:invitations
 ```
 
-Worker-processen bruger samme `DATABASE_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` og `WEB_ORIGIN` som API'et. Den kræver ikke Mistral eller Muse-konfiguration.
+Worker-processen bruger samme databasebaserede mailkonfiguration som API'et via `DATABASE_URL` og `SMTP_CREDENTIALS_ENCRYPTION_KEY`. Den skal have samme krypteringsnøgle som API'et, så den kan dekryptere SMTP-adgangskoden, som PIL-administratoren har gemt. `WEB_ORIGIN` skal pege på PIL-webappen. Worker'en kræver ikke Mistral- eller Muse-konfiguration.
 
 Konfigurer evt.:
 
