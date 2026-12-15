@@ -1299,6 +1299,21 @@ test("nodeupload, struktur og passageankre fungerer mod en rigtig database", asy
 
   const cleanup = async () => {
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: [scoreIds.teacher, scoreIds.student] } } });
+    const assignments = await prisma.assignment.findMany({
+      where: { pieceVersionId: scoreIds.pieceVersion },
+      select: { id: true },
+    });
+    const assignmentIds = assignments.map((assignment) => assignment.id);
+    if (assignmentIds.length > 0) {
+      const audioAssets = await prisma.audioAsset.findMany({
+        where: { assignmentId: { in: assignmentIds } },
+        select: { id: true },
+      });
+      await prisma.audioAnalysisJob.deleteMany({
+        where: { audioAssetId: { in: audioAssets.map((asset) => asset.id) } },
+      });
+      await prisma.audioAsset.deleteMany({ where: { id: { in: audioAssets.map((asset) => asset.id) } } });
+    }
     await prisma.assignment.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
     await prisma.musicStructure.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
     await prisma.sourceAsset.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
