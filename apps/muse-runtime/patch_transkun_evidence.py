@@ -66,10 +66,10 @@ replace_once(
 )
 replace_once(
     model_path,
-    """    for i in range(0, nSample, stepSize):
+    """        for i in range(0, nSample, stepSize):
             # t1 = time.time()
 """,
-    """    for segmentIndex, i in enumerate(range(0, nSample, stepSize)):
+    """        for segmentIndex, i in enumerate(range(0, nSample, stepSize)):
             # t1 = time.time()
 """,
 )
