@@ -283,6 +283,27 @@ export async function endRelationship(relationshipId: string): Promise<Relations
   return apiFetch<Relationship>(`/relationships/${relationshipId}/end`, { method: "POST" });
 }
 
+export type AccessGrant = {
+  id: string;
+  status: "PENDING" | "GRANTED" | "REVOKED";
+  createdAt: string;
+  updatedAt: string;
+  student: { id: string; displayName: string | null; email: string | null };
+  teacher: { id: string; displayName: string | null; email: string | null };
+};
+
+export async function fetchAccessGrants(): Promise<AccessGrant[]> {
+  return apiFetch<AccessGrant[]>("/access-grants");
+}
+
+export async function approveAccessGrant(id: string): Promise<AccessGrant> {
+  return apiFetch<AccessGrant>(`/access-grants/${id}/approve`, { method: "POST" });
+}
+
+export async function revokeAccessGrant(id: string): Promise<AccessGrant> {
+  return apiFetch<AccessGrant>(`/access-grants/${id}/revoke`, { method: "POST" });
+}
+
 export async function startPracticeSession(assignmentId: string): Promise<PracticeSession> {
   return apiFetch<PracticeSession>("/practice-sessions", {
     method: "POST",

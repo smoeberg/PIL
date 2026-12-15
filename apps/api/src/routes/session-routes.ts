@@ -83,12 +83,20 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
     "/practice-sessions",
     { preHandler: [app.authenticate] },
     async (request) => {
+      // Godkendte historikadgange udvider den aktive undervisers liste med
+      // elevens tidligere øvesessioner (ADR 0007).
+      const granted = await prisma.accessGrant.findMany({
+        where: { teacherId: request.user.sub, status: "GRANTED" },
+        select: { studentId: true },
+      });
+      const grantedIds = granted.map((row: { studentId: string }) => row.studentId);
       return prisma.practiceSession.findMany({
         where: {
           OR: [
             // Elevens egen øvehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
             { studentId: request.user.sub },
             { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
+            ...(grantedIds.length ? [{ studentId: { in: grantedIds } }] : []),
           ],
         },
         include: {

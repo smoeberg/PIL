@@ -9,6 +9,9 @@ import {
   apiFetch,
   logout,
   useRoleGate,
+  approveAccessGrant,
+  fetchAccessGrants,
+  revokeAccessGrant,
   fetchAudioAssetFile,
   fetchAudioAssets,
   fetchFeedback,
@@ -26,6 +29,7 @@ import {
   startPracticeSession,
   updateSessionReflection,
   uploadAudioAssetFile,
+  type AccessGrant,
   type AnalysisJob,
   type Assignment,
   type AudioAsset,
@@ -84,6 +88,7 @@ export default function StudentPage(){
  const [playingId,setPlayingId]=useState<string|null>(null);
  const [relationships,setRelationships]=useState<Relationship[]>([]);
  const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
+ const [accessGrants,setAccessGrants]=useState<AccessGrant[]>([]);
  const audioRef=useRef<HTMLAudioElement|null>(null);
  const audioUrlRef=useRef<string|null>(null);
 
@@ -95,6 +100,7 @@ export default function StudentPage(){
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
   fetchPracticeSessions().then(setSessions).catch(()=>{});
   fetchRelationships().then(setRelationships).catch(()=>{});
+  fetchAccessGrants().then(setAccessGrants).catch(()=>{});
   const loadProfile=async ()=>{
    setMe(data);
    await Promise.all([
@@ -238,6 +244,21 @@ export default function StudentPage(){
    setApiNote("Relationen er afsluttet. En ny lærer kan invitere dig via din e-mail.");
   }catch{setApiNote("Kunne ikke afslutte relationen.");}
  }
+ async function approveGrant(id:string){
+  try{
+   const updated=await approveAccessGrant(id);
+   setAccessGrants(current=>current.map(g=>g.id===id?updated:g));
+   setApiNote("Adgangen til din historik er godkendt.");
+  }catch{setApiNote("Kunne ikke godkende adgangen.");}
+ }
+ async function revokeGrant(id:string){
+  try{
+   const updated=await revokeAccessGrant(id);
+   setAccessGrants(current=>current.map(g=>g.id===id?updated:g));
+   setApiNote("Adgangen til din historik er tilbagekaldt.");
+  }catch{setApiNote("Kunne ikke tilbagekalde adgangen.");}
+ }
+ const grantStatusLabels:Record<AccessGrant["status"],string>={PENDING:"Afventer dit svar",GRANTED:"Adgang givet",REVOKED:"Adgang tilbagekaldt"};
  const planSteps=useMemo(()=>{
   return (myAssignments??[]).flatMap(a=>{
    const session=activeSessionFor(a.id);
@@ -263,6 +284,19 @@ export default function StudentPage(){
     <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
     {confirmEndRelId===activeTeacherRel.id?<><button className="text-link" onClick={()=>void finishRelationship()}>Ja, afslut</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(activeTeacherRel.id)}>Afslut relation</button>}</div>
     <p className="task-desc">Afslut kun relationen, hvis du skifter lærer. En ny lærer inviterer dig via din e-mail, og din historik følger dig (ADR 0007).</p>
+   </section>}
+   {me&&accessGrants.length>0&&<section className="panel" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Adgang til din historik</h2><p className="panel-hint">En ny lærer beder om adgang til dine tidligere lektier og optagelser. Du bestemmer (ADR 0007).</p></div></div>
+    <div className="goal-list">{accessGrants.map(grant=>{
+     const teacherName=grant.teacher.displayName??grant.teacher.email??"ukendt lærer";
+     return <div className="goal-item" key={grant.id}>
+      <span>{teacherName} <small style={{opacity:0.7}}>({grantStatusLabels[grant.status]})</small></span>
+      <span style={{display:"flex",gap:12,alignItems:"center"}}>
+       {grant.status==="PENDING"&&<button className="primary-small" onClick={()=>void approveGrant(grant.id)}>Godkend adgang</button>}
+       {grant.status==="GRANTED"&&<button className="text-link" onClick={()=>void revokeGrant(grant.id)}>Tilbagekald</button>}
+      </span>
+     </div>;
+    })}</div>
    </section>}
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig.</p></div></div>

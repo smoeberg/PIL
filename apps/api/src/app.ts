@@ -20,6 +20,7 @@ import { registerAssignmentRoutes } from "./routes/assignment-routes.js";
 import { registerSessionRoutes } from "./routes/session-routes.js";
 import { registerNoteRoutes } from "./routes/note-routes.js";
 import { registerAudioRoutes } from "./routes/audio-routes.js";
+import { registerAccessGrantRoutes } from "./routes/access-grant-routes.js";
 
 function createDefaultStorage(directoryEnv: string, fallbackDirectory: string): SourceStorage {
   const bucket = process.env.S3_BUCKET;
@@ -137,6 +138,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerSessionRoutes(app, { prisma });
   registerNoteRoutes(app, { prisma });
   registerAudioRoutes(app, { prisma, audioStorage, audioRetentionDays });
+  registerAccessGrantRoutes(app, { prisma });
 
   registerMuseBridgeRoutes(app, { prisma, apiKey: museBridgeApiKey });
 

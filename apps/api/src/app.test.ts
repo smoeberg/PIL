@@ -926,7 +926,7 @@ test("updating a missing practice session returns 404", async () => {
   await app.close();
 });
 
-test("ended teaching relationships hide assignments and block sessions", async () => {
+test("afsluttet relation blokerer skrivninger, men eleven beholder sin historik", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
@@ -977,9 +977,17 @@ test("ended teaching relationships hide assignments and block sessions", async (
   });
   assert.equal(detail.statusCode, 404);
 
+  // Elevens egen lektie- og øvehistorik forbliver synlig efter afslutning (ADR 0007).
   const studentList = await app.inject({ method: "GET", url: "/assignments", headers: { authorization: `Bearer ${studentToken}` } });
   assert.equal(studentList.statusCode, 200);
-  assert.equal(studentList.json().length, 0);
+  assert.equal(studentList.json().length, 1);
+
+  const studentDetail = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDetail.statusCode, 200);
 
   const session = await app.inject({
     method: "POST",
@@ -995,7 +1003,7 @@ test("ended teaching relationships hide assignments and block sessions", async (
     headers: { authorization: `Bearer ${studentToken}` },
   });
   assert.equal(sessionList.statusCode, 200);
-  assert.equal(sessionList.json().length, 0);
+  assert.equal(sessionList.json().length, 1);
 
   const patchSession = await app.inject({
     method: "PATCH",
