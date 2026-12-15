@@ -29,12 +29,14 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu \
     mir_eval==0.8.2 pydub==0.25.1 seaborn==0.13.2 matplotlib==3.9.4 \
     tensorboard==2.18.0 tqdm==4.67.1 torch_optimizer==0.3.0 \
     sox==1.5.0 soxr==0.5.0.post1 moduleconf==0.1.7 \
+    && pip install setuptools==75.6.0 \
     && pip install --no-deps .
 
 WORKDIR /app
 COPY apps/muse-runtime/requirements.txt ./requirements.txt
 RUN pip install -r requirements.txt
 COPY apps/muse-runtime/main.py apps/muse-runtime/test_runtime.py ./
+RUN python -m unittest -v test_runtime && rm test_runtime.py
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
