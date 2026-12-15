@@ -391,7 +391,7 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   });
   const result = await runOnce({
     bridge,
-    adapter,
+    adapter: null,
     muse: { analyze: async () => [] },
   });
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
