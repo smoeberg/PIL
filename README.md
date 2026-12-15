@@ -46,7 +46,7 @@ En lektie kan indeholde noder, undervisningsnoter, reference-lyd og elevoptagels
 - Data: PostgreSQL og Prisma.
 - Workspace: pnpm.
 - CI: GitHub Actions.
-- Kvalitetssikring: ESLint (`pnpm lint`) over hele workspace'et, API-tests med node:test (66 tests) og webtests med Vitest + Testing Library (11 tests); databasetestene kører i CI mod en rigtig PostgreSQL og nægter at blive sprunget over (de fejler, hvis `DATABASE_URL` mangler eller databasen er utilgængelig, når `CI` er sat).
+- Kvalitetssikring: ESLint (`pnpm lint`) over hele workspace'et, API-tests med node:test (66 tests) og webtests med Vitest + Testing Library (11 tests); databasetestene kører i CI mod en indlejret PostgreSQL, som testrunneren (`apps/api/src/test-postgres.ts`) starter: den booter databasen, kører migreringer og seed, kører testene og stopper databasen igen. Testene nægter stadig at blive sprunget over i CI – de fejler, hvis den indlejrede database ikke kan startes eller nås. Uden for CI (lokal udvikling) springes databasetestene over, når `DATABASE_URL` mangler.
 - Muse-bridge og lydbehandling forventes Python-baseret, men skal valideres.
 - Objektlager, jobkø, hosting og Mistral-driftsform er ikke endeligt valgt.
 
