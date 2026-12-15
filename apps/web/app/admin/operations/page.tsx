@@ -18,6 +18,7 @@ type Queue = {
 };
 type OperationsSnapshot = {
   generatedAt: string;
+  workers: { service: string; status: "healthy" | "unhealthy" | "not-configured" }[];
   analysis: Queue & { completed: number; running: number; latestFailure: { at: string; attempts: number } | null };
   invitationMail: Queue & { sent: number; deadLetters: number; retryScheduled: number };
   organizationInvitationMail: Queue & { sent: number; deadLetters: number; retryScheduled: number };
@@ -131,6 +132,23 @@ export default function AdminOperationsPage() {
         <p style={{ color: "#718075", fontSize: 12, margin: "0 0 16px" }}>
           Senest opdateret {new Date(snapshot.generatedAt).toLocaleString("da-DK")}
         </p>
+        <section style={{ ...panelStyle, marginBottom: 14 }}>
+          <h2 style={{ fontSize: 17, margin: "0 0 16px", color: "#20382c" }}>Workerstatus</h2>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+            {snapshot.workers.map((worker) => {
+              const label = worker.status === "healthy" ? "Sund"
+                : worker.status === "unhealthy" ? "Ikke tilgængelig" : "Ikke konfigureret";
+              const color = worker.status === "healthy" ? "#315f4c"
+                : worker.status === "unhealthy" ? "#9b452e" : "#718075";
+              return (
+                <div key={worker.service} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                  <span style={{ fontSize: 13, color: "#34463b" }}>{worker.service}</span>
+                  <strong style={{ fontSize: 12, color }}>{label}</strong>
+                </div>
+              );
+            })}
+          </div>
+        </section>
         <div style={{ display: "grid", gap: 14 }}>
           <QueuePanel title="Muse-analyse" queue={snapshot.analysis} isAnalysis/>
           <QueuePanel title="Undervisningsinvitationer" queue={snapshot.invitationMail}/>
