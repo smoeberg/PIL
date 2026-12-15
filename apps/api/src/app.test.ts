@@ -76,6 +76,11 @@ function setupFake() {
       { id: "measure-1", partId: "P1", index: 0, sourceNumber: "1", duration: { numerator: 1, denominator: 1 }, staffIds: ["staff-1"], voiceIds: ["voice-1"], noteCount: 4 },
       { id: "measure-2", partId: "P1", index: 1, sourceNumber: "2", duration: { numerator: 1, denominator: 1 }, staffIds: ["staff-1"], voiceIds: ["voice-1"], noteCount: 4 },
     ],
+    events: [{
+      id: "event-1", partId: "P1", measureId: "measure-1", staffId: "staff-1", voiceId: "voice-1",
+      onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 4 },
+      pitch: { step: "C", alter: 0, octave: 4 }, isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
+    }],
   };
   return { prisma, state };
 }
@@ -742,6 +747,64 @@ test("assignments initialize immutable base-linked teacher and student score lay
   await app.close();
 });
 
+
+test("score-layer event anchors must resolve to the exact immutable score event", async () => {
+  const { prisma } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const created = await app.inject({
+    method: "POST", url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Eventankre" },
+  });
+  const assignmentId = created.json().id as string;
+  const anchor = {
+    type: "event", pieceVersionId: ids.pieceVersion, partId: "P1", measureId: "measure-1",
+    staffId: "staff-1", voiceId: "voice-1", eventId: "event-1",
+  };
+  const content = {
+    schema: "pil.score-layer-content", version: 1,
+    entries: [{ id: "valid-event", type: "correction", operation: "set_pitch", target: anchor, pitch: { step: "D", alter: 0, octave: 4 } }],
+  };
+  const valid = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` }, payload: { expectedRevision: 1, content },
+  });
+  assert.equal(valid.statusCode, 201);
+
+  const invalidProposal = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      expectedRevision: 2,
+      proposal: {
+        schema: "pil.score-layer-proposal", version: 1, targetEntryId: "valid-event",
+        changes: [{ id: "invalid-proposal-event", type: "correction", operation: "set_pitch",
+          target: { ...anchor, eventId: "not-in-the-base-score" }, pitch: { step: "E", alter: 0, octave: 4 } }],
+      },
+    },
+  });
+  assert.equal(invalidProposal.statusCode, 400);
+  assert.match(invalidProposal.json().error, /does not match an event/);
+
+  const mismatched = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { expectedRevision: 2, content: { ...content, entries: [{ ...content.entries[0], target: { ...anchor, eventId: "event-does-not-exist" } }] } },
+  });
+  assert.equal(mismatched.statusCode, 400);
+  assert.match(mismatched.json().error, /does not match an event/);
+
+  const forgedMetadata = await app.inject({
+    method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { expectedRevision: 2, content: { ...content, entries: [{ ...content.entries[0], target: { ...anchor, voiceId: "voice-2" } }] } },
+  });
+  assert.equal(forgedMetadata.statusCode, 400);
+  await app.close();
+});
+
 test("score layers preserve ownership and teacher proposals require student approval", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
@@ -1238,6 +1301,14 @@ test("students manage their own notes", async () => {
     payload: makeMxlArchive(),
   });
   assert.equal(scoreUpload.statusCode, 201);
+  const uploadedStructure = await app.inject({
+    method: "GET",
+    url: `/piece-versions/${ids.pieceVersion}/structure`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(uploadedStructure.statusCode, 200);
+  assert.ok(uploadedStructure.json().events.length > 0);
+  assert.equal(uploadedStructure.json().events[0].partId, "P1");
 
   // The source score must exist before an assignment locks its base PieceVersion.
   const created = await app.inject({

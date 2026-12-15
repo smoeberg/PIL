@@ -155,7 +155,7 @@ export function createFakePrisma() {
   const pieces: Record<string, PieceRow> = {};
   const pieceVersions: Record<string, { id: string; pieceId: string; version: number; sourceKind: string; sourceRef?: string | null; checksum?: string | null }> = {};
   const sourceAssets: { id: string; pieceVersionId: string; kind: string; storageKey: string | null; sourceRef: string | null; checksum: string | null; createdAt: Date }[] = [];
-  const musicStructures: Record<string, { id: string; pieceVersionId: string; version: number; measures: unknown }> = {};
+  const musicStructures: Record<string, { id: string; pieceVersionId: string; version: number; measures: unknown; events: unknown }> = {};
   const assignments: AssignmentRow[] = [];
   const scoreLayers: { id: string; assignmentId: string; kind: "TEACHER" | "STUDENT"; basePieceVersionId: string; currentRevision: number; createdById: string; createdAt: Date }[] = [];
   const scoreLayerRevisions: { id: string; layerId: string; revision: number; content: unknown; createdById: string; parentRevisionId: string | null; createdAt: Date }[] = [];
@@ -1380,14 +1380,15 @@ export function createFakePrisma() {
 
     musicStructure: {
       findUnique: async ({ where }: { where: { pieceVersionId: string } }) => musicStructures[where.pieceVersionId] ?? null,
-      upsert: async ({ where, update, create }: { where: { pieceVersionId: string }; update: { version: number; measures: unknown }; create: { pieceVersionId: string; measures: unknown } }) => {
+      upsert: async ({ where, update, create }: { where: { pieceVersionId: string }; update: { version: number; measures: unknown; events: unknown }; create: { pieceVersionId: string; measures: unknown; events: unknown } }) => {
         const existing = musicStructures[where.pieceVersionId];
         if (existing) {
           existing.version = update.version;
           existing.measures = update.measures;
+          existing.events = update.events;
           return { ...existing };
         }
-        const row = { id: crypto.randomUUID(), pieceVersionId: create.pieceVersionId, version: 1, measures: create.measures };
+        const row = { id: crypto.randomUUID(), pieceVersionId: create.pieceVersionId, version: 1, measures: create.measures, events: create.events };
         musicStructures[row.pieceVersionId] = row;
         return { ...row };
       },

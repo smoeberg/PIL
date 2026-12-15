@@ -191,8 +191,16 @@ export function registerPieceRoutes(
           const existing = await tx.musicStructure.findUnique({ where: { pieceVersionId: version.id } });
           await tx.musicStructure.upsert({
             where: { pieceVersionId: version.id },
-            update: { version: (existing?.version ?? 1) + 1, measures: structure.measures as Prisma.InputJsonValue },
-            create: { pieceVersionId: version.id, measures: structure.measures as Prisma.InputJsonValue },
+            update: {
+              version: (existing?.version ?? 1) + 1,
+              measures: structure.measures as Prisma.InputJsonValue,
+              events: structure.events as Prisma.InputJsonValue,
+            },
+            create: {
+              pieceVersionId: version.id,
+              measures: structure.measures as Prisma.InputJsonValue,
+              events: structure.events as Prisma.InputJsonValue,
+            },
           });
           await tx.pieceVersion.update({
             where: { id: version.id },
@@ -247,7 +255,7 @@ export function registerPieceRoutes(
       if (!structure) {
         return reply.code(404).send({ error: "Der er ingen importeret nodestruktur for denne nodeversion." });
       }
-      return { pieceVersionId: version.id, version: structure.version, measures: structure.measures };
+      return { pieceVersionId: version.id, version: structure.version, measures: structure.measures, events: structure.events };
     },
   );
 }

@@ -518,6 +518,7 @@ model MusicStructure {
   pieceVersionId String       @unique @db.Uuid
   version        Int          @default(1)
   measures       Json
+  events         Json         @default("[]")
   createdAt      DateTime     @default(now())
   pieceVersion   PieceVersion @relation(fields: [pieceVersionId], references: [id], onDelete: Cascade)
 }
