@@ -3192,13 +3192,23 @@ test("global mail administration is denied to teacher, student and organization 
   state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
   const organizationAdminToken = await login(app, emails.outsider);
+
+  const unauthenticatedRead = await app.inject({ method: "GET", url: "/admin/mail" });
+  assert.equal(unauthenticatedRead.statusCode, 401);
 
   const teacherRead = await app.inject({
     method: "GET", url: "/admin/mail",
     headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(teacherRead.statusCode, 403);
+
+  const studentRead = await app.inject({
+    method: "GET", url: "/admin/mail",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentRead.statusCode, 403);
 
   const organizationRead = await app.inject({
     method: "GET", url: "/admin/mail",
