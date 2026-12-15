@@ -32,6 +32,10 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:?Set SMTP_CREDENTIALS_ENCRYPTION_KEY in .env}
       ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: ${ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY:?Set ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY in .env}
+      MUSE_WORKER_HEALTH_URL: http://worker:8080/healthz
+      RETENTION_WORKER_HEALTH_URL: http://retention-worker:8080/healthz
+      INVITATION_MAILER_HEALTH_URL: http://invitation-mailer:8080/healthz
+      ORGANIZATION_INVITATION_MAILER_HEALTH_URL: http://organization-invitation-mailer:8080/healthz
     volumes:
       - pil-filer:/data
     ports:
