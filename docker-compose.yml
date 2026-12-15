@@ -53,6 +53,12 @@ services:
       TRANSKUN_TIMEOUT_SECONDS: ${TRANSKUN_TIMEOUT_SECONDS:-900}
     ports:
       - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
     restart: unless-stopped
 
   pm2s-runtime:
@@ -61,6 +67,12 @@ services:
       dockerfile: Dockerfile.pm2s-runtime
     ports:
       - "127.0.0.1:8002:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
   worker:
@@ -80,9 +92,9 @@ services:
       api:
         condition: service_healthy
       muse-runtime:
-        condition: service_started
+        condition: service_healthy
       pm2s-runtime:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
 
   invitation-mailer:
@@ -101,7 +113,6 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
-
 
   organization-invitation-mailer:
     build:
