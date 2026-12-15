@@ -481,15 +481,20 @@ export function createFakePrisma() {
         const inviter = users[invitation.inviterId] ?? null;
         return { ...row, ...(include?.invitation ? { invitation: { ...invitation, organization, inviter } } : {}) };
       },
-      updateMany: async ({ where, data }: { where: OrganizationInvitationOutboxWhere; data: Partial<OrganizationInvitationOutboxRow> & { attempts?: number | { increment: number } } }) => {
+      updateMany: async ({ where, data }: { where: OrganizationInvitationOutboxWhere; data: Omit<Partial<OrganizationInvitationOutboxRow>, "attempts"> & { attempts?: number | { increment: number } } }) => {
         const row = organizationInvitationEmailOutbox.find((item) =>
           item.id === where.id && (!where.status || item.status === where.status) &&
           (!where.leaseUntil?.lt || (item.leaseUntil !== null && item.leaseUntil < where.leaseUntil.lt)) &&
           (!where.nextAttemptAt?.lte || (item.nextAttemptAt !== null && item.nextAttemptAt <= where.nextAttemptAt.lte)) &&
           (!where.lockedBy || item.lockedBy === where.lockedBy));
         if (!row) return { count: 0 };
-        const updates = { ...data };
-        if (typeof updates.attempts === "object") updates.attempts = row.attempts + updates.attempts.increment;
+        const attemptUpdate = data.attempts;
+        const updates = {
+          ...data,
+          attempts: typeof attemptUpdate === "object" && attemptUpdate !== null
+            ? row.attempts + attemptUpdate.increment
+            : attemptUpdate ?? row.attempts,
+        };
         Object.assign(row, updates, { updatedAt: new Date() });
         return { count: 1 };
       },
