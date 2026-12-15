@@ -1,0 +1,94 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { PrismaClient } from "@pil/database";
+
+export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
+  const { prisma } = deps;
+
+  const requirePilAdmin = async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await prisma.user.findUnique({
+      where: { id: request.user.sub },
+      select: { role: true },
+    });
+    if (user?.role !== "PIL_ADMIN") {
+      await reply.code(403).send({ error: "Kun PIL-administratorer har adgang til driftsstatus." });
+      return false;
+    }
+    return true;
+  };
+
+  app.get("/admin/operations", { preHandler: [app.authenticate] }, async (request, reply) => {
+    if (!await requirePilAdmin(request, reply)) return;
+    const now = new Date();
+
+    const [
+      analysisPending, analysisRunning, analysisCompleted, analysisFailed,
+      expiredAnalysisLeases, oldestAnalysisPending, latestAnalysisFailure,
+      invitationPending, invitationProcessing, invitationSent, invitationFailed,
+      invitationDeadLetters, invitationRetryScheduled, expiredInvitationLeases, oldestInvitationPending,
+      organizationPending, organizationProcessing, organizationSent, organizationFailed,
+      organizationDeadLetters, organizationRetryScheduled, expiredOrganizationLeases, oldestOrganizationPending,
+    ] = await Promise.all([
+      prisma.audioAnalysisJob.count({ where: { status: "PENDING" } }),
+      prisma.audioAnalysisJob.count({ where: { status: "RUNNING" } }),
+      prisma.audioAnalysisJob.count({ where: { status: "COMPLETED" } }),
+      prisma.audioAnalysisJob.count({ where: { status: "FAILED" } }),
+      prisma.audioAnalysisJob.count({ where: { status: "RUNNING", leaseUntil: { lt: now } } }),
+      prisma.audioAnalysisJob.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+      prisma.audioAnalysisJob.findFirst({ where: { status: "FAILED" }, orderBy: { updatedAt: "desc" }, select: { updatedAt: true, attempts: true } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "PENDING" } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "PROCESSING" } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "SENT" } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "FAILED" } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "FAILED", nextAttemptAt: null } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "FAILED", nextAttemptAt: { not: null } } }),
+      prisma.invitationEmailOutbox.count({ where: { status: "PROCESSING", leaseUntil: { lt: now } } }),
+      prisma.invitationEmailOutbox.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "PENDING" } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "PROCESSING" } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "SENT" } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "FAILED" } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "FAILED", nextAttemptAt: null } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "FAILED", nextAttemptAt: { not: null } } }),
+      prisma.organizationInvitationEmailOutbox.count({ where: { status: "PROCESSING", leaseUntil: { lt: now } } }),
+      prisma.organizationInvitationEmailOutbox.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    ]);
+
+    const ageSeconds = (createdAt: Date | null | undefined) =>
+      createdAt ? Math.max(0, Math.floor((now.getTime() - createdAt.getTime()) / 1000)) : null;
+
+    return {
+      generatedAt: now.toISOString(),
+      analysis: {
+        pending: analysisPending,
+        running: analysisRunning,
+        completed: analysisCompleted,
+        failed: analysisFailed,
+        expiredLeases: expiredAnalysisLeases,
+        oldestPendingAgeSeconds: ageSeconds(oldestAnalysisPending?.createdAt),
+        latestFailure: latestAnalysisFailure
+          ? { at: latestAnalysisFailure.updatedAt.toISOString(), attempts: latestAnalysisFailure.attempts }
+          : null,
+      },
+      invitationMail: {
+        pending: invitationPending,
+        processing: invitationProcessing,
+        sent: invitationSent,
+        failed: invitationFailed,
+        deadLetters: invitationDeadLetters,
+        retryScheduled: invitationRetryScheduled,
+        expiredLeases: expiredInvitationLeases,
+        oldestPendingAgeSeconds: ageSeconds(oldestInvitationPending?.createdAt),
+      },
+      organizationInvitationMail: {
+        pending: organizationPending,
+        processing: organizationProcessing,
+        sent: organizationSent,
+        failed: organizationFailed,
+        deadLetters: organizationDeadLetters,
+        retryScheduled: organizationRetryScheduled,
+        expiredLeases: expiredOrganizationLeases,
+        oldestPendingAgeSeconds: ageSeconds(oldestOrganizationPending?.createdAt),
+      },
+    };
+  });
+}
