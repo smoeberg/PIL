@@ -17,7 +17,7 @@ RUN git init . \
     && git fetch --depth 1 origin ${TRANSKUN_COMMIT} \
     && git checkout --detach FETCH_HEAD \
     # Upstream 2.0.1 currently nests requirements as one list in install_requires.
-    && python -c "from pathlib import Path; p=Path('setup.py'); s=p.read_text(); old='install_requires=[\\n        requirements\\n    ],'; new='install_requires=requirements,'; assert old in s; p.write_text(s.replace(old,new))" \
+    && python -c "from pathlib import Path; p=Path('setup.py'); s=p.read_text(); old='install_requires=['+chr(10)+'        requirements'+chr(10)+'    ],'; new='install_requires=requirements,'; assert old in s; p.write_text(s.replace(old,new))" \
     # Upstream's CLI labels every input as MP3; from_file lets ffmpeg inspect the actual format.
     && python -c "from pathlib import Path; p=Path('transkun/transcribe.py'); s=p.read_text(); old='AudioSegment.from_mp3(path)'; new='AudioSegment.from_file(path)'; assert old in s; p.write_text(s.replace(old,new))"
 
