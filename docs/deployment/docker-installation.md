@@ -59,6 +59,8 @@ docker compose ps
 
 API-containeren kører Prisma-migrationer før serveren starter. De øvrige services venter på API'ets readiness-check; analyse-workeren venter desuden på begge runtime-services.
 
+Analyse-worker, retention-worker og begge mail-workers eksponerer en intern `/healthz`-endpoint på port 8080. Docker Compose bruger endpointet til at opdage processer, der er stoppet eller ikke længere gennemfører deres polling-/arbejdscyklus. Porten er kun intern i Compose-netværket og publiceres ikke på værten. Mail-workerens healthcheck bekræfter, at den kan gennemføre outbox-polling; det er ikke en garanti for, at SMTP har accepteret alle mails. Kontroller derfor stadig outbox-status og workerlogs ved mailproblemer.
+
 Kontrollér:
 
 ```bash
@@ -108,7 +110,7 @@ Tag databasebackup med `pg_dump`, og tag en separat konsistent backup af filvolu
 
 ## 6. Testplan for installationsdagen
 
-- [ ] Alle services er startet og bliver `healthy`, hvor healthchecks findes.
+- [ ] Alle services er startet og bliver `healthy`; Compose healthchecks dækker PostgreSQL, API, web, Muse/Transkun, PM2S, analyse-worker, retention-worker og begge mail-workers.
 - [ ] API `/health` og `/ready` svarer.
 - [ ] Webappen kan åbnes via HTTPS-domænet.
 - [ ] Login/magic link virker med SMTP.
