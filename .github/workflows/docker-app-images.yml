@@ -1,0 +1,14 @@
+name: Docker app images
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  compose-and-app-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+      - name: Build application images
+        run: docker compose build api worker web invitation-mailer
