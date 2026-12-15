@@ -1,6 +1,8 @@
 import unittest
 
 import pretty_midi
+from fastapi import HTTPException
+import main
 
 from main import map_crf_evidence, serialize_midi
 
@@ -90,6 +92,27 @@ class RuntimeSerializationTests(unittest.TestCase):
         self.assertEqual(result["events"], [])
         self.assertEqual(result["controlChanges"], [])
         self.assertIsNone(result["confidence"])
+
+
+class RuntimeAuthenticationTests(unittest.TestCase):
+    def test_inference_authentication_fails_closed_and_compares_keys(self):
+        previous = main.RUNTIME_API_KEY
+        try:
+            main.RUNTIME_API_KEY = ""
+            with self.assertRaises(HTTPException) as missing_config:
+                main.require_runtime_api_key("test-key")
+            self.assertEqual(missing_config.exception.status_code, 503)
+
+            main.RUNTIME_API_KEY = "expected-secret"
+            with self.assertRaises(HTTPException) as missing_header:
+                main.require_runtime_api_key(None)
+            self.assertEqual(missing_header.exception.status_code, 401)
+            with self.assertRaises(HTTPException) as wrong_header:
+                main.require_runtime_api_key("wrong-secret")
+            self.assertEqual(wrong_header.exception.status_code, 401)
+            self.assertIsNone(main.require_runtime_api_key("expected-secret"))
+        finally:
+            main.RUNTIME_API_KEY = previous
 
 
 if __name__ == "__main__":
