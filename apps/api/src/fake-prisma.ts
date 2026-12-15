@@ -217,7 +217,7 @@ export function createFakePrisma() {
 
   const prisma = {
     $disconnect: async () => {},
-    $queryRaw: async () => [],
+    $queryRaw: async (_query: TemplateStringsArray, ...values: unknown[]) => [{ id: values[0] as string }],
 
     pianoLevel: {
       findMany: async () => levels.map((level) => ({ ...level, areas: [...level.areas] })),
@@ -464,6 +464,8 @@ export function createFakePrisma() {
     },
 
     assignment: {
+      count: async ({ where }: { where?: { pieceVersionId?: string } } = {}) =>
+        assignments.filter((row) => !where?.pieceVersionId || row.pieceVersionId === where.pieceVersionId).length,
       create: async ({ data }: { data: Record<string, any> }) => {
         const id = crypto.randomUUID();
         const createdSteps = (data.steps?.create ?? []).map((step: any, index: number) => ({
