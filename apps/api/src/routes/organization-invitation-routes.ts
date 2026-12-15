@@ -73,7 +73,7 @@ function safeInvitation(invitation: {
     id: invitation.id,
     email: invitation.email,
     role: invitation.role,
-    status: invitation.status,
+    status: invitation.status === "PENDING" && invitation.expiresAt <= new Date() ? "EXPIRED" : invitation.status,
     expiresAt: invitation.expiresAt,
     createdAt: invitation.createdAt,
     acceptedAt: invitation.acceptedAt,
