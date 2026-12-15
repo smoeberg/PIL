@@ -64,9 +64,12 @@ class PM2SRuntimeTests(unittest.TestCase):
             np.asarray([0.0, 0.5, 1.5, 2.0]),
             np.asarray([0.9, 0.8, 0.8, 0.8]),
             np.asarray([0.9, 0.0, 0.0, 0.0]),
+            ["e0", "e1", "e2", "e3"],
         )
         self.assertEqual(result["status"], "AVAILABLE")
         self.assertEqual(result["beatTimesSeconds"], [0.0, 0.5, 1.0, 1.5, 2.0])
+        self.assertEqual(result["beatAnchors"][0]["sourceEventIds"], ["e0"])
+        self.assertEqual(result["beatAnchors"][2]["kind"], "INTERPOLATED")
         self.assertEqual(result["downbeatTimesSeconds"], [0.0])
 
     def test_beat_grid_abstains_without_model_beat_evidence(self):
@@ -74,6 +77,7 @@ class PM2SRuntimeTests(unittest.TestCase):
             np.asarray([0.0, 0.5, 1.0]),
             np.zeros(3),
             np.zeros(3),
+            ["e0", "e1", "e2"],
         )
         self.assertEqual(result["status"], "ABSTAINED")
         self.assertEqual(result["reason"], "INSUFFICIENT_BEAT_ANCHORS")
@@ -84,6 +88,7 @@ class PM2SRuntimeTests(unittest.TestCase):
             np.asarray([0.0, 0.2, 0.4, 0.6]),
             np.asarray([0.9, 0.8, 0.9, 0.8]),
             np.zeros(4),
+            ["e0", "e1", "e2", "e3"],
         )
         self.assertEqual(result["status"], "ABSTAINED")
         self.assertEqual(result["reason"], "BEAT_INTERVAL_OUT_OF_SUPPORTED_TEMPO_RANGE")
