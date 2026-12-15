@@ -210,6 +210,7 @@ export type ScoreLayerRevision = {
   content: { schema: string; version: number; entries: ScoreLayerEntry[] };
   createdById: string;
   createdAt: string;
+  parentRevisionId: string | null;
 };
 
 export type ScoreProposal = {
@@ -221,6 +222,7 @@ export type ScoreProposal = {
   createdById: string;
   createdAt: string;
   decidedAt: string | null;
+  acceptedRevisionId: string | null;
 };
 
 export type ScoreLayer = {

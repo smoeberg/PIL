@@ -8,13 +8,13 @@ import {
   postScoreLayerProposal,
   postScoreLayerRevision,
   type ScoreCorrectionInput,
-  type ScoreLayer,
   type ScoreLayerEntry,
   type ScoreLayersResponse,
 } from "../lib/auth";
 import { measureLabel, type ScoreMeasure, type ScoreStructure } from "./score-events";
 import { scoreEntryLabel, scoreEventLabel, scorePitchLabel } from "./score-layer-labels";
 import { buildAnnotationEntry, buildCorrectionEntry } from "./score-layer-entries";
+import { buildScoreLayerHistory } from "./score-layer-history";
 
 const STEPS = ["C", "D", "E", "F", "G", "A", "B"] as const;
 const ALTERS: { value: number; label: string }[] = [
@@ -85,11 +85,6 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
     : [];
   const pendingProposals = (studentLayer?.proposals ?? []).filter((proposal) => proposal.status === "PENDING");
   const decidedProposals = (studentLayer?.proposals ?? []).filter((proposal) => proposal.status !== "PENDING");
-
-  const revisionAuthorLabel = (layer: ScoreLayer, revision: { createdById: string }) => {
-    if (layer.kind === "TEACHER") return revision.createdById === userId ? "af dig (læreren)" : "af læreren";
-    return revision.createdById === userId ? "af dig" : "af eleven";
-  };
 
   // 409 fra backendens CAS-kontrol: den gældende revision overskrives aldrig.
   // Brugeren genindlæser selv og fortsætter manuelt – ingen automatisk rebase.
@@ -298,6 +293,7 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
             <span>
               {proposal.changes.changes.map((change) => change.operation === "set_pitch" ? `tone → ${scorePitchLabel(change.pitch)}` : change.operation).join(", ")}
               <small style={{ opacity: 0.7 }}> · {proposal.status === "ACCEPTED" ? "godkendt" : proposal.status === "REJECTED" ? "afvist" : "udløbet"}{proposal.decidedAt ? ` ${new Date(proposal.decidedAt).toLocaleDateString("da-DK")}` : ""}</small>
+              {proposal.reason && <><br /><small style={{ opacity: 0.7 }}>Begrundelse: {proposal.reason}</small></>}
             </span>
           </div>)}
         </div>}
@@ -341,11 +337,13 @@ export default function ScoreLayersPanel({ assignmentId, pieceVersionId, pieceTi
         {data.layers.map((layer) => <details key={layer.id}>
           <summary>Historik: {layer.kind === "TEACHER" ? "lærerlaget" : "elevlaget"} ({layer.revisions.length} revisioner)</summary>
           <ol className="student-history-list">
-            {layer.revisions.map((revision) => <li className="student-history-item" key={revision.id}>
+            {buildScoreLayerHistory(layer, measures, { userId }).map((item) => <li className="student-history-item" key={`${layer.id}-${item.revision}`}>
               <span className="student-history-dot" aria-hidden="true"/>
               <div>
-                <strong>Revision {revision.revision}</strong>
-                <span>{revision.content.entries.length} indgange · oprettet {revisionAuthorLabel(layer, revision)} {new Date(revision.createdAt).toLocaleDateString("da-DK")}</span>
+                <strong>{item.layerLabel} · revision {item.revision}</strong>
+                <span>af {item.authorLabel} · {new Date(item.createdAt).toLocaleDateString("da-DK", { day: "numeric", month: "long", year: "numeric" })}{item.parentRevision ? ` · bygger på revision ${item.parentRevision}` : ""}</span>
+                {item.changes.map((change) => <span key={change} style={{ display: "block" }}>{change}</span>)}
+                {item.reason && <span style={{ opacity: 0.7 }}>Begrundelse: {item.reason}</span>}
               </div>
             </li>)}
           </ol>
