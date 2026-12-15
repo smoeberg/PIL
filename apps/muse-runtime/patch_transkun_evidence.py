@@ -58,6 +58,9 @@ replace_once(
                         "beginFrame": int(aInterval[0]),
                         "endFrame": int(aInterval[1]),
                         "trackIndex": int(idx*nSymbols+j),
+                        "forcedStartFrame": int(forcedStartPos[idx*nSymbols+j]) if forcedStartPos is not None else 0,
+                        "hasOnset": bool(hasOnset),
+                        "hasOffset": bool(hasOffset),
                         "rawMarginal": float(intervalMarginals[idx*nSymbols+j][k]["rawMarginal"]),
                     }]
 
