@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createBridgeClient, type BridgeJob } from "./bridge-client.js";
+import { createBridgeClient, type BridgeJob, type BridgeScoreSnapshot } from "./bridge-client.js";
 import { createMistralAdapter } from "./mistral.js";
 import { runOnce } from "./worker.js";
 
@@ -11,6 +11,7 @@ type StubState = {
   observations: Map<string, { id: string; kind: string }[]>;
   interpretations: { jobId: string; suggestion: string; observationIds?: string[]; modelVersion?: string }[];
   claimCount: Map<string, number>;
+  scoreSnapshot: BridgeScoreSnapshot;
 };
 
 function stubBridge(state: StubState): Promise<Server> {
@@ -42,6 +43,9 @@ function stubBridge(state: StubState): Promise<Server> {
         if (job.status !== "PENDING") return send(409, { error: "Analysis job is not claimable." });
         job.status = "RUNNING";
         return send(200, { id: job.id, status: job.status });
+      }
+      if (request.method === "GET" && parts.length === 4 && parts[3] === "score-snapshot") {
+        return send(200, state.scoreSnapshot);
       }
       if (request.method === "GET" && parts.length === 4 && parts[3] === "audio") {
         const bytes = state.audio.get(job.audioAssetId);
@@ -183,13 +187,50 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
     observations: new Map(),
     interpretations: [],
     claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(2),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
+      measures: [{ number: 1 }],
+      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
+    },
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(4),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
+      measures: [{ number: 1 }],
+      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
+    },
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(1),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
+      measures: [{ number: 1 }],
+      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
+    },
   };
   const server = await stubBridge(state);
 
   const logs: string[] = [];
   const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  let receivedSnapshot: BridgeScoreSnapshot | undefined;
   const muse = {
-    analyze: async () => [{ kind: "rytme", confidence: 0.6, payload: { liggende: true } }],
+    analyze: async (input: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot }) => {
+      receivedSnapshot = input.scoreSnapshot;
+      return [{ kind: "rytme", confidence: 0.6, payload: { liggende: true } }];
+    },
   };
   const adapter = createMistralAdapter({
     apiKey: "test",
@@ -217,6 +258,9 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
   const job = state.jobs[0];
   assert.equal(job.status, "COMPLETED");
   assert.equal(state.claimCount.get(job.id), 1);
+  assert.deepEqual(receivedSnapshot, state.scoreSnapshot);
+  assert.equal(receivedSnapshot?.studentScoreLayerRevision, 3);
+  assert.equal(receivedSnapshot?.baseScoreEvents[0] && (receivedSnapshot.baseScoreEvents[0] as { effectivePitch: string }).effectivePitch, "C4");
   assert.equal(state.observations.get(job.id)?.length, 1);
   assert.equal(state.observations.get(job.id)?.[0].kind, "rytme");
   assert.equal(state.interpretations.length, 1);
