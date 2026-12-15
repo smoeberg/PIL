@@ -37,7 +37,8 @@ export type BridgeInterpretationInput = {
 export type BridgeClient = {
   listPendingJobs(): Promise<BridgeJob[]>;
   claimJob(id: string): Promise<void>;
-  downloadAudio(id: string): Promise<Buffer>;\n  getScoreSnapshot(id: string): Promise<BridgeScoreSnapshot>;
+  downloadAudio(id: string): Promise<Buffer>; 
+  getScoreSnapshot(id: string): Promise<BridgeScoreSnapshot>;
   postObservations(id: string, observations: BridgeObservationInput[]): Promise<string[]>;
   postInterpretation(id: string, input: BridgeInterpretationInput): Promise<void>;
   completeJob(id: string): Promise<void>;
