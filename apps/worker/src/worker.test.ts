@@ -190,28 +190,6 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
     scoreSnapshot: {
       schema: "pil.analysis-score-snapshot",
       version: 1,
-      jobId: jobId(2),
-      basePieceVersionId: "piece-version-1",
-      studentScoreLayerRevisionId: "student-revision-1",
-      studentLayerRevision: 3,
-      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
-      measures: [{ number: 1 }],
-      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
-    },
-    scoreSnapshot: {
-      schema: "pil.analysis-score-snapshot",
-      version: 1,
-      jobId: jobId(4),
-      basePieceVersionId: "piece-version-1",
-      studentScoreLayerRevisionId: "student-revision-1",
-      studentLayerRevision: 3,
-      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
-      measures: [{ number: 1 }],
-      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
-    },
-    scoreSnapshot: {
-      schema: "pil.analysis-score-snapshot",
-      version: 1,
       jobId: jobId(1),
       basePieceVersionId: "piece-version-1",
       studentScoreLayerRevisionId: "student-revision-1",
@@ -286,6 +264,17 @@ test("runOnce markerer jobbet som FAILED uden Muse-motor, forslag kræver musika
     observations: new Map(),
     interpretations: [],
     claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(4),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
+      measures: [{ number: 1 }],
+      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
+    },
   };
   const server = await stubBridge(state);
 
@@ -326,6 +315,17 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
     observations: new Map(),
     interpretations: [],
     claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(2),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "student-correction" }] },
+      measures: [{ number: 1 }],
+      baseScoreEvents: [{ id: "score-event-1", effectivePitch: "C4" }],
+    },
   };
   const server = await stubBridge(state);
 
