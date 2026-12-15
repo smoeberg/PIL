@@ -24,6 +24,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-local-dev}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
       MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:-}
+      ANALYSIS_LEASE_SECONDS: ${ANALYSIS_LEASE_SECONDS:-2100}
       AUDIO_STORAGE_DIR: /data/audio
       SOURCE_STORAGE_DIR: /data/sources
       LOG_LEVEL: ${LOG_LEVEL:-info}
