@@ -291,6 +291,7 @@ model PieceVersion {
   sourceAssets   SourceAsset[]
   musicStructure MusicStructure?
   audioAssets    AudioAsset[]
+  analysisJobs   AudioAnalysisJob[] @relation("AnalysisJobBasePieceVersion")
   scoreLayers    ScoreLayer[]
 
   @@unique([pieceId, version])
@@ -603,6 +604,8 @@ model AudioAsset {
 model AudioAnalysisJob {
   id              String                @id @default(uuid()) @db.Uuid
   audioAssetId    String                @db.Uuid
+  basePieceVersionId String?             @db.Uuid
+  studentScoreLayerRevisionId String?    @db.Uuid
   engineName      String?
   engineVersion   String?
   status          AnalysisJobStatus     @default(PENDING)
@@ -614,8 +617,12 @@ model AudioAnalysisJob {
   audioAsset      AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)
   observations    AnalysisObservation[]
   interpretations AIInterpretation[]
+  basePieceVersion PieceVersion? @relation("AnalysisJobBasePieceVersion", fields: [basePieceVersionId], references: [id], onDelete: Restrict)
+  studentScoreLayerRevision ScoreLayerRevision? @relation("AnalysisJobStudentScoreRevision", fields: [studentScoreLayerRevisionId], references: [id], onDelete: Restrict)
 
   @@index([audioAssetId, status])
+  @@index([basePieceVersionId])
+  @@index([studentScoreLayerRevisionId])
 }
 
 model AnalysisObservation {
@@ -771,6 +778,7 @@ model ScoreLayerRevision {
   childRevisions     ScoreLayerRevision[] @relation("ScoreRevisionHistory")
   targetProposals    ScoreLayerProposal[] @relation("ProposalTargetRevision")
   acceptedProposal   ScoreLayerProposal?  @relation("ProposalAcceptedRevision")
+  analysisJobs       AudioAnalysisJob[]   @relation("AnalysisJobStudentScoreRevision")
 
   @@unique([layerId, revision])
   @@index([layerId, createdAt])
