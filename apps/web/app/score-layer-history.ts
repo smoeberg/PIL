@@ -8,6 +8,7 @@ export type ScoreLayerHistoryItem = {
   authorLabel: string;
   layerLabel: string;
   parentRevision: number | null;
+  parentRevisionId: string | null;
   reason: string | null;
   changes: string[];
 };
@@ -31,13 +32,20 @@ function diffEntries(parent: ScoreLayerRevision | undefined, revision: ScoreLaye
       changes.push(`Ændret: ${scoreEntryLabel(entry, measures)}`);
     }
   }
+  const currentIds = new Set(entriesOf(revision).map((entry) => entry.id));
+  for (const entry of parent ? entriesOf(parent) : []) {
+    if (!currentIds.has(entry.id)) changes.push(`Fjernet: ${scoreEntryLabel(entry, measures)}`);
+  }
   if (!parent && entriesOf(revision).length === 0) changes.push("Tom startrevision");
+  if (parent && changes.length === 0) changes.push("Ingen ændringer i indholdet");
   return changes;
 }
 
 function authorLabel(layer: ScoreLayer, revision: ScoreLayerRevision, userId: string): string {
-  if (layer.kind === "TEACHER") return revision.createdById === userId ? "dig (læreren)" : "læreren";
-  return revision.createdById === userId ? "dig" : "eleven";
+  const name = revision.createdBy.displayName?.trim();
+  const roleLabel = layer.kind === "TEACHER" ? "Læreren" : "Eleven";
+  if (revision.createdById === userId) return layer.kind === "TEACHER" ? "dig (læreren)" : "dig";
+  return name ? `${roleLabel}: ${name}` : roleLabel.toLowerCase();
 }
 
 /**
@@ -54,14 +62,14 @@ export function buildScoreLayerHistory(
   return [...layer.revisions]
     .sort((a, b) => a.revision - b.revision)
     .map((revision) => {
-      const parent = revisionById(layer, revision.parentRevisionId)
-        ?? layer.revisions.find((candidate) => candidate.revision === revision.revision - 1);
+      const parent = revisionById(layer, revision.parentRevisionId);
       return {
         revision: revision.revision,
         createdAt: revision.createdAt,
         authorLabel: authorLabel(layer, revision, options.userId),
         layerLabel,
         parentRevision: parent?.revision ?? null,
+        parentRevisionId: revision.parentRevisionId,
         reason: layer.proposals.find((proposal) => proposal.acceptedRevisionId === revision.id)?.reason ?? null,
         changes: diffEntries(parent, revision, measures),
       };
