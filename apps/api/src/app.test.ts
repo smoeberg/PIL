@@ -2353,6 +2353,22 @@ test("a user can delete their own account", async () => {
     interpretationId: null,
     createdAt: now,
   });
+  state.accessGrants.push({
+    id: "99999999-9999-4999-8999-999999999995",
+    studentId: ids.student,
+    teacherId: ids.teacher,
+    status: "GRANTED",
+    createdAt: now,
+    updatedAt: now,
+  });
+  state.loginTokens.push({
+    id: "99999999-9999-4999-8999-999999999996",
+    userId: ids.student,
+    tokenHash: "hash-til-sletning",
+    expiresAt: new Date(now.getTime() + 15 * 60 * 1000),
+    usedAt: null,
+    createdAt: now,
+  });
 
   const app = await buildServer({ prisma, audioStorage: storage });
   const token = await login(app, emails.student);
@@ -2371,6 +2387,8 @@ test("a user can delete their own account", async () => {
 
   assert.equal(state.notes.length, 0);
   assert.equal(state.empiricalEvents.length, 0);
+  assert.equal(state.accessGrants.length, 0);
+  assert.equal(state.loginTokens.length, 0);
   assert.deepEqual(state.audioAssets.map((asset) => asset.uploaderId), [ids.teacher]);
   assert.equal(files.has("11111111-1111-4111-8111-000000000001"), false);
   assert.equal(files.has("11111111-1111-4111-8111-000000000002"), true);

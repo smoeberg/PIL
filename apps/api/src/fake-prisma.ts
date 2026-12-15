@@ -782,6 +782,22 @@ export function createFakePrisma() {
         row.updatedAt = new Date();
         return grantView(row);
       },
+      deleteMany: async ({ where }: { where: { OR: { studentId?: string; teacherId?: string }[] } }) => {
+        let removed = 0;
+        for (let index = accessGrants.length - 1; index >= 0; index -= 1) {
+          const grant = accessGrants[index];
+          const matches = where.OR.some(
+            (clause) =>
+              (!clause.studentId || grant.studentId === clause.studentId) &&
+              (!clause.teacherId || grant.teacherId === clause.teacherId),
+          );
+          if (matches) {
+            accessGrants.splice(index, 1);
+            removed += 1;
+          }
+        }
+        return { count: removed };
+      },
     },
 
     studentNote: {

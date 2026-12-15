@@ -23,7 +23,7 @@ Datatilsynets og WP29's kriterier for, hvornår en DPIA er påkrævet, er opfyld
 
 - Rollebaseret adgang via undervisningsrelationer; højst én aktiv underviser pr. elev, håndhævet i databasen (ADR 0007).
 - Kortlevet JWT (12 timer), rate limiting, sikkerhedsheaders, afvisning af brugere der ikke længere er `ACTIVE`.
-- Self-service sletning (`DELETE /me`) med anonymisering og auditlog; lyd retention (standard 90 dage) med purge-script.
+- Self-service sletning (`DELETE /me`) med anonymisering og auditlog; sletningen rydder også udløste og ubrugte login-tokens og alle elevgodkendte historikadgange (`AccessGrant`) i begge retninger, så ingen beholder adgang til en slettet brugers data; lyd retention (standard 90 dage) med purge-script.
 - Auditlog for progressionsbeslutninger og konto-sletninger (`AuditEvent`).
 - Rå lyd deles aldrig med Mistral: only strukturerede observationer sendes via broen (ADR 0004); broen er deaktiveret uden API-nøgle.
 - Lyd- og nodefiler gemmes aldrig som statisk webindhold og serveres kun med adgangskontrol.

@@ -30,6 +30,8 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
         await tx.audioAsset.deleteMany({ where: { uploaderId: userId } });
         await tx.empiricalEvent.deleteMany({ where: { studentRef: userId } });
         await tx.studentNote.deleteMany({ where: { studentId: userId } });
+        await tx.loginToken.deleteMany({ where: { userId } });
+        await tx.accessGrant.deleteMany({ where: { OR: [{ studentId: userId }, { teacherId: userId }] } });
         await tx.user.update({
           where: { id: userId },
           data: { status: "DELETED", displayName: null, email: null },
