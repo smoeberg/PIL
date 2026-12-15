@@ -1,6 +1,6 @@
 # Pil – elevens øverum
 
-**Status:** UX- og funktionsspecifikation; ikke implementeret GUI.
+**Status:** Første version af elevens GUI er implementeret i [`apps/web/app/student/page.tsx`](../../apps/web/app/student/page.tsx). Dette dokument beskriver den tilsigtede sammenhængende elevoplevelse; ikke alle funktioner er leveret. Se [GUI-dækningsregisteret](GUI-DAEKNINGSREGISTER.md) for den aktuelle kodebaserede status.
 
 ## Formål
 
