@@ -27,6 +27,7 @@ class PM2SRuntimeTests(unittest.TestCase):
         self.assertEqual(features.shape, (1, 2, 531))
         self.assertEqual([event.eventId for event in ordered], ["evt-a", "evt-b"])
         self.assertEqual(features[0, 0, 60], 1.0)
+        self.assertEqual(features[0, 0, 128], 1.0)
         self.assertEqual(features[0, 1, 64], 1.0)
         self.assertEqual(features[0, 1, 128 + 50], 1.0)
         self.assertAlmostEqual(float(features[0, 1, 530]), 90 / 127)
@@ -35,8 +36,8 @@ class PM2SRuntimeTests(unittest.TestCase):
         beat = np.array([[0.1, 0.9]], dtype=np.float32)
         downbeat = np.array([[0.8, 0.2]], dtype=np.float32)
         hand = np.array([[0.2, 0.9]], dtype=np.float32)
-        key = np.zeros((1, 12, 2), dtype=np.float32)
-        key[0, 0, :] = 1.0
+        key = np.zeros((1, 2, 12), dtype=np.float32)
+        key[0, :, 0] = 1.0
         timesig = np.array([[0.1, 0.8]], dtype=np.float32)
         fake = {
             "beat": FakeSession([beat, downbeat]),
@@ -50,6 +51,12 @@ class PM2SRuntimeTests(unittest.TestCase):
         self.assertEqual(result["events"][0]["handPart"], "lower")
         self.assertEqual(result["events"][1]["handPart"], "upper")
         self.assertEqual(result["events"][0]["keyDistribution"][0]["key"], "C")
+
+    def test_first_onset_shift_is_zero_even_when_first_note_starts_late(self):
+        event = PerformanceEvent(eventId="late", instrumentIndex=0, pitch=60, velocity=80, startSeconds=0.75, endSeconds=1.0)
+        features, _ = encode_events([event, PerformanceEvent(eventId="later", instrumentIndex=0, pitch=62, velocity=80, startSeconds=1.0, endSeconds=1.2)])
+        self.assertEqual(features[0, 0, 128], 1.0)
+        self.assertEqual(features[0, 0, 203], 0.0)
 
     def test_duplicate_event_ids_are_rejected(self):
         events = self.events()
