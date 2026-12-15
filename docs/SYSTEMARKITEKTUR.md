@@ -87,6 +87,8 @@ Dette er en logisk målarkitektur, ikke et krav om separate deploybare services 
 
 Pil ejer konteksten omkring pipelinen: nodeversion, forventede events, passageankre og lærerens intention. Pipelinen producerer kun estimater med konfidens – aldrig endelige bedømmelser (ADR 0005).
 
+Konkret POC-plan med optagematrix, succeskriterier og licenscheckliste til afprøvning på rigtige optagelser: [architecture/muse-poc-plan.md](architecture/muse-poc-plan.md).
+
 ## 6. Materialer og lyd
 En lektie kan knytte fire særskilte materialetyper sammen:
 1. Noder og nodeversion.
