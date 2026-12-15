@@ -9,6 +9,7 @@ const bridgeApiKey = process.env.MUSE_BRIDGE_API_KEY;
 const mistralApiKey = process.env.MISTRAL_API_KEY;
 const transkunRuntimeUrl = process.env.TRANSKUN_RUNTIME_URL;
 const pm2sRuntimeUrl = process.env.PM2S_RUNTIME_URL;
+const runtimeApiKey = process.env.PIL_RUNTIME_API_KEY;
 const model = process.env.MISTRAL_MODEL;
 const intervalMs = Number(process.env.MUSE_WORKER_INTERVAL_MS ?? 5000);
 const museTimeoutMs = Number(process.env.MUSE_RUNTIME_TIMEOUT_MS ?? 900000);
@@ -17,8 +18,8 @@ if (!bridgeUrl || !bridgeApiKey) {
   console.error("MUSE_BRIDGE_URL og MUSE_BRIDGE_API_KEY skal være sat.");
   process.exit(1);
 }
-if (!transkunRuntimeUrl || !pm2sRuntimeUrl) {
-  console.error("TRANSKUN_RUNTIME_URL og PM2S_RUNTIME_URL skal pege på de isolerede runtimes.");
+if (!transkunRuntimeUrl || !pm2sRuntimeUrl || !runtimeApiKey) {
+  console.error("TRANSKUN_RUNTIME_URL, PM2S_RUNTIME_URL og PIL_RUNTIME_API_KEY skal være sat.");
   process.exit(1);
 }
 if (!Number.isSafeInteger(intervalMs) || intervalMs < 250 ||
@@ -29,7 +30,7 @@ if (!Number.isSafeInteger(intervalMs) || intervalMs < 250 ||
 
 const adapter = mistralApiKey ? createMistralAdapter({ apiKey: mistralApiKey, model }) : null;
 const bridge = createBridgeClient({ baseUrl: bridgeUrl, apiKey: bridgeApiKey });
-const muse = createMusePipelineEngine({ transkunUrl: transkunRuntimeUrl, pm2sUrl: pm2sRuntimeUrl, timeoutMs: museTimeoutMs });
+const muse = createMusePipelineEngine({ transkunUrl: transkunRuntimeUrl, pm2sUrl: pm2sRuntimeUrl, runtimeApiKey, timeoutMs: museTimeoutMs });
 
 console.log(`PIL Muse-worker kører mod ${bridgeUrl} med Transkun ${transkunRuntimeUrl}, PM2S ${pm2sRuntimeUrl} og model ${adapter?.model ?? "disabled (no key)"}.`);
 const controller = new AbortController();
