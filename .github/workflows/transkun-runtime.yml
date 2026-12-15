@@ -1,0 +1,22 @@
+name: Transkun runtime image
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile.muse-runtime"
+      - "apps/muse-runtime/**"
+      - ".github/workflows/transkun-runtime.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.muse-runtime"
+      - "apps/muse-runtime/**"
+      - ".github/workflows/transkun-runtime.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated Transkun runtime and run its unit tests
+        run: docker build --file Dockerfile.muse-runtime --tag pil-transkun-runtime:test .
