@@ -1097,14 +1097,6 @@ test("students manage their own notes", async () => {
   const studentToken = await login(app, emails.student);
   const outsiderToken = await login(app, emails.outsider);
 
-  const created = await app.inject({
-    method: "POST",
-    url: "/assignments",
-    headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
-  });
-  const assignmentId = created.json().id as string;
-
   const anonymous = await app.inject({ method: "GET", url: "/notes" });
   assert.equal(anonymous.statusCode, 401);
 
@@ -1115,6 +1107,17 @@ test("students manage their own notes", async () => {
     payload: makeMxlArchive(),
   });
   assert.equal(scoreUpload.statusCode, 201);
+
+  // The source score must exist before an assignment locks its base PieceVersion.
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
   const structure = await app.inject({
     method: "GET",
     url: `/piece-versions/${ids.pieceVersion}/structure`,
