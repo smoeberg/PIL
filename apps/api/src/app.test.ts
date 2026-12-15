@@ -2659,6 +2659,17 @@ test("scores can be uploaded, downloaded and validated against ADR 0003 anchors"
   });
   assert.equal(assignmentWithAnchor.statusCode, 201);
 
+  const structureVersionBeforeRejectedUpload = state.musicStructures[ids.pieceVersion].version;
+  const rejectedOverwrite = await app.inject({
+    method: "POST",
+    url: `/piece-versions/${ids.pieceVersion}/score`,
+    headers: { authorization: `Bearer ${teacherToken}`, "content-type": "application/octet-stream" },
+    payload: makeMxlArchive(),
+  });
+  assert.equal(rejectedOverwrite.statusCode, 409);
+  assert.equal(state.sourceAssets.length, 1);
+  assert.equal(state.musicStructures[ids.pieceVersion].version, structureVersionBeforeRejectedUpload);
+
   const download = await app.inject({
     method: "GET",
     url: `/piece-versions/${ids.pieceVersion}/score`,
