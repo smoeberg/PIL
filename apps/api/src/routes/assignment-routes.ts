@@ -188,7 +188,12 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         }
       }
 
-      const assignment = await prisma.assignment.create({
+      const assignment = await prisma.$transaction(async (tx) => {
+        // This row lock is shared with score uploads: whichever operation wins
+        // defines whether the base version is still editable.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "PieceVersion" WHERE "id" = ${body.pieceVersionId}::uuid FOR UPDATE`;
+        if (!locked.length) return null;
+        return tx.assignment.create({
         data: {
           scoreLayers: {
             create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
@@ -234,7 +239,11 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
           steps: { orderBy: { position: "asc" } },
           levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
         },
+        });
       });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Piece version not found." });
+      }
 
       await prisma.auditEvent.create({
         data: {
