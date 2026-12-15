@@ -339,7 +339,7 @@ Det kræver, at Muse får både lyd/performance og den præcise score-version.
 
 ### 9.1 Forventede events og performance events
 
-- **Expected score events:** afledes fra den godkendte MusicXML-version.
+- **Expected score events:** afledes fra det uforanderlige nodegrundlag plus elevens aktuelt gældende elevlagsrevision – præcis de revisioner, analysen blev oprettet på. Lærerens annotationslag og afventende lærerforslag indgår ikke.
 - **Performance events:** estimeres fra elevens lyd via Transkun V2 og efterfølgende behandling.
 - **Alignment:** matcher performance events til score events under hensyn til tempo, rubato, pauser, gentagelser, udeladelser og ekstra toner.
 - **Comparison:** klassificerer sandsynlige pitch-, onset-, varigheds- og rytmeafvigelser.
@@ -481,9 +481,9 @@ Dette afsnit er en anbefalet rækkefølge – ikke en godkendelse af at starte u
 - Eventuelt real-time collaboration efter særskilt beslutning.
 
 **Fase 4 – Muse**
-- Normaliseret score-event-model.
+- Normaliseret score-event-model for grundlag og elevlag.
 - Performance-event-model.
-- Alignment og sammenligning.
+- Alignment og sammenligning mod elevens effektive score (grundlag + gældende elevlagsrevision).
 - Evidensbundet note-level feedback.
 
 ## 15. Åbne spørgsmål og beslutningslog
