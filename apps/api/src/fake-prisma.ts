@@ -1340,6 +1340,42 @@ export function createFakePrisma() {
             .sort((a, b) => a.revision - b.revision),
           proposals: scoreLayerProposals.filter((proposal) => proposal.layerId === layer.id),
         })),
+      updateMany: async ({ where, data }: { where: { id: string; currentRevision: number }; data: { currentRevision: number } }) => {
+        const row = scoreLayers.find((layer) => layer.id === where.id && layer.currentRevision === where.currentRevision);
+        if (!row) return { count: 0 };
+        row.currentRevision = data.currentRevision;
+        return { count: 1 };
+      },
+    },
+
+    scoreLayerRevision: {
+      create: async ({ data }: { data: { layerId: string; revision: number; content: unknown; createdById: string; parentRevisionId: string | null } }) => {
+        const row = { id: crypto.randomUUID(), ...data, createdAt: new Date() };
+        scoreLayerRevisions.push(row);
+        return { ...row };
+      },
+    },
+
+    scoreLayerProposal: {
+      create: async ({ data }: { data: { layerId: string; targetRevisionId: string; changes: unknown; reason?: string; createdById: string } }) => {
+        const row = {
+          id: crypto.randomUUID(), layerId: data.layerId, targetRevisionId: data.targetRevisionId,
+          changes: data.changes, reason: data.reason ?? null, status: "PENDING",
+          createdById: data.createdById, decidedById: null, decidedAt: null,
+          acceptedRevisionId: null, createdAt: new Date(),
+        };
+        scoreLayerProposals.push(row);
+        return { ...row };
+      },
+      update: async ({ where, data }: { where: { id: string; status?: string }; data: { status?: string; decidedById?: string; decidedAt?: Date; acceptedRevisionId?: string } }) => {
+        const row = scoreLayerProposals.find((proposal) => proposal.id === where.id && (!where.status || proposal.status === where.status));
+        if (!row) throw new Error("Record not found");
+        if (data.status !== undefined) row.status = data.status;
+        if (data.decidedById !== undefined) row.decidedById = data.decidedById;
+        if (data.decidedAt !== undefined) row.decidedAt = data.decidedAt;
+        if (data.acceptedRevisionId !== undefined) row.acceptedRevisionId = data.acceptedRevisionId;
+        return { ...row };
+      },
     },
 
     musicStructure: {
