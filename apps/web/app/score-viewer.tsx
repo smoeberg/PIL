@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchScore } from "../lib/auth";
+import { midiFromFrequency, type AnchoredNote } from "./piano-keyboard";
 
 type AnchorLike = {
   pieceVersionId?: string;
@@ -16,6 +17,16 @@ type ScoreViewerProps = {
   pieceVersionId: string;
   title: string;
   anchors?: AnchorLike[];
+  /** Kaldes efter rendering med de taster, passagerne indeholder (til tastaturvisning). */
+  onAnchoredNotes?: (notes: AnchoredNote[]) => void;
+};
+
+type GraphicalNoteLike = {
+  Pitch?: { frequency?: number };
+};
+
+type GraphicalStaffEntryLike = {
+  graphicalVoiceEntries?: { notes?: GraphicalNoteLike[] }[];
 };
 
 type GraphicalMeasureLike = {
@@ -24,7 +35,46 @@ type GraphicalMeasureLike = {
     AbsolutePosition?: { x: number; y: number };
     Size?: { width: number; height: number };
   };
+  staffEntries?: GraphicalStaffEntryLike[];
 };
+
+/**
+ * Udtrækker tonerne i de fremhævede takter fra OSMD's grafiske model.
+ * Staff 0 anses som højre hånd, staff 1 som venstre (sædvanlig klaver-
+ * konvention i 2-systemer). Defensivt: manglende pitch springes over.
+ */
+export function collectAnchoredNotes(
+  instance: { GraphicSheet?: { MeasureList?: GraphicalMeasureLike[][] } },
+  measureIndexes: number[],
+): AnchoredNote[] {
+  const measureList = instance.GraphicSheet?.MeasureList;
+  if (!Array.isArray(measureList)) return [];
+  const seen = new Set<string>();
+  const notes: AnchoredNote[] = [];
+  for (const index of measureIndexes) {
+    const staffMeasures = measureList[index];
+    if (!Array.isArray(staffMeasures)) continue;
+    staffMeasures.forEach((measure, staffIndex) => {
+      if (!measure?.staffEntries) return;
+      const hand = staffIndex === 0 ? "R" : staffIndex === 1 ? "L" : undefined;
+      for (const staffEntry of measure.staffEntries) {
+        for (const voiceEntry of staffEntry.graphicalVoiceEntries ?? []) {
+          for (const note of voiceEntry.notes ?? []) {
+            const frequency = note.Pitch?.frequency;
+            if (typeof frequency !== "number") continue;
+            const midi = midiFromFrequency(frequency);
+            if (!Number.isInteger(midi)) continue;
+            const key = `${midi}:${hand ?? ""}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            notes.push({ midi, hand });
+          }
+        }
+      }
+    });
+  }
+  return notes;
+}
 
 /**
  * ADR 0003: Ankre er musikalske koordinater (measureId + rationel offset),
@@ -84,8 +134,11 @@ function drawMeasureHighlights(
   }
 }
 
-export default function ScoreViewer({ pieceVersionId, title, anchors = [] }: ScoreViewerProps) {
+export default function ScoreViewer({ pieceVersionId, title, anchors = [], onAnchoredNotes }: ScoreViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const onAnchoredNotesRef = useRef(onAnchoredNotes);
+  onAnchoredNotesRef.current = onAnchoredNotes;
+  const lastNotesSignatureRef = useRef("");
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
 
@@ -116,6 +169,18 @@ export default function ScoreViewer({ pieceVersionId, title, anchors = [] }: Sco
             );
           } catch {
             // Fremhævning er kosmetisk – visningsfejl må aldrig skjule noden.
+          }
+        }
+        if (onAnchoredNotesRef.current) {
+          try {
+            const collected = collectAnchoredNotes(instance as unknown as Parameters<typeof collectAnchoredNotes>[0], measureIndexes);
+            const signature = collected.map((note) => `${note.midi}:${note.hand ?? ""}`).join(",");
+            if (signature !== lastNotesSignatureRef.current) {
+              lastNotesSignatureRef.current = signature;
+              onAnchoredNotesRef.current(collected);
+            }
+          } catch {
+            // Tastaturdata er kosmetiske – visningsfejl må aldrig skjule noden.
           }
         }
         if (cancelled) return;
