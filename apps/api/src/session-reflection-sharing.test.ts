@@ -98,7 +98,7 @@ test("a teacher sees a reflection only when it is explicitly shared with their a
   });
   const response = await app.inject({ method: "GET", url: "/practice-sessions" });
   assert.equal(response.statusCode, 200);
-  const rows = response.json() as { id: string; reflection: string | null }[];
+  const rows = response.json() as { id: string; reflection: string | null; progress: unknown[]; assignment: { steps: unknown[] } }[];
   assert.deepEqual(rows.map((row) => row.reflection), [null, null, "Private reflection shared"]);
   assert.deepEqual(rows[2].progress, []);
   assert.deepEqual(rows[2].assignment.steps, []);
