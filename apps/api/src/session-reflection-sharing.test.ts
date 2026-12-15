@@ -11,7 +11,7 @@ const otherTeacherId = "33333333-3333-4333-8333-333333333333";
 const currentRelationshipId = "44444444-4444-4444-8444-444444444444";
 const previousRelationshipId = "55555555-5555-4555-8555-555555555555";
 
-function session(id: string, reflectionSharedWithRelationshipId: string | null) {
+function session(id: string, reflectionSharedWithRelationshipId: string | null, assignmentRelationshipId = currentRelationshipId) {
   return {
     id,
     assignmentId: `assignment-${id}`,
@@ -20,8 +20,15 @@ function session(id: string, reflectionSharedWithRelationshipId: string | null) 
     endedAt: new Date("2026-12-10T10:20:00.000Z"),
     reflection: `Private reflection ${id}`,
     reflectionSharedWithRelationshipId,
-    progress: [],
-    assignment: { steps: [] },
+    progress: [{ stepId: `step-${id}`, completed: true }],
+    assignment: {
+      steps: [{ id: `step-${id}`, position: 1, title: "Øv", instruction: null }],
+      relationship: {
+        id: assignmentRelationshipId,
+        teacherId: assignmentRelationshipId === currentRelationshipId ? teacherId : otherTeacherId,
+        status: assignmentRelationshipId === currentRelationshipId ? "ACTIVE" : "ENDED",
+      },
+    },
   };
 }
 
@@ -85,7 +92,7 @@ test("a teacher sees a reflection only when it is explicitly shared with their a
     sessions: [
       session("private", null),
       session("previous-teacher", previousRelationshipId),
-      session("shared", currentRelationshipId),
+      session("shared", currentRelationshipId, previousRelationshipId),
     ],
     activeRelationships: [{ id: currentRelationshipId, teacherId, studentId }],
   });
@@ -93,6 +100,8 @@ test("a teacher sees a reflection only when it is explicitly shared with their a
   assert.equal(response.statusCode, 200);
   const rows = response.json() as { id: string; reflection: string | null }[];
   assert.deepEqual(rows.map((row) => row.reflection), [null, null, "Private reflection shared"]);
+  assert.deepEqual(rows[2].progress, []);
+  assert.deepEqual(rows[2].assignment.steps, []);
   assert.ok(rows.every((row) => !("reflectionSharedWithRelationshipId" in row)));
   await app.close();
 });
