@@ -1,12 +1,17 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import PortalShell from "../../components/portal-shell";
 
 export default function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const pathname = usePathname();
   return (
     <PortalShell
       sectionLabel="PIL ADMINISTRATION"
       userLabel="Global platformadministration · Kun for PIL-administratorer"
       navigation={[
-        { href: "/admin/mail", label: "E-mail", icon: "✉", active: true },
+        { href: "/admin/mail", label: "E-mail", icon: "✉", active: pathname.startsWith("/admin/mail") },
+        { href: "/admin/operations", label: "Driftsstatus", icon: "◷", active: pathname.startsWith("/admin/operations") },
       ]}
     >
       {children}
