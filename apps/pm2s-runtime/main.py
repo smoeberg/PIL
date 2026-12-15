@@ -10,6 +10,8 @@ import onnxruntime as ort
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from beat_grid import extract_beat_grid
+
 MODEL_FILES = {
     "beat": "pm2s-beat.onnx",
     "hand": "pm2s-hand.onnx",
@@ -118,6 +120,13 @@ def infer_context(events: list[PerformanceEvent], model_sessions: dict[str, ort.
     if not all(np.isfinite(values).all() for values in (beat, downbeat, hand, key_values, time_signature)):
         raise RuntimeError("PM2S returned non-finite model outputs")
 
+    beat_grid = extract_beat_grid(
+        np.asarray([event.startSeconds for event in ordered], dtype=np.float64),
+        beat,
+        downbeat,
+        [event.eventId for event in ordered],
+    )
+
     by_id = []
     for index, event in enumerate(ordered):
         distribution = key_values[index]
@@ -139,6 +148,7 @@ def infer_context(events: list[PerformanceEvent], model_sessions: dict[str, ort.
         "source": "PM2S-ONNX",
         "eventOrder": "startSeconds,instrumentIndex,eventId",
         "events": by_id,
+        "beatGrid": beat_grid,
         "limitations": [
             "PM2S scores are model outputs, not calibrated confidence values.",
             "Beat, downbeat, hand, key and time-signature context do not establish score alignment.",

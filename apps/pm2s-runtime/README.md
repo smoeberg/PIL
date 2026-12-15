@@ -36,11 +36,20 @@ The service exposes `POST /v1/context`. Its request is the
 - The 531-dimensional input encoder follows PM2S: 128-way pitch, 401-way
   onset-shift bucket (10 ms resolution, capped at 4 s), raw duration and
   normalized velocity.
-- The output is per-event model context only. PM2S model scores are not
-  calibrated confidence values and are never relabeled as confidence.
-- Raw Transkun start/end seconds are not modified, quantized or replaced.
-  This endpoint does not generate score MIDI and does not perform score
-  alignment.
+- The output includes a `beatGrid` derived from PM2S beat/downbeat scores
+  using the upstream PM2S-style local thresholding and beat-complement
+  post-processing. It contains detected/inferred beat anchor times in seconds,
+  plus the detected downbeat times. A grid is returned as `AVAILABLE`
+  only when at least two strictly increasing anchors remain and every interval
+  is within the model's documented 40–240 BPM range; otherwise it explicitly
+  returns `ABSTAINED` with a reason.
+- The beat/downbeat scores remain model outputs, not calibrated confidence
+  values. The beat grid is a temporal aid, not a confidence estimate or score
+  alignment result. It must not be used to bypass the separate transcription
+  confidence gate.
+- Raw Transkun start/end seconds and event IDs are not modified, quantized or
+  replaced. Beat anchors are additional context only. This endpoint does not
+  generate score MIDI and does not perform score alignment.
 - Empty or one-event input is rejected rather than manufacturing context.
 - Docker build runs unit tests and a real CPU inference smoke test using
   deterministic MIDI events. This verifies model loading and inference, not

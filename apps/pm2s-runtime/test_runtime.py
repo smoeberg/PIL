@@ -4,6 +4,7 @@ import unittest
 
 import numpy as np
 
+from beat_grid import extract_beat_grid
 from main import PerformanceEvent, encode_events, infer_context
 
 
@@ -57,6 +58,57 @@ class PM2SRuntimeTests(unittest.TestCase):
         features, _ = encode_events([event, PerformanceEvent(eventId="later", instrumentIndex=0, pitch=62, velocity=80, startSeconds=1.0, endSeconds=1.2)])
         self.assertEqual(features[0, 0, 128], 1.0)
         self.assertEqual(features[0, 0, 203], 0.0)
+
+    def test_beat_grid_uses_detected_anchors_and_fills_missing_beats(self):
+        result = extract_beat_grid(
+            np.asarray([0.0, 0.5, 1.5, 2.0]),
+            np.asarray([0.9, 0.8, 0.8, 0.8]),
+            np.asarray([0.9, 0.0, 0.0, 0.0]),
+            ["e0", "e1", "e2", "e3"],
+        )
+        self.assertEqual(result["status"], "AVAILABLE")
+        self.assertEqual(result["beatTimesSeconds"], [0.0, 0.5, 1.0, 1.5, 2.0])
+        self.assertEqual(result["beatAnchors"][0]["sourceEventIds"], ["e0"])
+        self.assertEqual(result["beatAnchors"][2]["kind"], "INTERPOLATED")
+        self.assertEqual(result["downbeatTimesSeconds"], [0.0])
+
+    def test_beat_grid_abstains_without_model_beat_evidence(self):
+        result = extract_beat_grid(
+            np.asarray([0.0, 0.5, 1.0]),
+            np.zeros(3),
+            np.zeros(3),
+            ["e0", "e1", "e2"],
+        )
+        self.assertEqual(result["status"], "ABSTAINED")
+        self.assertEqual(result["reason"], "INSUFFICIENT_BEAT_ANCHORS")
+        self.assertEqual(result["beatTimesSeconds"], [])
+
+    def test_beat_grid_abstains_outside_supported_tempo_range(self):
+        result = extract_beat_grid(
+            np.asarray([0.0, 0.2, 0.4, 0.6]),
+            np.asarray([0.9, 0.8, 0.9, 0.8]),
+            np.zeros(4),
+            ["e0", "e1", "e2", "e3"],
+        )
+        self.assertEqual(result["status"], "ABSTAINED")
+        self.assertEqual(result["reason"], "BEAT_INTERVAL_OUT_OF_SUPPORTED_TEMPO_RANGE")
+
+    def test_context_includes_beat_grid_without_losing_event_ids(self):
+        beat = np.asarray([[0.9, 0.1]], dtype=np.float32)
+        downbeat = np.asarray([[0.8, 0.1]], dtype=np.float32)
+        hand = np.asarray([[0.2, 0.9]], dtype=np.float32)
+        key = np.zeros((1, 2, 12), dtype=np.float32)
+        key[0, :, 0] = 1.0
+        timesig = np.asarray([[0.1, 0.8]], dtype=np.float32)
+        fake = {
+            "beat": FakeSession([beat, downbeat]),
+            "hand": FakeSession([hand]),
+            "key": FakeSession([key]),
+            "timesig": FakeSession([timesig]),
+        }
+        result = infer_context(self.events(), fake)
+        self.assertEqual([event["eventId"] for event in result["events"]], ["evt-a", "evt-b"])
+        self.assertEqual(result["beatGrid"]["status"], "ABSTAINED")
 
     def test_duplicate_event_ids_are_rejected(self):
         events = self.events()
