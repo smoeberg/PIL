@@ -20,8 +20,8 @@ describe("PortalShell", () => {
     );
 
     expect(screen.getByRole("navigation", { name: "UNDERVISNING" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "⌂ Overblik" }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: "♙ Mine elever" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("link", { name: "Overblik" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Mine elever" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByText("teacher@example.test")).toBeTruthy();
     expect(screen.getByRole("main").textContent).toContain("Arbejdsområde");
   });
@@ -36,6 +36,6 @@ describe("PortalShell", () => {
       </PortalShell>,
     );
 
-    expect(screen.getByRole("link", { name: "♫ Mine opgaver" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Mine opgaver" })).toBeTruthy();
   });
 });
