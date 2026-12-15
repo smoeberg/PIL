@@ -37,12 +37,17 @@ const ids = {
   relationship: "33333333-3333-4333-8333-333333333333",
   piece: "44444444-4444-4444-8444-444444444444",
   pieceVersion: "45454545-4545-4545-8545-454545454545",
+  organizationAdmin: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  organization: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  otherOrganization: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  pendingRelationship: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 };
 
 const emails = {
   teacher: "maria@example.test",
   student: "alma@example.test",
   outsider: "outsider@example.test",
+  organizationAdmin: "admin@example.test",
 };
 
 function setupFake() {
@@ -50,6 +55,7 @@ function setupFake() {
   state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher, role: "TEACHER" };
   state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student, role: "STUDENT" };
   state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider, role: "STUDENT" };
+  state.users[ids.organizationAdmin] = { id: ids.organizationAdmin, displayName: "Organisationsadmin", email: emails.organizationAdmin, role: "ORGANIZATION_ADMIN" };
   state.relationships[ids.relationship] = {
     id: ids.relationship,
     status: "ACTIVE",
@@ -3378,3 +3384,67 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   await app.close();
 });
 
+
+
+test("organization administration is scoped to active memberships and exposes no private learning data", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-01T09:00:00.000Z");
+  state.organizations.push(
+    { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
+    { id: ids.otherOrganization, name: "Anden musikskole", kind: "MUSIC_SCHOOL", createdAt },
+  );
+  state.memberships.push(
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", userId: ids.organizationAdmin, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2", userId: ids.teacher, organizationId: ids.organization, role: "TEACHER", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3", userId: ids.student, organizationId: ids.organization, role: "STUDENT", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee4", userId: ids.outsider, organizationId: ids.otherOrganization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+  );
+  state.relationships[ids.relationship].organizationId = ids.organization;
+  state.relationships[ids.pendingRelationship] = {
+    id: ids.pendingRelationship, status: "PENDING", teacherId: ids.teacher, studentId: ids.outsider,
+    organizationId: ids.organization, startsAt: null, endsAt: null,
+    invitationEmailStatus: "QUEUED", invitationEmailAttempts: 0,
+    invitationEmailLastError: null, invitationEmailSentAt: null,
+  };
+
+  const app = await buildServer({ prisma });
+  const unauthenticated = await app.inject({ method: "GET", url: "/organization-admin/overview" });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const teacherToken = await login(app, emails.teacher);
+  const teacherRead = await app.inject({
+    method: "GET", url: "/organization-admin/overview",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherRead.statusCode, 403);
+
+  const unassignedAdminToken = await login(app, emails.outsider);
+  const unassignedAdminRead = await app.inject({
+    method: "GET", url: "/organization-admin/overview",
+    headers: { authorization: `Bearer ${unassignedAdminToken}` },
+  });
+  assert.equal(unassignedAdminRead.statusCode, 403);
+
+  const adminToken = await login(app, emails.organizationAdmin);
+  const response = await app.inject({
+    method: "GET", url: "/organization-admin/overview",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(response.statusCode, 200);
+  const payload = response.json();
+  assert.equal(payload.organizations.length, 1);
+  const organization = payload.organizations[0];
+  assert.equal(organization.id, ids.organization);
+  assert.equal(organization.name, "Musikskolen Nord");
+  assert.deepEqual(organization.counts, {
+    members: 3, teachers: 1, students: 1,
+    activeTeachingRelationships: 1, pendingInvitations: 1,
+  });
+  assert.deepEqual(organization.members.map((member: { user: { id: string } }) => member.user.id).sort(), [
+    ids.organizationAdmin, ids.student, ids.teacher,
+  ].sort());
+  assert.equal(JSON.stringify(payload).includes("private/storage/key"), false);
+  assert.equal(JSON.stringify(payload).includes("Elevens private note"), false);
+  assert.equal(JSON.stringify(payload).includes("Anden musikskole"), false);
+  await app.close();
+});
