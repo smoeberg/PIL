@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -16,8 +17,49 @@ TRANSKUN_DEVICE = os.getenv("TRANSKUN_DEVICE", "cpu")
 app = FastAPI(title="PIL isolated Transkun runtime", version="1.0.0")
 
 
-def serialize_midi(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
+def map_crf_evidence(
+    midi: pretty_midi.PrettyMIDI,
+    evidence: list[dict[str, Any]],
+    tolerance_seconds: float = 0.03,
+) -> dict[tuple[int, int], list[dict[str, Any]]]:
+    """Match sidecar evidence to parsed MIDI notes without relying on list order."""
+    remaining = list(evidence)
+    mapped: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for instrument_index, instrument in enumerate(midi.instruments):
+        for note_index, note in enumerate(instrument.notes):
+            candidates = [
+                (index, item)
+                for index, item in enumerate(remaining)
+                if item.get("pitch") == note.pitch
+                and isinstance(item.get("startSeconds"), (int, float))
+                and isinstance(item.get("endSeconds"), (int, float))
+            ]
+            if not candidates:
+                continue
+            index, candidate = min(
+                candidates,
+                key=lambda pair: (
+                    abs(float(pair[1]["startSeconds"]) - note.start)
+                    + abs(float(pair[1]["endSeconds"]) - note.end),
+                    pair[0],
+                ),
+            )
+            distance = (
+                abs(float(candidate["startSeconds"]) - note.start)
+                + abs(float(candidate["endSeconds"]) - note.end)
+            )
+            if distance <= tolerance_seconds:
+                mapped[(instrument_index, note_index)] = candidate.get("sourceIntervals", [])
+                remaining.pop(index)
+    return mapped
+
+
+def serialize_midi(
+    midi: pretty_midi.PrettyMIDI,
+    evidence: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     events: list[dict[str, Any]] = []
+    evidence_by_event = map_crf_evidence(midi, evidence or [])
     controls: list[dict[str, Any]] = []
     for instrument_index, instrument in enumerate(midi.instruments):
         for note_index, note in enumerate(instrument.notes):
@@ -30,6 +72,12 @@ def serialize_midi(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
                 "velocity": note.velocity,
                 "startSeconds": note.start,
                 "endSeconds": note.end,
+                "rawCrfEvidence": evidence_by_event.get((instrument_index, note_index), []),
+                "rawCrfEvidenceStatus": (
+                    "available-not-calibrated"
+                    if evidence_by_event.get((instrument_index, note_index))
+                    else "unavailable"
+                ),
             })
         for control_index, control in enumerate(instrument.control_changes):
             controls.append({
@@ -49,7 +97,7 @@ def serialize_midi(midi: pretty_midi.PrettyMIDI) -> dict[str, Any]:
         "events": events,
         "controlChanges": controls,
         "confidence": None,
-        "confidenceStatus": "not-provided-by-transkun-checkpoint",
+        "confidenceStatus": "raw-crf-marginals-not-calibrated",
     }
 
 
@@ -72,6 +120,7 @@ async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="pil-transkun-") as directory:
         input_path = Path(directory) / f"input{suffix}"
         output_path = Path(directory) / "performance.mid"
+        evidence_path = Path(directory) / "evidence.json"
         input_path.write_bytes(content)
         command = [
             "python", "-m", "transkun.transcribe",
@@ -82,6 +131,7 @@ async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
             result = subprocess.run(
                 command, capture_output=True, text=True,
                 timeout=TRANSKUN_TIMEOUT_SECONDS, check=False,
+                env={**os.environ, "PIL_TRANSKUN_EVIDENCE_PATH": str(evidence_path)},
             )
         except subprocess.TimeoutExpired as exc:
             raise HTTPException(status_code=504, detail="Transkun transcription timed out") from exc
@@ -92,4 +142,13 @@ async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
             midi = pretty_midi.PrettyMIDI(str(output_path))
         except Exception as exc:
             raise HTTPException(status_code=502, detail="Transkun produced invalid MIDI") from exc
-        return serialize_midi(midi)
+        raw_evidence: list[dict[str, Any]] = []
+        if evidence_path.is_file():
+            try:
+                loaded_evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_evidence, list):
+                    raw_evidence = [item for item in loaded_evidence if isinstance(item, dict)]
+            except (OSError, json.JSONDecodeError):
+                # The transcription remains usable, but its evidence mapping is absent.
+                raw_evidence = []
+        return serialize_midi(midi, raw_evidence)
