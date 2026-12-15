@@ -11,6 +11,14 @@ type OrganizationMember = {
   user: { id: string; displayName: string | null; email: string | null; status: string };
 };
 
+type OrganizationAuditEvent = {
+  id: string;
+  action: string;
+  occurredAt: string;
+  resourceId: string | null;
+  actor: { displayName: string | null; email: string | null } | null;
+};
+
 type OrganizationOverview = {
   id: string;
   name: string;
@@ -25,6 +33,13 @@ type OrganizationOverview = {
   members: OrganizationMember[];
 };
 
+const auditActionLabels: Record<string, string> = {
+  "relationship.invited": "Elev inviteret",
+  "relationship.accepted": "Invitation accepteret",
+  "relationship.revoked": "Invitation tilbagekaldt",
+  "relationship.ended": "Undervisningsrelation afsluttet",
+};
+
 const roleLabels: Record<OrganizationMember["role"], string> = {
   ORGANIZATION_ADMIN: "Organisationsadministrator",
   TEACHER: "Underviser",
@@ -37,6 +52,7 @@ export default function OrganizationAdminPage() {
   const [organizations, setOrganizations] = useState<OrganizationOverview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [auditByOrganization, setAuditByOrganization] = useState<Record<string, OrganizationAuditEvent[]>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +65,15 @@ export default function OrganizationAdminPage() {
         }
         const result = await apiFetch<{ organizations: OrganizationOverview[] }>("/organization-admin/overview");
         if (!cancelled) setOrganizations(result.organizations);
+        const auditResults = await Promise.all(result.organizations.map(async (organization) => {
+          try {
+            const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(`/organization-admin/audit?organizationId=${encodeURIComponent(organization.id)}`);
+            return [organization.id, audit.events] as const;
+          } catch {
+            return [organization.id, []] as const;
+          }
+        }));
+        if (!cancelled) setAuditByOrganization(Object.fromEntries(auditResults));
       } catch {
         if (!cancelled) setError("Kunne ikke hente organisationsoversigten. Prøv igen senere.");
       } finally {
@@ -113,6 +138,23 @@ export default function OrganizationAdminPage() {
               ))}
             </div>
           ) : <div className="empty-state">Ingen aktive medlemmer.</div>}
+          <div className="panel-head" style={{ marginTop: 26 }}>
+            <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
+          </div>
+          {(auditByOrganization[organization.id] ?? []).length ? (
+            <div className="activity-list">
+              {(auditByOrganization[organization.id] ?? []).map((event) => (
+                <div className="activity-item" key={event.id}>
+                  <div className="activity-copy">
+                    <strong>{auditActionLabels[event.action] ?? "Administrativ hændelse"}</strong>
+                    <small>
+                      {event.actor?.displayName ?? event.actor?.email ?? "Ukendt aktør"} · {new Date(event.occurredAt).toLocaleString("da-DK")}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <div className="empty-state">Ingen registrerede hændelser endnu.</div>}
           <p className="task-desc" style={{ marginTop: 16 }}>
             Denne oversigt viser ikke elevoptagelser, private noter, individuelle feedbacktekster eller lærerens fortrolige indhold.
           </p>

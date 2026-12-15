@@ -174,7 +174,7 @@ export function createFakePrisma() {
   const steps: AssignmentRow["steps"] = [];
   const sessions: SessionRow[] = [];
   const stepProgress: { id: string; sessionId: string; stepId: string; completed: boolean; updatedAt: Date }[] = [];
-  const auditEvents: { actorId: string | null; action: string; resource: string; resourceId: string | null }[] = [];
+  const auditEvents: { id: string; actorId: string | null; action: string; resource: string; resourceId: string | null; occurredAt: Date; metadata: unknown }[] = [];
   const notes: NoteRow[] = [];
   const audioAssets: AudioAssetRow[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
@@ -444,13 +444,14 @@ export function createFakePrisma() {
         }
         return { count };
       },
-      findMany: async ({ where }: { where: { status?: string; OR: { teacherId?: string; studentId?: string }[] } }) => {
-        const teacherFilter = where.OR.find((clause) => "teacherId" in clause)?.teacherId;
-        const studentFilter = where.OR.find((clause) => "studentId" in clause)?.studentId;
+      findMany: async ({ where, select }: { where: { status?: string; organizationId?: string; OR?: { teacherId?: string; studentId?: string }[] }; select?: Record<string, unknown> }) => {
+        const teacherFilter = where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
+        const studentFilter = where.OR?.find((clause) => "studentId" in clause)?.studentId;
         return Object.values(relationships)
           .filter((link) => !where.status || link.status === where.status)
-          .filter((link) => link.teacherId === teacherFilter || link.studentId === studentFilter)
-          .map((link) => ({
+          .filter((link) => !where.organizationId || link.organizationId === where.organizationId)
+          .filter((link) => !where.OR || link.teacherId === teacherFilter || link.studentId === studentFilter)
+          .map((link) => select ? { id: link.id } : ({
             ...link,
             teacher: users[link.teacherId] ?? null,
             student: users[link.studentId] ?? null,
@@ -799,10 +800,17 @@ export function createFakePrisma() {
     },
 
     auditEvent: {
-      create: async ({ data }: { data: { actorId: string; action: string; resource: string; resourceId: string | null } }) => {
-        auditEvents.push({ ...data });
-        return { id: crypto.randomUUID(), ...data, occurredAt: new Date(), metadata: null };
+      create: async ({ data }: { data: { actorId: string | null; action: string; resource: string; resourceId: string | null } }) => {
+        const row = { id: crypto.randomUUID(), ...data, occurredAt: new Date(), metadata: null };
+        auditEvents.push(row);
+        return row;
       },
+      findMany: async ({ where, orderBy, take }: { where: { resource: string; resourceId: { in: string[] } }; orderBy?: { occurredAt: "desc" | "asc" }; take?: number }) =>
+        auditEvents
+          .filter((event) => event.resource === where.resource && where.resourceId.in.includes(event.resourceId ?? ""))
+          .sort((a, b) => orderBy?.occurredAt === "desc" ? b.occurredAt.getTime() - a.occurredAt.getTime() : a.occurredAt.getTime() - b.occurredAt.getTime())
+          .slice(0, take ?? auditEvents.length)
+          .map((event) => ({ ...event })),
     },
 
     loginToken: {
