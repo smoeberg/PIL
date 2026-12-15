@@ -2,7 +2,7 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved commit [`843f68aef18aeb1e7ceea2699cf88c1648e317b6`](https://github.com/smoeberg/PIL/commit/843f68aef18aeb1e7ceea2699cf88c1648e317b6) (15. december 2026; efter merge af PR #111 og #112).  
+**Baseline:** `main` ved commit [`c46adb9391c6b1d41fdef1317c910517f9be3d52`](https://github.com/smoeberg/PIL/commit/c46adb9391c6b1d41fdef1317c910517f9be3d52) (15. december 2026; efter merge af PR #118).  
 **Auditmetode:** Statisk kildegennemgang af samtlige webapp-ruter, elev- og lærersider, klientens rolle-/API-lag, registrerede API-rutemoduler, relevante Prisma-modeller, udvalgte integrationstests og UX-/organisationsdokumentation. Status er kodeverificeret, men ikke browser-/accepttestet. CI på baseline-commit er grøn; det er ikke det samme som accepttest af brugerrejser.
 
 ## 1. Statusdefinitioner
@@ -95,9 +95,9 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 |---|---|---|---|
 | TCH-01 | Lærer-dashboard | Findes | Viser aktive elever, lektier, øveaktivitet og opmærksomhedspunkter. |
 | TCH-02 | Elevoversigt | Findes | Viser aktive elever og relevante statusser. |
-| TCH-03 | Individuel elevprofil | Mangler | Hver elev har en selvstændig profil med læringsdata og handlinger. |
+| TCH-03 | Individuel elevprofil | Findes – PR #118 | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccepttest mangler. |
 | TCH-04 | Elevens permanente læringsprofil | Delvist | Historik følger eleven på tværs af lærerskift og er ikke bundet til relationen. |
-| TCH-05 | Elevens læringshistorik | Delvist | Samlet tidslinje over mål, lektier, sessioner, refleksioner, evidens og afgørelser. |
+| TCH-05 | Elevens læringshistorik | Delvist – PR #118 | Profilen viser godkendte progressionsbeslutninger, lektier, øvesessioner, refleksioner og feedback. Samlet evidens-/undervisningsjournal og browseraccepttest mangler. |
 | TCH-06 | Tidligere lærerrelationer | Delvist | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere lærers private noter. |
 | TCH-07 | Invitere elev | Findes | Invitation oprettes, afsendelse spores, og fejl vises korrekt. |
 | TCH-08 | Afslutte relation | Findes | Afslutning er bekræftet, auditeret og afskærer fremtidig adgang efter reglerne. |
@@ -135,10 +135,10 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
-| ORG-01 | Organisationsdashboard | Mangler | Viser egen organisations medlemmer, status og administrative opgaver. |
+| ORG-01 | Organisationsdashboard | Delvist – PR #121 | Første read-only oversigt viser kun egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Organisationsprofil og administrative handlinger mangler. |
 | ORG-02 | Organisationsprofil | Mangler | Navn, kontaktoplysninger, indstillinger og status kan vedligeholdes. |
 | ORG-03 | Invitere medlemmer | Mangler | Invitation med rolle, udløb, status og tilbagekaldelse. |
-| ORG-04 | Medlemsoversigt | Mangler | Søgning, filtrering, status og rolleændring inden for egen organisation. |
+| ORG-04 | Medlemsoversigt | Delvist – PR #121 | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Søgning, filtrering og rolleændring mangler. |
 | ORG-05 | Medlemsroller | Mangler | Tildeling/fjernelse af organisationsroller med auditspor. |
 | ORG-06 | Læreradministration | Mangler | Tilknyt/fraknyt lærere organisatorisk uden at ændre elevens læringshistorik. |
 | ORG-07 | Elevadministration | Mangler | Administrere organisatorisk tilhørsforhold uden automatisk at få privat dataadgang. |
@@ -289,3 +289,17 @@ Denne baseline indarbejder de seneste merges, men er fortsat en statisk kildeaud
 **Aktuel rollekonklusion:** Elev- og lærerportalerne har betydelig funktionalitet, men mangler stadig sammenhængende arbejdsforløb og accepttest. PIL-administratoren har en afgrænset mailadministrationsside. Organisationsadministratoren har fortsat ingen selvstændig GUI. Rolle-gates er eksplicitte, men det er ikke det samme som komplet admin-routing eller administrationsfunktionalitet.
 
 **Næste tekniske leverancer:** Afslut elevens sessionflow (PR #113 – endnu ikke merged), opbyg lærerens individuelle elevprofil, implementér organisationsadministratorens medlems-/rolleadministration med organisationsscope, og udbyg PIL-administrationen med bruger-, organisations-, audit- og driftsvisninger.
+
+## 14. Status efter PR #118 og organisationsadministratorens første leverance
+
+**Baseline:** `main` ved `c46adb9391c6b1d41fdef1317c910517f9be3d52`. PR #121 er en draft og skal først tælles som leveret efter merge og grøn CI.
+
+| Ændring | Betydning for GUI-dækningen |
+|---|---|
+| PR #118 | Lærerens individuelle elevprofil er implementeret med samlet visning af elevens niveau, målniveau, målstatus, lektier, sessioner, refleksioner, feedback og lærerens godkendte progressionsbeslutninger. Adgang til progression er kontrolleret gennem aktiv lærer-elev-relation. |
+| PR #121 (draft) | Første organisationsadministratorarbejdsplads: organisationsafgrænset, read-only overblik over egne organisationer, aktive medlemmer og aggregerede relationstal. API'et kræver både global `ORGANIZATION_ADMIN`-rolle og aktivt administrator-medlemskab i den enkelte organisation. |
+| PR #121 (draft) | Login-routing sender nu `STUDENT`, `TEACHER`, `ORGANIZATION_ADMIN` og `PIL_ADMIN` til deres respektive indgange. PIL-administratorens indgang er fortsat den afgrænsede mailadministration, ikke et fuldt admin-dashboard. |
+
+**Sikkerhedsgrænse:** Organisationsoversigten henter ikke elevoptagelser, private noter, feedbackindhold, lærerens private noter eller analysepayloads. Organisationsmedlemskab giver ikke automatisk adgang til disse data.
+
+**Resterende organisationsarbejde:** organisationsprofil, invitation og tilbagekaldelse af medlemsinvitationer, søgning/filtrering, auditeret rolleadministration, organisatorisk tilknytning af undervisere/elever samt accepttest af adgangsgrænser. Disse funktioner er ikke implementeret i PR #121.
