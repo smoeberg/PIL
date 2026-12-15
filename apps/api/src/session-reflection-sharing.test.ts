@@ -10,6 +10,7 @@ const teacherId = "11111111-1111-4111-8111-111111111111";
 const otherTeacherId = "33333333-3333-4333-8333-333333333333";
 const currentRelationshipId = "44444444-4444-4444-8444-444444444444";
 const previousRelationshipId = "55555555-5555-4555-8555-555555555555";
+const sessionUuid = "66666666-6666-4666-8666-666666666666";
 
 function session(id: string, reflectionSharedWithRelationshipId: string | null, assignmentRelationshipId = currentRelationshipId) {
   return {
@@ -126,7 +127,7 @@ test("sharing targets the student's current active relationship", async () => {
   });
   const response = await app.inject({
     method: "PATCH",
-    url: "/practice-sessions/one",
+    url: `/practice-sessions/${sessionUuid}`,
     payload: { reflectionShared: true },
   });
   assert.equal(response.statusCode, 200);
@@ -142,7 +143,7 @@ test("a student can revoke sharing without an active teacher relationship", asyn
   });
   const response = await app.inject({
     method: "PATCH",
-    url: "/practice-sessions/one",
+    url: `/practice-sessions/${sessionUuid}`,
     payload: { reflectionShared: false },
   });
   assert.equal(response.statusCode, 200);
@@ -153,7 +154,7 @@ test("a student can revoke sharing without an active teacher relationship", asyn
 test("an empty reflection or missing active relationship cannot be shared", async () => {
   const empty = setup(studentId, { existing: { ...session("one", null), reflection: "  " } });
   const emptyResponse = await empty.app.inject({
-    method: "PATCH", url: "/practice-sessions/one", payload: { reflectionShared: true },
+    method: "PATCH", url: `/practice-sessions/${sessionUuid}`, payload: { reflectionShared: true },
   });
   assert.equal(emptyResponse.statusCode, 409);
   assert.equal(empty.getUpdateCalls(), 0);
@@ -164,7 +165,7 @@ test("an empty reflection or missing active relationship cannot be shared", asyn
     activeRelationships: [],
   });
   const noTeacherResponse = await noTeacher.app.inject({
-    method: "PATCH", url: "/practice-sessions/one", payload: { reflectionShared: true },
+    method: "PATCH", url: `/practice-sessions/${sessionUuid}`, payload: { reflectionShared: true },
   });
   assert.equal(noTeacherResponse.statusCode, 409);
   assert.equal(noTeacher.getUpdateCalls(), 0);
