@@ -1,4 +1,5 @@
 "use client";
+import PortalShell from "../../components/portal-shell";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -354,12 +355,11 @@ export default function StudentPage(){
  },[myAssignments,sessions]);
  const planDone=planSteps.filter(item=>item.checked).length;
  const progressionSummary=useMemo(()=>progression?buildStudentProgressionSummary(progression,myAssignments):null,[progression,myAssignments]);
- return <div className="app-shell">
-  <aside className="sidebar"><Link href="/" className="side-brand">pil<span>.</span></Link><div className="side-label">MIT KLAVER</div><nav className="side-nav">
-   <Link className="active" href="/student"><span className="nav-icon">⌂</span><span className="nav-text">Mit øverum</span></Link>
-   <Link href="#opgaver"><span className="nav-icon">♫</span><span className="nav-text">Mine opgaver</span></Link>
-   <Link href="#progression"><span className="nav-icon">↗</span><span className="nav-text">Min progression</span></Link>
-  </nav><div className="side-bottom">Elevprofil<br/>{me?.user.email??"Ikke logget ind"}</div></aside>
+ return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
+    { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
+    { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
+    { href: "#progression", label: "Min progression", icon: "↗" },
+  ]}>
   <main className="main-area">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
    {pendingInvite&&<section className="panel" style={{marginTop:16}}>
@@ -513,5 +513,5 @@ export default function StudentPage(){
    </section>}
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
   </main>
- </div>;
+ </PortalShell>;
 }
