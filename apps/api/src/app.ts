@@ -97,18 +97,22 @@ export async function buildServer(options: BuildServerOptions = {}) {
     done(null, body);
   });
 
-  app.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
+  // Én fælles autentificeringsvej: Bearer-header eller session-cookie,
+  // efterfulgt af et aktivt-bruger-tjek. Bruges af alle endpoints, også
+  // progressionens, så browserens cookie-login og deaktiverede brugere
+  // behandles ens overalt.
+  const resolveAuthenticatedUser = async (request: FastifyRequest): Promise<{ sub: string } | null> => {
     try {
       await request.jwtVerify();
     } catch {
       const cookieToken = request.cookies[SESSION_COOKIE];
       if (!cookieToken) {
-        return reply.code(401).send({ error: "Missing or invalid token." });
+        return null;
       }
       try {
         request.user = app.jwt.verify<{ sub: string; displayName?: string | null }>(cookieToken);
       } catch {
-        return reply.code(401).send({ error: "Missing or invalid token." });
+        return null;
       }
     }
     const user = await prisma.user.findUnique({
@@ -116,6 +120,14 @@ export async function buildServer(options: BuildServerOptions = {}) {
       select: { status: true },
     });
     if (!user || user.status !== "ACTIVE") {
+      return null;
+    }
+    return { sub: request.user.sub };
+  };
+
+  app.decorate("authenticate", async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await resolveAuthenticatedUser(request);
+    if (!user) {
       return reply.code(401).send({ error: "Missing or invalid token." });
     }
   });
@@ -153,12 +165,11 @@ export async function buildServer(options: BuildServerOptions = {}) {
 
   registerProgressionRoutes(app, {
     authenticate: async (request, studentId) => {
-      try {
-        await request.jwtVerify();
-      } catch {
+      const user = await resolveAuthenticatedUser(request);
+      if (!user) {
         return null;
       }
-      const userId = request.user.sub;
+      const userId = user.sub;
       if (userId === studentId) {
         return { userId, role: "STUDENT" };
       }

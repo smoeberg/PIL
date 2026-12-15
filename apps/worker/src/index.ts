@@ -21,6 +21,9 @@ const adapter = createMistralAdapter({ apiKey: mistralApiKey, model });
 const bridge = createBridgeClient({ baseUrl: bridgeUrl, apiKey: bridgeApiKey });
 
 console.log(`PIL Muse-worker kører mod ${bridgeUrl} med model ${adapter.model}.`);
+console.log(
+  "Bemærk: Muse-motoren er ikke koblet på endnu – analysejobs markeres FAILED med en forklaring, indtil motoren er valgt (se docs/architecture/muse-integration.md).",
+);
 const controller = new AbortController();
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
@@ -28,5 +31,8 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     controller.abort();
   });
 }
-await runLoop({ bridge, adapter, log: (message) => console.log(message), signal: controller.signal }, intervalMs);
+await runLoop(
+  { bridge, adapter, log: (message) => console.log(message), signal: controller.signal },
+  intervalMs,
+);
 console.log("PIL Muse-worker er stoppet.");

@@ -1,10 +1,9 @@
 export type MistralSuggestion = {
   suggestion: string;
   confidence?: number;
-  observations: SuggestionObservation[];
 };
 
-type SuggestionObservation = {
+export type MuseObservationInput = {
   kind: string;
   confidence?: number;
   payload?: Record<string, unknown>;
@@ -18,9 +17,7 @@ export type MistralAdapter = {
 export type MistralSuggestInput = {
   engineName?: string | null;
   engineVersion?: string | null;
-  format?: string | null;
-  durationSec?: number | null;
-  audioByteSize: number;
+  observations: MuseObservationInput[];
 };
 
 export type MistralAdapterOptions = {
@@ -32,10 +29,10 @@ export type MistralAdapterOptions = {
 
 const SYSTEM_PROMPT = [
   "Du er en erfaren klaverpædagog i en dansk kommunal musikskole.",
-  "Du får metadata om en elevoptagelse, der er sendt til lydanalysen Muse.",
+  "Du får strukturerede musikalske observationer fra lydanalysen Muse. Du skal kun fortolke dem – aldrig opfinde nye musikalske fund.",
   "Svar KUN med gyldig JSON med præcis denne form:",
-  '{"suggestion": "én konkret, opmuntrende øveanvisning på dansk (max 4000 tegn)", "confidence": 0.0-1.0, "observations": [{"kind": "kort label på fx tempo eller rytmik", "confidence": 0.0-1.0, "payload": {"objekt": "med tekniske detaljer"}}]}',
-  "observationer skal være 0-5 stykker. Undgå diagnose af personen; tal kun om spillet.",
+  '{"suggestion": "én konkret, opmuntrende øveanvisning på dansk (max 4000 tegn)", "confidence": 0.0-1.0}',
+  "Undgå diagnose af personen; tal kun om spillet. Hvis observationerne er modstridende eller tynde, skal du angive lav konfidens.",
 ].join(" ");
 
 export function createMistralAdapter(options: MistralAdapterOptions): MistralAdapter {
@@ -44,10 +41,14 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
   const fetchImpl = options.fetchImpl ?? fetch;
 
   async function callMistral(input: MistralSuggestInput, correctiveNote?: string): Promise<unknown> {
+    const observationLines = input.observations.map(
+      (observation) =>
+        `- ${observation.kind} (konfidens: ${observation.confidence ?? "ukendt"}): ${JSON.stringify(observation.payload ?? {})}`,
+    );
     const userLines = [
       correctiveNote ?? "",
-      `Analysen ${input.engineName ?? "muse"} ${input.engineVersion ?? "(ukendt version)"} har modtaget en elevoptagelse.`,
-      `Format: ${input.format ?? "ukendt"}. Varighed: ${input.durationSec ? `${Math.round(input.durationSec)} sekunder` : "ukendt"}. Filstørrelse: ${Math.round(input.audioByteSize / 1024)} kB.`,
+      `Analysen ${input.engineName ?? "muse"} ${input.engineVersion ?? "(ukendt version)"} har produceret ${input.observations.length} musikalsk(e) observation(er):`,
+      ...observationLines,
       "Giv dit strukturerede JSON-svar.",
     ].filter(Boolean);
     const response = await fetchImpl(`${base}/chat/completions`, {
@@ -92,31 +93,15 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
       typeof record.confidence === "number" && record.confidence >= 0 && record.confidence <= 1
         ? record.confidence
         : undefined;
-    const rawObservations = Array.isArray(record.observations) ? record.observations.slice(0, 5) : [];
-    const observations: SuggestionObservation[] = [];
-    for (const item of rawObservations) {
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-      const observation = item as Record<string, unknown>;
-      if (typeof observation.kind !== "string" || observation.kind.length === 0 || observation.kind.length > 80) continue;
-      const payload =
-        observation.payload && typeof observation.payload === "object" && !Array.isArray(observation.payload)
-          ? (observation.payload as Record<string, unknown>)
-          : undefined;
-      observations.push({
-        kind: observation.kind,
-        confidence:
-          typeof observation.confidence === "number" && observation.confidence >= 0 && observation.confidence <= 1
-            ? observation.confidence
-            : undefined,
-        payload,
-      });
-    }
-    return { suggestion: suggestion.trim(), confidence, observations };
+    return { suggestion: suggestion.trim(), confidence };
   }
 
   return {
     model,
     async suggest(input) {
+      if (input.observations.length === 0) {
+        throw new Error("Ingen Muse-observationer at fortolke – et forslag uden musikalsk evidens afvises.");
+      }
       let lastError: unknown = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
