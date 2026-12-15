@@ -3,6 +3,8 @@ from __future__ import annotations
 import unittest
 
 import numpy as np
+from fastapi import HTTPException
+import main
 
 from beat_grid import extract_beat_grid
 from main import PerformanceEvent, encode_events, infer_context
@@ -115,6 +117,27 @@ class PM2SRuntimeTests(unittest.TestCase):
         events[1].eventId = events[0].eventId
         with self.assertRaises(ValueError):
             encode_events(events)
+
+
+class RuntimeAuthenticationTests(unittest.TestCase):
+    def test_inference_authentication_fails_closed_and_compares_keys(self):
+        previous = main.RUNTIME_API_KEY
+        try:
+            main.RUNTIME_API_KEY = ""
+            with self.assertRaises(HTTPException) as missing_config:
+                main.require_runtime_api_key("test-key")
+            self.assertEqual(missing_config.exception.status_code, 503)
+
+            main.RUNTIME_API_KEY = "expected-secret"
+            with self.assertRaises(HTTPException) as missing_header:
+                main.require_runtime_api_key(None)
+            self.assertEqual(missing_header.exception.status_code, 401)
+            with self.assertRaises(HTTPException) as wrong_header:
+                main.require_runtime_api_key("wrong-secret")
+            self.assertEqual(wrong_header.exception.status_code, 401)
+            self.assertIsNone(main.require_runtime_api_key("expected-secret"))
+        finally:
+            main.RUNTIME_API_KEY = previous
 
 
 if __name__ == "__main__":
