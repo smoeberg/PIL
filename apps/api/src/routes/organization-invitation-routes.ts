@@ -1,6 +1,6 @@
 import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { PrismaClient, UserRole } from "@pil/database";
+import type { PrismaClient } from "@pil/database";
 import { SESSION_COOKIE } from "./session-cookie.js";
 
 const INVITABLE_ROLES = ["TEACHER", "STUDENT", "ORGANIZATION_ADMIN"] as const;
@@ -66,7 +66,7 @@ function encryptDeliveryToken(token: string): string {
 }
 
 function safeInvitation(invitation: {
-  id: string; email: string; role: UserRole; status: string; expiresAt: Date;
+  id: string; email: string; role: string; status: string; expiresAt: Date;
   createdAt: Date; acceptedAt: Date | null; outbox?: { status: string; attempts: number; sentAt: Date | null } | null;
 }) {
   return {
