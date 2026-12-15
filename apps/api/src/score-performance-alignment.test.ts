@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { alignScorePerformance } from "./score-performance-alignment.js";
+import { alignScorePerformance, type PerformanceNoteEvent } from "./score-performance-alignment.js";
 import type { NormalizedMeasure, NormalizedNoteEvent } from "./musicxml.js";
 
 const rational = (value: number) => Number.isInteger(value)
@@ -27,7 +27,7 @@ const event = (id: string, onset: number, midi: number): NormalizedNoteEvent => 
 const perf = (id: string, onset: number, midiPitch: number, confidence = 0.98, duration = 1) => ({
   id, onset: rational(onset), duration: rational(duration), midiPitch, confidence,
 });
-const input = (scoreEvents: NormalizedNoteEvent[], performanceEvents: ReturnType<typeof perf>[]) => ({
+const input = (scoreEvents: NormalizedNoteEvent[], performanceEvents: PerformanceNoteEvent[]) => ({
   measures, scoreEvents, performanceEvents, partId: "P1", staffId: "staff-1-1", voiceId: "voice-1-1-1",
 });
 
@@ -57,6 +57,25 @@ test("abstains when transcription confidence is below the configured floor", () 
   assert.equal(result.status, "ABSTAINED");
   assert.equal(result.reason, "LOW_TRANSCRIPTION_CONFIDENCE");
   assert.deepEqual(result.matches, []);
+});
+
+
+test("abstains when Transkun does not provide per-note confidence", () => {
+  for (const confidence of [undefined, null]) {
+    const eventWithoutConfidence = {
+      id: "p1",
+      onset: rational(0),
+      duration: rational(1),
+      midiPitch: 60,
+      ...(confidence === undefined ? {} : { confidence }),
+    };
+    const result = alignScorePerformance(input([event("s1", 0, 60)], [eventWithoutConfidence]));
+    assert.equal(result.status, "ABSTAINED");
+    assert.equal(result.reason, "TRANSCRIPTION_CONFIDENCE_UNAVAILABLE");
+    assert.deepEqual(result.matches, []);
+    assert.deepEqual(result.missedScoreEventIds, []);
+    assert.deepEqual(result.extraPerformanceEventIds, []);
+  }
 });
 
 test("abstains rather than making monophonic claims about overlapping notes", () => {
