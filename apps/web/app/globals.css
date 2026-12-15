@@ -39,3 +39,6 @@
 .analysis-decision-closed{font-size:10px;color:var(--muted);margin:8px 0 0}
 .analysis-review-message{font-size:11px;color:#8b5948;margin:10px 0}
 @media(max-width:580px){.analysis-job-heading{flex-direction:column}.analysis-decision-actions{align-items:stretch}.analysis-decision-actions button{flex:1}}
+
+.analysis-audio-control{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.analysis-audio-control audio{width:min(100%,420px);height:34px}
