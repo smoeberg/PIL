@@ -126,7 +126,7 @@ export function alignScorePerformance(input: AlignmentInput): ScorePerformanceAl
   const performanceSpan = Math.max(1e-9,
     beat(performance[performance.length - 1]!.onset) + beat(performance[performance.length - 1]!.duration));
   const n = score.length, m = performance.length;
-  const gapCost = 1.35;
+  const gapCost = 1.5;
   const costs = Array.from({ length: n + 1 }, () => Array<number>(m + 1).fill(Number.POSITIVE_INFINITY));
   const back = Array.from({ length: n + 1 }, () => Array<"MATCH" | "MISS" | "EXTRA" | null>(m + 1).fill(null));
   costs[0]![0] = 0;
@@ -137,7 +137,7 @@ export function alignScorePerformance(input: AlignmentInput): ScorePerformanceAl
     const onsetDelta = Math.abs(left.onset / scoreSpan - beat(right.onset) / performanceSpan);
     const durationDelta = Math.abs(left.duration / scoreSpan - beat(right.duration) / performanceSpan);
     const pitchCost = left.midiPitch === right.midiPitch ? 0 : 1.5;
-    return pitchCost + onsetDelta * 4 + durationDelta * 1.5;
+    return pitchCost + onsetDelta * 10 + durationDelta * 1.5;
   };
   for (let i = 1; i <= n; i += 1) {
     for (let j = 1; j <= m; j += 1) {
