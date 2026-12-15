@@ -87,7 +87,6 @@ async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
             raise HTTPException(status_code=504, detail="Transkun transcription timed out") from exc
         if result.returncode != 0 or not output_path.is_file():
             # Do not expose paths, environment details, or raw subprocess output to callers.
-            app.logger if hasattr(app, "logger") else None
             raise HTTPException(status_code=502, detail="Transkun transcription failed")
         try:
             midi = pretty_midi.PrettyMIDI(str(output_path))
