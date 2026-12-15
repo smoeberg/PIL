@@ -44,6 +44,8 @@ export default function TeacherStudentProfile(props: Props) {
     setNotesLoading(true);
     setNotesError(null);
     setPrivateNotes([]);
+    setNoteDraft("");
+    setEditingNoteId(null);
     apiFetch<TeacherNote[]>(notesUrl)
       .then((items) => { if (!cancelled) setPrivateNotes(items); })
       .catch(() => { if (!cancelled) setNotesError("Kunne ikke hente dine private undervisningsnoter."); })
