@@ -149,7 +149,7 @@ export function createDatabaseMailer(
         where: { key_locale: { key: input.key, locale: "da-DK" } },
       });
       if (!activeTemplate) return send({ to: input.to, ...input.fallback });
-      let templateContent = activeTemplate;
+      let templateContent: { subject: string; textBody: string; htmlBody: string | null } = activeTemplate;
       if (input.version !== undefined && activeTemplate.version !== input.version) {
         const revision = await prisma.emailTemplateRevision.findUnique({
           where: { templateId_version: { templateId: activeTemplate.id, version: input.version } },
