@@ -97,7 +97,7 @@ Alle ændringer registreres i `AuditEvent` med actor, handling og ressource. Aud
 ## Udrulning
 
 1. Generér en nøgle med `openssl rand -base64 32`; gem resultatet som `SMTP_CREDENTIALS_ENCRYPTION_KEY` i deployment-secret store. Brug samme nøgle til API og invitations-worker. Gem en sikker backup; mister man nøglen, kan SMTP-adgangskoden ikke dekrypteres.
-2. Kør database migration `20261219120000_admin_managed_email`.
+2. Kør database migrationerne `20261219120000_admin_managed_email` og `20261219130000_invitation_email_template_snapshot`.
 3. Sørg for, at mindst én betroet platformkonto har rollen `PIL_ADMIN` via en kontrolleret database-/administrativ bootstrap-procedure.
 4. Deploy API og invitations-worker med samme secret.
 5. Konfigurer SMTP i Administration → E-mail, verificér forbindelsen, og send testmail.
