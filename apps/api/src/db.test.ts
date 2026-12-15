@@ -2309,6 +2309,7 @@ test("hele forløbet: invitation, øveuge, underviserskifte og godkendt historik
     assert.equal(sent.some((mail) => mail.to === studentEmail && mail.subject.includes("inviteret")), false);
     const outbox = await prisma.invitationEmailOutbox.findUnique({ where: { relationshipId: relationshipAId } });
     assert.equal(outbox?.status, "PENDING");
+    assert.equal(outbox?.templateVersion, 1, "invitation must pin the active template version at enqueue time");
     const studentToken = await login(app, studentEmail);
 
     // 2) Eleven accepterer; progressionen starter på niveau 1.
