@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch, devLogin, requestMagicLink, type Me } from "../../lib/auth";
 
+function destinationForRole(role: Me["user"]["role"]) {
+  if (role === "TEACHER") return "/teacher";
+  if (role === "STUDENT") return "/student";
+  if (role === "ORGANIZATION_ADMIN") return "/organization-admin";
+  return "/admin/mail";
+}
+
 const quickUsers = [
   { label: "Lærer · Maria", email: "maria@example.test" },
   { label: "Elev · Alma", email: "alma@example.test" },
@@ -27,7 +34,7 @@ export default function LoginPage() {
     } else if (params.get("magisk") === "ok") {
       setNotice("Du er logget ind – sender dig videre…");
       apiFetch<Me>("/me")
-        .then((me) => router.push(me.user.role === "TEACHER" ? "/teacher" : "/student"))
+        .then((me) => router.push(destinationForRole(me.user.role)))
         .catch(() => setError("Log ind fejlede. Prøv igen."));
     }
   }, [router]);
