@@ -88,6 +88,18 @@ function secondsToBeat(seconds: number, grid: number[]): number {
   return index + (seconds - grid[index]!) / interval;
 }
 
+function audioExtension(audio: Buffer): string {
+  if (audio.length >= 12 && audio.toString("ascii", 0, 4) === "RIFF" &&
+      audio.toString("ascii", 8, 12) === "WAVE") return ".wav";
+  if (audio.length >= 4 && audio.toString("ascii", 0, 4) === "fLaC") return ".flac";
+  if (audio.length >= 4 && audio.toString("ascii", 0, 4) === "OggS") return ".ogg";
+  if (audio.length >= 4 && audio.toString("hex", 0, 4) === "1a45dfa3") return ".webm";
+  if (audio.length >= 3 && audio.toString("ascii", 0, 3) === "ID3") return ".mp3";
+  if (audio.length >= 2 && audio[0] === 0xff && (audio[1]! & 0xe0) === 0xe0) return ".mp3";
+  if (audio.length >= 8 && audio.toString("ascii", 4, 8) === "ftyp") return ".m4a";
+  throw new Error("Lydformatet kan ikke genkendes sikkert af Muse pipeline.");
+}
+
 function rational(value: number): { numerator: number; denominator: number } {
   const numerator = Math.round(value * 10000);
   return { numerator, denominator: 10000 };
@@ -111,7 +123,7 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
         throw new Error("Muse pipeline input audio skal være mellem 1 byte og 25 MB.");
       }
       const form = new FormData();
-      form.set("audio", new Blob([new Uint8Array(input.audio)]), "performance-audio.wav");
+      form.set("audio", new Blob([new Uint8Array(input.audio)]), `performance-audio${audioExtension(input.audio)}`);
       const transcriptionResponse = await fetchImpl(`${transkunUrl}/v1/transcribe`, {
         method: "POST",
         body: form,
@@ -167,9 +179,8 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
         performanceEvents,
         ...voice,
       });
-      if (alignment.alignment.status !== "ABSTAINED" ||
-          alignment.alignment.reason !== "TRANSCRIPTION_CONFIDENCE_UNAVAILABLE") {
-        throw new Error("Alignment afstod ikke som forventet ved manglende Transkun-confidence.");
+      if (alignment.alignment.status !== "ABSTAINED") {
+        throw new Error("Alignment producerede et resultat trods manglende Transkun-confidence.");
       }
       return [];
     },
