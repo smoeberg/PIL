@@ -97,7 +97,6 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
           status: "ACTIVE",
           OR: [{ teacherId: request.user.sub }, { studentId: request.user.sub }],
         },
-        select: { id: true, teacherId: true, studentId: true },
       });
       const teacherRelationshipIds = activeRelationships
         .filter((item: { id: string; teacherId: string; studentId: string }) => item.teacherId === request.user.sub)
