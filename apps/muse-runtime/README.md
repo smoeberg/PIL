@@ -53,7 +53,8 @@ wrong note.
   must never be promoted into `confidence` or used as a categorical feedback
   threshold. Transkun output alone is not sufficient for student feedback.
 - The CRF evidence is computed with Transkun's optimized forward/backward
-  algorithm and is mapped through the pinned upstream segment-merge path.
+  algorithm, conditioned on each track's actual forced segment start, and mapped
+  through the pinned upstream segment-merge path.
   Synthetic inference smoke verifies execution and serialization, not accuracy
   or calibration. Real-recording validation and calibration remain mandatory
   before the worker may emit musical observations.
