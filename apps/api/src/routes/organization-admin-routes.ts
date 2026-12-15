@@ -70,4 +70,54 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
 
     return { organizations };
   });
+  app.get<{ Querystring: { organizationId: string } }>(
+    "/organization-admin/audit",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        querystring: {
+          type: "object",
+          required: ["organizationId"],
+          additionalProperties: false,
+          properties: { organizationId: { type: "string", format: "uuid" } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const adminMemberships = await requireOrganizationAdmin(request, reply);
+      if (!adminMemberships) return;
+      const membership = adminMemberships.find((item) => item.organizationId === request.query.organizationId);
+      if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
+
+      const relationships = await prisma.teachingRelationship.findMany({
+        where: { organizationId: membership.organizationId },
+        select: { id: true },
+      });
+      const relationshipIds = relationships.map((item) => item.id);
+      if (relationshipIds.length === 0) return { events: [] };
+
+      const events = await prisma.auditEvent.findMany({
+        where: { resource: "TeachingRelationship", resourceId: { in: relationshipIds } },
+        select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
+        orderBy: { occurredAt: "desc" },
+        take: 50,
+      });
+
+      const actorIds = [...new Set(events.map((event) => event.actorId).filter((id): id is string => Boolean(id)))];
+      const actors = await Promise.all(actorIds.map((id) =>
+        prisma.user.findUnique({ where: { id }, select: { displayName: true, email: true } }),
+      ));
+      const actorById = new Map(actorIds.map((id, index) => [id, actors[index]]));
+      return {
+        events: events.map((event) => ({
+          id: event.id,
+          action: event.action,
+          occurredAt: event.occurredAt,
+          resourceId: event.resourceId,
+          actor: event.actorId ? actorById.get(event.actorId) ?? null : null,
+        })),
+      };
+    },
+  );
+
 }
