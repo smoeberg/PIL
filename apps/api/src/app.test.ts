@@ -530,6 +530,46 @@ test("teachers invite students and the relationship lifecycle is enforced", asyn
   });
   assert.equal(acceptAgain.statusCode, 409);
 
+  const declineInvite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: "decline@example.test", studentName: "Afvisende elev" },
+  });
+  assert.equal(declineInvite.statusCode, 201);
+  const declineId = declineInvite.json().id as string;
+  const declineStudentToken = await login(app, "decline@example.test");
+
+  const declineAsTeacher = await app.inject({
+    method: "POST",
+    url: `/relationships/${declineId}/decline`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(declineAsTeacher.statusCode, 403);
+
+  const declineAsOutsider = await app.inject({
+    method: "POST",
+    url: `/relationships/${declineId}/decline`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(declineAsOutsider.statusCode, 403);
+
+  const declined = await app.inject({
+    method: "POST",
+    url: `/relationships/${declineId}/decline`,
+    headers: { authorization: `Bearer ${declineStudentToken}` },
+  });
+  assert.equal(declined.statusCode, 200);
+  assert.equal(declined.json().status, "DECLINED");
+  assert.ok(declined.json().endsAt);
+
+  const declineAgain = await app.inject({
+    method: "POST",
+    url: `/relationships/${declineId}/decline`,
+    headers: { authorization: `Bearer ${declineStudentToken}` },
+  });
+  assert.equal(declineAgain.statusCode, 409);
+
   const revoke = await app.inject({
     method: "POST",
     url: "/relationships",
@@ -575,6 +615,7 @@ test("teachers invite students and the relationship lifecycle is enforced", asyn
   const actions = state.auditEvents.map((event) => event.action);
   assert.ok(actions.includes("relationship.invited"));
   assert.ok(actions.includes("relationship.accepted"));
+  assert.ok(actions.includes("relationship.declined"));
   assert.ok(actions.includes("relationship.revoked"));
   assert.ok(actions.includes("relationship.ended"));
   await app.close();
