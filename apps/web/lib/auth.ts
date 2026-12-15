@@ -393,6 +393,13 @@ export async function updateSessionReflection(sessionId: string, reflection: str
   });
 }
 
+export async function endPracticeSession(sessionId: string, endedAt = new Date().toISOString()): Promise<void> {
+  await apiFetch(`/practice-sessions/${sessionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ endedAt }),
+  });
+}
+
 export async function postNote(content: string, assignmentId?: string): Promise<Note> {
   return apiFetch<Note>("/notes", {
     method: "POST",
