@@ -19,6 +19,7 @@ export type WorkerOptions = {
   adapter: MistralAdapter | null;
   muse?: MuseEngine | null;
   log?: (message: string) => void;
+  signal?: AbortSignal;
 };
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -99,11 +100,13 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
 
 export async function runLoop(options: WorkerOptions, intervalMs: number): Promise<void> {
   for (;;) {
+    if (options.signal?.aborted) return;
     try {
       await runOnce(options);
     } catch (error) {
       options.log?.(error instanceof Error ? error.message : String(error));
     }
+    if (options.signal?.aborted) return;
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
 }
