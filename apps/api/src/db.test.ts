@@ -2293,7 +2293,7 @@ test("hele forløbet: invitation, øveuge, underviserskifte og godkendt historik
     const meA = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherAToken}` } });
     assert.equal(meA.json().user.role, "TEACHER");
 
-    // 1) Invitation med e-mail; eleven oprettes med rollen STUDENT.
+    // 1) Invitation og mailopgave oprettes atomisk; eleven får rollen STUDENT.
     const stamp = Date.now();
     const studentEmail = `loop-elev-${stamp}@test.test`;
     const invite = await app.inject({
@@ -2306,7 +2306,9 @@ test("hele forløbet: invitation, øveuge, underviserskifte og godkendt historik
     const relationshipAId = invite.json().id as string;
     const studentId = invite.json().student.id as string;
     assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: studentId } })).role, "STUDENT");
-    assert.ok(sent.some((mail) => mail.to === studentEmail && mail.subject.includes("inviteret")));
+    assert.equal(sent.some((mail) => mail.to === studentEmail && mail.subject.includes("inviteret")), false);
+    const outbox = await prisma.invitationEmailOutbox.findUnique({ where: { relationshipId: relationshipAId } });
+    assert.equal(outbox?.status, "PENDING");
     const studentToken = await login(app, studentEmail);
 
     // 2) Eleven accepterer; progressionen starter på niveau 1.

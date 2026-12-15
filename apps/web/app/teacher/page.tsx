@@ -127,7 +127,7 @@ export default function TeacherPage() {
       const created=await postRelationshipInvitation({studentEmail:email,studentName:inviteName.trim()||undefined});
       setRelationships(current=>[created,...current]);
       setInviteEmail("");setInviteName("");
-      setInviteNote(created.invitationEmailStatus === "SENT" ? "Mailserveren har accepteret invitationsmailen. Eleven skal stadig acceptere invitationen." : "Invitationen er oprettet, men e-mailen blev ikke sendt. Du kan forsøge igen fra invitationslisten.");
+      setInviteNote(created.invitationEmailStatus === "SENT" ? "Mailserveren har accepteret invitationsmailen. Eleven skal stadig acceptere invitationen." : created.invitationEmailStatus === "QUEUED" ? "Invitationen er oprettet, og e-mailen ligger i afsendelseskøen." : "Invitationen er oprettet, men e-mailen er ikke sendt.");
     }catch{
       setInviteNote("Kunne ikke sende invitationen – eleven har måske allerede en aktiv lærer eller en versende invitation.");
     }
@@ -136,7 +136,7 @@ export default function TeacherPage() {
     try{
       const updated=await resendRelationshipInvitation(id);
       setRelationships(current=>current.map(r=>r.id===id?updated:r));
-      setInviteNote(updated.invitationEmailStatus==="SENT"?"Mailserveren har accepteret invitationsmailen.":"Afsendelsen fejlede stadig. Kontrollér SMTP-konfigurationen og prøv igen.");
+      setInviteNote(updated.invitationEmailStatus==="QUEUED"?"E-mailen er sat i afsendelseskøen igen.":"Mailserveren har accepteret invitationsmailen.");
     }catch{
       setInviteNote("Kunne ikke gensende invitationen.");
     }
@@ -380,8 +380,8 @@ export default function TeacherPage() {
             const studentName=r.student.displayName??r.student.email??"Elev";
             return <div className="activity-item" key={r.id}>
               <div className="activity-mark">{pending?"…":"♪"}</div>
-              <div className="activity-copy"><strong>{pending?`Invitation til ${studentName}`:`${studentName} · aktiv elev`}</strong><small>{pending?(r.invitationEmailStatus==="SENT"?"Mailserveren har accepteret e-mailen · afventer elevens accept.":r.invitationEmailStatus==="FAILED"?"E-mailafsendelsen fejlede. Invitationen er stadig aktiv og kan gensendes.":"E-mailen er endnu ikke sendt."):"Relationen er aktiv."}</small></div>
-              {pending&&r.invitationEmailStatus!=="SENT"&&<button className="text-link" onClick={()=>void resendInvitation(r.id)}>Gensend e-mail</button>}
+              <div className="activity-copy"><strong>{pending?`Invitation til ${studentName}`:`${studentName} · aktiv elev`}</strong><small>{pending?(r.invitationEmailStatus==="SENT"?"Mailserveren har accepteret e-mailen · afventer elevens accept.":r.invitationEmailStatus==="FAILED"?"E-mailafsendelsen fejlede. Invitationen er stadig aktiv og kan gensendes.":r.invitationEmailStatus==="QUEUED"?"E-mailen ligger i afsendelseskøen.":"E-mailen er endnu ikke sendt."):"Relationen er aktiv."}</small></div>
+              {pending&&r.invitationEmailStatus==="FAILED"&&<button className="text-link" onClick={()=>void resendInvitation(r.id)}>Gensend e-mail</button>}
               {confirmEndRelId===r.id?<><button className="text-link" onClick={()=>void finishRelationship(r.id)}>{pending?"Ja, træk tilbage":"Ja, afslut"}</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(r.id)}>{pending?"Træk tilbage":"Afslut"}</button>}
             </div>;
           })}

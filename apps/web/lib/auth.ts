@@ -261,7 +261,7 @@ export type Relationship = {
   status: "PENDING" | "ACTIVE" | "ENDED" | "REVOKED";
   startsAt: string | null;
   endsAt: string | null;
-  invitationEmailStatus: "NOT_SENT" | "SENT" | "FAILED";
+  invitationEmailStatus: "NOT_SENT" | "QUEUED" | "SENT" | "FAILED";
   invitationEmailAttempts: number;
   invitationEmailLastError: string | null;
   invitationEmailSentAt: string | null;

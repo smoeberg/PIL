@@ -148,7 +148,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerMeRoutes(app, { prisma, audioStorage });
   registerAuthRoutes(app, { prisma, mailer });
   registerLevelRoutes(app, { prisma });
-  registerRelationshipRoutes(app, { prisma, mailer });
+  registerRelationshipRoutes(app, { prisma });
   registerPieceRoutes(app, { prisma, sourceStorage });
   registerAssignmentRoutes(app, { prisma });
   registerSessionRoutes(app, { prisma });

@@ -36,6 +36,14 @@ enum RelationshipStatus {
 
 enum InvitationEmailStatus {
   NOT_SENT
+  QUEUED
+  SENT
+  FAILED
+}
+
+enum InvitationOutboxStatus {
+  PENDING
+  PROCESSING
   SENT
   FAILED
 }
@@ -234,9 +242,28 @@ model TeachingRelationship {
   student        User               @relation("Student", fields: [studentId], references: [id])
   organization   Organization?      @relation(fields: [organizationId], references: [id])
   assignments    Assignment[]
+  invitationEmailOutbox InvitationEmailOutbox?
 
   @@index([teacherId, status])
   @@index([studentId, status])
+}
+
+model InvitationEmailOutbox {
+  id             String                @id @default(uuid()) @db.Uuid
+  relationshipId String                @unique @db.Uuid
+  status         InvitationOutboxStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime?
+  leaseUntil     DateTime?
+  lockedBy       String?
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  relationship   TeachingRelationship  @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([status, leaseUntil])
 }
 
 model Piece {
