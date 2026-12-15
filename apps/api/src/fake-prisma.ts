@@ -895,14 +895,18 @@ export function createFakePrisma() {
               return true;
             });
           })
-          .map((session) => ({
-            ...session,
-            progress: stepProgress.filter((item) => item.sessionId === session.id),
-            assignment: {
-              steps: steps.filter((step) => step.assignmentId === session.assignmentId),
-              relationship: link,
-            },
-          }));
+          .map((session) => {
+            const assignment = assignments.find((item) => item.id === session.assignmentId);
+            const link = assignment ? relationships[assignment.relationshipId] : undefined;
+            return {
+              ...session,
+              progress: stepProgress.filter((item) => item.sessionId === session.id),
+              assignment: {
+                steps: steps.filter((step) => step.assignmentId === session.assignmentId),
+                relationship: link,
+              },
+            };
+          });
       },
       findUnique: async ({ where }: { where: { id: string } }) => sessions.find((session) => session.id === where.id) ?? null,
       count: async ({ where }: { where?: { assignmentId?: string } } = {}) =>
