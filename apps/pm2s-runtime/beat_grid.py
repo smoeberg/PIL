@@ -9,16 +9,20 @@ MAX_BPM = 240.0
 BEAT_TOLERANCE_SECONDS = 0.07
 
 
-def _cluster_times(values: np.ndarray, tolerance: float) -> np.ndarray:
-    if values.size == 0:
-        return values.astype(np.float64)
-    clusters: list[list[float]] = [[float(values[0])]]
-    for value in values[1:]:
-        if float(value) - clusters[-1][-1] <= tolerance * 2:
-            clusters[-1].append(float(value))
+def _cluster_candidates(indices: list[int], onsets: np.ndarray, event_ids: list[str]) -> list[dict[str, object]]:
+    clusters: list[list[int]] = []
+    for index in indices:
+        if clusters and onsets[index] - onsets[clusters[-1][-1]] <= BEAT_TOLERANCE_SECONDS * 2:
+            clusters[-1].append(index)
         else:
-            clusters.append([float(value)])
-    return np.asarray([sum(cluster) / len(cluster) for cluster in clusters], dtype=np.float64)
+            clusters.append([index])
+    return [
+        {
+            "timeSeconds": float(np.mean(onsets[cluster])),
+            "sourceEventIds": [event_ids[index] for index in cluster],
+        }
+        for cluster in clusters
+    ]
 
 
 def _beat_complement_dp(beats: np.ndarray, penalty: float = 1.0) -> np.ndarray:
@@ -70,12 +74,13 @@ def extract_beat_grid(
     onsets: np.ndarray,
     beat_scores: np.ndarray,
     downbeat_scores: np.ndarray,
+    event_ids: list[str],
 ) -> dict[str, object]:
     """Apply PM2S-style beat post-processing, returning anchors only (never confidence)."""
     onsets = np.asarray(onsets, dtype=np.float64)
     beat_scores = np.asarray(beat_scores, dtype=np.float64)
     downbeat_scores = np.asarray(downbeat_scores, dtype=np.float64)
-    if onsets.ndim != 1 or len(onsets) < 2 or beat_scores.shape != onsets.shape or downbeat_scores.shape != onsets.shape:
+    if onsets.ndim != 1 or len(onsets) < 2 or beat_scores.shape != onsets.shape or downbeat_scores.shape != onsets.shape or len(event_ids) != len(onsets):
         raise ValueError("Beat-grid inputs must be matching one-dimensional event arrays.")
     if not (np.isfinite(onsets).all() and np.isfinite(beat_scores).all() and np.isfinite(downbeat_scores).all()):
         raise ValueError("Beat-grid inputs must be finite.")
@@ -84,8 +89,8 @@ def extract_beat_grid(
     if np.any((beat_scores < 0) | (beat_scores > 1)) or np.any((downbeat_scores < 0) | (downbeat_scores > 1)):
         raise ValueError("PM2S beat model outputs must be in [0, 1].")
 
-    def candidates(scores: np.ndarray, window_seconds: float) -> np.ndarray:
-        selected: list[float] = []
+    def candidates(scores: np.ndarray, window_seconds: float) -> list[dict[str, object]]:
+        selected: list[int] = []
         left = right = 0
         for index, onset in enumerate(onsets):
             while left < len(onsets) and onsets[left] < onset - window_seconds / 2:
@@ -95,47 +100,63 @@ def extract_beat_grid(
                 right += 1
             local_max = float(np.max(scores[left:right])) if right > left else 0.0
             if scores[index] > local_max * 0.5 and scores[index] > 0:
-                selected.append(float(onset))
-        return _cluster_times(np.asarray(selected, dtype=np.float64), BEAT_TOLERANCE_SECONDS)
+                selected.append(index)
+        return _cluster_candidates(selected, onsets, event_ids)
 
-    beats = candidates(beat_scores, (60.0 / MIN_BPM) * 4)
-    downbeats = candidates(downbeat_scores, (60.0 / MIN_BPM) * 8)
-    if len(downbeats):
-        additions = [value for value in downbeats if len(beats) == 0 or np.min(np.abs(beats - value)) > BEAT_TOLERANCE_SECONDS * 2]
-        if additions:
-            beats = np.sort(np.concatenate([beats, np.asarray(additions, dtype=np.float64)]))
+    beat_candidates = candidates(beat_scores, (60.0 / MIN_BPM) * 4)
+    downbeat_candidates = candidates(downbeat_scores, (60.0 / MIN_BPM) * 8)
+    merged_candidates = list(beat_candidates)
+    for candidate in downbeat_candidates:
+        time_seconds = float(candidate["timeSeconds"])
+        existing = [float(item["timeSeconds"]) for item in merged_candidates]
+        if not existing or min(abs(value - time_seconds) for value in existing) > BEAT_TOLERANCE_SECONDS * 2:
+            merged_candidates.append(candidate)
+    merged_candidates.sort(key=lambda item: float(item["timeSeconds"]))
+    beats = np.asarray([float(item["timeSeconds"]) for item in merged_candidates], dtype=np.float64)
+    downbeats = [float(item["timeSeconds"]) for item in downbeat_candidates]
 
-    if len(beats) < 2:
+    def abstained(reason: str) -> dict[str, object]:
         return {
             "status": "ABSTAINED",
-            "reason": "INSUFFICIENT_BEAT_ANCHORS",
+            "reason": reason,
             "beatTimesSeconds": [],
-            "downbeatTimesSeconds": [float(value) for value in downbeats],
+            "beatAnchors": [],
+            "downbeatTimesSeconds": downbeats,
+            "downbeatAnchors": downbeat_candidates,
         }
+
+    if len(beats) < 2:
+        return abstained("INSUFFICIENT_BEAT_ANCHORS")
 
     completed = _beat_complement_dp(beats)
     if len(completed) < 2 or not np.isfinite(completed).all() or np.any(np.diff(completed) <= 0):
-        return {
-            "status": "ABSTAINED",
-            "reason": "INVALID_BEAT_SEQUENCE",
-            "beatTimesSeconds": [],
-            "downbeatTimesSeconds": [float(value) for value in downbeats],
-        }
+        return abstained("INVALID_BEAT_SEQUENCE")
 
     intervals = np.diff(completed)
     minimum_interval = 60.0 / MAX_BPM
     maximum_interval = 60.0 / MIN_BPM
     if np.any(intervals < minimum_interval - 1e-9) or np.any(intervals > maximum_interval + 1e-9):
-        return {
-            "status": "ABSTAINED",
-            "reason": "BEAT_INTERVAL_OUT_OF_SUPPORTED_TEMPO_RANGE",
-            "beatTimesSeconds": [],
-            "downbeatTimesSeconds": [float(value) for value in downbeats],
-        }
+        return abstained("BEAT_INTERVAL_OUT_OF_SUPPORTED_TEMPO_RANGE")
+
+    anchors: list[dict[str, object]] = []
+    for value in completed:
+        sources = [
+            event_id
+            for candidate in merged_candidates
+            if abs(float(candidate["timeSeconds"]) - float(value)) <= BEAT_TOLERANCE_SECONDS * 2
+            for event_id in candidate["sourceEventIds"]
+        ]
+        anchors.append({
+            "timeSeconds": float(value),
+            "kind": "DETECTED" if sources else "INTERPOLATED",
+            "sourceEventIds": sorted(set(sources)),
+        })
 
     return {
         "status": "AVAILABLE",
         "reason": None,
         "beatTimesSeconds": [float(value) for value in completed],
-        "downbeatTimesSeconds": [float(value) for value in downbeats],
+        "beatAnchors": anchors,
+        "downbeatTimesSeconds": downbeats,
+        "downbeatAnchors": downbeat_candidates,
     }
