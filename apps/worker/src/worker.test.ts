@@ -237,7 +237,7 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
   assert.equal(job.status, "COMPLETED");
   assert.equal(state.claimCount.get(job.id), 1);
   assert.deepEqual(receivedSnapshot, state.scoreSnapshot);
-  assert.equal(receivedSnapshot?.studentScoreLayerRevision, 3);
+  assert.equal(receivedSnapshot?.studentLayerRevision, 3);
   assert.equal(receivedSnapshot?.baseScoreEvents[0] && (receivedSnapshot.baseScoreEvents[0] as { effectivePitch: string }).effectivePitch, "C4");
   assert.equal(state.observations.get(job.id)?.length, 1);
   assert.equal(state.observations.get(job.id)?.[0].kind, "rytme");
