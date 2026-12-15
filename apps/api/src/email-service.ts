@@ -74,7 +74,7 @@ export function renderEmailTemplate(
   variables: Record<string, string>,
   html = false,
 ): string {
-  return source.replace(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g, (_match, key: string) => {
+  const rendered = source.replace(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g, (_match, key: string) => {
     if (!Object.prototype.hasOwnProperty.call(variables, key)) {
       throw new Error(`Ukendt mailskabelonvariabel: ${key}`);
     }
@@ -83,6 +83,10 @@ export function renderEmailTemplate(
   }).replace(/{{[^}]*}}/g, () => {
     throw new Error("Mailskabelonen indeholder en ugyldig eller ukendt variabel.");
   });
+  if (rendered.includes("{{") || rendered.includes("}}")) {
+    throw new Error("Mailskabelonen indeholder en uafsluttet variabel.");
+  }
+  return rendered;
 }
 
 export type TemplateMail = {
