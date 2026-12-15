@@ -36,6 +36,7 @@ enum RelationshipStatus {
 
 enum InvitationEmailStatus {
   NOT_SENT
+  QUEUED
   SENT
   FAILED
 }
