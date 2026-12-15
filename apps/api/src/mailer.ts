@@ -9,6 +9,7 @@ export type Mailer = {
     to: string;
     key: "magic_link" | "invitation";
     variables: Record<string, string>;
+    version?: number;
     fallback: { subject: string; text: string };
   }): Promise<boolean>;
 };
