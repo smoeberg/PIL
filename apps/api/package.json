@@ -22,7 +22,8 @@
     "@types/nodemailer": "^8.0.2",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
-    "nodemailer": "^10.6.7"
+    "nodemailer": "^10.6.7",
+    "@pil/music-analysis": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
