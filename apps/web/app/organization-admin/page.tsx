@@ -145,11 +145,11 @@ export default function OrganizationAdminPage() {
             <div className="activity-list">
               {(auditByOrganization[organization.id] ?? []).map((event) => (
                 <div className="activity-item" key={event.id}>
-                  <div className="activity-content">
-                    <div className="activity-title">{auditActionLabels[event.action] ?? "Administrativ hændelse"}</div>
-                    <div className="activity-meta">
+                  <div className="activity-copy">
+                    <strong>{auditActionLabels[event.action] ?? "Administrativ hændelse"}</strong>
+                    <small>
                       {event.actor?.displayName ?? event.actor?.email ?? "Ukendt aktør"} · {new Date(event.occurredAt).toLocaleString("da-DK")}
-                    </div>
+                    </small>
                   </div>
                 </div>
               ))}
