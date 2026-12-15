@@ -12,6 +12,29 @@ type ProfileRow = {
   updatedAt: Date;
 };
 type InvitationOutboxRow = { id: string; relationshipId: string; status: string; templateVersion: number | null; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
+type OrganizationInvitationRow = {
+  id: string; organizationId: string; inviterId: string; email: string; role: string; tokenHash: string;
+  status: string; expiresAt: Date; acceptedAt: Date | null; createdAt: Date; updatedAt: Date;
+};
+type OrganizationInvitationOutboxRow = {
+  id: string; invitationId: string; tokenCiphertext: string; status: string; attempts: number;
+  nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null;
+  sentAt: Date | null; createdAt: Date; updatedAt: Date;
+};
+type OrganizationInvitationWhere = {
+  id?: string; organizationId?: string; email?: string; status?: string; tokenHash?: string;
+  expiresAt?: { gt: Date };
+};
+type OrganizationInvitationOutboxWhere = {
+  id?: string; status?: string; lockedBy?: string;
+  leaseUntil?: { lt: Date }; nextAttemptAt?: { lte: Date };
+  OR?: [
+    { status: string; nextAttemptAt: { lte: Date } },
+    { status: string; nextAttemptAt: { lte: Date } },
+    { status: string; leaseUntil: { lt: Date } },
+  ];
+};
+
 type RelationshipRow = {
   id: string;
   status: string;
@@ -385,12 +408,14 @@ export function createFakePrisma() {
     },
 
     organizationInvitation: {
-      create: async ({ data }: { data: any }) => {
-        const row = { id: crypto.randomUUID(), status: "PENDING", acceptedAt: null, createdAt: new Date(), updatedAt: new Date(), ...data };
+      create: async ({ data }: { data: Omit<OrganizationInvitationRow, "id" | "status" | "acceptedAt" | "createdAt" | "updatedAt"> }) => {
+        const row: OrganizationInvitationRow = {
+          id: crypto.randomUUID(), status: "PENDING", acceptedAt: null, createdAt: new Date(), updatedAt: new Date(), ...data,
+        };
         organizationInvitations.push(row);
         return { ...row };
       },
-      findFirst: async ({ where }: { where: any }) => {
+      findFirst: async ({ where }: { where: OrganizationInvitationWhere }) => {
         const row = organizationInvitations.find((item) =>
           (!where.id || item.id === where.id) &&
           (!where.organizationId || item.organizationId === where.organizationId) &&
@@ -399,7 +424,7 @@ export function createFakePrisma() {
           (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt));
         return row ? { ...row } : null;
       },
-      findUnique: async ({ where, include }: { where: { id?: string; tokenHash?: string }; include?: any }) => {
+      findUnique: async ({ where, include }: { where: { id?: string; tokenHash?: string }; include?: { organization?: unknown; inviter?: unknown } }) => {
         const row = organizationInvitations.find((item) =>
           (where.id !== undefined && item.id === where.id) ||
           (where.tokenHash !== undefined && item.tokenHash === where.tokenHash));
@@ -408,19 +433,19 @@ export function createFakePrisma() {
         const inviter = users[row.inviterId] ?? null;
         return { ...row, ...(include?.organization ? { organization } : {}), ...(include?.inviter ? { inviter } : {}) };
       },
-      count: async ({ where }: { where: any }) => organizationInvitations.filter((item) =>
+      count: async ({ where }: { where: OrganizationInvitationWhere }) => organizationInvitations.filter((item) =>
         item.organizationId === where.organizationId &&
         (!where.status || item.status === where.status) &&
         (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt)).length,
-      findMany: async ({ where, include, orderBy }: { where: any; include?: any; orderBy?: any }) => {
+      findMany: async ({ where, include, orderBy }: { where: OrganizationInvitationWhere; include?: { outbox?: unknown }; orderBy?: unknown }) => {
         const rows = organizationInvitations.filter((item) => item.organizationId === where.organizationId);
-        if (orderBy) rows.sort((a,b) => b.createdAt.getTime()-a.createdAt.getTime());
+        if (orderBy) rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         return rows.map((row) => ({
           ...row,
           ...(include?.outbox ? { outbox: organizationInvitationEmailOutbox.find((item) => item.invitationId === row.id) ?? null } : {}),
         }));
       },
-      updateMany: async ({ where, data }: { where: any; data: any }) => {
+      updateMany: async ({ where, data }: { where: OrganizationInvitationWhere; data: Partial<OrganizationInvitationRow> }) => {
         const row = organizationInvitations.find((item) =>
           item.id === where.id &&
           (!where.status || item.status === where.status) &&
@@ -432,19 +457,22 @@ export function createFakePrisma() {
     },
 
     organizationInvitationEmailOutbox: {
-      create: async ({ data }: { data: any }) => {
-        const row = { id: crypto.randomUUID(), status: "PENDING", attempts: 0, leaseUntil: null, lockedBy: null, lastError: null, sentAt: null, createdAt: new Date(), updatedAt: new Date(), ...data };
+      create: async ({ data }: { data: Pick<OrganizationInvitationOutboxRow, "invitationId" | "tokenCiphertext"> & Partial<Pick<OrganizationInvitationOutboxRow, "status" | "nextAttemptAt">> }) => {
+        const row: OrganizationInvitationOutboxRow = {
+          id: crypto.randomUUID(), status: "PENDING", attempts: 0, nextAttemptAt: new Date(), leaseUntil: null,
+          lockedBy: null, lastError: null, sentAt: null, createdAt: new Date(), updatedAt: new Date(), ...data,
+        };
         organizationInvitationEmailOutbox.push(row);
         return { ...row };
       },
-      findFirst: async ({ where, orderBy }: { where: any; orderBy?: any }) => {
+      findFirst: async ({ where }: { where: { OR: NonNullable<OrganizationInvitationOutboxWhere["OR"]> } }) => {
         const row = organizationInvitationEmailOutbox.find((item) =>
-          (item.status === "PENDING" && item.nextAttemptAt <= where.OR[0].nextAttemptAt.lte) ||
-          (item.status === "FAILED" && item.nextAttemptAt && item.nextAttemptAt <= where.OR[1].nextAttemptAt.lte) ||
-          (item.status === "PROCESSING" && item.leaseUntil && item.leaseUntil < where.OR[2].leaseUntil.lt));
+          (item.status === "PENDING" && item.nextAttemptAt !== null && item.nextAttemptAt <= where.OR[0].nextAttemptAt.lte) ||
+          (item.status === "FAILED" && item.nextAttemptAt !== null && item.nextAttemptAt <= where.OR[1].nextAttemptAt.lte) ||
+          (item.status === "PROCESSING" && item.leaseUntil !== null && item.leaseUntil < where.OR[2].leaseUntil.lt));
         return row ? { ...row } : null;
       },
-      findUnique: async ({ where, include }: { where: { id: string }; include?: any }) => {
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { invitation?: unknown } }) => {
         const row = organizationInvitationEmailOutbox.find((item) => item.id === where.id);
         if (!row) return null;
         const invitation = organizationInvitations.find((item) => item.id === row.invitationId);
@@ -453,15 +481,16 @@ export function createFakePrisma() {
         const inviter = users[invitation.inviterId] ?? null;
         return { ...row, ...(include?.invitation ? { invitation: { ...invitation, organization, inviter } } : {}) };
       },
-      updateMany: async ({ where, data }: { where: any; data: any }) => {
+      updateMany: async ({ where, data }: { where: OrganizationInvitationOutboxWhere; data: Partial<OrganizationInvitationOutboxRow> & { attempts?: number | { increment: number } } }) => {
         const row = organizationInvitationEmailOutbox.find((item) =>
-          item.id === where.id && item.status === where.status &&
-          (!where.leaseUntil?.lt || (item.leaseUntil && item.leaseUntil < where.leaseUntil.lt)) &&
-          (!where.nextAttemptAt?.lte || (item.nextAttemptAt && item.nextAttemptAt <= where.nextAttemptAt.lte)) &&
+          item.id === where.id && (!where.status || item.status === where.status) &&
+          (!where.leaseUntil?.lt || (item.leaseUntil !== null && item.leaseUntil < where.leaseUntil.lt)) &&
+          (!where.nextAttemptAt?.lte || (item.nextAttemptAt !== null && item.nextAttemptAt <= where.nextAttemptAt.lte)) &&
           (!where.lockedBy || item.lockedBy === where.lockedBy));
         if (!row) return { count: 0 };
-        if (data.attempts?.increment) data.attempts = row.attempts + data.attempts.increment;
-        Object.assign(row, data, { updatedAt: new Date() });
+        const updates = { ...data };
+        if (typeof updates.attempts === "object") updates.attempts = row.attempts + updates.attempts.increment;
+        Object.assign(row, updates, { updatedAt: new Date() });
         return { count: 1 };
       },
     },
