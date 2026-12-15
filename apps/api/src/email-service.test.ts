@@ -23,3 +23,7 @@ test("HTML template variables are escaped and text variables remain literal", ()
 test("template rendering rejects unknown placeholders", () => {
   assert.throws(() => renderEmailTemplate("Hej {{missing}}", {}), /Ukendt mailskabelonvariabel/);
 });
+
+test("template rendering rejects unclosed placeholders", () => {
+  assert.throws(() => renderEmailTemplate("Hej {{link", { link: "https://pil.example" }), /uafsluttet variabel/);
+});
