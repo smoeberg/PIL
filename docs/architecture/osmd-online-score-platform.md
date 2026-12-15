@@ -556,7 +556,7 @@ Ankre er knyttet til en bestemt `pieceVersionId` og identificerer musikalsk plac
 - `position`: part + measure + staff + voice + rationel onset-position i takten.
 - `event`: samme kontekst samt et stabilt `eventId` fra den normaliserede score-event-model.
 
-Rationelle værdier gemmes som reducerede heltal `{ numerator, denominator }`; onset må være nul, varighed skal være positiv. Den nuværende MusicXML-parser producerer endnu ikke stabile note-event-id'er. Derfor er eventbaserede rettelser en kontrakt, som først kan bruges sikkert, når event-parseren leverer og validerer disse id'er. Position-ankre må ikke foregive at identificere én bestemt node, når flere events kan ligge samme sted.
+Rationelle værdier gemmes som reducerede heltal `{ numerator, denominator }`; onset må være nul, varighed skal være positiv. MusicXML-parserens normaliserede note- og pauseevents gemmes i `MusicStructure.events`. Event-id'er er deterministiske inden for den præcise immutable `PieceVersion` og må aldrig genbruges på tværs af nodeversioner. API'et slår hvert event-anker op og kontrollerer både event-id og part-, takt-, staff- og voice-kontekst. Ældre MusicStructure-rækker får en tom eventliste ved migration; eventbaserede rettelser afvises derfor sikkert, indtil nodegrundlaget er genimporteret til en ny nodeversion. Position-ankre må ikke foregive at identificere én bestemt node, når flere events kan ligge samme sted.
 
 ### Understøttede korrektionsoperationer
 
@@ -582,6 +582,6 @@ Accept opretter en ny elevrevision og registrerer proposal-id som provenance; de
 
 ### Valideringsgrænser
 
-Den fælles TypeScript-kontrakt validerer form, typer, størrelser, unikke entry-id'er, rationelle værdier og operationernes ankerkrav. Den kan ikke alene afgøre om et event-id findes i den faktiske nodeversion eller om en bruger må ændre et lag. Det skal håndhæves af det kommende API-lag mod den konkrete MusicStructure/event-model, assignment, rolle og aktuelle revision.
+Den fælles TypeScript-kontrakt validerer form, typer, størrelser, unikke entry-id'er, rationelle værdier og operationernes ankerkrav. API-laget kontrollerer derudover event-id'er mod `MusicStructure.events` for både lagrevisioner, lærerforslag og lærerforslag ved accept. Det kontrollerer samtidig assignment, rolle, baseversion og aktuel revision.
 
 V1 er bevidst et begrænset operationelt sæt – ikke et komplet MusicXML-editorformat. Udvidelser skal versionsstyres og må ikke ændre betydningen af eksisterende v1-payloads.

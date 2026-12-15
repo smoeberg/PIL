@@ -8,6 +8,9 @@ import {
   parseScoreLayerProposalChanges,
 } from "@pil/database";
 import { idParams, uuid } from "./shared.js";
+import type { ScoreLayerContent, ScoreLayerProposalChanges } from "@pil/database";
+import type { NormalizedNoteEvent } from "../musicxml.js";
+
 
 const layerParams = {
   type: "object",
@@ -59,6 +62,24 @@ const decisionSchema = {
 } as const;
 
 type LayerKind = "TEACHER" | "STUDENT";
+
+
+function assertEventAnchors(
+  value: ScoreLayerContent | ScoreLayerProposalChanges,
+  events: NormalizedNoteEvent[],
+): void {
+  const entries = "entries" in value ? value.entries : value.changes;
+  const eventsById = new Map(events.map((event) => [event.id, event]));
+  for (const [index, entry] of entries.entries()) {
+    const anchor = entry.type === "annotation" ? entry.anchor : entry.target;
+    if (anchor.type !== "event") continue;
+    const event = eventsById.get(anchor.eventId);
+    if (!event || event.partId !== anchor.partId || event.measureId !== anchor.measureId ||
+      event.staffId !== anchor.staffId || event.voiceId !== anchor.voiceId) {
+      throw new Error(`Score event anchor at entry ${index} does not match an event in the immutable base score.`);
+    }
+  }
+}
 
 function parseContent(value: unknown, basePieceVersionId: string) {
   const content = parseScoreLayerContent(value);
@@ -130,6 +151,8 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       let content;
       try {
         content = parseContent(request.body.content, assignment.pieceVersionId);
+        const structure = await prisma.musicStructure.findUnique({ where: { pieceVersionId: assignment.pieceVersionId } });
+        assertEventAnchors(content, (structure?.events ?? []) as unknown as NormalizedNoteEvent[]);
       } catch (error) {
         return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid score-layer content." });
       }
@@ -190,6 +213,8 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       try {
         proposal = parseScoreLayerProposalChanges(request.body.proposal);
         assertScoreLayerProposalBase(proposal, assignment.pieceVersionId);
+        const structure = await prisma.musicStructure.findUnique({ where: { pieceVersionId: assignment.pieceVersionId } });
+        assertEventAnchors(proposal, (structure?.events ?? []) as unknown as NormalizedNoteEvent[]);
       } catch (error) {
         return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid proposal." });
       }
@@ -250,7 +275,10 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       try {
         proposalChanges = parseScoreLayerProposalChanges(proposal.changes);
         assertScoreLayerProposalBase(proposalChanges, assignment.pieceVersionId);
+        const structure = await prisma.musicStructure.findUnique({ where: { pieceVersionId: assignment.pieceVersionId } });
+        assertEventAnchors(proposalChanges, (structure?.events ?? []) as unknown as NormalizedNoteEvent[]);
         currentContent = parseContent(targetRevision.content, assignment.pieceVersionId);
+        assertEventAnchors(currentContent, (structure?.events ?? []) as unknown as NormalizedNoteEvent[]);
       } catch (error) {
         return reply.code(409).send({ error: error instanceof Error ? error.message : "Proposal can no longer be applied." });
       }
