@@ -325,6 +325,17 @@ export default function StudentPage(){
       </div>
      </div>}
      <div className="goal-list" style={{marginTop:18}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
+      <div className="student-history">
+       <div className="panel-head"><div><h3 className="panel-title">Din udvikling</h3><p className="panel-hint">Tidligere beslutninger, som din lærer har registreret.</p></div></div>
+       {progressionSummary&&progressionSummary.history.length>0?<ol className="student-history-list">{progressionSummary.history.map(event=><li className="student-history-item" key={event.id}>
+        <span className="student-history-dot" aria-hidden="true"/>
+        <div><strong>{event.decision==="ADVANCE_LEVEL"&&event.toLevel?"Du rykkede til niveau "+event.toLevel.number+" – "+event.toLevel.title:event.goal?.title??"Progressionsmål opdateret"}</strong>
+         {event.decision!=="ADVANCE_LEVEL"&&<span>{event.goal?.area.title??"Læringsmål"} · {event.approvedStatus?statusLabels[event.approvedStatus]:"Lærerbeslutning"}</span>}
+         {event.decision==="ADVANCE_LEVEL"&&event.fromLevel&&<span>Fra niveau {event.fromLevel.number} · {event.fromLevel.title}</span>}
+         <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleDateString("da-DK",{day:"numeric",month:"long",year:"numeric"})}</time>
+        </div>
+       </li>)}</ol>:<p className="task-desc">Der er endnu ikke registreret tidligere progressionsbeslutninger.</p>}
+      </div>
     </section>}
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
