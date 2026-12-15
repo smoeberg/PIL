@@ -7,6 +7,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum ScoreLayerKind {
+  TEACHER
+  STUDENT
+}
+
+enum ScoreProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  SUPERSEDED
+  EXPIRED
+}
+
 enum UserRole {
   TEACHER
   STUDENT
@@ -132,6 +145,10 @@ model User {
   piecesCreated         Piece[]                   @relation("PieceCreator")
   historyGrantsGiven    AccessGrant[]             @relation("GrantStudent")
   historyGrantsReceived AccessGrant[]             @relation("GrantTeacher")
+  scoreLayersCreated    ScoreLayer[]          @relation("ScoreLayerCreator")
+  scoreRevisionsCreated ScoreLayerRevision[]  @relation("ScoreLayerRevisionCreator")
+  scoreProposalsCreated ScoreLayerProposal[]  @relation("ScoreLayerProposalCreator")
+  scoreProposalsDecided ScoreLayerProposal[]  @relation("ScoreLayerProposalDecider")
   loginTokens           LoginToken[]
 }
 
@@ -237,6 +254,7 @@ model PieceVersion {
   sourceAssets   SourceAsset[]
   musicStructure MusicStructure?
   audioAssets    AudioAsset[]
+  scoreLayers    ScoreLayer[]
 
   @@unique([pieceId, version])
 }
@@ -261,6 +279,7 @@ model Assignment {
   notes          StudentNote[]
   audioAssets    AudioAsset[]
   feedback       Feedback[]
+  scoreLayers    ScoreLayer[]
 
   @@index([levelGoalId])
 }
@@ -677,4 +696,67 @@ model LoginToken {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+
+// Tre adskilte scorelag: PieceVersion er det uforanderlige nodegrundlag;
+// TEACHER og STUDENT er separate, assignment-specifikke overlays.
+model ScoreLayer {
+  id                 String          @id @default(uuid()) @db.Uuid
+  assignmentId       String          @db.Uuid
+  kind               ScoreLayerKind
+  basePieceVersionId String          @db.Uuid
+  currentRevision    Int             @default(1)
+  createdById        String          @db.Uuid
+  createdAt          DateTime        @default(now())
+  assignment         Assignment      @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  basePieceVersion   PieceVersion    @relation(fields: [basePieceVersionId], references: [id], onDelete: Restrict)
+  createdBy          User            @relation("ScoreLayerCreator", fields: [createdById], references: [id])
+  revisions          ScoreLayerRevision[]
+  proposals          ScoreLayerProposal[]
+
+  @@unique([assignmentId, kind])
+  @@index([basePieceVersionId])
+}
+
+model ScoreLayerRevision {
+  id                 String              @id @default(uuid()) @db.Uuid
+  layerId            String              @db.Uuid
+  revision           Int
+  content            Json
+  createdById        String              @db.Uuid
+  parentRevisionId   String?             @db.Uuid
+  createdAt          DateTime            @default(now())
+  layer              ScoreLayer          @relation(fields: [layerId], references: [id], onDelete: Cascade)
+  createdBy          User                @relation("ScoreLayerRevisionCreator", fields: [createdById], references: [id])
+  parentRevision     ScoreLayerRevision? @relation("ScoreRevisionHistory", fields: [parentRevisionId], references: [id], onDelete: Restrict)
+  childRevisions     ScoreLayerRevision[] @relation("ScoreRevisionHistory")
+  targetProposals    ScoreLayerProposal[] @relation("ProposalTargetRevision")
+  acceptedProposal   ScoreLayerProposal?  @relation("ProposalAcceptedRevision")
+
+  @@unique([layerId, revision])
+  @@index([layerId, createdAt])
+  @@index([parentRevisionId])
+}
+
+model ScoreLayerProposal {
+  id                  String              @id @default(uuid()) @db.Uuid
+  layerId             String              @db.Uuid
+  targetRevisionId    String              @db.Uuid
+  changes             Json
+  reason              String?
+  status              ScoreProposalStatus @default(PENDING)
+  createdById         String              @db.Uuid
+  decidedById         String?             @db.Uuid
+  decidedAt           DateTime?
+  acceptedRevisionId  String?             @unique @db.Uuid
+  createdAt           DateTime            @default(now())
+  layer               ScoreLayer          @relation(fields: [layerId], references: [id], onDelete: Cascade)
+  targetRevision      ScoreLayerRevision  @relation("ProposalTargetRevision", fields: [targetRevisionId], references: [id], onDelete: Restrict)
+  createdBy           User                @relation("ScoreLayerProposalCreator", fields: [createdById], references: [id])
+  decidedBy           User?               @relation("ScoreLayerProposalDecider", fields: [decidedById], references: [id])
+  acceptedRevision    ScoreLayerRevision? @relation("ProposalAcceptedRevision", fields: [acceptedRevisionId], references: [id], onDelete: Restrict)
+
+  @@index([layerId, status, createdAt])
+  @@index([targetRevisionId])
 }
