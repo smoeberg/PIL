@@ -4,7 +4,7 @@
 import nodemailer from "nodemailer";
 
 export type Mailer = {
-  sendMail(input: { to: string; subject: string; text: string }): Promise<void>;
+  sendMail(input: { to: string; subject: string; text: string }): Promise<boolean>;
 };
 
 export function createMailerFromEnv(log: { info(msg: string): void; warn(msg: string): void }): Mailer {
@@ -13,6 +13,7 @@ export function createMailerFromEnv(log: { info(msg: string): void; warn(msg: st
     return {
       async sendMail(input) {
         log.warn(`SMTP er ikke konfigureret – e-mail til ${input.to} blev IKKE sendt: ${input.subject}`);
+        return false;
       },
     };
   }
@@ -33,7 +34,8 @@ export function createMailerFromEnv(log: { info(msg: string): void; warn(msg: st
   return {
     async sendMail(input) {
       await transporter.sendMail({ from, to: input.to, subject: input.subject, text: input.text });
-      log.info(`E-mail sendt til ${input.to}: ${input.subject}`);
+      log.info(`Mailserveren accepterede e-mail til ${input.to}: ${input.subject}`);
+      return true;
     },
   };
 }

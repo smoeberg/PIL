@@ -103,12 +103,84 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
       });
       const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
       const { subject, text } = invitationEmail(teacher?.displayName ?? "Din kommende underviser", `${webOrigin}/login`);
+      let emailStatus: "SENT" | "FAILED" = "FAILED";
+      let emailLastError: string | null = "Afsendelse kunne ikke gennemføres.";
+      let emailSentAt: Date | null = null;
       try {
-        await mailer.sendMail({ to: email, subject, text });
+        const accepted = await mailer.sendMail({ to: email, subject, text });
+        if (accepted) {
+          emailStatus = "SENT";
+          emailLastError = null;
+          emailSentAt = new Date();
+        }
       } catch (error) {
         app.log.error(error, "Kunne ikke sende invitationsmail.");
       }
-      return reply.code(201).send(relationship);
+      const updatedRelationship = await prisma.teachingRelationship.update({
+        where: { id: relationship.id },
+        data: {
+          invitationEmailStatus: emailStatus,
+          invitationEmailAttempts: 1,
+          invitationEmailLastError: emailLastError,
+          invitationEmailSentAt: emailSentAt,
+        },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      return reply.code(201).send(updatedRelationship);
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    "/relationships/:id/resend-invitation",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const link = await prisma.teachingRelationship.findUnique({
+        where: { id: request.params.id },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      if (!link) return reply.code(404).send({ error: "Teaching relationship not found." });
+      if (link.teacherId !== request.user.sub) return reply.code(403).send({ error: "Only the inviting teacher can resend this invitation." });
+      if (link.status !== "PENDING") return reply.code(409).send({ error: "Only pending invitations can be resent." });
+      if (link.invitationEmailStatus === "SENT") return reply.code(409).send({ error: "The invitation email has already been accepted by the mail server." });
+      if (!link.student.email) return reply.code(409).send({ error: "The invited student has no email address." });
+
+      const teacher = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { displayName: true },
+      });
+      const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+      const { subject, text } = invitationEmail(teacher?.displayName ?? "Din kommende underviser", `${webOrigin}/login`);
+      let status: "SENT" | "FAILED" = "FAILED";
+      let lastError: string | null = "Afsendelse kunne ikke gennemføres.";
+      let sentAt: Date | null = null;
+      try {
+        if (await mailer.sendMail({ to: link.student.email, subject, text })) {
+          status = "SENT";
+          lastError = null;
+          sentAt = new Date();
+        }
+      } catch (error) {
+        app.log.error(error, "Kunne ikke gensende invitationsmail.");
+      }
+      return prisma.teachingRelationship.update({
+        where: { id: link.id },
+        data: {
+          invitationEmailStatus: status,
+          invitationEmailAttempts: { increment: 1 },
+          invitationEmailLastError: lastError,
+          invitationEmailSentAt: sentAt,
+        },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
     },
   );
 

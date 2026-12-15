@@ -19,6 +19,10 @@ type RelationshipRow = {
   organizationId: string | null;
   startsAt: Date | null;
   endsAt: Date | null;
+  invitationEmailStatus: string;
+  invitationEmailAttempts: number;
+  invitationEmailLastError: string | null;
+  invitationEmailSentAt: Date | null;
 };
 type PieceRow = { id: string; title: string; composer: string | null; createdById: string | null; createdAt: Date; versions: { id: string; pieceId: string; version: number; sourceKind: string }[] };
 type AssignmentRow = {
@@ -298,6 +302,10 @@ export function createFakePrisma() {
           status: data.status ?? "PENDING",
           startsAt: null,
           endsAt: null,
+          invitationEmailStatus: "NOT_SENT",
+          invitationEmailAttempts: 0,
+          invitationEmailLastError: null,
+          invitationEmailSentAt: null,
         };
         if (row.status === "ACTIVE") assertSingleActiveTeacher(row.studentId, row.id);
         relationships[row.id] = row;
@@ -307,13 +315,17 @@ export function createFakePrisma() {
           student: users[row.studentId] ?? null,
         };
       },
-      update: async ({ where, data }: { where: { id: string }; data: { status?: string; startsAt?: Date; endsAt?: Date } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { status?: string; startsAt?: Date; endsAt?: Date; invitationEmailStatus?: string; invitationEmailAttempts?: number | { increment: number }; invitationEmailLastError?: string | null; invitationEmailSentAt?: Date | null } }) => {
         const row = relationships[where.id];
         if (!row) throw new Error("Record not found");
         if (data.status !== undefined) row.status = data.status;
         if (row.status === "ACTIVE") assertSingleActiveTeacher(row.studentId, row.id);
         if (data.startsAt !== undefined) row.startsAt = data.startsAt;
         if (data.endsAt !== undefined) row.endsAt = data.endsAt;
+        if (data.invitationEmailStatus !== undefined) row.invitationEmailStatus = data.invitationEmailStatus;
+        if (data.invitationEmailAttempts !== undefined) row.invitationEmailAttempts = typeof data.invitationEmailAttempts === "object" ? row.invitationEmailAttempts + data.invitationEmailAttempts.increment : data.invitationEmailAttempts;
+        if (data.invitationEmailLastError !== undefined) row.invitationEmailLastError = data.invitationEmailLastError;
+        if (data.invitationEmailSentAt !== undefined) row.invitationEmailSentAt = data.invitationEmailSentAt;
         return {
           ...row,
           teacher: users[row.teacherId] ?? null,

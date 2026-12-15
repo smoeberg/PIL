@@ -34,6 +34,12 @@ enum RelationshipStatus {
   REVOKED
 }
 
+enum InvitationEmailStatus {
+  NOT_SENT
+  SENT
+  FAILED
+}
+
 enum ProgressStatus {
   NOT_STARTED
   IN_PROGRESS
@@ -219,6 +225,10 @@ model TeachingRelationship {
   status         RelationshipStatus @default(PENDING)
   startsAt       DateTime?
   endsAt         DateTime?
+  invitationEmailStatus InvitationEmailStatus @default(NOT_SENT)
+  invitationEmailAttempts Int @default(0)
+  invitationEmailLastError String?
+  invitationEmailSentAt DateTime?
   createdAt      DateTime           @default(now())
   teacher        User               @relation("Teacher", fields: [teacherId], references: [id])
   student        User               @relation("Student", fields: [studentId], references: [id])
