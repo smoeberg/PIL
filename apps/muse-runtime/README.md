@@ -13,7 +13,7 @@ docker compose up -d muse-runtime
 curl http://127.0.0.1:8001/healthz
 ```
 
-Submit a supported audio file (WAV, MP3, FLAC, M4A, or OGG):
+Submit a supported audio file (WAV, MP3, FLAC, M4A, OGG, or WebM):
 
 ```bash
 curl -F "audio=@performance.wav" http://127.0.0.1:8001/v1/transcribe
