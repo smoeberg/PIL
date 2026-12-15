@@ -6,6 +6,15 @@ on:
 jobs:
   compose-and-app-images:
     runs-on: ubuntu-latest
+    env:
+      # Non-production values used only to validate Compose interpolation in CI.
+      POSTGRES_PASSWORD: ci-only-postgres-password
+      JWT_SECRET: ci-only-jwt-secret-not-for-deployment
+      MUSE_BRIDGE_API_KEY: ci-only-muse-bridge-key
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      WEB_ORIGIN: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
     steps:
       - uses: actions/checkout@v4
       - name: Validate Docker Compose configuration
