@@ -1,0 +1,39 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TRANSKUN_DEVICE=cpu
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git ffmpeg libsndfile1 build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/transkun
+ARG TRANSKUN_COMMIT=c5cb8370e17b4a1650b5971ba87ee4b0d208e5b6
+RUN git init . \
+    && git remote add origin https://github.com/Yujia-Yan/Transkun.git \
+    && git fetch --depth 1 origin ${TRANSKUN_COMMIT} \
+    && git checkout --detach FETCH_HEAD \
+    && python -c "from pathlib import Path; p=Path('setup.py'); s=p.read_text(); old='install_requires=['+chr(10)+'        requirements'+chr(10)+'    ],'; new='install_requires=requirements,'; assert old in s; p.write_text(s.replace(old,new))" \
+    && python -c "from pathlib import Path; p=Path('transkun/transcribe.py'); s=p.read_text(); old='AudioSegment.from_mp3(path)'; new='AudioSegment.from_file(path)'; assert old in s; p.write_text(s.replace(old,new))"
+
+RUN pip install --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.5.1 torchaudio==2.5.1 \
+    && pip install \
+    numpy==1.26.4 scipy==1.14.1 ncls==0.0.68 pretty_midi==0.2.10 \
+    mir_eval==0.8.2 pydub==0.25.1 seaborn==0.13.2 matplotlib==3.9.4 \
+    tensorboard==2.18.0 tqdm==4.67.1 torch_optimizer==0.3.0 \
+    sox==1.5.0 soxr==0.5.0.post1 moduleconf==0.1.4 setuptools==75.6.0 \
+    && pip install --no-deps . \
+    && python -c "import torch; from pathlib import Path; assert Path('transkun/pretrained/2.0.pt').is_file(); print('Transkun checkpoint present; torch', torch.__version__)"
+
+WORKDIR /app
+COPY apps/muse-runtime/requirements.txt ./requirements.txt
+RUN pip install -r requirements.txt
+COPY apps/muse-runtime/main.py apps/muse-runtime/test_runtime.py ./
+RUN python -m unittest -v test_runtime && rm test_runtime.py
+EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=5 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
