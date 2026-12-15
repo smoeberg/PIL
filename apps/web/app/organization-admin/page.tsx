@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../lib/auth";
 import OrganizationInvitations from "./organization-invitations";
@@ -57,6 +58,7 @@ export default function OrganizationAdminPage() {
   const router = useRouter();
   const [organizations, setOrganizations] = useState<OrganizationOverview[]>([]);
   const [loading, setLoading] = useState(true);
+  const [primaryPortal, setPrimaryPortal] = useState<"/teacher" | "/student" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [auditByOrganization, setAuditByOrganization] = useState<Record<string, OrganizationAuditEvent[]>>({});
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
@@ -68,6 +70,9 @@ export default function OrganizationAdminPage() {
     async function load() {
       try {
         const me = await apiFetch<Me>("/me");
+        if (me.user.role === "TEACHER" || me.user.role === "STUDENT") {
+          setPrimaryPortal(me.user.role === "TEACHER" ? "/teacher" : "/student");
+        }
         const hasOrganizationAdminMembership = me.memberships.some(
           (membership) => membership.active && membership.role === "ORGANIZATION_ADMIN",
         );
@@ -143,7 +148,11 @@ export default function OrganizationAdminPage() {
           <h1>Organisationsoversigt</h1>
           <p className="page-sub">Medlemmer, roller og overblik over undervisningsrelationer.</p>
         </div>
-        <a className="text-link" href="/">Tilbage til PIL</a>
+        {primaryPortal ? (
+          <Link className="text-link" href={primaryPortal}>
+            Til {primaryPortal === "/teacher" ? "lærerportalen" : "elevportalen"}
+          </Link>
+        ) : <a className="text-link" href="/">Tilbage til PIL</a>}
       </header>
 
       {error && <p role="alert" className="task-desc">{error}</p>}
