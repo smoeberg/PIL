@@ -47,8 +47,8 @@ ALTER TABLE "EmailTemplateRevision"
 INSERT INTO "EmailTemplate" ("id", "key", "locale", "subject", "textBody", "version", "updatedAt")
 VALUES
   (gen_random_uuid(), 'magic_link', 'da-DK', 'Dit log ind-link til Pil',
-   'Hej\n\nKlik på linket for at logge ind i Pil. Linket kan kun bruges én gang og udløber efter 15 minutter:\n\n{{link}}\n\nHvis du ikke har bedt om linket, kan du ignorere denne e-mail.\n',
+   E'Hej\n\nKlik på linket for at logge ind i Pil. Linket kan kun bruges én gang og udløber efter 15 minutter:\n\n{{link}}\n\nHvis du ikke har bedt om linket, kan du ignorere denne e-mail.\n',
    1, CURRENT_TIMESTAMP),
   (gen_random_uuid(), 'invitation', 'da-DK', 'Du er inviteret som elev i Pil',
-   'Hej\n\n{{teacherName}} har inviteret dig som elev i Pil. Log ind med denne e-mailadresse for at acceptere invitationen:\n\n{{loginUrl}}\n',
+   E'Hej\n\n{{teacherName}} har inviteret dig som elev i Pil. Log ind med denne e-mailadresse for at acceptere invitationen:\n\n{{loginUrl}}\n',
    1, CURRENT_TIMESTAMP);
