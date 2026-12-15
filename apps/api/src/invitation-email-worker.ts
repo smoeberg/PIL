@@ -100,6 +100,7 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
       to: job.relationship.student.email,
       key: "invitation",
       variables: { teacherName, loginUrl },
+      version: job.templateVersion ?? undefined,
       fallback,
     });
     if (!accepted) throw new Error("SMTP er ikke konfigureret eller accepterede ikke meddelelsen.");
