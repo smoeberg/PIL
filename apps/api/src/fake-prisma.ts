@@ -1432,6 +1432,13 @@ export function createFakePrisma() {
         scoreLayerRevisions.push(row);
         return { ...row };
       },
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { layer?: boolean } }) => {
+        const revision = scoreLayerRevisions.find((item) => item.id === where.id);
+        if (!revision) return null;
+        const layer = scoreLayers.find((item) => item.id === revision.layerId);
+        if (!layer) return null;
+        return { ...revision, ...(include?.layer ? { layer: { ...layer } } : {}) };
+      },
     },
 
     scoreLayerProposal: {
