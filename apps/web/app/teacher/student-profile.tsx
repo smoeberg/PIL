@@ -1,6 +1,7 @@
 "use client";
 
 import { getTeacherStudentProfileData } from "./student-profile-data";
+import { buildTeacherStudentHistory } from "./teacher-student-history";
 import type { Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
 
 type Props = {
@@ -16,16 +17,15 @@ type Props = {
 const statusLabel = (status: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED") =>
   status === "ACHIEVED" ? "Godkendt" : status === "IN_PROGRESS" ? "I gang" : "Ikke påbegyndt";
 
-function duration(startedAt: string, endedAt: string | null) {
-  if (!endedAt) return "I gang";
-  const minutes = Math.max(0, Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60000));
-  return minutes < 1 ? "Under 1 min." : `${minutes} min.`;
-}
-
 export default function TeacherStudentProfile(props: Props) {
   const { student, progression, onClose } = props;
   const data = getTeacherStudentProfileData({ ...props, studentId: student.id });
-  const assignmentTitles = new Map(data.assignments.map((item) => [item.id, item.title]));
+  const history = buildTeacherStudentHistory({
+    sessions: data.sessions,
+    progressionEvents: progression?.history ?? [],
+    feedback: data.feedback,
+    assignmentTitles: new Map(data.assignments.map((item) => [item.id, item.title])),
+  });
   const name = student.displayName ?? "Elev";
 
   return (
@@ -70,22 +70,29 @@ export default function TeacherStudentProfile(props: Props) {
         : <p className="task-desc">Der er endnu ingen godkendte læringsmål.</p>}
 
       <div className="panel-head" style={{ marginTop: 20 }}>
-        <div><h3 className="panel-title">Udviklingshistorik</h3><p className="panel-hint">Registrerede lærerbeslutninger – ikke AI-forslag.</p></div>
+        <div>
+          <h3 className="panel-title">Samlet undervisningshistorik</h3>
+          <p className="panel-hint">Øvesessioner, elevens delte refleksioner, feedback og godkendte progressionsbeslutninger – sorteret efter dato.</p>
+        </div>
+        <span className="mini-tag">{history.length} hændelser</span>
       </div>
-      {progression?.history.length
-        ? <div className="activity-list">{progression.history.map((event) => {
-            const description = event.decision === "ADVANCE_LEVEL"
-              ? `Niveau ændret fra ${event.fromLevel?.number ?? "–"} til ${event.toLevel?.number ?? "–"}`
-              : `${event.goal?.title ?? "Læringsmål"} · ${statusLabel(event.approvedStatus ?? "NOT_STARTED")}`;
-            return <div className="activity-item" key={event.id}>
-              <div className="activity-mark">✓</div>
-              <div className="activity-copy"><strong>{description}</strong><small>{event.goal?.area.title ? `${event.goal.area.title} · ` : ""}{new Date(event.createdAt).toLocaleDateString("da-DK")}</small></div>
-            </div>;
-          })}</div>
-        : <p className="task-desc">Ingen tidligere lærerbeslutninger registreret.</p>}
+      {history.length
+        ? <div className="activity-list">{history.slice(0, 40).map((event) =>
+            <div className="activity-item" key={event.id}>
+              <div className="activity-mark" aria-hidden="true">
+                {event.kind === "practice" ? "♪" : event.kind === "progression" ? "✓" : event.title.startsWith("AI-") ? "AI" : "✎"}
+              </div>
+              <div className="activity-copy">
+                <strong>{event.title}</strong>
+                <small>{new Date(event.occurredAt).toLocaleString("da-DK")} · {event.description}</small>
+                {event.status && <small><span className="mini-tag">{event.status}</span></small>}
+              </div>
+            </div>)}</div>
+        : <p className="task-desc">Der er endnu ingen registrerede hændelser for eleven.</p>}
+      {history.length > 40 && <p className="task-desc">Viser de 40 seneste hændelser.</p>}
 
       <div className="panel-head" style={{ marginTop: 20 }}>
-        <div><h3 className="panel-title">Lektier og øvning</h3><p className="panel-hint">Elevens opgaver og seneste øvesessioner.</p></div>
+        <div><h3 className="panel-title">Lektier</h3><p className="panel-hint">Opgaver knyttet til denne undervisningsrelation.</p></div>
       </div>
       {data.assignments.length
         ? <div className="goal-list">{data.assignments.map((item) =>
@@ -94,32 +101,6 @@ export default function TeacherStudentProfile(props: Props) {
               <span className="mini-tag">{item.steps.length} trin</span>
             </div>)}</div>
         : <p className="task-desc">Ingen lektier knyttet til eleven endnu.</p>}
-      {data.sessions.length
-        ? <div className="activity-list" style={{ marginTop: 10 }}>{data.sessions.slice(0, 10).map((session) =>
-            <div className="activity-item" key={session.id}>
-              <div className="activity-mark">♪</div>
-              <div className="activity-copy">
-                <strong>{assignmentTitles.get(session.assignmentId) ?? "Øvesession"}</strong>
-                <small>{new Date(session.startedAt).toLocaleString("da-DK")} · {duration(session.startedAt, session.endedAt)} · {session.progress.filter((item) => item.completed).length}/{session.assignment.steps.length} trin gennemført</small>
-                {session.reflection && <small>Elevens refleksion: {session.reflection}</small>}
-              </div>
-            </div>)}</div>
-        : <p className="task-desc">Ingen øvesessioner registreret endnu.</p>}
-
-      <div className="panel-head" style={{ marginTop: 20 }}>
-        <div><h3 className="panel-title">Feedback</h3><p className="panel-hint">Feedback knyttet til elevens lektier.</p></div>
-      </div>
-      {data.feedback.length
-        ? <div className="activity-list">{data.feedback.slice(0, 10).map((item: Feedback) =>
-            <div className="activity-item" key={item.id}>
-              <div className="activity-mark">{item.source === "AI_SUGGESTION" ? "AI" : "✎"}</div>
-              <div className="activity-copy">
-                <strong>{item.source === "AI_SUGGESTION" ? "AI-forslag delt af lærer" : "Lærerfeedback"} · {item.assignment?.title ?? "Lektie"}</strong>
-                <small>{new Date(item.createdAt).toLocaleString("da-DK")} · {item.status === "ACKNOWLEDGED" ? "Set af eleven" : item.status === "SHARED" ? "Delt" : "Kladde"}</small>
-                <small>{item.content}</small>
-              </div>
-            </div>)}</div>
-        : <p className="task-desc">Ingen feedback registreret endnu.</p>}
     </section>
   );
 }
