@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import onnxruntime as ort
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 MODEL_FILES = {
     "beat": "pm2s-beat.onnx",
@@ -32,7 +32,8 @@ class PerformanceEvent(BaseModel):
 
 
 class ContextRequest(BaseModel):
-    schema: str
+    model_config = ConfigDict(populate_by_name=True)
+    schema_name: str = Field(alias="schema")
     version: int
     timeUnit: str
     events: list[PerformanceEvent] = Field(min_length=2, max_length=10000)
@@ -79,7 +80,7 @@ def encode_events(events: list[PerformanceEvent]) -> tuple[np.ndarray, list[Perf
             raise ValueError("Performance event duration must be positive")
         if index and event.startSeconds < previous_onset:
             raise ValueError("Performance events are not ordered")
-        onset_shift = min(4.0, max(0.0, event.startSeconds - previous_onset))
+        onset_shift = 0.0 if index == 0 else min(4.0, max(0.0, event.startSeconds - previous_onset))
         onset_bucket = int(round(onset_shift / 0.01))
         features[0, index, event.pitch] = 1.0
         features[0, index, 128 + onset_bucket] = 1.0
@@ -110,9 +111,9 @@ def infer_context(events: list[PerformanceEvent], model_sessions: dict[str, ort.
     downbeat = _vector(beat_out[1], count, "downbeat")
     hand = _vector(hand_out[0], count, "hand")
     key_values = np.asarray(key_out[0], dtype=np.float32)
-    if key_values.shape != (1, 12, count):
+    if key_values.shape != (1, count, 12):
         raise RuntimeError("PM2S key model returned an invalid output contract")
-    key_values = key_values[0].T
+    key_values = key_values[0]
     time_signature = _vector(time_out[0], count, "time-signature")
     if not all(np.isfinite(values).all() for values in (beat, downbeat, hand, key_values, time_signature)):
         raise RuntimeError("PM2S returned non-finite model outputs")
@@ -154,7 +155,7 @@ def healthz() -> dict[str, str]:
 
 @app.post("/v1/context")
 def context(request: ContextRequest) -> dict[str, Any]:
-    if request.schema != "pil.transkun-performance-midi" or request.version != 1:
+    if request.schema_name != "pil.transkun-performance-midi" or request.version != 1:
         raise HTTPException(status_code=400, detail="Unsupported performance MIDI schema")
     if request.timeUnit != "seconds":
         raise HTTPException(status_code=400, detail="Performance event times must be seconds")
