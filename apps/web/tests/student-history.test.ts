@@ -9,6 +9,7 @@ describe("buildStudentHistory", () => {
       {
         id: "session-1",
         assignmentId: "assignment-1",
+        studentId: "student-1",
         startedAt: "2026-12-10T10:00:00.000Z",
         endedAt: "2026-12-10T10:25:00.000Z",
         reflection: "Det gik godt",
@@ -24,7 +25,7 @@ describe("buildStudentHistory", () => {
         progress: [],
         assignment: { steps: [] },
       },
-    ] as PracticeSession[];
+    ] as unknown as PracticeSession[];
     const progressionEvents = [{
       id: "decision-1",
       decision: "ADVANCE_LEVEL",
@@ -33,7 +34,7 @@ describe("buildStudentHistory", () => {
       goal: null,
       fromLevel: { number: 1, title: "Begynder" },
       toLevel: { number: 2, title: "Let øvet" },
-    }] as StudentProgressionEvent[];
+    }] as unknown as StudentProgressionEvent[];
     const feedback = [{
       id: "feedback-1",
       content: "Flot arbejde med rytmen.",
@@ -45,7 +46,7 @@ describe("buildStudentHistory", () => {
       assignment: { id: "assignment-1", title: "Første vals" },
       createdBy: { id: "teacher-1", displayName: "Lærer" },
       audioAsset: null,
-    }] as Feedback[];
+    }] as unknown as Feedback[];
     const notes = [{
       id: "note-1",
       content: "Husk at holde tempoet roligt.",
@@ -53,7 +54,7 @@ describe("buildStudentHistory", () => {
       createdAt: "2026-12-15T10:00:00.000Z",
       updatedAt: "2026-12-15T10:00:00.000Z",
       assignment: { id: "assignment-1", title: "Første vals" },
-    }] as Note[];
+    }] as unknown as Note[];
 
     const events = buildStudentHistory({
       sessions,
@@ -89,7 +90,7 @@ describe("buildStudentHistory", () => {
         createdAt: "not-a-date",
         updatedAt: "not-a-date",
         assignment: null,
-      }] as Note[],
+      }] as unknown as Note[],
       assignments: [],
     });
     expect(events).toEqual([]);
