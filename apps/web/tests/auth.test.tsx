@@ -173,8 +173,23 @@ describe("useRoleGate", () => {
   it("lukker en lærer ind på lærerportalen", async () => {
     stubFetch(async () =>
       jsonResponse(200, {
-        user: { id: "u1", displayName: "Maria", email: "maria@example.test" },
-        teacherOf: [{ relationshipId: "r1", student: { id: "u2", displayName: "Alma" } }],
+        user: { id: "u1", displayName: "Maria", email: "maria@example.test", role: "TEACHER" },
+        teacherOf: [],
+        studentOf: [],
+      }),
+    );
+
+    render(<Gate allowed="teacher" />);
+
+    await waitFor(() => expect(screen.getByText("Klar: Maria")).toBeTruthy());
+    expect(routerMock.replace).not.toHaveBeenCalled();
+  });
+
+  it("lukker en ny underviser uden elever ind på lærerportalen", async () => {
+    stubFetch(async () =>
+      jsonResponse(200, {
+        user: { id: "u1", displayName: "Maria", email: "maria@example.test", role: "TEACHER" },
+        teacherOf: [],
         studentOf: [],
       }),
     );
@@ -188,7 +203,7 @@ describe("useRoleGate", () => {
   it("viser en elev videre til elevportalen fra lærerportalen", async () => {
     stubFetch(async () =>
       jsonResponse(200, {
-        user: { id: "u2", displayName: "Alma", email: "alma@example.test" },
+        user: { id: "u2", displayName: "Alma", email: "alma@example.test", role: "STUDENT" },
         teacherOf: [],
         studentOf: [{ relationshipId: "r1", teacher: { id: "u1", displayName: "Maria" } }],
       }),

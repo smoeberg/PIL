@@ -9,6 +9,7 @@ export type SessionUser = {
   id: string;
   displayName: string | null;
   email: string | null;
+  role: "TEACHER" | "STUDENT";
 };
 
 export type Me = {
@@ -456,7 +457,9 @@ export function useRoleGate(allowed: "teacher" | "student") {
     apiFetch<Me>("/me")
       .then((data) => {
         if (cancelled) return;
-        const isTeacher = data.teacherOf.length > 0;
+        // Rollen adskilles fra undervisningsrelationen: en underviser er
+        // underviser, også uden aktuelle elever (ADR 0007).
+        const isTeacher = data.user.role === "TEACHER";
         const permitted = allowed === "teacher" ? isTeacher : !isTeacher;
         if (!permitted) {
           router.replace(allowed === "teacher" ? "/student" : "/teacher");

@@ -17,8 +17,10 @@
     "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.3.0",
     "@pil/database": "workspace:*",
+    "@types/nodemailer": "^8.0.2",
     "dotenv": "^16.4.7",
-    "fastify": "^5.2.1"
+    "fastify": "^5.2.1",
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

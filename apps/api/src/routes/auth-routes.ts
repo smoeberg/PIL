@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import { issueSessionCookie, SESSION_COOKIE } from "./session-cookie.js";
+import { magicLinkEmail, type Mailer } from "../mailer.js";
 
 type DevLoginBody = {
   email: string;
@@ -36,8 +37,8 @@ const magicLinkVerifySchema = {
 
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 
-export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
-  const { prisma } = deps;
+export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; mailer: Mailer }) {
+  const { prisma, mailer } = deps;
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
 
   app.post(
@@ -87,6 +88,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
         });
         const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
         const link = `${webOrigin}/login/magisk?token=${rawToken}`;
+        const { subject, text } = magicLinkEmail(link);
+        try {
+          await mailer.sendMail({ to: email, subject, text });
+        } catch (error) {
+          app.log.error(error, "Kunne ikke sende log ind-mail.");
+        }
         if (process.env.NODE_ENV !== "production") {
           // Kun uden for produktion: linket giver adgang til kontoen og må
           // aldrig ende i serverlogge, som flere kan læse.

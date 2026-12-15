@@ -2,7 +2,7 @@ import { Prisma, pianoLevelCatalog, type PrismaClient } from "@pil/database";
 
 type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
 type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
-type UserRow = { id: string; displayName: string | null; email: string | null; status?: string };
+type UserRow = { id: string; displayName: string | null; email: string | null; status?: string; role?: string };
 type ProfileRow = {
   id: string;
   studentId: string;
@@ -252,11 +252,13 @@ export function createFakePrisma() {
     },
 
     user: {
-      findFirst: async ({ where }: { where: { email: string; status?: string } }) =>
-        Object.values(users).find((user) => user.email === where.email && (user.status ?? "ACTIVE") === "ACTIVE") ?? null,
+      findFirst: async ({ where }: { where: { email: string; status?: string } }) => {
+        const row = Object.values(users).find((user) => user.email === where.email && (user.status ?? "ACTIVE") === "ACTIVE");
+        return row ? { ...row, status: row.status ?? "ACTIVE", role: row.role ?? "STUDENT" } : null;
+      },
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = users[where.id];
-        return row ? { ...row, status: row.status ?? "ACTIVE" } : null;
+        return row ? { ...row, status: row.status ?? "ACTIVE", role: row.role ?? "STUDENT" } : null;
       },
       update: async ({ where, data }: { where: { id: string }; data: { status?: string; displayName?: string | null; email?: string | null } }) => {
         const row = users[where.id];
@@ -266,15 +268,16 @@ export function createFakePrisma() {
         if (data.email !== undefined) row.email = data.email;
         return { ...row, status: row.status ?? "ACTIVE" };
       },
-      create: async ({ data }: { data: { displayName?: string | null; email: string } }) => {
+      create: async ({ data }: { data: { displayName?: string | null; email: string; role?: string } }) => {
         const row: UserRow = {
           id: crypto.randomUUID(),
           displayName: data.displayName ?? data.email.split("@")[0],
           email: data.email,
           status: "ACTIVE",
+          role: data.role ?? "STUDENT",
         };
         users[row.id] = row;
-        return { ...row };
+        return { ...row, status: row.status, role: row.role };
       },
     },
 
