@@ -2,7 +2,6 @@ import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import {
   SCORE_LAYER_CONTENT_SCHEMA,
-  SCORE_LAYER_PROPOSAL_SCHEMA,
   assertScoreLayerContentBase,
   assertScoreLayerProposalBase,
   parseScoreLayerContent,
