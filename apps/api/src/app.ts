@@ -143,7 +143,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerAudioRoutes(app, { prisma, audioStorage, audioRetentionDays });
   registerAccessGrantRoutes(app, { prisma });
 
-  registerMuseBridgeRoutes(app, { prisma, apiKey: museBridgeApiKey });
+  registerMuseBridgeRoutes(app, { prisma, apiKey: museBridgeApiKey, audioStorage });
 
   registerProgressionRoutes(app, {
     authenticate: async (request, studentId) => {

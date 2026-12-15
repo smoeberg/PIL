@@ -1,13 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Prisma, type PrismaClient } from "@pil/database";
+import type { SourceStorage } from "./source-storage.js";
 
 export type MuseBridgeOptions = {
   prisma: PrismaClient;
   apiKey: string | undefined;
+  audioStorage: SourceStorage;
 };
 
 export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBridgeOptions) {
-  const { prisma, apiKey } = options;
+  const { prisma, apiKey, audioStorage } = options;
 
   const jobIdParams = {
     type: "object",
@@ -50,25 +52,99 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     },
   );
 
+  app.post<{ Params: { id: string } }>(
+    "/bridge/analysis-jobs/:id/claim",
+    { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
+    async (request, reply) => {
+      const claimed = await prisma.audioAnalysisJob.updateMany({
+        where: { id: request.params.id, status: "PENDING" },
+        data: { status: "RUNNING" },
+      });
+      if (claimed.count === 0) {
+        return reply.code(409).send({ error: "Analysis job is not claimable." });
+      }
+      const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: null,
+          action: "analysis_job.claimed",
+          resource: "AudioAnalysisJob",
+          resourceId: request.params.id,
+        },
+      });
+      return {
+        id: job?.id ?? request.params.id,
+        audioAssetId: job?.audioAssetId,
+        engineName: job?.engineName,
+        engineVersion: job?.engineVersion,
+        status: job?.status,
+        updatedAt: job?.updatedAt,
+      };
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    "/bridge/analysis-jobs/:id/audio",
+    { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
+    async (request, reply) => {
+      const job = await prisma.audioAnalysisJob.findUnique({
+        where: { id: request.params.id },
+        include: { audioAsset: true },
+      });
+      if (!job) {
+        return reply.code(404).send({ error: "Analysis job not found." });
+      }
+      if (!job.audioAsset?.storageKey) {
+        return reply.code(404).send({ error: "No file has been uploaded for this audio asset." });
+      }
+      if (job.audioAsset.retentionUntil && job.audioAsset.retentionUntil.getTime() < Date.now()) {
+        return reply.code(410).send({ error: "The audio file is past its retention period." });
+      }
+      let bytes: Buffer;
+      try {
+        bytes = await audioStorage.get(job.audioAsset.storageKey);
+      } catch {
+        return reply.code(404).send({ error: "The audio file is no longer available." });
+      }
+      await prisma.auditEvent.create({
+        data: {
+          actorId: null,
+          action: "audio_asset.worker_downloaded",
+          resource: "AudioAsset",
+          resourceId: job.audioAsset.id,
+        },
+      });
+      return reply
+        .header(
+          "content-type",
+          job.audioAsset.format.startsWith("audio/") ? job.audioAsset.format : "application/octet-stream",
+        )
+        .header("cache-control", "private, no-store")
+        .send(bytes);
+    },
+  );
+
   app.patch<{ Params: { id: string } }>(
     "/bridge/analysis-jobs/:id/status",
     { preHandler: [requireBridgeKey], schema: { ...updateJobStatusSchema, params: jobIdParams } },
     async (request, reply) => {
-      const body = request.body as { status: "RUNNING" | "COMPLETED" | "FAILED"; error?: string };
+      const body = request.body as { status: "COMPLETED" | "FAILED"; error?: string };
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
       }
-      const terminal = job.status === "COMPLETED" || job.status === "FAILED";
-      if (terminal) {
+      if (job.status === "COMPLETED" || job.status === "FAILED") {
         return reply.code(409).send({ error: "Analysis job is already finished." });
       }
-      if (body.status === "RUNNING" && job.status === "RUNNING") {
-        return reply.code(409).send({ error: "Analysis job is already running." });
+      if (job.status !== "RUNNING") {
+        return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before it can finish." });
+      }
+      if (body.status === "FAILED" && !body.error) {
+        return reply.code(400).send({ error: "A failed analysis job requires an error description." });
       }
       const updated = await prisma.audioAnalysisJob.update({
         where: { id: job.id },
-        data: { status: body.status, error: body.error },
+        data: { status: body.status, error: body.status === "FAILED" ? body.error : null },
       });
       await prisma.auditEvent.create({
         data: {
@@ -195,8 +271,8 @@ const updateJobStatusSchema = {
     required: ["status"],
     additionalProperties: false,
     properties: {
-      status: { enum: ["RUNNING", "COMPLETED", "FAILED"] },
-      error: { type: "string", maxLength: 1000 },
+      status: { enum: ["COMPLETED", "FAILED"] },
+      error: { type: "string", minLength: 1, maxLength: 1000 },
     },
   },
 } as const;

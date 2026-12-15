@@ -854,13 +854,13 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(queue.statusCode, 200);
   assert.ok(queue.json().some((item: { id: string }) => item.id === jobId));
 
-  const running = await app.inject({
-    method: "PATCH",
-    url: `/bridge/analysis-jobs/${jobId}/status`,
+  const claim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
     headers: bridgeHeaders,
-    payload: { status: "RUNNING" },
   });
-  assert.equal(running.statusCode, 200);
+  assert.equal(claim.statusCode, 200);
+  assert.equal(claim.json().status, "RUNNING");
 
   const observations = await app.inject({
     method: "POST",

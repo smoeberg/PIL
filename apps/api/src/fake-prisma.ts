@@ -994,6 +994,23 @@ export function createFakePrisma() {
         job.updatedAt = new Date();
         return { ...job };
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; status?: string };
+        data: { status?: string; error?: string | null };
+      }) => {
+        const matches = analysisJobs.filter(
+          (item) => item.id === where.id && (!where.status || item.status === where.status),
+        );
+        for (const job of matches) {
+          if (data.status !== undefined) job.status = data.status;
+          if (data.error !== undefined) job.error = data.error;
+          job.updatedAt = new Date();
+        }
+        return { count: matches.length };
+      },
     },
 
     analysisObservation: {
