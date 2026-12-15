@@ -153,53 +153,64 @@ export function registerPieceRoutes(
       }
 
       const bytes = request.body as Buffer;
-      const isZip = bytes.length > 3 && bytes[0] === 0x50 && bytes[1] === 0x4b;
-      let structure;
-      let stored;
-      let sourceKind: "MXL" | "MUSICXML";
-      let sourceRef: string | null = null;
       try {
-        if (isZip) {
-          const imported = await importMxl(bytes, "score.mxl", sourceStorage);
-          structure = imported.structure;
-          stored = { key: imported.storageKey, checksum: imported.checksum };
-          sourceKind = "MXL";
-          sourceRef = imported.rootfilePath;
-        } else {
-          const xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-          structure = parseMusicXml(xml);
-          stored = await sourceStorage.put(bytes);
-          sourceKind = "MUSICXML";
+        const result = await prisma.$transaction(async (tx) => {
+          // Serialize score uploads with assignment creation on the same base version.
+          const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "PieceVersion" WHERE "id" = ${version.id}::uuid FOR UPDATE`;
+          if (!locked.length) return { conflict: false, missing: true as const };
+          if (await tx.assignment.count({ where: { pieceVersionId: version.id } })) {
+            return { conflict: true as const };
+          }
+
+          const isZip = bytes.length > 3 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+          let structure;
+          let stored;
+          let sourceKind: "MXL" | "MUSICXML";
+          let sourceRef: string | null = null;
+          if (isZip) {
+            const imported = await importMxl(bytes, "score.mxl", sourceStorage);
+            structure = imported.structure;
+            stored = { key: imported.storageKey, checksum: imported.checksum };
+            sourceKind = "MXL";
+            sourceRef = imported.rootfilePath;
+          } else {
+            const xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            structure = parseMusicXml(xml);
+            stored = await sourceStorage.put(bytes);
+            sourceKind = "MUSICXML";
+          }
+
+          await tx.sourceAsset.create({
+            data: {
+              pieceVersionId: version.id,
+              kind: sourceKind,
+              storageKey: stored.key,
+              checksum: stored.checksum,
+            },
+          });
+          const existing = await tx.musicStructure.findUnique({ where: { pieceVersionId: version.id } });
+          await tx.musicStructure.upsert({
+            where: { pieceVersionId: version.id },
+            update: { version: (existing?.version ?? 1) + 1, measures: structure.measures as Prisma.InputJsonValue },
+            create: { pieceVersionId: version.id, measures: structure.measures as Prisma.InputJsonValue },
+          });
+          await tx.pieceVersion.update({
+            where: { id: version.id },
+            data: { sourceKind, sourceRef, checksum: stored.checksum },
+          });
+          return { conflict: false as const, sourceKind, parts: structure.parts.length, measures: structure.measures.length };
+        });
+        if ("missing" in result) return reply.code(404).send({ error: "Piece version not found." });
+        if (result.conflict) {
+          return reply.code(409).send({ error: "Nodegrundlaget er låst, fordi det allerede bruges af en opgave. Opret en ny nodeversion for at ændre noderne." });
         }
+        reply.code(201);
+        return { sourceKind: result.sourceKind, parts: result.parts, measures: result.measures };
       } catch (error) {
         return reply.code(400).send({
           error: error instanceof Error ? error.message : "Kunne ikke læse noderne.",
         });
       }
-
-      await prisma.$transaction(async (tx) => {
-        await tx.sourceAsset.create({
-          data: {
-            pieceVersionId: version.id,
-            kind: sourceKind,
-            storageKey: stored.key,
-            checksum: stored.checksum,
-          },
-        });
-        const existing = await tx.musicStructure.findUnique({ where: { pieceVersionId: version.id } });
-        await tx.musicStructure.upsert({
-          where: { pieceVersionId: version.id },
-          update: { version: (existing?.version ?? 1) + 1, measures: structure.measures as Prisma.InputJsonValue },
-          create: { pieceVersionId: version.id, measures: structure.measures as Prisma.InputJsonValue },
-        });
-        await tx.pieceVersion.update({
-          where: { id: version.id },
-          data: { sourceKind, sourceRef, checksum: stored.checksum },
-        });
-      });
-
-      reply.code(201);
-      return { sourceKind, parts: structure.parts.length, measures: structure.measures.length };
     },
   );
 

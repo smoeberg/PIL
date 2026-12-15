@@ -188,7 +188,33 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         }
       }
 
-      const assignment = await prisma.assignment.create({
+      const assignment = await prisma.$transaction(async (tx) => {
+        // This row lock is shared with score uploads: whichever operation wins
+        // defines whether the base version is still editable.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "PieceVersion" WHERE "id" = ${body.pieceVersionId}::uuid FOR UPDATE`;
+        if (!locked.length) return null;
+
+        // Revalidate anchors against the structure protected by this lock. The
+        // earlier validation is only a fast failure; it cannot guard a race.
+        const lockedStructure = await tx.musicStructure.findUnique({
+          where: { pieceVersionId: body.pieceVersionId },
+        });
+        try {
+          const anchorStructure = lockedStructure
+            ? { measures: lockedStructure.measures as unknown as NormalizedMeasure[] }
+            : null;
+          for (const passage of body.passages ?? []) {
+            parseMusicalAnchor(passage.anchor, anchorStructure!, body.pieceVersionId);
+          }
+          for (const step of body.steps ?? []) {
+            parseOptionalMusicalAnchor(step.anchor, anchorStructure, body.pieceVersionId);
+          }
+        } catch (error) {
+          if (error instanceof AnchorValidationError) return { invalidAnchor: error.message };
+          throw error;
+        }
+
+        return tx.assignment.create({
         data: {
           scoreLayers: {
             create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
@@ -234,7 +260,14 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
           steps: { orderBy: { position: "asc" } },
           levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
         },
+        });
       });
+      if (!assignment) {
+        return reply.code(404).send({ error: "Piece version not found." });
+      }
+      if ("invalidAnchor" in assignment) {
+        return reply.code(400).send({ error: assignment.invalidAnchor });
+      }
 
       await prisma.auditEvent.create({
         data: {
