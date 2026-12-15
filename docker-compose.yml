@@ -27,6 +27,7 @@ services:
       AUDIO_STORAGE_DIR: /data/audio
       SOURCE_STORAGE_DIR: /data/sources
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:-}
     volumes:
       - pil-filer:/data
     ports:
@@ -51,6 +52,23 @@ services:
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
       MUSE_WORKER_INTERVAL_MS: ${MUSE_WORKER_INTERVAL_MS:-5000}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  invitation-mailer:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["pnpm", "--filter", "@pil/api", "worker:invitations"]
+    environment:
+      DATABASE_URL: postgresql://pil:pil_local_dev@postgres:5432/pil?schema=public
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: ${SMTP_CREDENTIALS_ENCRYPTION_KEY:-}
+      INVITATION_EMAIL_POLL_MS: ${INVITATION_EMAIL_POLL_MS:-5000}
+      INVITATION_EMAIL_LEASE_MS: ${INVITATION_EMAIL_LEASE_MS:-900000}
+      INVITATION_EMAIL_MAX_ATTEMPTS: ${INVITATION_EMAIL_MAX_ATTEMPTS:-6}
     depends_on:
       api:
         condition: service_healthy
