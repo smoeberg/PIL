@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createBridgeClient, type BridgeJob } from "./bridge-client.js";
+import { createMistralAdapter } from "./mistral.js";
+import { runOnce } from "./worker.js";
+
+type StubState = {
+  jobs: (BridgeJob & { error?: string | null })[];
+  audio: Map<string, Buffer>;
+  observations: Map<string, { id: string; kind: string }[]>;
+  interpretations: { jobId: string; suggestion: string; observationIds?: string[]; modelVersion?: string }[];
+  claimCount: Map<string, number>;
+};
+
+function stubBridge(state: StubState): Promise<Server> {
+  const server = createServer((request, response) => {
+    void handle(request, response);
+  });
+
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const parts = url.pathname.split("/").filter(Boolean);
+    const send = (status: number, body: unknown) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (request.headers["x-api-key"] !== "test-key") {
+      return send(401, { error: "Invalid bridge API key." });
+    }
+
+    if (url.pathname === "/bridge/analysis-jobs" && request.method === "GET") {
+      return send(200, state.jobs.filter((job) => job.status === "PENDING"));
+    }
+
+    if (parts[0] === "bridge" && parts[1] === "analysis-jobs" && parts.length >= 3) {
+      const job = state.jobs.find((item) => item.id === parts[2]);
+      if (!job) return send(404, { error: "Analysis job not found." });
+      if (request.method === "POST" && parts.length === 4 && parts[3] === "claim") {
+        const count = (state.claimCount.get(job.id) ?? 0) + 1;
+        state.claimCount.set(job.id, count);
+        if (job.status !== "PENDING") return send(409, { error: "Analysis job is not claimable." });
+        job.status = "RUNNING";
+        return send(200, { id: job.id, status: job.status });
+      }
+      if (request.method === "GET" && parts.length === 4 && parts[3] === "audio") {
+        const bytes = state.audio.get(job.audioAssetId);
+        if (!bytes) return send(404, { error: "No file has been uploaded for this audio asset." });
+        response.writeHead(200, { "content-type": "audio/webm" });
+        return response.end(bytes);
+      }
+      if (request.method === "POST" && parts.length === 4 && parts[3] === "observations") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as { observations: { kind: string }[] };
+        const created = body.observations.map((observation, index) => ({
+          id: `obs-${job.id.slice(0, 4)}-${index}`,
+          kind: observation.kind,
+        }));
+        state.observations.set(job.id, created);
+        return send(201, created);
+      }
+      if (request.method === "POST" && parts.length === 4 && parts[3] === "interpretations") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as {
+          suggestion: string;
+          observationIds?: string[];
+          modelVersion?: string;
+        };
+        state.interpretations.push({ jobId: job.id, ...body });
+        return send(201, { id: "interpretation-1", ...body });
+      }
+      if (request.method === "PATCH" && parts.length === 4 && parts[3] === "status") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as { status: string; error?: string };
+        if (job.status !== "RUNNING") return send(409, { error: "Analysis job must be claimed as RUNNING." });
+        job.status = body.status;
+        job.error = body.error ?? null;
+        return send(200, { id: job.id, status: job.status });
+      }
+    }
+    return send(404, { error: "Not found." });
+  }
+
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
+function baseUrl(server: Server): string {
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  return `http://127.0.0.1:${address.port}`;
+}
+
+function jobId(index: number): string {
+  return `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+}
+
+function assetId(index: number): string {
+  return `aaaaaaaa-0000-4000-8000-${String(index).padStart(12, "0")}`;
+}
+
+test("mistral-adapteren læser struktureret output og sender det videre", async () => {
+  const calls: { body: string }[] = [];
+  const fetchImpl = (async (_url: RequestInfo, init?: RequestInit) => {
+    calls.push({ body: String(init?.body) });
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                suggestion: "Øv overgangen i halv tempo med metronom.",
+                confidence: 0.82,
+                observations: [
+                  { kind: "tempo", confidence: 0.7, payload: { bpm: 92 } },
+                  { kind: "", confidence: 0.9 },
+                  "skrald",
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as unknown as typeof fetch;
+
+  const adapter = createMistralAdapter({ apiKey: "test", model: "mistral-small-latest", fetchImpl });
+  const result = await adapter.suggest({ engineName: "muse", engineVersion: "0.1", audioByteSize: 2048 });
+
+  assert.equal(result.suggestion, "Øv overgangen i halv tempo med metronom.");
+  assert.equal(result.confidence, 0.82);
+  assert.equal(result.observations.length, 1);
+  assert.equal(result.observations[0].kind, "tempo");
+  assert.deepEqual(result.observations[0].payload, { bpm: 92 });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].body.includes('"json_object"'));
+});
+
+test("mistral-adapteren forsøger igen ved ugyldigt svar og fejler efter to forsøg", async () => {
+  let calls = 0;
+  const fetchImpl = (async () => {
+    calls += 1;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "ikke json" } }] }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as unknown as typeof fetch;
+
+  const adapter = createMistralAdapter({ apiKey: "test", fetchImpl });
+  await assert.rejects(
+    adapter.suggest({ audioByteSize: 10 }),
+    /efter to forsøg/,
+  );
+  assert.equal(calls, 2);
+});
+
+test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolkning og COMPLETED", async () => {
+  const state: StubState = {
+    jobs: [
+      {
+        id: jobId(1),
+        audioAssetId: assetId(1),
+        engineName: "muse",
+        engineVersion: "0.1",
+        status: "PENDING",
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    audio: new Map([[assetId(1), Buffer.from("optagelsesdata")]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map(),
+  };
+  const server = await stubBridge(state);
+
+  const logs: string[] = [];
+  const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  const adapter = createMistralAdapter({
+    apiKey: "test",
+    model: "mistral-small-latest",
+    fetchImpl: (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  suggestion: "Arbejd med jævn rytme i venstre hånd.",
+                  confidence: 0.75,
+                  observations: [{ kind: "rytme", confidence: 0.6, payload: { liggende: true } }],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as unknown as typeof fetch,
+  });
+
+  const result = await runOnce({ bridge, adapter, log: (message) => logs.push(message) });
+  assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
+  const job = state.jobs[0];
+  assert.equal(job.status, "COMPLETED");
+  assert.equal(state.claimCount.get(job.id), 1);
+  assert.equal(state.observations.get(job.id)?.length, 1);
+  assert.equal(state.interpretations.length, 1);
+  assert.equal(state.interpretations[0].suggestion, "Arbejd med jævn rytme i venstre hånd.");
+  assert.deepEqual(state.interpretations[0].observationIds, state.observations.get(job.id)?.map((item) => item.id));
+  assert.equal(state.interpretations[0].modelVersion, "mistral:mistral-small-latest");
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, og springer allerede claimede jobs over", async () => {
+  const state: StubState = {
+    jobs: [
+      {
+        id: jobId(2),
+        audioAssetId: assetId(2),
+        engineName: "muse",
+        engineVersion: "0.1",
+        status: "PENDING",
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: jobId(3),
+        audioAssetId: assetId(3),
+        engineName: "muse",
+        engineVersion: "0.1",
+        status: "RUNNING",
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    audio: new Map([[assetId(2), Buffer.from("data")]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map(),
+  };
+  const server = await stubBridge(state);
+
+  const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  const adapter = createMistralAdapter({
+    apiKey: "test",
+    fetchImpl: (async () =>
+      new Response("{}", { status: 500, headers: { "content-type": "application/json" } })) as unknown as typeof fetch,
+  });
+
+  const result = await runOnce({ bridge, adapter });
+  assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
+  const failedJob = state.jobs.find((job) => job.id === jobId(2));
+  assert.equal(failedJob?.status, "FAILED");
+  assert.match(failedJob?.error ?? "", /Mistral API svarede 500/);
+  assert.equal(state.interpretations.length, 0);
+
+  const runWithoutAdapter = await runOnce({ bridge, adapter: null });
+  assert.equal(runWithoutAdapter.failed, 0);
+  await new Promise((resolve) => server.close(resolve));
+});
+

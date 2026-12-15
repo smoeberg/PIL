@@ -26,6 +26,7 @@ type CreateAnalysisJobBody = {
 
 type InterpretationDecisionBody = {
   status: "ACCEPTED" | "ADJUSTED" | "REJECTED";
+  adjustedText?: string;
 };
 
 const idAndInterpretationParams = {
@@ -73,6 +74,7 @@ const interpretationDecisionSchema = {
     additionalProperties: false,
     properties: {
       status: { enum: ["ACCEPTED", "ADJUSTED", "REJECTED"] },
+      adjustedText: { type: "string", minLength: 1, maxLength: 4000 },
     },
   },
 } as const;
@@ -312,9 +314,21 @@ export function registerAudioRoutes(
       if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED") {
         return reply.code(409).send({ error: "This interpretation is already finally decided." });
       }
+      const assetForRule = interpretation.job.audioAsset;
+      const link = assetForRule?.assignment?.relationship;
+      const isTeacher = link?.status === "ACTIVE" && link.teacherId === request.user.sub;
+      if (body.status !== "REJECTED" && !isTeacher) {
+        return reply.code(403).send({ error: "Kun elevens aktive underviser kan acceptere eller justere et AI-forslag." });
+      }
+      if (body.status === "ADJUSTED" && !body.adjustedText) {
+        return reply.code(400).send({ error: "En justering kræver en justeret tekst (adjustedText)." });
+      }
       const updated = await prisma.aIInterpretation.update({
         where: { id: interpretation.id },
-        data: { status: body.status },
+        data: {
+          status: body.status,
+          adjustedSuggestion: body.status === "ADJUSTED" ? body.adjustedText : undefined,
+        },
       });
       const asset = interpretation.job.audioAsset;
       await prisma.empiricalEvent.create({
@@ -326,6 +340,7 @@ export function registerAudioRoutes(
             modelVersion: interpretation.modelVersion,
             promptVersion: interpretation.promptVersion,
             confidence: interpretation.confidence,
+            adjusted: body.status === "ADJUSTED",
           } as Prisma.InputJsonValue,
           sourceRef: interpretation.id,
           occurredAt: new Date(),
