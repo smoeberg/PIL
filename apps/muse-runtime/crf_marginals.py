@@ -24,9 +24,9 @@ def decoded_interval_marginals(
     decoded interval is (begin, end), matching NeuralSemiCRFInterval.decode.
     The returned list preserves both track order and interval order.
 
-    Gradients are taken on detached score tensors with gradients explicitly
-    enabled. This works when the caller's inference path has disabled autograd
-    and does not populate gradients on model parameters or mutate the scores.
+    Transkun's optimized forward/backward pass returns the derivative of log Z
+    directly. It avoids retaining a large autograd graph for full audio segments
+    and does not mutate the model scores.
     """
     if score.ndim != 3 or score.shape[0] != score.shape[1]:
         raise ValueError("Transkun score must have shape [T, T, tracks].")
