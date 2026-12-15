@@ -126,7 +126,6 @@ def infer_context(events: list[PerformanceEvent], model_sessions: dict[str, ort.
             "sequenceIndex": index,
             "beatProbability": float(beat[index]),
             "downbeatProbability": float(downbeat[index]),
-            "handPart": "upper" if hand[index] > 0.5 else "lower",
             "handPartScore": float(hand[index]),
             "keyDistribution": [
                 {"key": KEY_NAMES[key_index], "score": float(distribution[key_index])}
