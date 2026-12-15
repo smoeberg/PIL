@@ -328,14 +328,21 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
       if (link.status !== "PENDING") {
         return reply.code(409).send({ error: "This invitation is no longer pending." });
       }
-      const updated = await prisma.teachingRelationship.update({
-        where: { id: link.id },
+      const transition = await prisma.teachingRelationship.updateMany({
+        where: { id: link.id, studentId: request.user.sub, status: "PENDING" },
         data: { status: "DECLINED", endsAt: new Date() },
+      });
+      if (transition.count !== 1) {
+        return reply.code(409).send({ error: "This invitation is no longer pending." });
+      }
+      const updated = await prisma.teachingRelationship.findUnique({
+        where: { id: link.id },
         include: {
           teacher: { select: { id: true, displayName: true, email: true } },
           student: { select: { id: true, displayName: true, email: true } },
         },
       });
+      if (!updated) return reply.code(404).send({ error: "Teaching relationship not found." });
       await prisma.auditEvent.create({
         data: {
           actorId: request.user.sub,
