@@ -58,6 +58,9 @@ export default function OrganizationAdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [auditByOrganization, setAuditByOrganization] = useState<Record<string, OrganizationAuditEvent[]>>({});
+  const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
+  const [savingOrganizationId, setSavingOrganizationId] = useState<string | null>(null);
+  const [savedOrganizationId, setSavedOrganizationId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,7 +72,10 @@ export default function OrganizationAdminPage() {
           return;
         }
         const result = await apiFetch<{ organizations: OrganizationOverview[] }>("/organization-admin/overview");
-        if (!cancelled) setOrganizations(result.organizations);
+        if (!cancelled) {
+          setOrganizations(result.organizations);
+          setNameDrafts(Object.fromEntries(result.organizations.map((organization) => [organization.id, organization.name])));
+        }
         const auditResults = await Promise.all(result.organizations.map(async (organization) => {
           try {
             const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(`/organization-admin/audit?organizationId=${encodeURIComponent(organization.id)}`);
@@ -88,6 +94,32 @@ export default function OrganizationAdminPage() {
     void load();
     return () => { cancelled = true; };
   }, [router]);
+
+  async function saveOrganizationName(organizationId: string) {
+    const name = (nameDrafts[organizationId] ?? "").trim();
+    if (!name) {
+      setError("Organisationsnavnet må ikke være tomt.");
+      return;
+    }
+    setSavingOrganizationId(organizationId);
+    setSavedOrganizationId(null);
+    setError(null);
+    try {
+      const result = await apiFetch<{ organization: { id: string; name: string } }>(
+        `/organization-admin/organizations/${encodeURIComponent(organizationId)}`,
+        { method: "PATCH", body: JSON.stringify({ name }) },
+      );
+      setOrganizations((current) => current.map((organization) =>
+        organization.id === organizationId ? { ...organization, name: result.organization.name } : organization,
+      ));
+      setNameDrafts((current) => ({ ...current, [organizationId]: result.organization.name }));
+      setSavedOrganizationId(organizationId);
+    } catch {
+      setError("Organisationsnavnet kunne ikke gemmes. Kontrollér din adgang, og prøv igen.");
+    } finally {
+      setSavingOrganizationId(null);
+    }
+  }
 
   if (loading) return <main className="main-area"><p>Henter organisationsoversigt…</p></main>;
 
@@ -114,6 +146,25 @@ export default function OrganizationAdminPage() {
               <p className="section-kicker">ORGANISATION</p>
               <h2 className="panel-title" id={`organization-${organization.id}`}>{organization.name}</h2>
               <p className="panel-hint">{organization.kind}</p>
+              <form
+                onSubmit={(event) => { event.preventDefault(); void saveOrganizationName(organization.id); }}
+                style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 12 }}
+              >
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="stat-label">Organisationsnavn</span>
+                  <input
+                    aria-label={"Organisationsnavn for " + organization.name}
+                    required
+                    maxLength={120}
+                    value={nameDrafts[organization.id] ?? organization.name}
+                    onChange={(event) => setNameDrafts((current) => ({ ...current, [organization.id]: event.target.value }))}
+                  />
+                </label>
+                <button type="submit" disabled={savingOrganizationId === organization.id || (nameDrafts[organization.id] ?? organization.name).trim() === organization.name}>
+                  {savingOrganizationId === organization.id ? "Gemmer…" : "Gem navn"}
+                </button>
+                {savedOrganizationId === organization.id && <span role="status" className="student-meta">Navnet er gemt.</span>}
+              </form>
             </div>
             <span className="mini-tag">{organization.counts.members} medlemmer</span>
           </div>
