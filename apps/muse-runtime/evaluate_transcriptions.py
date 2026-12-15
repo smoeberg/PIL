@@ -110,7 +110,6 @@ def evaluate_recording(
     offset_correct_tolerance: float,
 ) -> dict[str, Any]:
     matches = match_events(predicted, reference, onset_match_tolerance)
-    matched_predictions = {pred_index for pred_index, _, _, _ in matches}
     labels: list[int] = []
     scores: list[float] = []
     evidence_count = 0
