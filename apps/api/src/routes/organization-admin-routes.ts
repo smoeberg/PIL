@@ -31,7 +31,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
 
     const organizations = await Promise.all(adminMemberships.map(async (membership) => {
       const organizationId = membership.organizationId;
-      const [members, teacherCount, studentCount, activeRelationshipCount, pendingInvitationCount] = await Promise.all([
+      const [members, teacherCount, studentCount, activeRelationshipCount, pendingRelationshipCount, pendingOrganizationInvitationCount] = await Promise.all([
         prisma.membership.findMany({
           where: { organizationId, active: true },
           select: {
@@ -46,6 +46,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
         prisma.membership.count({ where: { organizationId, active: true, role: "STUDENT" } }),
         prisma.teachingRelationship.count({ where: { organizationId, status: "ACTIVE" } }),
         prisma.teachingRelationship.count({ where: { organizationId, status: "PENDING" } }),
+        prisma.organizationInvitation.count({ where: { organizationId, status: "PENDING", expiresAt: { gt: new Date() } } }),
       ]);
 
       return {
@@ -57,7 +58,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           teachers: teacherCount,
           students: studentCount,
           activeTeachingRelationships: activeRelationshipCount,
-          pendingInvitations: pendingInvitationCount,
+          pendingInvitations: pendingRelationshipCount + pendingOrganizationInvitationCount,
         },
         members: members.map((member) => ({
           id: member.id,
@@ -89,19 +90,37 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
       const membership = adminMemberships.find((item) => item.organizationId === request.query.organizationId);
       if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
 
-      const relationships = await prisma.teachingRelationship.findMany({
-        where: { organizationId: membership.organizationId },
-        select: { id: true },
-      });
+      const [relationships, invitations] = await Promise.all([
+        prisma.teachingRelationship.findMany({
+          where: { organizationId: membership.organizationId },
+          select: { id: true },
+        }),
+        prisma.organizationInvitation.findMany({
+          where: { organizationId: membership.organizationId },
+          select: { id: true },
+        }),
+      ]);
       const relationshipIds = relationships.map((item) => item.id);
-      if (relationshipIds.length === 0) return { events: [] };
+      const invitationIds = invitations.map((item) => item.id);
+      if (relationshipIds.length === 0 && invitationIds.length === 0) return { events: [] };
 
-      const events = await prisma.auditEvent.findMany({
-        where: { resource: "TeachingRelationship", resourceId: { in: relationshipIds } },
-        select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
-        orderBy: { occurredAt: "desc" },
-        take: 50,
-      });
+      const [relationshipEvents, invitationEvents] = await Promise.all([
+        relationshipIds.length ? prisma.auditEvent.findMany({
+          where: { resource: "TeachingRelationship", resourceId: { in: relationshipIds } },
+          select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
+          orderBy: { occurredAt: "desc" },
+          take: 50,
+        }) : [],
+        invitationIds.length ? prisma.auditEvent.findMany({
+          where: { resource: "OrganizationInvitation", resourceId: { in: invitationIds } },
+          select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
+          orderBy: { occurredAt: "desc" },
+          take: 50,
+        }) : [],
+      ]);
+      const events = [...relationshipEvents, ...invitationEvents]
+        .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
+        .slice(0, 50);
 
       const actorIds = [...new Set(events.map((event) => event.actorId).filter((id): id is string => Boolean(id)))];
       const actors = await Promise.all(actorIds.map((id) =>
