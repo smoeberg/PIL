@@ -1,8 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
 import { buildTeacherStudentHistory } from "./teacher-student-history";
 import type { Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
+
+type TeacherNote = { id: string; content: string; createdAt: string; updatedAt: string };
 
 type Props = {
   student: { id: string; displayName: string | null };
@@ -27,6 +31,64 @@ export default function TeacherStudentProfile(props: Props) {
     assignmentTitles: new Map(data.assignments.map((item) => [item.id, item.title])),
   });
   const name = student.displayName ?? "Elev";
+  const [privateNotes, setPrivateNotes] = useState<TeacherNote[]>([]);
+  const [notesLoading, setNotesLoading] = useState(true);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+
+  const notesUrl = `/teacher/students/${student.id}/notes`;
+  useEffect(() => {
+    let cancelled = false;
+    setNotesLoading(true);
+    setNotesError(null);
+    setPrivateNotes([]);
+    apiFetch<TeacherNote[]>(notesUrl)
+      .then((items) => { if (!cancelled) setPrivateNotes(items); })
+      .catch(() => { if (!cancelled) setNotesError("Kunne ikke hente dine private undervisningsnoter."); })
+      .finally(() => { if (!cancelled) setNotesLoading(false); });
+    return () => { cancelled = true; };
+  }, [notesUrl]);
+
+  async function savePrivateNote() {
+    const content = noteDraft.trim();
+    if (!content || savingNote) return;
+    setSavingNote(true);
+    setNotesError(null);
+    try {
+      if (editingNoteId) {
+        const updated = await apiFetch<TeacherNote>(`/teacher/notes/${editingNoteId}`, {
+          method: "PATCH", body: JSON.stringify({ content }),
+        });
+        setPrivateNotes((items) => items.map((item) => item.id === updated.id ? updated : item)
+          .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)));
+      } else {
+        const created = await apiFetch<TeacherNote>(notesUrl, {
+          method: "POST", body: JSON.stringify({ content }),
+        });
+        setPrivateNotes((items) => [created, ...items]);
+      }
+      setNoteDraft("");
+      setEditingNoteId(null);
+    } catch {
+      setNotesError("Noten kunne ikke gemmes. Kontrollér din aktive elevrelation, og prøv igen.");
+    } finally {
+      setSavingNote(false);
+    }
+  }
+
+  async function deletePrivateNote(id: string) {
+    if (!window.confirm("Vil du slette denne private undervisningsnote?")) return;
+    setNotesError(null);
+    try {
+      await apiFetch<void>(`/teacher/notes/${id}`, { method: "DELETE" });
+      setPrivateNotes((items) => items.filter((item) => item.id !== id));
+      if (editingNoteId === id) { setEditingNoteId(null); setNoteDraft(""); }
+    } catch {
+      setNotesError("Noten kunne ikke slettes.");
+    }
+  }
 
   return (
     <section className="panel" aria-label={`Elevprofil: ${name}`} style={{ marginTop: 16 }}>
@@ -90,6 +152,44 @@ export default function TeacherStudentProfile(props: Props) {
             </div>)}</div>
         : <p className="task-desc">Der er endnu ingen registrerede hændelser for eleven.</p>}
       {history.length > 40 && <p className="task-desc">Viser de 40 seneste hændelser.</p>}
+
+
+      <section aria-labelledby="private-teaching-notes-title" style={{ marginTop: 20 }}>
+        <div className="panel-head">
+          <div>
+            <h3 className="panel-title" id="private-teaching-notes-title">Mine private undervisningsnoter</h3>
+            <p className="panel-hint">Kun du kan læse disse noter. De deles ikke med eleven, andre lærere eller organisationen.</p>
+          </div>
+          <span className="mini-tag">Privat</span>
+        </div>
+        <label className="task-desc" htmlFor="teacher-private-note">Ny note eller redigering</label>
+        <textarea id="teacher-private-note" value={noteDraft}
+          onChange={(event) => setNoteDraft(event.target.value)} maxLength={8000} rows={4}
+          placeholder="Skriv egne observationer, aftaler eller forberedelse til næste undervisning…"
+          style={{ width: "100%", marginTop: 6 }} />
+        <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
+          <button className="primary-small" type="button" disabled={!noteDraft.trim() || savingNote} onClick={() => void savePrivateNote()}>
+            {savingNote ? "Gemmer…" : editingNoteId ? "Gem ændring" : "Gem privat note"}
+          </button>
+          {editingNoteId && <button className="text-link" type="button" onClick={() => { setEditingNoteId(null); setNoteDraft(""); }}>Annuller</button>}
+        </div>
+        {notesError && <p className="task-desc" role="alert">{notesError}</p>}
+        {notesLoading ? <p className="task-desc">Henter private noter…</p>
+          : privateNotes.length === 0 ? <p className="task-desc">Du har endnu ikke skrevet private noter til denne elev.</p>
+          : <div className="activity-list" style={{ marginTop: 12 }}>
+              {privateNotes.map((note) => <article className="activity-item" key={note.id}>
+                <div className="activity-mark" aria-hidden="true">✎</div>
+                <div className="activity-copy">
+                  <small>{new Date(note.updatedAt).toLocaleString("da-DK")}</small>
+                  <p style={{ whiteSpace: "pre-wrap", margin: "4px 0" }}>{note.content}</p>
+                  <div style={{ display: "flex", gap: 12 }}>
+                    <button className="text-link" type="button" onClick={() => { setEditingNoteId(note.id); setNoteDraft(note.content); }}>Rediger</button>
+                    <button className="text-link" type="button" onClick={() => void deletePrivateNote(note.id)}>Slet</button>
+                  </div>
+                </div>
+              </article>)}
+            </div>}
+      </section>
 
       <div className="panel-head" style={{ marginTop: 20 }}>
         <div><h3 className="panel-title">Lektier</h3><p className="panel-hint">Opgaver knyttet til denne undervisningsrelation.</p></div>
