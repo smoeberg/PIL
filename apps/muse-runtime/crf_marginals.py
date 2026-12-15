@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import torch
-from transkun.CRF.NeuralSemiCRFInterval import computeLogZ, forward_backward
+from transkun.CRF.NeuralSemiCRFInterval import forward_backward
 
 Interval = tuple[int, int]
 
