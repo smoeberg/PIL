@@ -408,6 +408,10 @@ export function createFakePrisma() {
         const inviter = users[row.inviterId] ?? null;
         return { ...row, ...(include?.organization ? { organization } : {}), ...(include?.inviter ? { inviter } : {}) };
       },
+      count: async ({ where }: { where: any }) => organizationInvitations.filter((item) =>
+        item.organizationId === where.organizationId &&
+        (!where.status || item.status === where.status) &&
+        (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt)).length,
       findMany: async ({ where, include, orderBy }: { where: any; include?: any; orderBy?: any }) => {
         const rows = organizationInvitations.filter((item) => item.organizationId === where.organizationId);
         if (orderBy) rows.sort((a,b) => b.createdAt.getTime()-a.createdAt.getTime());
@@ -898,8 +902,8 @@ export function createFakePrisma() {
     },
 
     auditEvent: {
-      create: async ({ data }: { data: { actorId: string | null; action: string; resource: string; resourceId: string | null } }) => {
-        const row = { id: crypto.randomUUID(), ...data, occurredAt: new Date(), metadata: null };
+      create: async ({ data }: { data: { actorId: string | null; action: string; resource: string; resourceId: string | null; metadata?: unknown } }) => {
+        const row = { id: crypto.randomUUID(), ...data, occurredAt: new Date(), metadata: data.metadata ?? null };
         auditEvents.push(row);
         return row;
       },
