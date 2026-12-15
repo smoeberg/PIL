@@ -101,8 +101,17 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
     return prisma.scoreLayer.findMany({
       where: { assignmentId },
       include: {
-        revisions: { orderBy: { revision: "asc" } },
-        proposals: { orderBy: { createdAt: "asc" } },
+        revisions: {
+          orderBy: { revision: "asc" },
+          include: { createdBy: { select: { displayName: true } } },
+        },
+        proposals: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            createdBy: { select: { displayName: true } },
+            decidedBy: { select: { displayName: true } },
+          },
+        },
       },
       orderBy: { kind: "asc" },
     });

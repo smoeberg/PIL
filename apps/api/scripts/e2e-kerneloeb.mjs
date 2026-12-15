@@ -360,6 +360,18 @@ async function main() {
     "elevlagets revision 4 indeholder elevens note og rettelse",
   );
 
+  // Historikkens provenance: hver revision peger på sin forælder, og det
+  // godkendte forslag peger på acceptrevisionen – GUI'ens historik bygger herpå.
+  const historyChain = studentLayerAfter.revisions.map((revision) => ({
+    id: revision.id,
+    revision: revision.revision,
+    parentRevisionId: revision.parentRevisionId,
+    createdAt: revision.createdAt,
+    createdById: revision.createdById,
+  }));
+  ok(historyChain.every((item, index) => index === 0 ? item.parentRevisionId === null : item.parentRevisionId === historyChain[index - 1].id && typeof item.createdAt === "string"), "revisionkæden er intakt med forældrerevisioner og tidsstempel", JSON.stringify(historyChain));
+  ok(studentLayerAfter.proposals.some((p) => p.status === "ACCEPTED" && !!p.acceptedRevisionId && !!p.reason), "godkendt forslag har acceptrevision og begrundelse til historikken");
+
   // Lærerlaget: lærerens egen annotation er adskilt fra elevlaget.
   res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, {
     expectedRevision: 1,

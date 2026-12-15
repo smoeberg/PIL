@@ -209,7 +209,9 @@ export type ScoreLayerRevision = {
   revision: number;
   content: { schema: string; version: number; entries: ScoreLayerEntry[] };
   createdById: string;
+  createdBy: { displayName: string | null };
   createdAt: string;
+  parentRevisionId: string | null;
 };
 
 export type ScoreProposal = {
@@ -219,8 +221,11 @@ export type ScoreProposal = {
   changes: { schema: string; version: number; targetEntryId: string; changes: ScoreCorrectionInput[] };
   reason: string | null;
   createdById: string;
+  createdBy: { displayName: string | null };
   createdAt: string;
+  decidedBy: { displayName: string | null } | null;
   decidedAt: string | null;
+  acceptedRevisionId: string | null;
 };
 
 export type ScoreLayer = {
