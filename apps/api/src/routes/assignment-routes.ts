@@ -311,6 +311,7 @@ export function registerAssignmentRoutes(
           ],
         },
         include: {
+          relationship: { select: { id: true } },
           pieceVersion: { include: { piece: true } },
           levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
           passages: true,

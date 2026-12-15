@@ -4,6 +4,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
+import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
 const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
@@ -286,24 +287,7 @@ export default function TeacherPage() {
   }
   const stats=useMemo(()=>{
     if(!me)return null;
-    const now=new Date();
-    const monday=new Date(now);
-    monday.setHours(0,0,0,0);
-    monday.setDate(monday.getDate()-((monday.getDay()+6)%7));
-    const sessionsThisWeek=sessions.filter(session=>new Date(session.startedAt)>=monday).length;
-    const fourteenDaysAgo=now.getTime()-14*24*60*60*1000;
-    const standingStill=me.teacherOf.filter(link=>{
-      const progression=progressions[link.student.id];
-      if(!progression)return true;
-      const latest=progression.areaProgress.reduce<string|null>((acc,item)=>acc&&acc>item.updatedAt?acc:item.updatedAt,null);
-      return !latest||new Date(latest).getTime()<fourteenDaysAgo;
-    }).length;
-    return {
-      students:me.teacherOf.length,
-      assignments:apiAssignments?.length??0,
-      sessionsThisWeek,
-      standingStill,
-    };
+    return teacherStats({now:new Date(),teacherOf:me.teacherOf,assignments:apiAssignments,sessions,progressions});
   },[me,progressions,sessions,apiAssignments]);
   const focusAreas=useMemo(()=>{
     if(!me)return [];
@@ -315,11 +299,10 @@ export default function TeacherPage() {
     return [...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4);
   },[me,progressions]);
   const recentActivity=useMemo(()=>{
-    const studentNames=new Map((me?.teacherOf??[]).map(link=>[link.student.id,link.student.displayName??"Elev"]));
+    if(!me)return [];
+    const studentNames=new Map(me.teacherOf.map(link=>[link.student.id,link.student.displayName??"Elev"]));
     const assignmentTitles=new Map((apiAssignments??[]).map(a=>[a.id,a.title]));
-    return [...sessions]
-      .sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt))
-      .slice(0,3)
+    return recentPracticeSessions(sessions,activeStudentIds(me.teacherOf))
       .map(session=>({
         key:session.id,
         name:studentNames.get(session.studentId)??"En elev",
@@ -357,7 +340,7 @@ export default function TeacherPage() {
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       <section className="grid-4">
         <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:"–"}</div><div className="stat-foot">Aktive undervisningsrelationer</div></div>
-        <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:"–"}</div><div className="stat-foot">Oprettet i databasen</div></div>
+        <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:"–"}</div><div className="stat-foot">For dine aktive elever</div></div>
         <div className="stat-card"><div className="stat-label">Øvesessioner denne uge</div><div className="stat-value">{stats?stats.sessionsThisWeek:"–"}</div><div className="stat-foot">Siden mandag morgen</div></div>
         <div className="stat-card"><div className="stat-label">Kræver opmærksomhed</div><div className="stat-value">{stats?stats.standingStill:"–"}</div><div className="stat-foot">Uden ny godkendt progression i 14 dage</div></div>
       </section>
