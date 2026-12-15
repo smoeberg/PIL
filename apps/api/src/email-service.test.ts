@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decryptSmtpPassword, encryptSmtpPassword, renderEmailTemplate } from "./email-service.js";
+import type { PrismaClient } from "@pil/database";
+import { createDatabaseMailer, decryptSmtpPassword, encryptSmtpPassword, renderEmailTemplate } from "./email-service.js";
 
 test("SMTP password encryption uses authenticated AES-GCM ciphertext", () => {
   process.env.SMTP_CREDENTIALS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
@@ -26,4 +27,36 @@ test("template rendering rejects unknown placeholders", () => {
 
 test("template rendering rejects unclosed placeholders", () => {
   assert.throws(() => renderEmailTemplate("Hej {{link", { link: "https://pil.example" }), /uafsluttet variabel/);
+});
+
+
+test("queued invitation uses the template version captured when it was queued", async () => {
+  const active = {
+    id: "template-id", version: 2, subject: "Current", textBody: "Current",
+    htmlBody: null, key: "invitation", locale: "da-DK", updatedAt: new Date(),
+  };
+  const oldRevision = {
+    id: "revision-id", templateId: "template-id", version: 1,
+    subject: "Old {{teacherName}}", textBody: "Old {{teacherName}} {{loginUrl}}",
+    htmlBody: null, createdAt: new Date(),
+  };
+  let requestedVersion: number | undefined;
+  const prisma = {
+    emailTemplate: { findUnique: async () => active },
+    emailTemplateRevision: {
+      findUnique: async ({ where }: { where: { templateId_version: { version: number } } }) => {
+        requestedVersion = where.templateId_version.version;
+        return oldRevision;
+      },
+    },
+    mailServerConfig: { findUnique: async () => null },
+  } as unknown as PrismaClient;
+  const mailer = createDatabaseMailer(prisma, { info: () => {}, warn: () => {} });
+  const accepted = await mailer.sendTemplateMail({
+    to: "test@example.test", key: "invitation", version: 1,
+    variables: { teacherName: "Maria", loginUrl: "https://pil.example/login" },
+    fallback: { subject: "Fallback", text: "Fallback" },
+  });
+  assert.equal(accepted, false);
+  assert.equal(requestedVersion, 1);
 });
