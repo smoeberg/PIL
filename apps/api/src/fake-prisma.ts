@@ -292,7 +292,10 @@ export function createFakePrisma() {
     },
 
     teachingRelationship: {
-      findUnique: async ({ where }: { where: { id: string } }) => relationships[where.id] ?? null,
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = relationships[where.id];
+        return row ? { ...row, teacher: users[row.teacherId] ?? null, student: users[row.studentId] ?? null } : null;
+      },
       create: async ({ data }: { data: { teacherId: string; studentId: string; status?: string; organizationId?: string | null } }) => {
         const row: RelationshipRow = {
           id: crypto.randomUUID(),
