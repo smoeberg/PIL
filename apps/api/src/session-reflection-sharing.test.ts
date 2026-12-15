@@ -1,0 +1,161 @@
+import Fastify from "fastify";
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { PrismaClient } from "@pil/database";
+import "./app.js";
+import { registerSessionRoutes } from "./routes/session-routes.js";
+
+const studentId = "22222222-2222-4222-8222-222222222222";
+const teacherId = "11111111-1111-4111-8111-111111111111";
+const otherTeacherId = "33333333-3333-4333-8333-333333333333";
+const currentRelationshipId = "44444444-4444-4444-8444-444444444444";
+const previousRelationshipId = "55555555-5555-4555-8555-555555555555";
+
+function session(id: string, reflectionSharedWithRelationshipId: string | null) {
+  return {
+    id,
+    assignmentId: `assignment-${id}`,
+    studentId,
+    startedAt: new Date("2026-12-10T10:00:00.000Z"),
+    endedAt: new Date("2026-12-10T10:20:00.000Z"),
+    reflection: `Private reflection ${id}`,
+    reflectionSharedWithRelationshipId,
+    progress: [],
+    assignment: { steps: [] },
+  };
+}
+
+function setup(actorId: string, options: {
+  sessions?: ReturnType<typeof session>[];
+  activeRelationships?: { id: string; teacherId: string; studentId: string }[];
+  existing?: ReturnType<typeof session> | null;
+} = {}) {
+  const sessions = options.sessions ?? [session("one", null)];
+  const activeRelationships = options.activeRelationships ?? [
+    { id: currentRelationshipId, teacherId, studentId },
+  ];
+  let updated: Record<string, unknown> | null = null;
+  let updateCalls = 0;
+  const prisma = {
+    accessGrant: { findMany: async () => [] },
+    teachingRelationship: {
+      findMany: async () => activeRelationships,
+      findFirst: async () => activeRelationships.find((item) => item.studentId === studentId) ?? null,
+    },
+    practiceSession: {
+      findMany: async () => sessions,
+      findUnique: async () => options.existing ?? session("one", null),
+      update: async ({ data }: { data: Record<string, unknown> }) => {
+        updateCalls += 1;
+        updated = { ...(options.existing ?? session("one", null)), ...data };
+        return updated;
+      },
+    },
+  } as unknown as PrismaClient;
+  const app = Fastify();
+  app.decorate("authenticate", async (request) => {
+    (request as typeof request & { user: { sub: string } }).user = { sub: actorId };
+  });
+  registerSessionRoutes(app, { prisma });
+  return {
+    app,
+    getUpdated: () => updated,
+    getUpdateCalls: () => updateCalls,
+  };
+}
+
+test("a student can always read their own private reflection and sees sharing status only for the current relationship", async () => {
+  const { app } = setup(studentId, {
+    sessions: [session("private", null), session("old-share", previousRelationshipId), session("current-share", currentRelationshipId)],
+  });
+  const response = await app.inject({ method: "GET", url: "/practice-sessions" });
+  assert.equal(response.statusCode, 200);
+  const rows = response.json() as { id: string; reflection: string | null; reflectionShared: boolean }[];
+  assert.deepEqual(rows.map((row) => row.reflection), [
+    "Private reflection private",
+    "Private reflection old-share",
+    "Private reflection current-share",
+  ]);
+  assert.deepEqual(rows.map((row) => row.reflectionShared), [false, false, true]);
+  await app.close();
+});
+
+test("a teacher sees a reflection only when it is explicitly shared with their active relationship", async () => {
+  const { app } = setup(teacherId, {
+    sessions: [
+      session("private", null),
+      session("previous-teacher", previousRelationshipId),
+      session("shared", currentRelationshipId),
+    ],
+    activeRelationships: [{ id: currentRelationshipId, teacherId, studentId }],
+  });
+  const response = await app.inject({ method: "GET", url: "/practice-sessions" });
+  assert.equal(response.statusCode, 200);
+  const rows = response.json() as { id: string; reflection: string | null }[];
+  assert.deepEqual(rows.map((row) => row.reflection), [null, null, "Private reflection shared"]);
+  assert.ok(rows.every((row) => !("reflectionSharedWithRelationshipId" in row)));
+  await app.close();
+});
+
+test("a teacher with history access but no active relationship cannot read an old shared reflection", async () => {
+  const { app } = setup(otherTeacherId, {
+    sessions: [session("old-share", previousRelationshipId)],
+    activeRelationships: [],
+  });
+  const response = await app.inject({ method: "GET", url: "/practice-sessions" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json()[0].reflection, null);
+  await app.close();
+});
+
+test("sharing targets the student's current active relationship", async () => {
+  const { app, getUpdated, getUpdateCalls } = setup(studentId, {
+    existing: session("one", null),
+    activeRelationships: [{ id: currentRelationshipId, teacherId, studentId }],
+  });
+  const response = await app.inject({
+    method: "PATCH",
+    url: "/practice-sessions/one",
+    payload: { reflectionShared: true },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(getUpdateCalls(), 1);
+  assert.equal(getUpdated()?.reflectionSharedWithRelationshipId, currentRelationshipId);
+  await app.close();
+});
+
+test("a student can revoke sharing without an active teacher relationship", async () => {
+  const { app, getUpdated } = setup(studentId, {
+    existing: session("one", previousRelationshipId),
+    activeRelationships: [],
+  });
+  const response = await app.inject({
+    method: "PATCH",
+    url: "/practice-sessions/one",
+    payload: { reflectionShared: false },
+  });
+  assert.equal(response.statusCode, 200);
+  assert.equal(getUpdated()?.reflectionSharedWithRelationshipId, null);
+  await app.close();
+});
+
+test("an empty reflection or missing active relationship cannot be shared", async () => {
+  const empty = setup(studentId, { existing: { ...session("one", null), reflection: "  " } });
+  const emptyResponse = await empty.app.inject({
+    method: "PATCH", url: "/practice-sessions/one", payload: { reflectionShared: true },
+  });
+  assert.equal(emptyResponse.statusCode, 409);
+  assert.equal(empty.getUpdateCalls(), 0);
+  await empty.app.close();
+
+  const noTeacher = setup(studentId, {
+    existing: session("one", null),
+    activeRelationships: [],
+  });
+  const noTeacherResponse = await noTeacher.app.inject({
+    method: "PATCH", url: "/practice-sessions/one", payload: { reflectionShared: true },
+  });
+  assert.equal(noTeacherResponse.statusCode, 409);
+  assert.equal(noTeacher.getUpdateCalls(), 0);
+  await noTeacher.app.close();
+});
