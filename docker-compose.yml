@@ -104,6 +104,23 @@ services:
     restart: unless-stopped
     init: true
 
+  retention-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["pnpm", "--filter", "@pil/api", "worker:retention"]
+    environment:
+      DATABASE_URL: postgresql://pil:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pil?schema=public
+      AUDIO_STORAGE_DIR: /data/audio
+      RETENTION_INTERVAL_MS: ${RETENTION_INTERVAL_MS:-86400000}
+    volumes:
+      - pil-filer:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+
   invitation-mailer:
     build:
       context: .
