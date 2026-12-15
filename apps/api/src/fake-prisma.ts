@@ -157,6 +157,9 @@ export function createFakePrisma() {
   const sourceAssets: { id: string; pieceVersionId: string; kind: string; storageKey: string | null; sourceRef: string | null; checksum: string | null; createdAt: Date }[] = [];
   const musicStructures: Record<string, { id: string; pieceVersionId: string; version: number; measures: unknown }> = {};
   const assignments: AssignmentRow[] = [];
+  const scoreLayers: { id: string; assignmentId: string; kind: "TEACHER" | "STUDENT"; basePieceVersionId: string; currentRevision: number; createdById: string; createdAt: Date }[] = [];
+  const scoreLayerRevisions: { id: string; layerId: string; revision: number; content: unknown; createdById: string; parentRevisionId: string | null; createdAt: Date }[] = [];
+  const scoreLayerProposals: { id: string; layerId: string; targetRevisionId: string; changes: unknown; reason: string | null; status: string; createdById: string; decidedById: string | null; decidedAt: Date | null; acceptedRevisionId: string | null; createdAt: Date }[] = [];
   const steps: AssignmentRow["steps"] = [];
   const sessions: SessionRow[] = [];
   const stepProgress: { id: string; sessionId: string; stepId: string; completed: boolean; updatedAt: Date }[] = [];
@@ -472,6 +475,30 @@ export function createFakePrisma() {
           anchor: step.anchor ?? null,
         }));
         steps.push(...createdSteps);
+        for (const layerData of data.scoreLayers?.create ?? []) {
+          const layer = {
+            id: crypto.randomUUID(),
+            assignmentId: id,
+            kind: layerData.kind as "TEACHER" | "STUDENT",
+            basePieceVersionId: layerData.basePieceVersionId,
+            currentRevision: layerData.currentRevision ?? 1,
+            createdById: layerData.createdById,
+            createdAt: new Date(),
+          };
+          scoreLayers.push(layer);
+          const revisionData = layerData.revisions?.create;
+          if (revisionData) {
+            scoreLayerRevisions.push({
+              id: crypto.randomUUID(),
+              layerId: layer.id,
+              revision: revisionData.revision,
+              content: revisionData.content,
+              createdById: revisionData.createdById,
+              parentRevisionId: null,
+              createdAt: new Date(),
+            });
+          }
+        }
         const row: AssignmentRow = {
           id,
           relationshipId: data.relationshipId,
@@ -1301,6 +1328,18 @@ export function createFakePrisma() {
       },
     },
 
+    scoreLayer: {
+      findMany: async ({ where }: { where: { assignmentId: string } }) => scoreLayers
+        .filter((layer) => layer.assignmentId === where.assignmentId)
+        .map((layer) => ({
+          ...layer,
+          revisions: scoreLayerRevisions
+            .filter((revision) => revision.layerId === layer.id)
+            .sort((a, b) => a.revision - b.revision),
+          proposals: scoreLayerProposals.filter((proposal) => proposal.layerId === layer.id),
+        })),
+    },
+
     musicStructure: {
       findUnique: async ({ where }: { where: { pieceVersionId: string } }) => musicStructures[where.pieceVersionId] ?? null,
       upsert: async ({ where, update, create }: { where: { pieceVersionId: string }; update: { version: number; measures: unknown }; create: { pieceVersionId: string; measures: unknown } }) => {
@@ -1328,6 +1367,9 @@ export function createFakePrisma() {
       pieces,
       pieceVersions,
       assignments,
+      scoreLayers,
+      scoreLayerRevisions,
+      scoreLayerProposals,
       steps,
       sessions,
       stepProgress,
