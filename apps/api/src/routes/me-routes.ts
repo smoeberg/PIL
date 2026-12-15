@@ -91,18 +91,29 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
       if (!user) {
         return reply.code(404).send({ error: "User not found." });
       }
-      const relationships = await prisma.teachingRelationship.findMany({
-        where: {
-          status: "ACTIVE",
-          OR: [{ teacherId: user.id }, { studentId: user.id }],
-        },
+      const [relationships, memberships] = await Promise.all([
+        prisma.teachingRelationship.findMany({
+          where: {
+            status: "ACTIVE",
+            OR: [{ teacherId: user.id }, { studentId: user.id }],
+          },
         include: {
           teacher: { select: { id: true, displayName: true } },
           student: { select: { id: true, displayName: true } },
         },
-      });
+        prisma.membership.findMany({
+          where: { userId: user.id, active: true },
+          select: { organizationId: true, role: true, active: true },
+          orderBy: { createdAt: "asc" },
+        }),
+      ]);
       return {
         user,
+        memberships: memberships.map((membership) => ({
+          organizationId: membership.organizationId,
+          role: membership.role,
+          active: membership.active,
+        })),
         teacherOf: relationships
           .filter((link) => link.teacherId === user.id)
           .map((link) => ({ relationshipId: link.id, student: link.student })),
