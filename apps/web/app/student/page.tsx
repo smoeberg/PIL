@@ -48,7 +48,7 @@ import {
   type Relationship,
   type StudentProgression,
 } from "../../lib/auth";
-import { acceptRelationship, endRelationship } from "../../lib/auth";
+import { acceptRelationship, declineRelationship, endRelationship } from "../../lib/auth";
 import { buildStudentProgressionSummary } from "./progression-summary";
 
 const audioKindLabels: Record<string, string> = {
@@ -108,6 +108,7 @@ export default function StudentPage(){
  const [playingId,setPlayingId]=useState<string|null>(null);
  const [relationships,setRelationships]=useState<Relationship[]>([]);
  const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
+ const [confirmDeclineInvite,setConfirmDeclineInvite]=useState(false);
  const [accessGrants,setAccessGrants]=useState<AccessGrant[]>([]);
  const audioRef=useRef<HTMLAudioElement|null>(null);
  const audioUrlRef=useRef<string|null>(null);
@@ -322,6 +323,15 @@ export default function StudentPage(){
    setApiNote("Velkommen – din lærer kan nu følge din progression.");
   }catch{setApiNote("Kunne ikke acceptere invitationen.");}
  }
+ async function declineInvite(){
+  if(!pendingInvite)return;
+  try{
+   await declineRelationship(pendingInvite.id);
+   await fetchRelationships().then(setRelationships);
+   setConfirmDeclineInvite(false);
+   setApiNote("Invitationen er afvist. Der er ikke oprettet en aktiv undervisningsrelation.");
+  }catch{setApiNote("Kunne ikke afvise invitationen. Opdatér siden, og prøv igen.");}
+ }
  async function finishRelationship(){
   if(!activeTeacherRel)return;
   try{
@@ -365,7 +375,13 @@ export default function StudentPage(){
    {pendingInvite&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Invitation til undervisning</h2></div></div>
     <p className="task-desc">{pendingInvite.teacher.displayName??pendingInvite.teacher.email} har inviteret dig som elev. Accepter for at starte jeres undervisningsrelation.</p>
-    <button className="primary-small" onClick={()=>void acceptInvite()}>Accepter invitation</button>
+    <div className="head-actions">
+     <button className="primary-small" onClick={()=>void acceptInvite()}>Accepter invitation</button>
+     {confirmDeclineInvite?<>
+      <button className="text-link" onClick={()=>void declineInvite()}>Ja, afvis invitation</button>
+      <button className="text-link" onClick={()=>setConfirmDeclineInvite(false)}>Annullér</button>
+     </>:<button className="text-link" onClick={()=>setConfirmDeclineInvite(true)}>Afvis invitation</button>}
+    </div>
    </section>}
    {activeTeacherRel&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
