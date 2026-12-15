@@ -62,7 +62,7 @@ class PM2SRuntimeTests(unittest.TestCase):
     def test_beat_grid_uses_detected_anchors_and_fills_missing_beats(self):
         result = extract_beat_grid(
             np.asarray([0.0, 0.5, 1.5, 2.0]),
-            np.asarray([0.9, 0.1, 0.8, 0.1]),
+            np.asarray([0.9, 0.8, 0.8, 0.8]),
             np.asarray([0.9, 0.0, 0.0, 0.0]),
         )
         self.assertEqual(result["status"], "AVAILABLE")
