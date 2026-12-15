@@ -140,6 +140,13 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
         return reply.code(409).send({ error: "Score layer revision is stale. Reload before editing." });
       }
 
+      const parentRevision = layer.revisions.find(
+        (item: any) => item.revision === request.body.expectedRevision,
+      );
+      if (!parentRevision) {
+        return reply.code(409).send({ error: "The expected score layer revision is unavailable. Reload before editing." });
+      }
+
       const nextRevision = request.body.expectedRevision + 1;
       const created = await prisma.$transaction(async (tx) => {
         const changed = await tx.scoreLayer.updateMany({
@@ -153,7 +160,7 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
             revision: nextRevision,
             content,
             createdById: request.user.sub,
-            parentRevisionId: layer.revisions.find((item: any) => item.revision === request.body.expectedRevision).id,
+            parentRevisionId: parentRevision.id,
           },
         });
       });
