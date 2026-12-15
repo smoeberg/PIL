@@ -76,6 +76,8 @@ type AudioAssetRow = {
 type AnalysisJobRow = {
   id: string;
   audioAssetId: string;
+  basePieceVersionId: string | null;
+  studentScoreLayerRevisionId: string | null;
   engineName: string | null;
   engineVersion: string | null;
   status: string;
@@ -223,7 +225,14 @@ export function createFakePrisma() {
 
   const prisma = {
     $disconnect: async () => {},
-    $queryRaw: async (_query: TemplateStringsArray, ...values: unknown[]) => [{ id: values[0] as string }],
+    $queryRaw: async (query: TemplateStringsArray, ...values: unknown[]) => {
+      if (query.join("?").includes('FROM "ScoreLayer"')) {
+        const assignmentId = values[0] as string;
+        const layer = scoreLayers.find((item) => item.assignmentId === assignmentId && item.kind === "STUDENT");
+        return layer ? [{ id: layer.id }] : [];
+      }
+      return [{ id: values[0] as string }];
+    },
 
     pianoLevel: {
       findMany: async () => levels.map((level) => ({ ...level, areas: [...level.areas] })),
@@ -1034,10 +1043,12 @@ export function createFakePrisma() {
     },
 
     audioAnalysisJob: {
-      create: async ({ data }: { data: { audioAssetId: string; engineName?: string; engineVersion?: string } }) => {
+      create: async ({ data }: { data: { audioAssetId: string; basePieceVersionId?: string | null; studentScoreLayerRevisionId?: string | null; engineName?: string; engineVersion?: string } }) => {
         const row: AnalysisJobRow = {
           id: crypto.randomUUID(),
           audioAssetId: data.audioAssetId,
+          basePieceVersionId: data.basePieceVersionId ?? null,
+          studentScoreLayerRevisionId: data.studentScoreLayerRevisionId ?? null,
           engineName: data.engineName ?? null,
           engineVersion: data.engineVersion ?? null,
           status: "PENDING",
@@ -1386,6 +1397,18 @@ export function createFakePrisma() {
     },
 
     scoreLayer: {
+      findFirst: async ({ where, include }: { where: { id?: string; assignmentId?: string; kind?: "TEACHER" | "STUDENT" }; include?: { revisions?: { orderBy?: { revision: "asc" | "desc" }; take?: number } } }) => {
+        const layer = scoreLayers.find((item) =>
+          (!where.id || item.id === where.id) &&
+          (!where.assignmentId || item.assignmentId === where.assignmentId) &&
+          (!where.kind || item.kind === where.kind),
+        );
+        if (!layer) return null;
+        const revisions = scoreLayerRevisions
+          .filter((revision) => revision.layerId === layer.id)
+          .sort((a, b) => include?.revisions?.orderBy?.revision === "desc" ? b.revision - a.revision : a.revision - b.revision);
+        return { ...layer, ...(include?.revisions ? { revisions: revisions.slice(0, include.revisions.take) } : {}) };
+      },
       findMany: async ({ where }: { where: { assignmentId: string } }) => scoreLayers
         .filter((layer) => layer.assignmentId === where.assignmentId)
         .map((layer) => ({
