@@ -8,6 +8,7 @@ import TeacherAnalysisReview from "./analysis-review";
 import TeacherStudentProfile from "./student-profile";
 import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
 import { anchorLabel, type AnchorLike } from "../musical-anchors";
+import { formatRecordedSeconds } from "../media-recorder";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
 const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
@@ -221,14 +222,15 @@ export default function TeacherPage() {
     if(audioUrlRef.current){URL.revokeObjectURL(audioUrlRef.current);audioUrlRef.current=null;}
     setPlayingId(null);
   }
-  async function playAsset(asset:AudioAsset){
-    if(playingId===asset.id){stopPlayback();return;}
+  async function playAsset(asset:AudioAsset,fromSec?:number){
+    if(playingId===asset.id&&!fromSec){stopPlayback();return;}
     stopPlayback();
     try{
       const blob=await fetchAudioAssetFile(asset.id);
       const url=URL.createObjectURL(blob);
       const audio=new Audio(url);
       audio.onended=()=>stopPlayback();
+      if(fromSec!=null)audio.addEventListener("loadedmetadata",()=>{audio.currentTime=fromSec;},{once:true});
       audioRef.current=audio;
       audioUrlRef.current=url;
       setPlayingId(asset.id);
@@ -571,7 +573,7 @@ export default function TeacherPage() {
           </label>}
           <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
         </div>
-        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</small>}{anchorLabel(f.anchor)&&<small style={{opacity:0.7,marginLeft:6}}>📍 {anchorLabel(f.anchor)}</small>}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>)}</div>}
+        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=>{const fAsset=f.audioAsset?audioAssets.find(a=>a.id===f.audioAsset!.id):undefined;return <div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {formatRecordedSeconds(f.positionSec)}</small>}{anchorLabel(f.anchor)&&<small style={{opacity:0.7,marginLeft:6}}>📍 {anchorLabel(f.anchor)}</small>}</span><span>{fAsset&&f.positionSec!=null&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(fAsset,f.positionSec??0)}>Afspil fra {formatRecordedSeconds(f.positionSec)} ▶</button>}{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>;})}</div>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>}
 
