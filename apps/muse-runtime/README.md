@@ -49,3 +49,40 @@ transcription. Raw performance timing is not quantized by PM2S.
   alignment. The current pipeline still abstains from musical observations
   because Transkun does not provide calibrated per-note confidence. Calibration
   and real-recording validation remain open.
+
+## Real-recording evaluation (not production activation)
+
+Use paired recordings and ground-truth MIDI in a JSONL manifest. Paths are
+relative to the manifest file; recording IDs must be unique and each recording
+must belong to exactly one split:
+
+```json
+{"id":"piano-train-001","split":"train","audio":"audio/train-001.wav","reference_midi":"midi/train-001.mid"}
+{"id":"piano-validation-001","split":"validation","audio":"audio/validation-001.wav","reference_midi":"midi/validation-001.mid"}
+{"id":"piano-test-001","split":"test","audio":"audio/test-001.wav","reference_midi":"midi/test-001.mid"}
+```
+
+With the runtime available at `http://127.0.0.1:8001`:
+
+```bash
+python apps/muse-runtime/evaluate_transcriptions.py \
+  --manifest ./dataset/manifest.jsonl \
+  --runtime-url http://127.0.0.1:8001 \
+  --output ./evaluation/report.json \
+  --calibration-output ./evaluation/isotonic-evaluation-only.json
+```
+
+The evaluator performs one-to-one pitch/onset matching against the reference
+MIDI, reports note precision/recall/F1 and onset/offset errors, and evaluates
+the conservative minimum raw interval marginal as a diagnostic feature. If
+the training split has enough events and both correct/incorrect examples, it
+fits isotonic regression on **train only** and reports held-out validation/test
+Brier score and ECE. The calibration artifact is explicitly marked
+`evaluation-only-not-activated`.
+
+Keep the train, validation and test recordings disjoint. Prefer split
+boundaries by student/performer and recording session, not by random note
+events. The evaluator does not activate confidence in the worker. Production
+activation still requires real student recordings across ability levels,
+held-out performance, teacher review and an explicit separate change to the
+worker's abstention policy.
