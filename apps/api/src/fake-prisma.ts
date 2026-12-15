@@ -569,11 +569,14 @@ export function createFakePrisma() {
           ) ?? null
         );
       },
-      updateMany: async ({ where, data }: { where: { status?: string; OR?: { teacherId?: string; studentId?: string }[] }; data: { status?: string; endsAt?: Date } }) => {
+      updateMany: async ({ where, data }: { where: { id?: string; teacherId?: string; studentId?: string; status?: string; OR?: { teacherId?: string; studentId?: string }[] }; data: { status?: string; endsAt?: Date } }) => {
         const teacherFilter = where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
         const studentFilter = where.OR?.find((clause) => "studentId" in clause)?.studentId;
         let count = 0;
         for (const row of Object.values(relationships)) {
+          if (where.id !== undefined && row.id !== where.id) continue;
+          if (where.studentId !== undefined && row.studentId !== where.studentId) continue;
+          if (where.teacherId !== undefined && row.teacherId !== where.teacherId) continue;
           if (where.status && row.status !== where.status) continue;
           if (teacherFilter !== undefined && row.teacherId !== teacherFilter && row.studentId !== studentFilter) continue;
           if (data.status !== undefined) row.status = data.status;
