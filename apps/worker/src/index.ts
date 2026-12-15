@@ -21,4 +21,12 @@ const adapter = createMistralAdapter({ apiKey: mistralApiKey, model });
 const bridge = createBridgeClient({ baseUrl: bridgeUrl, apiKey: bridgeApiKey });
 
 console.log(`PIL Muse-worker kører mod ${bridgeUrl} med model ${adapter.model}.`);
-runLoop({ bridge, adapter, log: (message) => console.log(message) }, intervalMs);
+const controller = new AbortController();
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    console.log(`Modtog ${signal} – færdiggør igangværende job og stopper.`);
+    controller.abort();
+  });
+}
+await runLoop({ bridge, adapter, log: (message) => console.log(message), signal: controller.signal }, intervalMs);
+console.log("PIL Muse-worker er stoppet.");

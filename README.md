@@ -77,13 +77,15 @@ Elevoptagelser gemmes lokalt i `apps/api/.pil-audio` (kan ændres med `AUDIO_STO
 
 ## Drift med Docker
 
-API'et og webklienten kan bygges og køres i containere. `Dockerfile.api` bygger databasepakken og API'et i to trin og kører `db:migrate:deploy` ved start, så containerens skema altid matcher koden. `Dockerfile.web` bygger Next.js-klienten med `NEXT_PUBLIC_API_URL` som build-argument (den bages ind ved build-tid, ikke ved kørsel).
+API'et, webklienten og Muse-workeren kan bygges og køres i containere. `Dockerfile.api` bygger databasepakken og API'et i to trin og kører `db:migrate:deploy` ved start, så containerens skema altid matcher koden. `Dockerfile.web` bygger Next.js-klienten med `NEXT_PUBLIC_API_URL` som build-argument (den bages ind ved build-tid, ikke ved kørsel). `Dockerfile.worker` bygger `apps/worker`, som poller broen, claimer analysejobs atomisk og stopper pænt ved SIGTERM/SIGINT, når igangværende job er færdigbehandlet.
 
 ```bash
-JWT_SECRET="en-lang-tilfældig-værdi" docker compose up --build
+JWT_SECRET="en-lang-tilfældig-værdi" MUSE_BRIDGE_API_KEY="nøgle" MISTRAL_API_KEY="nøgle" docker compose up --build
 ```
 
-Compose-filen starter tre tjenester: `postgres` (med vedvarende datavolume), `api` (port 4000) og `web` (port 3000). API'et venter på `postgres` er klar via healthcheck, og `web` venter på `api`. Lyd og nodefiler ligger i volume `pil-filer` under `/data`, så de overlever genstarter – medtag i backup-strategien sammen med `pil-postgres-data`.
+Compose-filen starter fire tjenester: `postgres` (med vedvarende datavolume), `api` (port 4000), `worker` (kræver `MUSE_BRIDGE_API_KEY` og `MISTRAL_API_KEY`; uden dem afslutter den med en tydelig fejlbesked) og `web` (port 3000). API'et venter på `postgres` er klar via healthcheck, `worker` og `web` venter på `api`. Lyd og nodefiler ligger i volume `pil-filer` under `/data`, så de overlever genstarter – medtag i backup-strategien sammen med `pil-postgres-data`.
+
+**Jobrobusthed:** et analysejob claimes med en lease (`ANALYSIS_LEASE_SECONDS`, standard 900 s) og tæller forsøg. Går en worker ned under behandlingen, sender broens recovery-sweep jobbet tilbage til `PENDING`, når leasen udløber; efter `ANALYSIS_MAX_ATTEMPTS` (standard 3) forsøg markeres jobbet `FAILED`. Ved reclaim slettes joblets hidtidige observationer og `SUGGESTED`-fortolkninger, så gentaget behandling ikke duplikerer fund. Kontrakten for hele integrationen står i [Muse-integration: analysekontrakt](docs/architecture/muse-integration.md).
 
 Der er to helseendepunkter: `/health` svarer altid, hvis processen lever, mens `/ready` laver et rigtigt opslag mod databasen (`SELECT 1`) og svarer 503, hvis den ikke kan nås – brug `/ready` i load balancere og containar-orkestrering. Logniveauet styres med `LOG_LEVEL` (standard `info`). Serveren lukker pænt ned ved `SIGTERM` og `SIGINT`: den stopper med at tage imod nye kald og afslutter åbne forbindelser inden processen stopper, så færdige requests ikke skæres af ved hver deploy.
 
@@ -122,6 +124,7 @@ Elevportal: `http://localhost:3000/student`
 - [System context](docs/architecture/system-context.md)
 - [Containerarkitektur](docs/architecture/container-architecture.md)
 - [Dataflows](docs/architecture/dataflows.md)
+- [Muse-integration: analysekontrakt](docs/architecture/muse-integration.md)
 - [Domænemodel og datagrundlag](docs/DOMAENEMODEL.md)
 - [Niveau- og progressionsmodel](docs/pedagogy/eight-level-progression.md)
 - [ADR 0005 – Lærerens godkendelse af progression](docs/ADR/0005-laerer-godkender-progression.md)
