@@ -20,8 +20,10 @@ export type NormalizedNoteEvent = {
   voiceId: string;
   onset: Rational;
   duration: Rational;
-  /** Written MusicXML pitch. Key-signature context is not resolved in this parser version. */
+  /** Written pitch as encoded by MusicXML, before key-signature/measure accidental inheritance. */
   pitch: { step: "A" | "B" | "C" | "D" | "E" | "F" | "G"; alter: number; octave: number } | null;
+  /** Effective written pitch after key signature and in-measure accidental state; not instrument-transposed. */
+  effectivePitch: { step: "A" | "B" | "C" | "D" | "E" | "F" | "G"; alter: number; octave: number } | null;
   isRest: boolean;
   isGrace: boolean;
   isChordTone: boolean;
@@ -242,7 +244,37 @@ function compare(left: Rational, right: Rational): number {
   return Math.sign(difference);
 }
 
-function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: number, measureIndex: number, partId: string) {
+
+type PitchStep = "A" | "B" | "C" | "D" | "E" | "F" | "G";
+type KeyAlterations = Partial<Record<PitchStep, number>>;
+
+function keySignatureAlterations(fifths: number): KeyAlterations {
+  if (!Number.isInteger(fifths) || fifths < -7 || fifths > 7) return fail("key signature fifths must be between -7 and 7");
+  const alterations: KeyAlterations = {};
+  const sharps: PitchStep[] = ["F", "C", "G", "D", "A", "E", "B"];
+  const flats: PitchStep[] = ["B", "E", "A", "D", "G", "C", "F"];
+  const order = fifths >= 0 ? sharps : flats;
+  for (const step of order.slice(0, Math.abs(fifths))) alterations[step] = fifths >= 0 ? 1 : -1;
+  return alterations;
+}
+
+function accidentalAlteration(value: string): number {
+  const alterations: Record<string, number> = {
+    sharp: 1, natural: 0, flat: -1, "double-sharp": 2, "sharp-sharp": 2,
+    "flat-flat": -2, "natural-sharp": 1, "natural-flat": -1,
+  };
+  if (!(value in alterations)) return fail("unsupported accidental " + value);
+  return alterations[value]!;
+}
+
+function measureDuration(
+  measure: XmlNode,
+  initialDivisions: number,
+  partIndex: number,
+  measureIndex: number,
+  partId: string,
+  keySignatures: Map<string, KeyAlterations>,
+) {
   let divisions = initialDivisions;
   let cursor: Rational = { numerator: 0, denominator: 1 };
   let maximum: Rational = cursor;
@@ -252,6 +284,8 @@ function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: 
   const staffs = new Set<string>();
   const voices = new Set<string>();
   const events: NormalizedNoteEvent[] = [];
+  // Accidentals carry through the measure for the same staff, step and octave, across voices.
+  const accidentalState = new Map<string, number>();
   for (const child of measure.children) {
     const name = localName(child.name);
     if (name === "attributes") {
@@ -259,6 +293,25 @@ function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: 
       if (value !== undefined) {
         divisions = integerText(value, "divisions", 1);
         if (divisions > MAX_DIVISIONS) return fail("divisions exceeds the supported limit");
+      }
+      for (const keyNode of children(child, "key")) {
+        const fifthsText = childText(keyNode, "fifths");
+        if (fifthsText === undefined) {
+          if (firstChild(keyNode, "key-step")) return fail("nontraditional key signatures are not supported");
+          continue;
+        }
+        const fifths = integerText(fifthsText, "key signature fifths", -7);
+        if (fifths > 7) return fail("key signature fifths must be between -7 and 7");
+        const alterations = keySignatureAlterations(fifths);
+        const staffNumber = keyNode.attributes.number;
+        if (staffNumber !== undefined) {
+          integerText(staffNumber, "key signature staff", 1);
+          keySignatures.set(staffNumber, alterations);
+        } else {
+          keySignatures.clear();
+          keySignatures.set("*", alterations);
+        }
+        accidentalState.clear();
       }
     } else if (name === "backup" || name === "forward") {
       const duration = integerText(childText(child, "duration"), name + " duration", 1);
@@ -285,6 +338,7 @@ function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: 
       const duration = rational(rawDuration, divisions);
       const pitchNode = firstChild(child, "pitch");
       let pitch: NormalizedNoteEvent["pitch"] = null;
+      let effectivePitch: NormalizedNoteEvent["effectivePitch"] = null;
       if (pitchNode) {
         const step = childText(pitchNode, "step");
         if (!step || !["A", "B", "C", "D", "E", "F", "G"].includes(step)) return fail("note pitch step must be A-G");
@@ -293,7 +347,19 @@ function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: 
         const alterText = childText(pitchNode, "alter");
         const alter = alterText === undefined ? 0 : Number(alterText);
         if (!Number.isSafeInteger(alter) || alter < -2 || alter > 2) return fail("pitch alteration is outside the supported range");
-        pitch = { step: step as NonNullable<NormalizedNoteEvent["pitch"]>["step"], alter, octave };
+        const pitchStep = step as PitchStep;
+        const accidentalText = childText(child, "accidental");
+        const displayedAlter = accidentalText === undefined ? undefined : accidentalAlteration(accidentalText);
+        if (displayedAlter !== undefined && alterText !== undefined && displayedAlter !== alter) {
+          return fail("pitch alteration conflicts with the displayed accidental");
+        }
+        const accidentalKey = staffNumber + ":" + pitchStep + ":" + octave;
+        const keyAlter = keySignatures.get(staffNumber)?.[pitchStep] ?? keySignatures.get("*")?.[pitchStep] ?? 0;
+        const effectiveAlter = alterText !== undefined ? alter : displayedAlter !== undefined
+          ? displayedAlter : accidentalState.get(accidentalKey) ?? keyAlter;
+        if (alterText !== undefined || displayedAlter !== undefined) accidentalState.set(accidentalKey, effectiveAlter);
+        pitch = { step: pitchStep, alter, octave };
+        effectivePitch = { step: pitchStep, alter: effectiveAlter, octave };
       }
       const ties = children(child, "tie").map((tie) => tie.attributes.type);
       const measureId = "measure-" + (partIndex + 1) + "-" + (measureIndex + 1);
@@ -307,6 +373,7 @@ function measureDuration(measure: XmlNode, initialDivisions: number, partIndex: 
         onset,
         duration,
         pitch,
+        effectivePitch,
         isRest: rest,
         isGrace: grace,
         isChordTone: chord,
@@ -354,12 +421,13 @@ export function parseMusicXml(xml: string): NormalizedMusicStructure {
     seenPartIds.add(partId);
     parts.push({ id: partId, name: partNames.get(partId) || null });
     let divisions = 1;
+    const keySignatures = new Map<string, KeyAlterations>([["*", {}]]);
     const sourceMeasures = children(part, "measure");
     if (!sourceMeasures.length) return fail("part " + partId + " contains no measures");
     for (const [measureIndex, measure] of sourceMeasures.entries()) {
       totalMeasures += 1;
       if (totalMeasures > MAX_MEASURES) return fail("document contains too many measures");
-      const result = measureDuration(measure, divisions, partIndex, measureIndex, partId);
+      const result = measureDuration(measure, divisions, partIndex, measureIndex, partId, keySignatures);
       totalNotes += result.noteCount;
       if (events.length + result.events.length > MAX_NOTES) return fail("document contains too many note events");
       events.push(...result.events);
