@@ -93,6 +93,7 @@ export type TemplateMail = {
   to: string;
   key: "magic_link" | "invitation";
   variables: Record<string, string>;
+  version?: number;
   fallback: { subject: string; text: string };
 };
 
@@ -144,14 +145,22 @@ export function createDatabaseMailer(
   return {
     sendMail: send,
     async sendTemplateMail(input: TemplateMail) {
-      const template = await prisma.emailTemplate.findUnique({
+      const activeTemplate = await prisma.emailTemplate.findUnique({
         where: { key_locale: { key: input.key, locale: "da-DK" } },
       });
-      if (!template) return send({ to: input.to, ...input.fallback });
-      const subject = renderEmailTemplate(template.subject, input.variables);
+      if (!activeTemplate) return send({ to: input.to, ...input.fallback });
+      let templateContent = activeTemplate;
+      if (input.version !== undefined && activeTemplate.version !== input.version) {
+        const revision = await prisma.emailTemplateRevision.findUnique({
+          where: { templateId_version: { templateId: activeTemplate.id, version: input.version } },
+        });
+        if (!revision) throw new Error("Den fastlåste mailskabelonversion findes ikke længere.");
+        templateContent = revision;
+      }
+      const subject = renderEmailTemplate(templateContent.subject, input.variables);
       if (/[\\r\\n]/.test(subject)) throw new Error("Mailskabelonens emne må ikke indeholde linjeskift.");
-      const text = renderEmailTemplate(template.textBody, input.variables);
-      const html = template.htmlBody ? renderEmailTemplate(template.htmlBody, input.variables, true) : undefined;
+      const text = renderEmailTemplate(templateContent.textBody, input.variables);
+      const html = templateContent.htmlBody ? renderEmailTemplate(templateContent.htmlBody, input.variables, true) : undefined;
       return send({ to: input.to, subject, text, html });
     },
   };
