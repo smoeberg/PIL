@@ -370,7 +370,32 @@ async function main() {
   });
   ok(res.status === 201 && res.json.revision === 2, "lærerlaget får egen revision uafhængigt af elevlaget");
 
-  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, { expectedRevision: 2, content: { schema: "pil.score-layer-content", version: 1, entries: [] } });
+  // Lærerens set_pitch-correction i lærerlaget (GUI'en bruger samme operation som eleven).
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, {
+    expectedRevision: 2,
+    content: {
+      schema: "pil.score-layer-content", version: 1,
+      entries: [
+        { id: "laerer-note-1", type: "annotation", anchor: { type: "measure", pieceVersionId: versionId, partId: baseEvent.partId, measureId: baseEvent.measureId }, kind: "instruction", text: "Spil roligt her" },
+        { id: "laerer-rettelse-1", type: "correction", operation: "set_pitch", target: correction.target, pitch: { ...correction.pitch, octave: correction.pitch.octave + 1 } },
+      ],
+    },
+  });
+  ok(res.status === 201 && res.json.revision === 3, "lærerens rettelse gemmes i lærerlaget (revision 3)");
+
+  res = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
+  const layersAfterTeacherWrite = res.json.layers;
+  ok(
+    layersAfterTeacherWrite.find((l) => l.kind === "STUDENT").currentRevision === 4,
+    "lærerens rettelse ændrer ikke elevens gældende revision",
+  );
+  ok(
+    layersAfterTeacherWrite.find((l) => l.kind === "TEACHER").revisions[2].content.entries
+      .some((entry) => entry.id === "laerer-rettelse-1" && entry.operation === "set_pitch"),
+    "lærerlaget indeholder lærerens set_pitch-correction",
+  );
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, { expectedRevision: 3, content: { schema: "pil.score-layer-content", version: 1, entries: [] } });
   ok(res.status === 403, "elev må ikke skrive i lærerlaget");
 
 
