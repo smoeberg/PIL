@@ -91,6 +91,7 @@ test("pipeline calls Transkun and PM2S, preserves event IDs and abstains without
   const engine = createMusePipelineEngine({
     transkunUrl: "http://transkun",
     pm2sUrl: "http://pm2s",
+    runtimeApiKey: "test-runtime-key",
     fetchImpl,
   });
   const observations = await engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot });
@@ -98,6 +99,8 @@ test("pipeline calls Transkun and PM2S, preserves event IDs and abstains without
   assert.equal(calls.length, 2);
   assert.equal(calls[0]?.url, "http://transkun/v1/transcribe");
   assert.equal(calls[1]?.url, "http://pm2s/v1/context");
+  assert.equal((calls[0]?.init?.headers as Record<string, string>)["x-api-key"], "test-runtime-key");
+  assert.equal((calls[1]?.init?.headers as Record<string, string>)["x-api-key"], "test-runtime-key");
 });
 
 test("pipeline abstains when PM2S cannot construct a beat grid", async () => {
@@ -113,7 +116,7 @@ test("pipeline abstains when PM2S cannot construct a beat grid", async () => {
     }), { status: 200 });
   }) as typeof fetch;
   const engine = createMusePipelineEngine({
-    transkunUrl: "http://transkun", pm2sUrl: "http://pm2s", fetchImpl,
+    transkunUrl: "http://transkun", pm2sUrl: "http://pm2s", runtimeApiKey: "test-runtime-key", fetchImpl,
   });
   assert.deepEqual(await engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }), []);
   assert.equal(calls, 2);
