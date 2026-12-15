@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError, fetchScore } from "../lib/auth";
+import { ApiError, fetchScore, fetchScoreStructure } from "../lib/auth";
 import { midiFromFrequency, type AnchoredNote } from "./piano-keyboard";
+import { notesFromEvents, type ScoreStructure } from "./score-events";
 
 type AnchorLike = {
   pieceVersionId?: string;
@@ -81,6 +82,21 @@ export function collectAnchoredNotes(
  * aldrig pixels. Fremhævningen her oversætter ankerets takter til nodebilledet
  * efter rendering; selve ankret i databasen ændres ikke.
  */
+/** Samme udtræk som anchoredMeasureIndexes, men med de fulde measureId-ankre fra ADR 0003. */
+function anchoredMeasureIds(anchors: AnchorLike[], pieceVersionId: string): string[] {
+  const ids = new Set<string>();
+  for (const anchor of anchors) {
+    if (!anchor?.selection) continue;
+    if (anchor.pieceVersionId && anchor.pieceVersionId !== pieceVersionId) continue;
+    for (const position of [anchor.selection.start, anchor.selection.end]) {
+      if (typeof position?.measureId === "string" && /^measure-\d+-\d+$/.test(position.measureId)) {
+        ids.add(position.measureId);
+      }
+    }
+  }
+  return [...ids];
+}
+
 function anchoredMeasureIndexes(anchors: AnchorLike[], pieceVersionId: string): number[] {
   const indexes = new Set<number>();
   for (const anchor of anchors) {
@@ -150,7 +166,13 @@ export default function ScoreViewer({ pieceVersionId, title, anchors = [], onAnc
       setStatus("loading");
       setError(null);
       try {
-        const score = await fetchScore(pieceVersionId);
+        // Score-events (#72) er den primære kilde til tastaturets noter; den
+        // grafiske model bruges som fallback for aldre nodeversioner uden
+        // persistet struktur. Strukturfejl er kosmetiske og må aldrig skjule noden.
+        const [score, structure] = await Promise.all([
+          fetchScore(pieceVersionId),
+          fetchScoreStructure(pieceVersionId).catch(() => null as ScoreStructure | null),
+        ]);
         if (cancelled) return;
         const osmd = await import("opensheetmusicdisplay");
         if (cancelled || !containerRef.current) return;
@@ -173,7 +195,14 @@ export default function ScoreViewer({ pieceVersionId, title, anchors = [], onAnc
         }
         if (onAnchoredNotesRef.current) {
           try {
-            const collected = collectAnchoredNotes(instance as unknown as Parameters<typeof collectAnchoredNotes>[0], measureIndexes);
+            const measureIds = anchoredMeasureIds(anchors, pieceVersionId);
+            let collected: AnchoredNote[] =
+              structure?.events?.length && measureIds.length > 0
+                ? notesFromEvents(structure.events, measureIds)
+                : [];
+            if (collected.length === 0) {
+              collected = collectAnchoredNotes(instance as unknown as Parameters<typeof collectAnchoredNotes>[0], measureIndexes);
+            }
             const signature = collected.map((note) => `${note.midi}:${note.hand ?? ""}`).join(",");
             if (signature !== lastNotesSignatureRef.current) {
               lastNotesSignatureRef.current = signature;
