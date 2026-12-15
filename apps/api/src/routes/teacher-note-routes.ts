@@ -107,9 +107,9 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       if (!(await requireTeacher(request.user.sub))) {
         return reply.code(403).send({ error: "Kun aktive lærere kan slette private undervisningsnoter." });
       }
-      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id } });
+      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id }, include: { relationship: { select: { teacherId: true } } } });
       if (!note) return reply.code(404).send({ error: "Noten findes ikke." });
-      if (note.teacherId !== request.user.sub) {
+      if (note.relationship.teacherId !== request.user.sub) {
         return reply.code(403).send({ error: "Kun notens forfatter kan slette den." });
       }
       await prisma.teacherNote.delete({ where: { id: note.id } });
