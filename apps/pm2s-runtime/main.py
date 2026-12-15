@@ -124,6 +124,7 @@ def infer_context(events: list[PerformanceEvent], model_sessions: dict[str, ort.
         np.asarray([event.startSeconds for event in ordered], dtype=np.float64),
         beat,
         downbeat,
+        [event.eventId for event in ordered],
     )
 
     by_id = []
