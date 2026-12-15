@@ -5,14 +5,8 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
   const { prisma } = deps;
 
   const requireOrganizationAdmin = async (request: FastifyRequest, reply: FastifyReply) => {
-    const user = await prisma.user.findUnique({
-      where: { id: request.user.sub },
-      select: { role: true, status: true },
-    });
-    if (user?.status !== "ACTIVE" || user.role !== "ORGANIZATION_ADMIN") {
-      await reply.code(403).send({ error: "Kun organisationsadministratorer har adgang." });
-      return null;
-    }
+    // Organisationsadministratoradgang er et organisationsafgrænset medlemskab.
+    // Den globale konto-/portalrolle må ikke give eller fjerne denne adgang.
     const memberships = await prisma.membership.findMany({
       where: { userId: request.user.sub, role: "ORGANIZATION_ADMIN", active: true },
       select: { organizationId: true, organization: { select: { id: true, name: true, kind: true } } },
