@@ -3136,9 +3136,9 @@ test("magic link og invitation sendes med maileren, og roller følger brugeren",
     payload: { studentEmail, studentName: "Ny Elev" },
   });
   assert.equal(invite.statusCode, 201);
-  const invitationMail = sent.find((mail) => mail.to === studentEmail);
-  assert.ok(invitationMail);
-  assert.ok(invitationMail.text.includes("inviteret"));
+  assert.equal(sent.some((mail) => mail.to === studentEmail), false);
+  assert.equal(state.invitationEmailOutbox.length, 1);
+  assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
 
   // Nyoprettede elever får rollen STUDENT ved invitationen.
   assert.equal(Object.values(state.users).find((user) => user.email === studentEmail)?.role, "STUDENT");
@@ -3160,9 +3160,9 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
     payload: { studentEmail: "mail-fejl@example.test", studentName: "Mail Fejl" },
   });
   assert.equal(invited.statusCode, 201);
-  assert.equal(invited.json().invitationEmailStatus, "FAILED");
-  assert.equal(invited.json().invitationEmailAttempts, 1);
-  assert.equal(invited.json().invitationEmailLastError, "Afsendelse kunne ikke gennemføres.");
+  assert.equal(invited.json().invitationEmailStatus, "NOT_SENT");
+  assert.equal(invited.json().invitationEmailAttempts, 0);
+  assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
   const relationshipId = invited.json().id as string;
 
   const forbidden = await app.inject({
@@ -3178,8 +3178,9 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
     headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(retried.statusCode, 200);
-  assert.equal(retried.json().invitationEmailStatus, "FAILED");
-  assert.equal(retried.json().invitationEmailAttempts, 2);
+  assert.equal(retried.json().invitationEmailStatus, "NOT_SENT");
+  assert.equal(retried.json().invitationEmailAttempts, 0);
+  assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
   assert.equal(state.relationships[relationshipId].status, "PENDING");
   await app.close();
 });
