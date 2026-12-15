@@ -23,6 +23,7 @@ export async function runRetentionLoop(options: {
   storage: Parameters<typeof purgeExpiredAudioAssets>[1];
   intervalMs: number;
   signal: AbortSignal;
+  onCycleStart?: () => void;
   onCycle?: (result: RetentionCycleResult) => void;
   onError?: (scope: "audio" | "student-score-layers", error: unknown) => void;
 }): Promise<void> {
@@ -31,6 +32,7 @@ export async function runRetentionLoop(options: {
   }
 
   while (!options.signal.aborted) {
+    options.onCycleStart?.();
     const result: RetentionCycleResult = {
       purgedAudioAssets: null,
       purgedStudentScoreLayers: null,
@@ -74,13 +76,18 @@ async function main(): Promise<void> {
   const intervalMs = Number(process.env.RETENTION_INTERVAL_MS ?? 86_400_000);
   const controller = new AbortController();
   const startedAt = Date.now();
+  const healthTimeoutMs = Math.max(60_000, Math.min(intervalMs * 2, 15 * 60_000));
+  let cycleStartedAt: number | null = null;
   let lastSuccessfulCycleAt: number | null = null;
   const healthServer = startWorkerHealthServer({
     service: "pil-retention-worker",
     port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
-    isHealthy: () => lastSuccessfulCycleAt !== null
-      ? Date.now() - lastSuccessfulCycleAt <= Math.max(60_000, intervalMs * 2)
-      : Date.now() - startedAt <= 60_000,
+    isHealthy: () => {
+      if (cycleStartedAt !== null) return Date.now() - cycleStartedAt <= healthTimeoutMs;
+      return lastSuccessfulCycleAt !== null
+        ? Date.now() - lastSuccessfulCycleAt <= Math.max(60_000, intervalMs * 2)
+        : Date.now() - startedAt <= 60_000;
+    },
   });
 
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -94,7 +101,9 @@ async function main(): Promise<void> {
       storage,
       intervalMs,
       signal: controller.signal,
+      onCycleStart: () => { cycleStartedAt = Date.now(); },
       onCycle: (result) => {
+        cycleStartedAt = null;
         if (result.purgedAudioAssets !== null && result.purgedStudentScoreLayers !== null) {
           lastSuccessfulCycleAt = Date.now();
         }
