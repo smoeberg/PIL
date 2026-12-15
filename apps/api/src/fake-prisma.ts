@@ -161,6 +161,8 @@ export function createFakePrisma() {
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
   const invitationEmailOutbox: InvitationOutboxRow[] = [];
+  const organizationInvitations: any[] = [];
+  const organizationInvitationEmailOutbox: any[] = [];
   const profiles: Record<string, ProfileRow> = {};
   const levelGoals: Record<string, { id: string; code: string; title: string; areaId: string; area: { id: string; code: string; title: string; levelId: string } }> = {};
   const pieces: Record<string, PieceRow> = {};
@@ -290,6 +292,24 @@ export function createFakePrisma() {
           user: users[item.userId] ? { ...users[item.userId], status: users[item.userId].status ?? "ACTIVE" } : null,
         }));
       },
+      findFirst: async ({ where }: { where: { userId?: string; organizationId?: string; role?: string; active?: boolean } }) => {
+        const row = memberships.find((item) =>
+          (!where.userId || item.userId === where.userId) &&
+          (!where.organizationId || item.organizationId === where.organizationId) &&
+          (!where.role || item.role === where.role) &&
+          (where.active === undefined || item.active === where.active));
+        return row ? { ...row } : null;
+      },
+      upsert: async ({ where, create, update }: { where: { userId_organizationId_role: { userId: string; organizationId: string; role: string } }; create: { userId: string; organizationId: string; role: string; active: boolean }; update: { active?: boolean } }) => {
+        const key = where.userId_organizationId_role;
+        let row = memberships.find((item) => item.userId === key.userId && item.organizationId === key.organizationId && item.role === key.role);
+        if (row) Object.assign(row, update);
+        else {
+          row = { id: crypto.randomUUID(), ...create, createdAt: new Date() };
+          memberships.push(row);
+        }
+        return { ...row };
+      },
       count: async ({ where }: { where: { organizationId: string; active?: boolean; role?: string } }) =>
         memberships.filter((item) => item.organizationId === where.organizationId &&
           (where.active === undefined || item.active === where.active) &&
@@ -301,8 +321,8 @@ export function createFakePrisma() {
         const row = Object.values(users).find((user) => user.email === where.email && (user.status ?? "ACTIVE") === "ACTIVE");
         return row ? { ...row, status: row.status ?? "ACTIVE", role: row.role ?? "STUDENT" } : null;
       },
-      findUnique: async ({ where }: { where: { id: string } }) => {
-        const row = users[where.id];
+      findUnique: async ({ where }: { where: { id?: string; email?: string } }) => {
+        const row = where.id ? users[where.id] : Object.values(users).find((user) => user.email === where.email);
         return row ? { ...row, status: row.status ?? "ACTIVE", role: row.role ?? "STUDENT" } : null;
       },
       update: async ({ where, data }: { where: { id: string }; data: { status?: string; displayName?: string | null; email?: string | null } }) => {
@@ -359,6 +379,84 @@ export function createFakePrisma() {
       updateMany: async ({ where, data }: { where: { id: string; status?: string }; data: Partial<InvitationOutboxRow> }) => {
         const row = invitationEmailOutbox.find((item) => item.id === where.id && (!where.status || item.status === where.status));
         if (!row) return { count: 0 };
+        Object.assign(row, data, { updatedAt: new Date() });
+        return { count: 1 };
+      },
+    },
+
+    organizationInvitation: {
+      create: async ({ data }: { data: any }) => {
+        const row = { id: crypto.randomUUID(), status: "PENDING", acceptedAt: null, createdAt: new Date(), updatedAt: new Date(), ...data };
+        organizationInvitations.push(row);
+        return { ...row };
+      },
+      findFirst: async ({ where }: { where: any }) => {
+        const row = organizationInvitations.find((item) =>
+          (!where.id || item.id === where.id) &&
+          (!where.organizationId || item.organizationId === where.organizationId) &&
+          (!where.email || item.email === where.email) &&
+          (!where.status || item.status === where.status) &&
+          (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt));
+        return row ? { ...row } : null;
+      },
+      findUnique: async ({ where, include }: { where: { id?: string; tokenHash?: string }; include?: any }) => {
+        const row = organizationInvitations.find((item) =>
+          (where.id !== undefined && item.id === where.id) ||
+          (where.tokenHash !== undefined && item.tokenHash === where.tokenHash));
+        if (!row) return null;
+        const organization = organizations.find((item) => item.id === row.organizationId) ?? null;
+        const inviter = users[row.inviterId] ?? null;
+        return { ...row, ...(include?.organization ? { organization } : {}), ...(include?.inviter ? { inviter } : {}) };
+      },
+      findMany: async ({ where, include, orderBy }: { where: any; include?: any; orderBy?: any }) => {
+        const rows = organizationInvitations.filter((item) => item.organizationId === where.organizationId);
+        if (orderBy) rows.sort((a,b) => b.createdAt.getTime()-a.createdAt.getTime());
+        return rows.map((row) => ({
+          ...row,
+          ...(include?.outbox ? { outbox: organizationInvitationEmailOutbox.find((item) => item.invitationId === row.id) ?? null } : {}),
+        }));
+      },
+      updateMany: async ({ where, data }: { where: any; data: any }) => {
+        const row = organizationInvitations.find((item) =>
+          item.id === where.id &&
+          (!where.status || item.status === where.status) &&
+          (!where.expiresAt?.gt || item.expiresAt > where.expiresAt.gt));
+        if (!row) return { count: 0 };
+        Object.assign(row, data, { updatedAt: new Date() });
+        return { count: 1 };
+      },
+    },
+
+    organizationInvitationEmailOutbox: {
+      create: async ({ data }: { data: any }) => {
+        const row = { id: crypto.randomUUID(), status: "PENDING", attempts: 0, leaseUntil: null, lockedBy: null, lastError: null, sentAt: null, createdAt: new Date(), updatedAt: new Date(), ...data };
+        organizationInvitationEmailOutbox.push(row);
+        return { ...row };
+      },
+      findFirst: async ({ where, orderBy }: { where: any; orderBy?: any }) => {
+        const row = organizationInvitationEmailOutbox.find((item) =>
+          (item.status === "PENDING" && item.nextAttemptAt <= where.OR[0].nextAttemptAt.lte) ||
+          (item.status === "FAILED" && item.nextAttemptAt && item.nextAttemptAt <= where.OR[1].nextAttemptAt.lte) ||
+          (item.status === "PROCESSING" && item.leaseUntil && item.leaseUntil < where.OR[2].leaseUntil.lt));
+        return row ? { ...row } : null;
+      },
+      findUnique: async ({ where, include }: { where: { id: string }; include?: any }) => {
+        const row = organizationInvitationEmailOutbox.find((item) => item.id === where.id);
+        if (!row) return null;
+        const invitation = organizationInvitations.find((item) => item.id === row.invitationId);
+        if (!invitation) return null;
+        const organization = organizations.find((item) => item.id === invitation.organizationId) ?? null;
+        const inviter = users[invitation.inviterId] ?? null;
+        return { ...row, ...(include?.invitation ? { invitation: { ...invitation, organization, inviter } } : {}) };
+      },
+      updateMany: async ({ where, data }: { where: any; data: any }) => {
+        const row = organizationInvitationEmailOutbox.find((item) =>
+          item.id === where.id && item.status === where.status &&
+          (!where.leaseUntil?.lt || (item.leaseUntil && item.leaseUntil < where.leaseUntil.lt)) &&
+          (!where.nextAttemptAt?.lte || (item.nextAttemptAt && item.nextAttemptAt <= where.nextAttemptAt.lte)) &&
+          (!where.lockedBy || item.lockedBy === where.lockedBy));
+        if (!row) return { count: 0 };
+        if (data.attempts?.increment) data.attempts = row.attempts + data.attempts.increment;
         Object.assign(row, data, { updatedAt: new Date() });
         return { count: 1 };
       },
@@ -1592,6 +1690,8 @@ export function createFakePrisma() {
       profiles,
       levelGoals,
       auditEvents,
+      organizationInvitations,
+      organizationInvitationEmailOutbox,
       notes,
       audioAssets,
       analysisJobs,
