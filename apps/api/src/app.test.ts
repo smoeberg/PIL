@@ -230,6 +230,10 @@ test("PIL operations snapshot is restricted to PIL admins and reports queue pres
     findFirst: async () => ({ createdAt: new Date(Date.now() - 9_000) }),
   });
 
+  delete process.env.MUSE_WORKER_HEALTH_URL;
+  delete process.env.RETENTION_WORKER_HEALTH_URL;
+  delete process.env.INVITATION_MAILER_HEALTH_URL;
+  delete process.env.ORGANIZATION_INVITATION_MAILER_HEALTH_URL;
   const app = await buildServer({ prisma });
   const adminToken = await login(app, emails.pilAdmin);
   const adminResponse = await app.inject({
@@ -239,6 +243,8 @@ test("PIL operations snapshot is restricted to PIL admins and reports queue pres
   });
   assert.equal(adminResponse.statusCode, 200);
   const snapshot = adminResponse.json();
+  assert.equal(snapshot.workers.length, 4);
+  assert.equal(snapshot.workers.every((worker: { status: string }) => worker.status === "not-configured"), true);
   assert.equal(snapshot.analysis.pending, 2);
   assert.equal(snapshot.analysis.expiredLeases, 1);
   assert.equal(snapshot.analysis.oldestPendingAgeSeconds >= 5, true);
