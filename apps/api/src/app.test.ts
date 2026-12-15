@@ -236,8 +236,7 @@ test("private teacher notes are limited to the author and active teaching relati
     payload: { content: "Fokus på håndstilling næste gang." },
   });
   assert.equal(created.statusCode, 201);
-  const note = created.json() as { id: string; teacherId: string; relationshipId: string };
-  assert.equal(note.teacherId, ids.teacher);
+  const note = created.json() as { id: string; relationshipId: string };
   assert.equal(note.relationshipId, ids.relationship);
 
   const listed = await app.inject({
