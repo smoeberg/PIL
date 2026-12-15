@@ -36,7 +36,7 @@ Denne gennemgang er statisk læsning af upstream-kode og README'er; den er **ikk
 
 | Forudsætning | Detalje |
 |---|---|
-| Runtime | GPU (mindst 8 GB VRAM) eller CPU-tolmodighed; Python 3.10+; ingen del af pipelinen kører i Pils sandbox i denne fase |
+| Runtime | GPU (mindst 8 GB VRAM) eller CPU-tolmodighed. Transkun og PM2S har separate Python/PyTorch-afhængigheder; PM2S' dokumenterede testmiljø er Python 3.8/PyTorch 1.12.0. Test kompatibilitet før valg af fælles runtime; isoler dem i separate miljøer/containere, hvis nødvendigt. Ingen del af pipelinen kører i Pils sandbox i denne fase |
 | Repos | [Demucs](https://github.com/adefossez/demucs), [Transkun](https://github.com/Yujia-Yan/Transkun) (checkpoint "V2 No Pedal Ext"), [PM2S](https://github.com/cheriell/PM2S) |
 | Nodegrundlag | 1–2 små stykker importeret i Pil (MusicXML), så score-events fra `MusicStructure` kan bruges som forventet svar |
 | Optagelser | Se testmaterialet nedenfor – optag med samme apparater, som eleverne bruger (telefon og almindelig computer) |
