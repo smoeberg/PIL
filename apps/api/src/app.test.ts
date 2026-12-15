@@ -3160,7 +3160,7 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
     payload: { studentEmail: "mail-fejl@example.test", studentName: "Mail Fejl" },
   });
   assert.equal(invited.statusCode, 201);
-  assert.equal(invited.json().invitationEmailStatus, "NOT_SENT");
+  assert.equal(invited.json().invitationEmailStatus, "QUEUED");
   assert.equal(invited.json().invitationEmailAttempts, 0);
   assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
   const relationshipId = invited.json().id as string;
@@ -3178,7 +3178,7 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
     headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(retried.statusCode, 200);
-  assert.equal(retried.json().invitationEmailStatus, "NOT_SENT");
+  assert.equal(retried.json().invitationEmailStatus, "QUEUED");
   assert.equal(retried.json().invitationEmailAttempts, 0);
   assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
   assert.equal(state.relationships[relationshipId].status, "PENDING");
