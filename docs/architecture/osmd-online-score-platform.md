@@ -44,13 +44,36 @@ PIL er en online undervisningsplatform. Brugeren skal kunne arbejde fra en almin
 - Kan administrere lærer- og elevadgange samt eventuelle licenser/abonnementer.
 - Kan ikke antage, at et abonnement hos en nodeleverandør giver PIL ret til at hente, lagre, bearbejde eller distribuere alle katalogets noder.
 
-### 2.2 Produktbeslutninger, der endnu ikke er taget
+### 2.2 Fastlagt produktbeslutning: tre adskilte scorelag
 
-- Om elevens ændringer er direkte ændringer i den fælles nodeversion, forslag/kladder eller egne kopier.
-- Om lærer og elev skal kunne redigere samtidigt (real-time collaboration) eller om sekventiel redigering med versionskontrol er tilstrækkelig i første version.
-- Om annotationer/fingersætning/dynamik skal være separate lag eller ændringer i selve MusicXML-indholdet.
+PIL skal holde originalnoder, lærerens input og elevens rettelser adskilt. Lagene må ikke skrives sammen til én fælles, destruktivt redigeret MusicXML-fil.
+
+1. **Grundlaget – originale noder:** Den importerede nodekilde er uforanderlig. Den bevares med kilde, rettighedsoplysninger, checksum og præcis version. Ingen lærer- eller elevhandling må overskrive originalen.
+2. **Lærerlaget – lærerens rettelser og vejledning:** Læreren har et selvstændigt overlay til kommentarer, markeringer, fingersætning, instruktioner og egne musikalske forslag. Lærerlaget ændrer ikke grundlaget eller elevens gældende rettelser.
+3. **Elevlaget – elevens gældende rettelser:** Eleven har sit eget versionsstyrede overlay. Dette er den autoritative og gældende tilpasning for elevens arbejde. Elevens rettelser må ikke overskrives af lærerens handlinger.
+
+**Lærerens forslag til en elevrettelse er en særskilt review-forespørgsel – ikke en direkte ændring af elevlaget.** Forslaget skal pege på den konkrete elevrettelse og den revision, det blev fremsat imod. Eleven kan acceptere eller afvise det:
+
+- Ved accept oprettes en ny elevlagsrevision. Den eksisterende revision bevares, og den nye revision registrerer lærerforslaget som ophav samt elevens eksplicitte godkendelse.
+- Ved afvisning forbliver elevens gældende revision uændret. Afvisningen registreres i historikken med aktør og tidspunkt.
+- Hvis elevlaget er ændret, efter lærerforslaget blev oprettet, må forslaget ikke anvendes stiltiende på den nye revision. Det skal markeres som forældet/konflikt og vurderes på ny.
+
+PIL skal kunne vise historikken på tværs af lagene: original nodeversion, lærerens selvstændige input, elevens revisioner, lærerens forslag til konkrete elevrettelser og elevens accept/afvisning.
+
+### 2.3 Konsekvenser og afgrænsninger
+
+- Musikalske ændringer skal repræsenteres som domæneændringer med stabile event-id'er eller robuste musikalske ankre (part/staff/voice, takt og rationel position). SVG-elementer, pixelkoordinater og OSMD's genererede DOM må aldrig være sandhedskilden.
+- Annotationer og musikalske ændringer skal kunne skelnes. En kommentar eller markering bliver ikke automatisk en ændring af de forventede toner.
+- **Muse analyserer den effektive elevscore:** uforanderligt grundlag plus elevens aktuelt godkendte/gældende musikalske rettelser. Lærerens selvstændige annotationslag og afventende forslag indgår ikke i analysegrundlaget. Et lærerforslag påvirker først elevens score og Muse-grundlag, når eleven har accepteret det.
+- En opgave og en analyse skal fastholde præcis de score- og elevlagsrevisioner, de blev oprettet på. Senere rettelser må ikke ændre historiske resultater bagudrettet.
+- Første samarbejdsmodel er sekventiel og versionsstyret. Real-time co-editing er ikke en forudsætning og kræver en særskilt produktbeslutning.
+
+### 2.4 Produktbeslutninger, der fortsat er åbne
+
+- Om lærer og elev skal kunne redigere samtidigt (real-time collaboration) på et senere tidspunkt.
+- Hvilke musikalske ændringer editoren skal understøtte i første version.
 - Hvilke nodekilder PIL skal understøtte først, og hvilke adgangs-/downloadrettigheder de giver.
-- Om PILs nodeeditor skal være fuld notation (indsæt/flyt/slet noder, pauser, taktarter, fortegn, stemmer) eller begynde med en begrænset, undervisningsorienteret editor.
+- Om PILs nodeeditor skal være fuld notation eller begynde med en begrænset, undervisningsorienteret editor.
 
 Disse valg skal træffes eksplicit før editorimplementering.
 
@@ -280,13 +303,29 @@ Minimumskrav:
 
 ### 8.2 Lærer/elev-redigering
 
-Anbefalet første model: sekventielle redigeringer med optimistic concurrency/version check. Hvis to personer redigerer samme version, må den anden gemning ikke overskrive den første lydløst; brugeren skal få besked og kunne sammenligne/genindlæse.
+Første samarbejdsmodel er sekventiel med optimistic concurrency/version check. Hvis en bruger forsøger at gemme mod en revision, der er ændret siden indlæsningen, må PIL ikke overskrive den nyere revision lydløst. Brugeren skal kunne sammenligne og genindlæse eller oprette et nyt forslag.
 
-Real-time co-editing (CRDT/OT, presence, cursor sharing) bør kun vælges, hvis det er et eksplicit produktkrav. Det tilføjer betydelig kompleksitet og er ikke en forudsætning for at levere en online nodeeditor.
+Real-time co-editing (CRDT/OT, presence, cursor sharing) er ikke et krav for første version. Det kan tilføjes senere efter en særskilt produktbeslutning.
 
-Annotationer og musikalske ændringer bør adskilles:
-- **Annotation:** kommentar, fingersætning, farve, øveinstruktion, markering. Kan eventuelt ligge som et separat lag.
-- **Musikalsk ændring:** pitch, rytme, takt, stemme, artikulation mv. Skal skabe en ny scoreversion og ændre Muse-grundlaget.
+### 8.3 Elevens godkendelse af lærerforslag
+
+Et lærerforslag til elevlaget skal mindst indeholde:
+- målrettet elevlags-id og præcis target revision,
+- de musikalske event-id'er/ankre, som forslaget vedrører,
+- foreslåede før-/efterværdier eller en validerbar ændringsoperation,
+- lærer-id, oprettelsestidspunkt og eventuel begrundelse,
+- status: pending, accepted, rejected, superseded eller expired.
+
+Elevens beslutning skal være eksplicit og auditérbar. Accept opretter en ny elevlagsrevision; den ændrer aldrig den historiske revision in-place. Afvisning ændrer ikke elevens aktive score. Begge beslutninger gemmes med elev-id og tidspunkt.
+
+Et forslag må kun accepteres mod den revision, det blev lavet til. Hvis elevens målrettede rettelse er ændret siden, kræves en ny vurdering, så et gammelt forslag ikke utilsigtet overskriver nyere elevarbejde.
+
+### 8.4 Adskillelse mellem annotation og musikalsk ændring
+
+- **Annotation:** kommentar, fingersætning, farve, øveinstruktion eller markering. Den tilhører lærerlaget eller elevlaget, men ændrer ikke i sig selv de forventede score-events.
+- **Musikalsk ændring:** pitch, rytme, varighed, takt, stemme eller anden notationel ændring. Den gemmes som en versionsstyret operation i det relevante lag.
+- Lærerens annotationslag er vejledning og indgår ikke automatisk i elevens effektive score.
+- Elevens aktive musikalske ændringer indgår i elevens effektive score. Accepterede lærerforslag bliver elevændringer med sporbar provenance.
 
 ## 9. Muse-integration og præcis feedback
 
@@ -417,7 +456,8 @@ POC skal dokumentere:
 Dette afsnit er en anbefalet rækkefølge – ikke en godkendelse af at starte udvikling.
 
 **Fase 0 – dokumentation og beslutninger**
-- Afklar lærer/elev-redigeringsmodel.
+- Tre-lagsmodellen og elevens godkendelsesflow er besluttet og dokumenteret.
+- Afklar resterende editor- og samarbejdsvalg.
 - Afklar nodekilder og rettigheder.
 - Fastlæg MusicXML-event-kontrakten.
 - Sammenlign editoralternativer.
@@ -450,13 +490,13 @@ Dette afsnit er en anbefalet rækkefølge – ikke en godkendelse af at starte u
 
 | ID | Spørgsmål | Hvorfor det betyder noget | Status |
 |---|---|---|---|
-| D1 | Må eleven ændre den fælles node, eller kun lave forslag/kopi? | Versionering, rettigheder og lærerens kontrol | Åben |
+| D1 | Må eleven ændre den fælles node, eller kun lave forslag/kopi? | Versionering, rettigheder og lærerens kontrol | Besluttet: separat, autoritativt elevlag |
 | D2 | Er real-time co-editing et krav fra første version? | Valg af samarbejdsarkitektur | Åben |
 | D3 | Hvilke musikalske ændringer skal editoren understøtte i første version? | Afgrænser editor og datamodel | Åben |
 | D4 | Hvilke nodekilder skal PIL understøtte, og med hvilke rettigheder? | Katalogintegration og compliance | Åben |
 | D5 | Er OSMD tilstrækkelig som renderer for PILs konkrete repertoire? | Skal bevises med repræsentative noder | POC kræves |
 | D6 | Hvilken editor kan ændre og eksportere MusicXML uden tab? | Kritisk teknisk komponent | Undersøges |
-| D7 | Skal annotationslag kunne deles separat fra nodeindhold? | Samarbejde og revisionshistorik | Åben |
+| D7 | Skal annotationslag kunne deles separat fra nodeindhold? | Samarbejde og revisionshistorik | Besluttet: separate lag; annotationer ændrer ikke score-events |
 | D8 | Hvilke formater ud over MusicXML/MXL skal understøttes? | Importstrategi og OMR-behov | Åben |
 
 ## 16. Kilder
