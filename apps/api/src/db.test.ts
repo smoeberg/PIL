@@ -1299,6 +1299,21 @@ test("nodeupload, struktur og passageankre fungerer mod en rigtig database", asy
 
   const cleanup = async () => {
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: [scoreIds.teacher, scoreIds.student] } } });
+    const scoreLayers = await prisma.scoreLayer.findMany({
+      where: { assignment: { pieceVersionId: scoreIds.pieceVersion } },
+      select: { revisions: { select: { id: true } } },
+    });
+    const revisionIds = scoreLayers.flatMap((layer) => layer.revisions.map((revision) => revision.id));
+    // Analysis jobs pin immutable score provenance; remove those dependent jobs
+    // before deleting the assignments and their score-layer revisions.
+    await prisma.audioAnalysisJob.deleteMany({
+      where: {
+        OR: [
+          { basePieceVersionId: scoreIds.pieceVersion },
+          { studentScoreLayerRevisionId: { in: revisionIds } },
+        ],
+      },
+    });
     await prisma.assignment.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
     await prisma.musicStructure.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
     await prisma.sourceAsset.deleteMany({ where: { pieceVersionId: scoreIds.pieceVersion } });
