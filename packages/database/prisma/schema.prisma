@@ -32,6 +32,7 @@ enum RelationshipStatus {
   ACTIVE
   ENDED
   REVOKED
+  DECLINED
 }
 
 enum InvitationEmailStatus {

@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession } from "../lib/auth";
+import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession, declineRelationship } from "../lib/auth";
 
 type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>;
 
@@ -157,6 +157,22 @@ describe("magic link", () => {
   });
 });
 
+
+describe("relationship invitation decline", () => {
+  it("uses the student-only decline endpoint", async () => {
+    let seenUrl = "";
+    let seenInit: RequestInit | undefined;
+    stubFetch(async (input, init) => {
+      seenUrl = String(input);
+      seenInit = init;
+      return jsonResponse(200, { id: "relationship-1", status: "DECLINED" });
+    });
+    await expect(declineRelationship("relationship-1")).resolves.toMatchObject({ status: "DECLINED" });
+    expect(seenUrl).toBe("http://api.test/relationships/relationship-1/decline");
+    expect(seenInit?.method).toBe("POST");
+    expect(seenInit?.credentials).toBe("include");
+  });
+});
 
 describe("practice session completion", () => {
   it("saves an explicit end timestamp through the session API", async () => {

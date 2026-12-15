@@ -2,7 +2,7 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved commit [`c46adb9391c6b1d41fdef1317c910517f9be3d52`](https://github.com/smoeberg/PIL/commit/c46adb9391c6b1d41fdef1317c910517f9be3d52) (15. december 2026; efter merge af PR #118).  
+**Baseline:** `main` ved commit [`8a21ac9ef8bd85a2c61b0bb83f88e7ed639a0077`](https://github.com/smoeberg/PIL/commit/8a21ac9ef8bd85a2c61b0bb83f88e7ed639a0077) (15. december 2026; efter merge af PR #131).  
 **Auditmetode:** Statisk kildegennemgang af samtlige webapp-ruter, elev- og lærersider, klientens rolle-/API-lag, registrerede API-rutemoduler, relevante Prisma-modeller, udvalgte integrationstests og UX-/organisationsdokumentation. Status er kodeverificeret, men ikke browser-/accepttestet. CI på baseline-commit er grøn; det er ikke det samme som accepttest af brugerrejser.
 
 ## 1. Statusdefinitioner
@@ -60,7 +60,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-04 | Progressionshistorik/tidslinje | Delvist | Eleven kan se ændringer over tid og hvem der traf afgørelsen. |
 | STU-05 | Lærer og aktiv relation | Findes | Aktiv lærer og relationens status fremgår. |
 | STU-06 | Modtage og acceptere lærerinvitation | Findes | Invitationens afsender og konsekvenser er tydelige. |
-| STU-07 | Afvise invitation | Mangler | Eleven kan afvise invitation uden at aktivere relationen. |
+| STU-07 | Afvise invitation | Implementeret i PR (afventer CI/merge) | Eleven kan afvise invitation uden at aktivere relationen; afvisningen registreres særskilt og auditeres. |
 | STU-08 | Afslutte aktiv lærerrelation | Findes | Bekræftelse, konsekvens og historikbevarelse forklares. |
 | STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
 | STU-10 | Historik over tidligere lærere | Delvist | Eleven kan se tidligere relationer og tilknyttede undervisningsforløb. |
@@ -315,3 +315,8 @@ Efter PR #121 er næste organisationsleverance implementeret i draft PR #122:
 - API-test dækker uautoriseret adgang, adgang til anden organisation og udeladelse af audit-metadata.
 
 **Begrænsning:** Historikken dækker kun de relationelle hændelser, der allerede skrives til `AuditEvent` (`relationship.invited`, `relationship.accepted`, `relationship.revoked`, `relationship.ended`). Den er ikke en komplet organisationsauditlog. Medlemsændringer, rolleændringer og invitationsadministration kræver særskilte modeller og auditerede flows.
+
+
+## 16. Elevinvitation – afvisning
+
+Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt status `DECLINED`, et student-ejet API-endpoint og en auditeret hændelse `relationship.declined`. Elevens GUI viser både accept og afvisning med bekræftelse. Afvisning må ikke genbruges som lærerens tilbagekaldelse (`REVOKED`) eller som afslutning af en aktiv relation (`ENDED`). Status må først ændres til **Findes**, når CI og browseraccepttest er gennemført.

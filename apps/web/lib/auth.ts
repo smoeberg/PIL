@@ -404,7 +404,7 @@ export async function fetchPracticeSessions(): Promise<PracticeSession[]> {
 
 export type Relationship = {
   id: string;
-  status: "PENDING" | "ACTIVE" | "ENDED" | "REVOKED";
+  status: "PENDING" | "ACTIVE" | "ENDED" | "REVOKED" | "DECLINED";
   startsAt: string | null;
   endsAt: string | null;
   invitationEmailStatus: "NOT_SENT" | "QUEUED" | "SENT" | "FAILED";
@@ -433,6 +433,10 @@ export async function resendRelationshipInvitation(relationshipId: string): Prom
 
 export async function acceptRelationship(relationshipId: string): Promise<Relationship> {
   return apiFetch<Relationship>(`/relationships/${relationshipId}/accept`, { method: "POST" });
+}
+
+export async function declineRelationship(relationshipId: string): Promise<Relationship> {
+  return apiFetch<Relationship>(`/relationships/${relationshipId}/decline`, { method: "POST" });
 }
 
 export async function endRelationship(relationshipId: string): Promise<Relationship> {
