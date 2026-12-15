@@ -1567,6 +1567,47 @@ test("teacher feedback is visible to the student only", async () => {
   await app.close();
 });
 
+test("feedback can point to a place in the score via a musical anchor", async () => {
+  const app = await buildServer({ prisma: setupFake().prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Menuet" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const invalid = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Forkert nodeversion", anchor: anchorFor("99999999-9999-4999-8999-999999999999") },
+  });
+  assert.equal(invalid.statusCode, 400);
+
+  const anchored = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Lyt til takt 1 igen.", anchor: anchorFor(ids.pieceVersion) },
+  });
+  assert.equal(anchored.statusCode, 201);
+  assert.ok(anchored.json().anchor);
+  assert.equal(anchored.json().anchor.selection.start.measureId, "measure-1");
+
+  const studentList = await app.inject({
+    method: "GET",
+    url: "/feedback",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentList.statusCode, 200);
+  assert.equal(studentList.json().length, 1);
+  assert.ok(studentList.json()[0].anchor);
+  await app.close();
+});
 
 test("audio sharing scope is enforced for lists and analysis details", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });

@@ -708,6 +708,7 @@ model Feedback {
   interpretationId String?           @db.Uuid
   audioAssetId     String?           @db.Uuid
   positionSec      Int?
+  anchor           Json?
   createdAt        DateTime          @default(now())
   student          User              @relation("FeedbackStudent", fields: [studentId], references: [id], onDelete: Cascade)
   createdBy        User              @relation("FeedbackCreator", fields: [createdById], references: [id])

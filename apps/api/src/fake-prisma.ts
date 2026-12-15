@@ -128,6 +128,7 @@ type FeedbackRow = {
   status: string;
   audioAssetId: string | null;
   positionSec: number | null;
+  anchor: unknown;
   createdAt: Date;
 };
 
@@ -1283,7 +1284,7 @@ export function createFakePrisma() {
       create: async ({
         data,
       }: {
-        data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string; source?: string; interpretationId?: string; audioAssetId?: string | null; positionSec?: number | null };
+        data: { studentId: string; assignmentId?: string; createdById: string; content: string; status?: string; source?: string; interpretationId?: string; audioAssetId?: string | null; positionSec?: number | null; anchor?: unknown };
       }) => {
         const row: FeedbackRow = {
           id: crypto.randomUUID(),
@@ -1295,6 +1296,7 @@ export function createFakePrisma() {
           status: data.status ?? "SHARED",
           audioAssetId: data.audioAssetId ?? null,
           positionSec: data.positionSec ?? null,
+          anchor: data.anchor ?? null,
           createdAt: new Date(),
         };
         feedback.push(row);

@@ -8,6 +8,7 @@ const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
 const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
 const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
 import type {AnchoredNote} from "../piano-keyboard";
+import type {AnchorLike} from "../musical-anchors";
 import {
   apiFetch,
   logout,
@@ -85,6 +86,7 @@ export default function StudentPage(){
   const [scoreTaskId,setScoreTaskId]=useState<string|null>(null);
   const [visTastatur,setVisTastatur]=useState(true);
   const [scoreNotes,setScoreNotes]=useState<AnchoredNote[]>([]);
+  const [feedbackAnchor,setFeedbackAnchor]=useState<{taskId:string;anchor:AnchorLike}|null>(null);
  const [recordingFormat,setRecordingFormat]=useState("audio/webm");
  const [recordingDuration,setRecordingDuration]=useState("");
  const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
@@ -331,7 +333,7 @@ export default function StudentPage(){
        <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
         <button className="text-link" onClick={toggleTastatur} aria-pressed={visTastatur}>{visTastatur?"Skjul tastatur":"Vis tastatur"}</button>
        </div>
-       <ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
+       <ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={feedbackAnchor&&feedbackAnchor.taskId===a.id?[feedbackAnchor.anchor]:[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
        {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
        <div style={{marginTop:10}}><Metronome/></div>
       </div>}
@@ -396,7 +398,7 @@ export default function StudentPage(){
     </div>)}</div>}
    </section>
    {me&&<section className="panel" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Feedback fra din lærer</h2><p className="panel-hint">Beskeder, din lærer har delt med dig.</p></div></div>
-    {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=>{const assetId=f.audioAsset?.id;const asset=assetId?audioAssets.find(a=>a.id===assetId):undefined;return <div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong>{f.positionSec!=null&&<span className="mini-tag" style={{marginLeft:8}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</span>}<p>{f.content}</p>{asset&&f.positionSec!=null&&<button className="text-link" onClick={()=>void playAsset(asset,f.positionSec??0)}>Afspil herfra ▶</button>}</div>;})}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}
+    {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=>{const assetId=f.audioAsset?.id;const asset=assetId?audioAssets.find(a=>a.id===assetId):undefined;const canShowInScore=!!(f.anchor&&f.assignment&&myAssignments?.some(a=>a.id===f.assignment!.id&&a.pieceVersion));return <div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong>{f.positionSec!=null&&<span className="mini-tag" style={{marginLeft:8}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</span>}<p>{f.content}</p>{asset&&f.positionSec!=null&&<button className="text-link" onClick={()=>void playAsset(asset,f.positionSec??0)}>Afspil herfra ▶</button>}{canShowInScore&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setScoreTaskId(f.assignment!.id);setFeedbackAnchor({taskId:f.assignment!.id,anchor:f.anchor as AnchorLike});window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);}}>Vis i noderne ↗</button>}</div>;})}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}
    </section>}
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
   </main>
