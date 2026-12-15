@@ -214,7 +214,8 @@ export function parseScoreLayerProposalChanges(value: unknown): ScoreLayerPropos
 /** Enforces that every anchor belongs to the immutable score version bound to its layer. */
 export function assertScoreLayerContentBase(content: ScoreLayerContent, basePieceVersionId: string): void {
   for (const [index, entry] of content.entries.entries()) {
-    if (entry.anchor.pieceVersionId !== basePieceVersionId) {
+    const anchor = entry.type === "annotation" ? entry.anchor : entry.target;
+    if (anchor.pieceVersionId !== basePieceVersionId) {
       invalid(`content.entries[${index}].anchor.pieceVersionId`, "anchor belongs to a different base piece version");
     }
   }
