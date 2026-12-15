@@ -7,6 +7,8 @@ export {
   SCORE_LAYER_CONTENT_SCHEMA,
   SCORE_LAYER_CONTENT_VERSION,
   SCORE_LAYER_PROPOSAL_SCHEMA,
+  assertScoreLayerContentBase,
+  assertScoreLayerProposalBase,
   parseScoreAnchor,
   parseScoreLayerContent,
   parseScoreLayerProposalChanges,
