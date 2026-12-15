@@ -58,6 +58,10 @@ function setupFake() {
     organizationId: null,
     startsAt: null,
     endsAt: null,
+    invitationEmailStatus: "NOT_SENT",
+    invitationEmailAttempts: 0,
+    invitationEmailLastError: null,
+    invitationEmailSentAt: null,
   };
   state.pieces[ids.piece] = {
     id: ids.piece,
