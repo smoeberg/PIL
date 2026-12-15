@@ -68,8 +68,11 @@ export default function OrganizationAdminPage() {
     async function load() {
       try {
         const me = await apiFetch<Me>("/me");
-        if (me.user.role !== "ORGANIZATION_ADMIN") {
-          router.replace(me.user.role === "TEACHER" ? "/teacher" : me.user.role === "STUDENT" ? "/student" : "/admin/mail");
+        const hasOrganizationAdminMembership = me.memberships.some(
+          (membership) => membership.active && membership.role === "ORGANIZATION_ADMIN",
+        );
+        if (!hasOrganizationAdminMembership) {
+          router.replace(me.user.role === "TEACHER" ? "/teacher" : me.user.role === "STUDENT" ? "/student" : "/");
           return;
         }
         const result = await apiFetch<{ organizations: OrganizationOverview[] }>("/organization-admin/overview");
