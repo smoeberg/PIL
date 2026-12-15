@@ -139,4 +139,49 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
     },
   );
 
+
+  app.patch<{ Params: { organizationId: string }; Body: { name: string } }>(
+    "/organization-admin/organizations/:organizationId",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        params: {
+          type: "object", required: ["organizationId"], additionalProperties: false,
+          properties: { organizationId: { type: "string", format: "uuid" } },
+        },
+        body: {
+          type: "object", required: ["name"], additionalProperties: false,
+          properties: { name: { type: "string", minLength: 1, maxLength: 120 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const adminMemberships = await requireOrganizationAdmin(request, reply);
+      if (!adminMemberships) return;
+      const membership = adminMemberships.find((item) => item.organizationId === request.params.organizationId);
+      if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
+
+      const name = request.body.name.trim();
+      if (!name) return reply.code(400).send({ error: "Organisationsnavnet må ikke være tomt." });
+
+      return prisma.$transaction(async (tx) => {
+        const organization = await tx.organization.update({
+          where: { id: membership.organizationId },
+          data: { name },
+          select: { id: true, name: true, kind: true },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: request.user.sub,
+            action: "organization.updated",
+            resource: "Organization",
+            resourceId: organization.id,
+            metadata: { changedFields: ["name"] },
+          },
+        });
+        return { organization };
+      });
+    },
+  );
+
 }
