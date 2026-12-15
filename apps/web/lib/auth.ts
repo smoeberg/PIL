@@ -9,7 +9,7 @@ export type SessionUser = {
   id: string;
   displayName: string | null;
   email: string | null;
-  role: "TEACHER" | "STUDENT";
+  role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN";
 };
 
 export type Me = {
@@ -459,10 +459,18 @@ export function useRoleGate(allowed: "teacher" | "student") {
         if (cancelled) return;
         // Rollen adskilles fra undervisningsrelationen: en underviser er
         // underviser, også uden aktuelle elever (ADR 0007).
-        const isTeacher = data.user.role === "TEACHER";
-        const permitted = allowed === "teacher" ? isTeacher : !isTeacher;
-        if (!permitted) {
-          router.replace(allowed === "teacher" ? "/student" : "/teacher");
+        // Tillad kun den præcise rolle til den tilsvarende portal.
+        const expectedRole = allowed === "teacher" ? "TEACHER" : "STUDENT";
+        if (data.user.role !== expectedRole) {
+          if (data.user.role === "TEACHER") {
+            router.replace("/teacher");
+          } else if (data.user.role === "STUDENT") {
+            router.replace("/student");
+          } else {
+            // Administratorroller og ukendte roller må aldrig falde igennem
+            // til elevportalen. Der findes endnu ingen admin-GUI.
+            router.replace("/");
+          }
           return;
         }
         setMe(data);
