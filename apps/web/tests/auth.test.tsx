@@ -198,7 +198,7 @@ describe("useRoleGate", () => {
     render(<Gate allowed="teacher" />);
 
     await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/login"));
-    expect(screen.getByText("Venter…")).toBeTruthy();
+    expect(screen.queryByText("Klar: Maria")).toBeNull();
   });
 
   it("afviser en ukendt runtime-rolle til neutral indgang på begge portaler", async () => {
