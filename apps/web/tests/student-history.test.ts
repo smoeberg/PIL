@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Feedback, Note, PracticeSession, StudentProgressionEvent } from "../../lib/auth";
+import type { Feedback, Note, PracticeSession, StudentProgressionEvent } from "../lib/auth";
 import { buildStudentHistory } from "../app/student/student-history";
 
 describe("buildStudentHistory", () => {
