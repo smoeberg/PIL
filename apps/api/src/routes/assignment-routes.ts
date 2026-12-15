@@ -178,7 +178,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
           return reply.code(404).send({ error: "Level goal not found." });
         }
         const profile = await prisma.studentLevelProfile.findUnique({
-          where: { relationshipId: body.relationshipId },
+          where: { studentId: relationship.studentId },
         });
         if (!profile) {
           return reply.code(409).send({ error: "The student has no progression profile yet." });
@@ -313,7 +313,7 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
           return reply.code(404).send({ error: "Level goal not found." });
         }
         const profile = await prisma.studentLevelProfile.findUnique({
-          where: { relationshipId: assignment.relationshipId },
+          where: { studentId: assignment.relationship.studentId },
         });
         if (!profile) {
           return reply.code(409).send({ error: "The student has no progression profile yet." });

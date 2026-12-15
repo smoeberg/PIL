@@ -117,16 +117,18 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
     },
   );
 
-  const ensureProgressionProfile = async (relationshipId: string) => {
+  // Profilen er elevens permanente læringsprofil (ADR 0007): den oprettes
+  // én gang pr. elev og overlever underviserskift.
+  const ensureProgressionProfile = async (studentId: string) => {
     const [current, target] = await Promise.all([
       prisma.pianoLevel.findUnique({ where: { number: 1 } }),
       prisma.pianoLevel.findUnique({ where: { number: 2 } }),
     ]);
     if (!current || !target) return null;
     return prisma.studentLevelProfile.upsert({
-      where: { relationshipId },
+      where: { studentId },
       update: {},
-      create: { relationshipId, currentLevelId: current.id, targetLevelId: target.id },
+      create: { studentId, currentLevelId: current.id, targetLevelId: target.id },
       include: {
         currentLevel: { select: { number: true, title: true } },
         targetLevel: { select: { number: true, title: true } },
@@ -184,7 +186,7 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
           resourceId: link.id,
         },
       });
-      const profile = await ensureProgressionProfile(link.id);
+      const profile = await ensureProgressionProfile(link.studentId);
       return { ...updated, progressionProfile: profile };
     },
   );
@@ -203,7 +205,7 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
       }
 
       const current = await prisma.studentLevelProfile.findUnique({
-        where: { relationshipId: relationship.id },
+        where: { studentId: relationship.studentId },
         include: { currentLevel: true },
       });
       const currentNumber = current?.currentLevel?.number ?? 1;
@@ -220,9 +222,9 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
       }
 
       const profile = await prisma.studentLevelProfile.upsert({
-        where: { relationshipId: relationship.id },
+        where: { studentId: relationship.studentId },
         update: { targetLevelId: targetLevel.id },
-        create: { relationshipId: relationship.id, currentLevelId: currentLevel.id, targetLevelId: targetLevel.id },
+        create: { studentId: relationship.studentId, currentLevelId: currentLevel.id, targetLevelId: targetLevel.id },
         include: {
           currentLevel: { select: { number: true, title: true } },
           targetLevel: { select: { number: true, title: true } },

@@ -2098,7 +2098,7 @@ test("assignments can be linked to a level goal from the student's current or ta
   const areaId = "00000000-0000-4000-8000-000000000101";
   state.profiles["99999999-9999-4999-8999-999999999999"] = {
     id: "99999999-9999-4999-8999-999999999999",
-    relationshipId: ids.relationship,
+    studentId: ids.student,
     currentLevelId: level1Id,
     targetLevelId: level2Id,
     createdAt: new Date(),
