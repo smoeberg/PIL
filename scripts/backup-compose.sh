@@ -19,7 +19,10 @@ done
 
 restart_stopped_services() {
   if (("${#restart_services[@]}" > 0)); then
-    docker compose start "${restart_services[@]}" >/dev/null || true
+    if ! docker compose start "${restart_services[@]}" >/dev/null; then
+      echo "ERROR: Backup finished, but one or more previously running services did not restart." >&2
+      exit 1
+    fi
   fi
 }
 trap restart_stopped_services EXIT
