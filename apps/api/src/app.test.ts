@@ -551,45 +551,66 @@ test("magic link-login udsteder engangs-cookie uden at afsl\u00f8re e-mail-adres
   await app.close();
 });
 
-test("ny l\u00e6rer kan tilmelde sig og logge ind via magic link", async () => {
-  const { prisma, state } = setupFake();
-  const app = await buildServer({ prisma });
+test("teacher self-registration is disabled by default and requires explicit non-production opt-in", async () => {
+  const previousFlag = process.env.TEACHER_REGISTRATION_ENABLED;
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "test";
+  delete process.env.TEACHER_REGISTRATION_ENABLED;
+  try {
+    const disabled = await buildServer({ prisma: setupFake().prisma });
+    const blocked = await disabled.inject({
+      method: "POST",
+      url: "/auth/register-teacher",
+      payload: { email: "ny@example.test", displayName: "Birte Holm" },
+    });
+    assert.equal(blocked.statusCode, 404);
+    await disabled.close();
 
-  const taken = await app.inject({
-    method: "POST",
-    url: "/auth/register-teacher",
-    payload: { email: emails.teacher, displayName: "Dublet" },
-  });
-  assert.equal(taken.statusCode, 409);
+    process.env.TEACHER_REGISTRATION_ENABLED = "true";
+    const { prisma, state } = setupFake();
+    const app = await buildServer({ prisma });
 
-  const missing = await app.inject({
-    method: "POST",
-    url: "/auth/register-teacher",
-    payload: { email: "ny@example.test" },
-  });
-  assert.equal(missing.statusCode, 400);
+    const taken = await app.inject({
+      method: "POST",
+      url: "/auth/register-teacher",
+      payload: { email: emails.teacher, displayName: "Dublet" },
+    });
+    assert.equal(taken.statusCode, 409);
 
-  const registered = await app.inject({
-    method: "POST",
-    url: "/auth/register-teacher",
-    payload: { email: "Ny@Example.test", displayName: "  Birte Holm  " },
-  });
-  assert.equal(registered.statusCode, 202);
-  const devLink = registered.json().devLink as string;
-  assert.ok(devLink.startsWith("http://localhost:3000/login/magisk?token="));
+    const missing = await app.inject({
+      method: "POST",
+      url: "/auth/register-teacher",
+      payload: { email: "ny@example.test" },
+    });
+    assert.equal(missing.statusCode, 400);
 
-  const token = new URL(devLink).searchParams.get("token") as string;
-  const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
-  assert.equal(verify.statusCode, 200);
-  assert.equal(verify.json().user.email, "ny@example.test");
-  assert.equal(verify.json().user.displayName, "Birte Holm");
+    const registered = await app.inject({
+      method: "POST",
+      url: "/auth/register-teacher",
+      payload: { email: "Ny@Example.test", displayName: "  Birte Holm  " },
+    });
+    assert.equal(registered.statusCode, 202);
+    const devLink = registered.json().devLink as string;
+    assert.ok(devLink.startsWith("http://localhost:3000/login/magisk?token="));
 
-  const cookie = (verify.headers["set-cookie"] as string).split(";")[0];
-  const me = await app.inject({ method: "GET", url: "/me", headers: { cookie } });
-  assert.equal(me.statusCode, 200);
-  assert.equal(me.json().user.role, "TEACHER");
-  assert.ok(state.loginTokens.length >= 1);
-  await app.close();
+    const token = new URL(devLink).searchParams.get("token") as string;
+    const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
+    assert.equal(verify.statusCode, 200);
+    assert.equal(verify.json().user.email, "ny@example.test");
+    assert.equal(verify.json().user.displayName, "Birte Holm");
+
+    const cookie = (verify.headers["set-cookie"] as string).split(";")[0];
+    const me = await app.inject({ method: "GET", url: "/me", headers: { cookie } });
+    assert.equal(me.statusCode, 200);
+    assert.equal(me.json().user.role, "TEACHER");
+    assert.ok(state.loginTokens.length >= 1);
+    await app.close();
+  } finally {
+    if (previousFlag === undefined) delete process.env.TEACHER_REGISTRATION_ENABLED;
+    else process.env.TEACHER_REGISTRATION_ENABLED = previousFlag;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+  }
 });
 
 test("magic link indløses atomisk – to samtidige verify giver kun én session", async () => {
