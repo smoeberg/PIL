@@ -44,7 +44,7 @@ test("aligns a clean monophonic performance to stable score event IDs", () => {
 test("reports pitch deviations, missed score events and extra performance events", () => {
   const result = alignScorePerformance(input(
     [event("s1", 0, 60), event("s2", 1, 62), event("s3", 2, 64)],
-    [perf("p1", 0, 60), perf("extra", 0.5, 67, 0.98, 0.5), perf("p3", 2, 65)],
+    [perf("p1", 0, 60, 0.98, 0.5), perf("extra", 0.5, 67, 0.98, 0.5), perf("p3", 2, 65)],
   ));
   assert.equal(result.status, "ALIGNED");
   assert.ok(result.matches.some((match) => match.scoreEventId === "s3" && match.kind === "PITCH_DEVIATION"));
