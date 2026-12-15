@@ -1,3 +1,5 @@
+ALTER TYPE "InvitationEmailStatus" ADD VALUE IF NOT EXISTS 'QUEUED';
+
 CREATE TYPE "InvitationOutboxStatus" AS ENUM ('PENDING', 'PROCESSING', 'SENT', 'FAILED');
 
 CREATE TABLE "InvitationEmailOutbox" (
