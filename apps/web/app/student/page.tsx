@@ -51,6 +51,7 @@ import {
 } from "../../lib/auth";
 import { acceptRelationship, declineRelationship, endRelationship } from "../../lib/auth";
 import { buildStudentProgressionSummary } from "./progression-summary";
+import { buildStudentHistory } from "./student-history";
 
 const audioKindLabels: Record<string, string> = {
   REFERENCE: "Reference fra læreren",
@@ -366,10 +367,12 @@ export default function StudentPage(){
  },[myAssignments,sessions]);
  const planDone=planSteps.filter(item=>item.checked).length;
  const progressionSummary=useMemo(()=>progression?buildStudentProgressionSummary(progression,myAssignments):null,[progression,myAssignments]);
+ const studentHistory=useMemo(()=>buildStudentHistory({sessions,progressionEvents:progression?.history??[],feedback:feedbackList,notes,assignments:myAssignments??[]}),[sessions,progression,feedbackList,notes,myAssignments]);
  return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
     { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
     { href: "#progression", label: "Min progression", icon: "↗" },
+     { href: "#historik", label: "Min historik", icon: "◷" },
   ]}>
   <main className="main-area">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
@@ -413,17 +416,6 @@ export default function StudentPage(){
       </div>
      </div>}
      <div className="goal-list" style={{marginTop:18}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
-      <div className="student-history">
-       <div className="panel-head"><div><h3 className="panel-title">Din udvikling</h3><p className="panel-hint">Tidligere beslutninger, som din lærer har registreret.</p></div></div>
-       {progressionSummary&&progressionSummary.history.length>0?<ol className="student-history-list">{progressionSummary.history.map(event=><li className="student-history-item" key={event.id}>
-        <span className="student-history-dot" aria-hidden="true"/>
-        <div><strong>{event.decision==="ADVANCE_LEVEL"&&event.toLevel?"Du rykkede til niveau "+event.toLevel.number+" – "+event.toLevel.title:event.goal?.title??"Progressionsmål opdateret"}</strong>
-         {event.decision!=="ADVANCE_LEVEL"&&<span>{event.goal?.area.title??"Læringsmål"} · {event.approvedStatus?statusLabels[event.approvedStatus]:"Lærerbeslutning"}</span>}
-         {event.decision==="ADVANCE_LEVEL"&&event.fromLevel&&<span>Fra niveau {event.fromLevel.number} · {event.fromLevel.title}</span>}
-         <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleDateString("da-DK",{day:"numeric",month:"long",year:"numeric"})}</time>
-        </div>
-       </li>)}</ol>:<p className="task-desc">Der er endnu ikke registreret tidligere progressionsbeslutninger.</p>}
-      </div>
     </section>}
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
@@ -497,21 +489,20 @@ export default function StudentPage(){
      {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title" style={{textDecoration:item.checked?"line-through":"none",color:item.checked?"#89958c":"inherit"}}>{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start en øvesession på en lektie ovenfor, så dukker trinene op her.</p>}
     </section>
    </div>
-   <section className="panel" id="oevehistorik" style={{marginTop:16}}>
-    <div className="panel-head"><div><h2 className="panel-title">Din øvehistorik</h2><p className="panel-hint">Dine senest afsluttede øvesessioner.</p></div></div>
-    {sessions.filter(session=>session.endedAt).sort((a,b)=>Date.parse(b.endedAt!)-Date.parse(a.endedAt!)).slice(0,10).length>0
-     ?<div className="task-list">{sessions.filter(session=>session.endedAt).sort((a,b)=>Date.parse(b.endedAt!)-Date.parse(a.endedAt!)).slice(0,10).map(session=>{
-       const assignment=myAssignments?.find(item=>item.id===session.assignmentId);
-       const duration=Math.max(0,Math.round((Date.parse(session.endedAt!)-Date.parse(session.startedAt))/60000));
-       return <article className="task-card" key={session.id}>
-        <div><strong>{assignment?.title??"Afsluttet øvesession"}</strong>
-         <p className="task-desc">{new Date(session.endedAt!).toLocaleString("da-DK")} · {duration} min.</p>
-         {session.reflection&&<p className="task-desc">“{session.reflection}”</p>}
-         <p className="task-desc">{session.progress.filter(item=>item.completed).length} af {session.assignment.steps.length} trin gennemført</p>
-        </div>
-       </article>;
-      })}</div>
-     :<p className="task-desc">Når du afslutter en øvesession, vises den her.</p>}
+   <section className="panel" id="historik" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Din samlede historik</h2><p className="panel-hint">Øvesessioner, lærerens delte feedback, dine private noter og godkendte fremskridt – samlet efter dato.</p></div><span className="mini-tag">{studentHistory.length} hændelser</span></div>
+    {studentHistory.length>0?<ol className="student-history-list">{studentHistory.slice(0,40).map(event=><li className="student-history-item" key={event.id}>
+     <span className="student-history-dot" aria-hidden="true"/>
+     <div><strong>{event.title}</strong><span>{event.description}</span>
+      <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString("da-DK",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}</time>
+      {event.kind==="feedback"&&event.feedback&&<div className="head-actions" style={{marginTop:4}}>
+       {event.feedback.audioAsset&&event.feedback.positionSec!=null&&(()=>{const asset=audioAssets.find(item=>item.id===event.feedback!.audioAsset!.id);return asset?<button className="text-link" onClick={()=>void playAsset(asset,event.feedback!.positionSec??0)}>Afspil feedback ▶</button>:null;})()}
+       {event.feedback.anchor&&event.feedback.assignment&&myAssignments?.some(a=>a.id===event.feedback!.assignment!.id&&a.pieceVersion)&&<button className="text-link" onClick={()=>{setScoreTaskId(event.feedback!.assignment!.id);setFeedbackAnchor({taskId:event.feedback!.assignment!.id,anchor:event.feedback!.anchor as AnchorLike});window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);}}>Vis i noderne ↗</button>}
+      </div>}
+      {event.kind==="note"&&<span className="mini-tag" style={{width:"fit-content"}}>Kun synlig for dig</span>}
+     </div>
+    </li>)}</ol>:<p className="task-desc">Din historik bliver samlet her, efterhånden som du øver, får feedback og når dine læringsmål.</p>}
+    {studentHistory.length>40&&<p className="task-desc">Viser de 40 seneste hændelser.</p>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
@@ -526,9 +517,6 @@ export default function StudentPage(){
      </span>
     </div>)}</div>}
    </section>
-   {me&&<section className="panel" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Feedback fra din lærer</h2><p className="panel-hint">Beskeder, din lærer har delt med dig.</p></div></div>
-    {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=>{const assetId=f.audioAsset?.id;const asset=assetId?audioAssets.find(a=>a.id===assetId):undefined;const canShowInScore=!!(f.anchor&&f.assignment&&myAssignments?.some(a=>a.id===f.assignment!.id&&a.pieceVersion));return <div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong><span className="mini-tag" style={{marginLeft:8}}>{f.source==="AI_SUGGESTION"?"AI-forslag delt af din lærer":"Lærerfeedback"}</span>{f.positionSec!=null&&<span className="mini-tag" style={{marginLeft:8}}>kl. {formatRecordedSeconds(f.positionSec)}</span>}<p>{f.content}</p>{asset&&f.positionSec!=null&&<button className="text-link" onClick={()=>void playAsset(asset,f.positionSec??0)}>Afspil fra {formatRecordedSeconds(f.positionSec)} ▶</button>}{canShowInScore&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setScoreTaskId(f.assignment!.id);setFeedbackAnchor({taskId:f.assignment!.id,anchor:f.anchor as AnchorLike});window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);}}>Vis i noderne ↗</button>}</div>;})}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}
-   </section>}
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
   </main>
  </PortalShell>;
