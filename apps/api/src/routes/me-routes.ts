@@ -97,10 +97,11 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
             status: "ACTIVE",
             OR: [{ teacherId: user.id }, { studentId: user.id }],
           },
-        include: {
-          teacher: { select: { id: true, displayName: true } },
-          student: { select: { id: true, displayName: true } },
-        },
+          include: {
+            teacher: { select: { id: true, displayName: true } },
+            student: { select: { id: true, displayName: true } },
+          },
+        }),
         prisma.membership.findMany({
           where: { userId: user.id, active: true },
           select: { organizationId: true, role: true, active: true },
