@@ -184,7 +184,7 @@ export default function AdminMailPage() {
           <label style={labelStyle}>HTML-version (valgfri)<textarea style={{ ...inputStyle, minHeight: 130, resize: "vertical" }} value={htmlBody} onChange={(e) => setHtmlBody(e.target.value)} placeholder="<p>Hej ...</p>" /></label>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <button style={buttonStyle} type="submit">Gem ny version</button>
-            <button type="button" style={{ ...buttonStyle, background: "#e8eee8", color: "#315f4c" }} onClick={() => runAction(`/admin/mail/templates/${selectedKey}/test`, "Mailserveren har accepteret testskabelonen til din administratoradresse.")}>Send test af skabelon</button>
+            <button type="button" style={{ ...buttonStyle, background: "#e8eee8", color: "#315f4c" }} onClick={() => runAction(`/admin/mail/templates/${selectedKey}/test`, "Mailserveren har accepteret testskabelonen til din administratoradresse.")}>Send test af aktiv skabelon</button>
             <span className="panel-hint">{selectedTemplate ? `Aktuel version: ${selectedTemplate.version}` : "Standardindhold"}</span>
           </div>
         </form>
