@@ -225,7 +225,15 @@ export function createFakePrisma() {
 
   const prisma = {
     $disconnect: async () => {},
-    $queryRaw: async (_query: TemplateStringsArray, ...values: unknown[]) => [{ id: values[0] as string }],
+    $queryRaw: async (query: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = query.join("?");
+      if (sql.includes('FROM "ScoreLayer"') && sql.includes("FOR UPDATE")) {
+        const assignmentId = values[0] as string;
+        const layer = scoreLayers.find((item) => item.assignmentId === assignmentId && item.kind === "STUDENT");
+        return layer ? [{ id: layer.id }] : [];
+      }
+      return [{ id: values[0] as string }];
+    },
 
     pianoLevel: {
       findMany: async () => levels.map((level) => ({ ...level, areas: [...level.areas] })),
