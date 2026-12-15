@@ -443,6 +443,34 @@ export async function postPiece(input: { title: string; composer?: string }): Pr
   });
 }
 
+export type PieceScoreUpload = {
+  sourceKind: "MUSICXML" | "MXL";
+  parts: number;
+  measures: number;
+};
+
+export async function uploadPieceScore(pieceVersionId: string, file: Blob): Promise<PieceScoreUpload> {
+  const headers = new Headers();
+  headers.set("content-type", "application/octet-stream");
+  const response = await fetch(`${apiBaseUrl}/piece-versions/${pieceVersionId}/score`, {
+    method: "POST",
+    headers,
+    credentials: "include",
+    body: file,
+  });
+  if (!response.ok) {
+    let message = `Node-upload fejlede (${response.status}).`;
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      /* svaret var ikke JSON; brug standardbeskeden */
+    }
+    throw new ApiError(response.status, message);
+  }
+  return (await response.json()) as PieceScoreUpload;
+}
+
 export async function postFeedback(
   assignmentId: string,
   content: string,
