@@ -1659,6 +1659,133 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   await app.close();
 });
 
+test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun afvise, og justeringen gemmer teksten", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma, museBridgeApiKey: "muse-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "AI-forslags-regler" },
+  });
+  const assignmentId = created.json().id as string;
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 30, sharingScope: "TEACHER" },
+  });
+  const assetId = recording.json().id as string;
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  const jobId = job.json().id as string;
+  const interpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Arbejd med langsom praksis af overgangen.", modelVersion: "mistral-small-latest" },
+  });
+  assert.equal(interpretation.statusCode, 201);
+  const interpretationId = interpretation.json().id as string;
+  const decisionUrl = `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`;
+
+  const studentAccept = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { status: "ACCEPTED" },
+  });
+  assert.equal(studentAccept.statusCode, 403);
+
+  const studentAdjust = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { status: "ADJUSTED", adjustedText: "Elevens egen tekst" },
+  });
+  assert.equal(studentAdjust.statusCode, 403);
+
+  const adjustWithoutText = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED" },
+  });
+  assert.equal(adjustWithoutText.statusCode, 400);
+
+  const adjusted = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED", adjustedText: "Øv overgangen i halv tempo, først højre hånd alene." },
+  });
+  assert.equal(adjusted.statusCode, 200);
+  assert.equal(adjusted.json().status, "ADJUSTED");
+  assert.equal(adjusted.json().adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(detail.json().interpretations[0].adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
+
+  const reAdjust = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED", adjustedText: "Tilføj venstre hånd i andet forsøg." },
+  });
+  assert.equal(reAdjust.statusCode, 200);
+
+  const accepted = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ACCEPTED" },
+  });
+  assert.equal(accepted.statusCode, 200);
+
+  const secondDecision = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "REJECTED" },
+  });
+  assert.equal(secondDecision.statusCode, 409);
+
+  const secondInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Andet forslag" },
+  });
+  const secondId = secondInterpretation.json().id as string;
+  const studentReject = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { status: "REJECTED" },
+  });
+  assert.equal(studentReject.statusCode, 200);
+
+  const actions = state.empiricalEvents.map((event) => event.action);
+  assert.ok(actions.includes("ai_interpretation.adjusted"));
+  assert.ok(actions.includes("ai_interpretation.rejected"));
+  const adjustedEvent = state.empiricalEvents.find((event) => event.action === "ai_interpretation.adjusted");
+  assert.equal((adjustedEvent?.context as { adjusted?: boolean } | null)?.adjusted, true);
+
+  await app.close();
+});
+
 test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", async () => {
   const { storage } = memoryStorage();
   const { prisma, state } = setupFake();

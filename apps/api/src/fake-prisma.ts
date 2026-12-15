@@ -93,6 +93,7 @@ type InterpretationRow = {
   modelVersion: string | null;
   promptVersion: string | null;
   suggestion: string;
+  adjustedSuggestion: string | null;
   status: string;
   confidence: number | null;
   createdAt: Date;
@@ -1048,6 +1049,7 @@ export function createFakePrisma() {
           modelVersion: data.modelVersion ?? null,
           promptVersion: data.promptVersion ?? null,
           suggestion: data.suggestion,
+          adjustedSuggestion: null,
           status: "SUGGESTED",
           confidence: data.confidence ?? null,
           createdAt: new Date(),
@@ -1080,10 +1082,17 @@ export function createFakePrisma() {
             : null,
         };
       },
-      update: async ({ where, data }: { where: { id: string }; data: { status: string } }) => {
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { id: string };
+        data: { status: string; adjustedSuggestion?: string };
+      }) => {
         const row = interpretations.find((item) => item.id === where.id);
         if (!row) throw new Error("Record not found");
         row.status = data.status;
+        if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
         return { ...row, observations: [] };
       },
     },
