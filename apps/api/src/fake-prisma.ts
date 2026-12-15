@@ -1385,7 +1385,7 @@ export function createFakePrisma() {
     },
 
     scoreLayer: {
-      findFirst: async ({ where }: { where: { id?: string; assignmentId: string; kind: "TEACHER" | "STUDENT" }; include?: { revisions?: { orderBy?: { revision: "asc" | "desc" }; take?: number } } }) => {
+      findFirst: async ({ where, include }: { where: { id?: string; assignmentId: string; kind: "TEACHER" | "STUDENT" }; include?: { revisions?: { orderBy?: { revision: "asc" | "desc" }; take?: number } } }) => {
         const layer = scoreLayers.find((item) => item.assignmentId === where.assignmentId &&
           item.kind === where.kind && (!where.id || item.id === where.id));
         if (!layer) return null;
