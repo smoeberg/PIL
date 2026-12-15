@@ -1,0 +1,101 @@
+# Administreret e-mail i PIL
+
+## Formål
+
+SMTP-konfiguration og systemets e-mailskabeloner skal administreres fra PIL's administrations-GUI. De må ikke være en lærerindstilling eller en organisationsindstilling. Den globale mailkonfiguration ejes af PIL-platformen.
+
+## Adgang og afgrænsning
+
+- Kun brugere med rollen `PIL_ADMIN` må læse eller ændre global SMTP-konfiguration og globale systemskabeloner.
+- `ORGANIZATION_ADMIN`, `TEACHER` og `STUDENT` skal afvises af API'et med 403. Skjulning af navigation i webappen er ikke en adgangskontrol.
+- SMTP-hemmeligheder må aldrig returneres fra API'et, skrives i logs eller medtages i auditmetadata.
+- En gemt adgangskode vises kun som en indikator (`configured: true/false`). Tom adgangskode ved opdatering betyder "behold eksisterende"; særskilt handling kan rydde den.
+
+## Datamodel
+
+### MailServerConfig
+
+En singleton-række for den globale server:
+
+- host, port, secure/TLS
+- username og krypteret password
+- fromEmail og fromName
+- enabled
+- updatedAt
+
+Adgangskoden krypteres med AES-256-GCM. Nøglen leveres via en separat deployment-secret, fx `SMTP_CREDENTIALS_ENCRYPTION_KEY` (32 bytes, base64). Nøglen må aldrig gemmes i databasen eller i repoet. Hvis nøglen mangler eller er ugyldig, skal gemning af en adgangskode og afsendelse fejle lukket med en tydelig, ikke-følsom fejl.
+
+### EmailTemplate
+
+En skabelon identificeres af `key + locale` og indeholder:
+
+- subject
+- textBody
+- htmlBody (valgfri)
+- version
+- updatedAt
+
+Minimumsskabeloner:
+- `magic_link` – variabel `{{link}}`
+- `invitation` – variabler `{{teacherName}}` og `{{loginUrl}}`
+
+Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte variabler og ikke evaluere kode eller udtryk. Tekstversionen må ikke fortolkes som HTML.
+
+## Runtime
+
+- API og invitations-worker skal bruge samme databasebaserede mailservice.
+- Mailkonfigurationen indlæses ved afsendelse, så ændringer fra administrationen træder i kraft uden genstart.
+- En manglende databasekonfiguration kan i en overgangsperiode falde tilbage til eksisterende miljøvariabler i lokale miljøer. En eksplicit deaktiveret databasekonfiguration må aldrig falde tilbage til miljøvariabler.
+- Magic-link- og invitationsmails skal bruge de aktive skabeloner. Outboxen gemmer ikke SMTP-hemmeligheder eller rå magic-link-token.
+- SMTP-serverens accept er ikke dokumentation for levering til modtagerens indbakke.
+
+## Administrationens GUI
+
+Navigation: **Administration → E-mail**
+
+1. Mailserver
+   - SMTP-host, port, TLS/SSL, brugernavn, adgangskode, afsenderadresse og afsendernavn
+   - Aktiver/deaktiver
+   - Test forbindelse (SMTP verify)
+   - Send testmail til den aktuelle PIL-administrators adresse
+   - Status for seneste test uden at eksponere credentials
+
+2. Mailskabeloner
+   - Vælg skabelon og sprog
+   - Rediger emne, tekst og HTML
+   - Vis tilgængelige variabler
+   - Forhåndsvisning med testdata
+   - Send testmail
+   - Versionshistorik og publicering
+
+## API-kontrakt
+
+Alle ruter kræver autentificering og server-side `PIL_ADMIN`-kontrol:
+
+- `GET /admin/mail` – sikker konfiguration (aldrig password/ciphertext) og skabeloner
+- `PUT /admin/mail/config` – opret/opdater serverkonfiguration
+- `POST /admin/mail/verify` – verificer SMTP-forbindelse
+- `POST /admin/mail/test` – send testmail til administratorens egen registrerede adresse
+- `PUT /admin/mail/templates/:key` – opret ny version af en skabelon
+
+Alle ændringer registreres i `AuditEvent` med actor, handling og ressource. Auditmetadata må kun indeholde ikke-hemmelige felter og versionsnumre.
+
+## Acceptkriterier
+
+- Ikke-administratorroller kan ikke læse eller ændre mailindstillinger, heller ikke ved direkte API-kald.
+- SMTP-password og krypterede credentials er aldrig synlige i API-responser, logs eller auditdata.
+- API og worker anvender samme aktive konfiguration og skabeloner.
+- Testforbindelse og testmail giver sandfærdig status; SMTP-accept omtales ikke som indbakk leveret.
+- Magic-link og invitation fungerer med standard-skabeloner, også før administratoren har tilpasset dem.
+- Skabelonversioner kan spores og rulles tilbage.
+- Migration og deployment dokumenterer håndtering af krypteringsnøglen.
+- Der findes automatiske tests for rolle-gate, kryptering/dekryptering, skabelonrendering, SMTP-fejl og workerens brug af den databasebaserede mailservice.
+
+## Udrulning
+
+1. Opret deployment-secret til krypteringsnøglen.
+2. Kør database migration.
+3. Deploy API og invitations-worker med samme secret.
+4. Konfigurer SMTP i Administration → E-mail og send testmail.
+5. Bekræft invitations- og magic-link-flow i et testmiljø.
+6. Fjern først derefter SMTP-miljøvariabler fra produktion.
