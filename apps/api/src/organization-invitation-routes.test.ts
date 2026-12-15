@@ -2,6 +2,7 @@ process.env.DEV_LOGIN_ENABLED = "true";
 process.env.JWT_SECRET = "test-jwt-secret";
 
 import test from "node:test";
+import { createDecipheriv, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { buildServer } from "./app.js";
 import { createFakePrisma } from "./fake-prisma.js";
@@ -93,5 +94,47 @@ test("PIL_ADMIN kan ikke vælges som organisationsinvitation", async () => {
     payload: { organizationId: orgId, email: "root@example.test", role: "PIL_ADMIN" },
   });
   assert.equal(response.statusCode, 400);
+  await app.close();
+});
+
+test("ny konto oprettes først ved accept, og invitationstokenet kan kun bruges én gang", async () => {
+  const { app, token, state } = await setup();
+  const created = await app.inject({
+    method: "POST",
+    url: "/organization-admin/invitations",
+    headers: { authorization: `Bearer ${token}` },
+    payload: { organizationId: orgId, email: "accepted-teacher@example.test", role: "TEACHER" },
+  });
+  assert.equal(created.statusCode, 201);
+  assert.equal(Object.values(state.users).some((user) => user.email === "accepted-teacher@example.test"), false);
+
+  const [version, ivText, tagText, encryptedText] = state.organizationInvitationEmailOutbox[0].tokenCiphertext.split(":");
+  assert.equal(version, "v1");
+  const key = createHash("sha256").update("test-jwt-secret").digest();
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  const rawToken = Buffer.concat([
+    decipher.update(Buffer.from(encryptedText, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+
+  const accepted = await app.inject({
+    method: "POST",
+    url: "/organization-invitations/accept",
+    payload: { token: rawToken, displayName: "Ny underviser" },
+  });
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.json().nextStep, "SIGN_IN");
+  const createdUser = Object.values(state.users).find((user) => user.email === "accepted-teacher@example.test");
+  assert.equal(createdUser?.role, "TEACHER");
+  assert.equal(state.memberships.some((membership) => membership.userId === createdUser?.id && membership.organizationId === orgId && membership.active), true);
+  assert.equal(state.organizationInvitations[0].status, "ACCEPTED");
+
+  const replay = await app.inject({
+    method: "POST",
+    url: "/organization-invitations/accept",
+    payload: { token: rawToken },
+  });
+  assert.equal(replay.statusCode, 410);
   await app.close();
 });
