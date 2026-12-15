@@ -9,6 +9,7 @@ const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
 const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
 import type {AnchoredNote} from "../piano-keyboard";
 import type {AnchorLike} from "../musical-anchors";
+import {anchorLabel} from "../musical-anchors";
 import {
   apiFetch,
   logout,
@@ -87,6 +88,7 @@ export default function StudentPage(){
   const [visTastatur,setVisTastatur]=useState(true);
   const [scoreNotes,setScoreNotes]=useState<AnchoredNote[]>([]);
   const [feedbackAnchor,setFeedbackAnchor]=useState<{taskId:string;anchor:AnchorLike}|null>(null);
+  const [passageAnchor,setPassageAnchor]=useState<{taskId:string;anchor:AnchorLike}|null>(null);
  const [recordingFormat,setRecordingFormat]=useState("audio/webm");
  const [recordingDuration,setRecordingDuration]=useState("");
  const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
@@ -210,6 +212,13 @@ export default function StudentPage(){
  function activeSessionFor(assignmentId:string){
   return sessions.find(s=>s.assignmentId===assignmentId&&!s.endedAt);
  }
+ function openPassage(taskId:string,anchor:AnchorLike){
+  setScoreTaskId(taskId);
+  setPassageAnchor({taskId,anchor});
+  setVisTastatur(true);
+  try{window.localStorage.setItem("pil.visTastatur","1");}catch{/* instilling er kosmetisk */}
+  window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);
+ }
  async function refreshSessions(){
   try{setSessions(await apiFetch<PracticeSession[]>("/practice-sessions"));}catch{setApiNote("Kunne ikke hente dine øvesessioner.");}
  }
@@ -324,7 +333,8 @@ export default function StudentPage(){
      return <div className="task-card" key={a.id}><div className="task-content">
       <div className="task-title">{a.title}</div>
       {a.instructions&&<div className="task-desc">{a.instructions}</div>}
-      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}</div>
+      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>{setScoreTaskId(scoreTaskId===a.id?null:a.id);setPassageAnchor(null);setFeedbackAnchor(null);}}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}</div>
+      {a.pieceVersion&&a.passages.some(p=>p.anchor)&&<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>{a.passages.map(p=>{const label=anchorLabel(p.anchor as AnchorLike);if(!label)return null;return <button key={p.id} className="mini-tag" style={{cursor:"pointer",border:"none"}} onClick={()=>openPassage(a.id,p.anchor as AnchorLike)}>Øv {label}{p.instruction?` · ${p.instruction}`:""} ↗</button>;})}</div>}
       <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
        return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
@@ -333,7 +343,7 @@ export default function StudentPage(){
        <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
         <button className="text-link" onClick={toggleTastatur} aria-pressed={visTastatur}>{visTastatur?"Skjul tastatur":"Vis tastatur"}</button>
        </div>
-       <ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={feedbackAnchor&&feedbackAnchor.taskId===a.id?[feedbackAnchor.anchor]:[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
+       <ScoreViewer pieceVersionId={a.pieceVersion.id} title={passageAnchor&&passageAnchor.taskId===a.id?`Noder: ${a.pieceVersion.piece.title} · ${anchorLabel(passageAnchor.anchor)}`:`Noder: ${a.pieceVersion.piece.title}`} anchors={passageAnchor&&passageAnchor.taskId===a.id?[passageAnchor.anchor]:feedbackAnchor&&feedbackAnchor.taskId===a.id?[feedbackAnchor.anchor]:[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
        {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
        <div style={{marginTop:10}}><Metronome/></div>
       </div>}
