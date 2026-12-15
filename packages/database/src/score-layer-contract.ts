@@ -209,3 +209,22 @@ export function parseScoreLayerProposalChanges(value: unknown): ScoreLayerPropos
     changes,
   };
 }
+
+
+/** Enforces that every anchor belongs to the immutable score version bound to its layer. */
+export function assertScoreLayerContentBase(content: ScoreLayerContent, basePieceVersionId: string): void {
+  for (const [index, entry] of content.entries.entries()) {
+    if (entry.anchor.pieceVersionId !== basePieceVersionId) {
+      invalid(`content.entries[${index}].anchor.pieceVersionId`, "anchor belongs to a different base piece version");
+    }
+  }
+}
+
+/** Enforces the same base-version boundary for every proposed change. */
+export function assertScoreLayerProposalBase(proposal: ScoreLayerProposalChanges, basePieceVersionId: string): void {
+  for (const [index, change] of proposal.changes.entries()) {
+    if (change.target.pieceVersionId !== basePieceVersionId) {
+      invalid(`proposal.changes[${index}].target.pieceVersionId`, "anchor belongs to a different base piece version");
+    }
+  }
+}
