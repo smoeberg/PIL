@@ -99,12 +99,23 @@ docker compose ps
 
 Slet ikke volumes ved normal opdatering. `docker compose down -v` sletter persistente data og må ikke bruges som almindelig stop-/deploy-kommando.
 
-Backup skal omfatte begge persistente volumes:
+Backup skal omfatte både PostgreSQL og det private filvolume. Brug de medfølgende scripts fra repository-roden:
 
-- PostgreSQL-volumet `pil-postgres-data`.
-- Filvolumet `pil-filer`, som indeholder private elevoptagelser og nodefiler.
+```bash
+bash scripts/backup-compose.sh
+```
 
-Tag databasebackup med `pg_dump`, og tag en separat konsistent backup af filvolumet. Test også, at backup kan gendannes. Opbevar `.env` og især krypteringsnøgler sikkert og separat fra serveren.
+Backup-scriptet stopper først API, web, analyse-worker, retention-worker og mail-workers, hvis de kører. Dermed tages databasebackup og filarkiv fra en quiescent applikationstilstand. Det tager en custom-format `pg_dump`, arkiverer `/data` fra det eksisterende `pil-filer`-volume, skriver SHA-256-checksummer og genstarter kun de services, der var kørende før backup. Backupmappen får begrænsede filrettigheder. Opbevar den krypteret og uden for serveren.
+
+En backup er først accepteret, når den er gendannet i et isoleret miljø:
+
+```bash
+bash scripts/test-compose-restore.sh ./backups/ÅÅÅÅMMDDTHHMMSSZ
+```
+
+Restore-testen verificerer checksums, gendanner databasen i en midlertidig PostgreSQL-container og gendanner filarkivet i et midlertidigt Docker-volume. Den kontrollerer, at databasen indeholder tabeller, og at filantallet stemmer med arkivet. Den ændrer ikke PILs produktionsdatabase eller volumes. Slet ikke testbackup'en, før testen er bestået.
+
+Opbevar `.env` og især krypteringsnøgler sikkert og separat fra serveren. En database- og filbackup uden de tilhørende krypteringsnøgler er ikke en komplet gendannelsesmulighed.
 
 ## 6. Testplan for installationsdagen
 
