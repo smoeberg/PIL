@@ -3503,3 +3503,57 @@ test("organization administration is scoped to active memberships and exposes no
   assert.equal(JSON.stringify(payload).includes("Anden musikskole"), false);
   await app.close();
 });
+
+
+test("organization audit history includes only relationship events from the caller's organization", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-10T09:00:00.000Z");
+  state.organizations.push(
+    { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
+    { id: ids.otherOrganization, name: "Anden musikskole", kind: "MUSIC_SCHOOL", createdAt },
+  );
+  state.memberships.push(
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", userId: ids.organizationAdmin, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee4", userId: ids.outsider, organizationId: ids.otherOrganization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+  );
+  state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
+  state.relationships[ids.relationship].organizationId = ids.organization;
+  state.relationships[ids.pendingRelationship] = {
+    id: ids.pendingRelationship, status: "PENDING", teacherId: ids.teacher, studentId: ids.invitedStudent,
+    organizationId: ids.otherOrganization, startsAt: null, endsAt: null,
+    invitationEmailStatus: "QUEUED", invitationEmailAttempts: 0,
+    invitationEmailLastError: null, invitationEmailSentAt: null,
+  };
+  state.auditEvents.push(
+    { id: "f1111111-1111-4111-8111-111111111111", actorId: ids.teacher, action: "relationship.invited", resource: "TeachingRelationship", resourceId: ids.relationship, occurredAt: new Date("2026-12-11T10:00:00.000Z"), metadata: { privateNote: "do not expose" } },
+    { id: "f2222222-2222-4222-8222-222222222222", actorId: ids.outsider, action: "relationship.accepted", resource: "TeachingRelationship", resourceId: ids.pendingRelationship, occurredAt: new Date("2026-12-12T10:00:00.000Z"), metadata: null },
+  );
+
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.organizationAdmin);
+  const ownOrg = await app.inject({
+    method: "GET", url: `/organization-admin/audit?organizationId=${ids.organization}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(ownOrg.statusCode, 200);
+  const payload = ownOrg.json();
+  assert.equal(payload.events.length, 1);
+  assert.equal(payload.events[0].action, "relationship.invited");
+  assert.equal(payload.events[0].actor.displayName, "Maria Lorenzen");
+  assert.equal(JSON.stringify(payload).includes("privateNote"), false);
+  assert.equal(JSON.stringify(payload).includes("relationship.accepted"), false);
+
+  const otherOrg = await app.inject({
+    method: "GET", url: `/organization-admin/audit?organizationId=${ids.otherOrganization}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(otherOrg.statusCode, 404);
+
+  const teacherToken = await login(app, emails.teacher);
+  const teacherRead = await app.inject({
+    method: "GET", url: `/organization-admin/audit?organizationId=${ids.organization}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherRead.statusCode, 403);
+  await app.close();
+});
