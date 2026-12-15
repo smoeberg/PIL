@@ -525,3 +525,61 @@ PIL-filer gennemgået:
 ---
 
 **Beslutningsforslag:** Behold OSMD som den foreløbige browser-renderer. Godkend ikke en nodeeditor, real-time collaboration eller en bestemt ekstern nodekilde, før POC, rettighedsundersøgelse og de åbne produktbeslutninger er afsluttet.
+
+
+## 9.1 Fælles indholdskontrakt for scorelag (v1)
+
+Datakontrakten implementeres i `packages/database/src/score-layer-contract.ts` og eksporteres fra `@pil/database`. Den validerer JSON-indholdet, som gemmes i de eksisterende `ScoreLayerRevision.content` og `ScoreLayerProposal.changes`. Den ændrer ikke Prisma-modeller eller databaseformatet.
+
+### Revisionens indhold
+
+Alle revisioner bruger:
+
+- `schema: "pil.score-layer-content"`
+- `version: 1`
+- `entries: []`
+
+Hver entry har et stabilt, revisionsuafhængigt `id` og er enten:
+
+- `annotation`: `kind` er `comment`, `fingering`, `highlight` eller `instruction`; indholdet er tekst og et musikalsk anker.
+- `correction`: en eksplicit musikalsk operation med stabilt id og mål.
+
+Lærerens og elevens indhold bruger samme strukturelle kontrakt, men deres betydning følger lagets rolle. Lærerens annotationer og egne rettelser gemmes kun i TEACHER-laget. Elevens gældende rettelser gemmes kun i STUDENT-laget. En lærerforslags-payload må aldrig skrives direkte ind i elevlaget.
+
+### Musikalske ankre
+
+Ankre er knyttet til en bestemt `pieceVersionId` og identificerer musikalsk placering – aldrig SVG, DOM eller skærmpixels:
+
+- `measure`: part + measure.
+- `position`: part + measure + staff + voice + rationel onset-position i takten.
+- `event`: samme kontekst samt et stabilt `eventId` fra den normaliserede score-event-model.
+
+Rationelle værdier gemmes som reducerede heltal `{ numerator, denominator }`; onset må være nul, varighed skal være positiv. Den nuværende MusicXML-parser producerer endnu ikke stabile note-event-id'er. Derfor er eventbaserede rettelser en kontrakt, som først kan bruges sikkert, når event-parseren leverer og validerer disse id'er. Position-ankre må ikke foregive at identificere én bestemt node, når flere events kan ligge samme sted.
+
+### Understøttede korrektionsoperationer
+
+- `set_pitch`: ændrer tonehøjde på et eksisterende event-id.
+- `set_duration`: ændrer varighed på et eksisterende event-id.
+- `remove_event`: fjerner et eksisterende event-id.
+- `insert_note`: indsætter en node ved et position-anker med pitch og rationel varighed.
+
+Pitch repræsenteres diatonisk (`step`, `alter`, `octave`), ikke som en visuel nodeposition. Ukendte operationer og ugyldige ankre afvises; de må ikke ignoreres eller fortolkes som fritekst.
+
+### Lærerforslag til elevrettelser
+
+Forslag bruger `schema: "pil.score-layer-proposal"`, `version: 1`, `targetEntryId` og en ikke-tom liste af strukturerede `changes`. Databasens `targetRevisionId` binder forslaget til en bestemt elevlagsrevision. `targetEntryId` binder det yderligere til den konkrete elevrettelse i revisionen.
+
+Ved accept skal API'et kontrollere, at:
+1. mållaget er STUDENT,
+2. mållaget tilhører samme assignment,
+3. den aktuelle elevrevision stadig er den revision, forslaget blev oprettet imod,
+4. `targetEntryId` findes og er en correction-entry i den bundne revision,
+5. alle ændringsankre refererer til lagets `basePieceVersionId`.
+
+Accept opretter en ny elevrevision og registrerer proposal-id som provenance; den eksisterende revision overskrives aldrig. Afvisning ændrer ikke elevrevisionen. Hvis revisionen har flyttet sig, afvises accept som konflikt/forældet forslag; der må ikke foretages automatisk rebase.
+
+### Valideringsgrænser
+
+Den fælles TypeScript-kontrakt validerer form, typer, størrelser, unikke entry-id'er, rationelle værdier og operationernes ankerkrav. Den kan ikke alene afgøre om et event-id findes i den faktiske nodeversion eller om en bruger må ændre et lag. Det skal håndhæves af det kommende API-lag mod den konkrete MusicStructure/event-model, assignment, rolle og aktuelle revision.
+
+V1 er bevidst et begrænset operationelt sæt – ikke et komplet MusicXML-editorformat. Udvidelser skal versionsstyres og må ikke ændre betydningen af eksisterende v1-payloads.
