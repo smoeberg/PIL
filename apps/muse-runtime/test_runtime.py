@@ -30,7 +30,7 @@ class RuntimeSerializationTests(unittest.TestCase):
         self.assertIsNone(result["confidence"])
         self.assertEqual(
             result["confidenceStatus"],
-            "not-provided-by-transkun-checkpoint",
+            "raw-crf-marginals-not-calibrated",
         )
 
     def test_serialization_maps_raw_crf_evidence_by_pitch_and_timing(self):
