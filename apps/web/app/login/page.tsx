@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { apiFetch, devLogin, requestMagicLink, type Me } from "../../lib/auth";
+import { apiFetch, devLogin, registerTeacher, requestMagicLink, type Me } from "../../lib/auth";
 
 const quickUsers = [
   { label: "Lærer · Maria", email: "maria@example.test" },
@@ -17,6 +17,8 @@ export default function LoginPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [devLink, setDevLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -43,6 +45,24 @@ export default function LoginPage() {
       if (link) setDevLink(link);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Kunne ikke sende login-link.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitRegister() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    setDevLink(null);
+    try {
+      const link = await registerTeacher(regEmail.trim(), regName.trim());
+      setNotice(`Lærerkontoen er oprettet. Vi har sendt et login-link til ${regEmail.trim()} – linket virker i 15 minutter.`);
+      if (link) setDevLink(link);
+      setRegName("");
+      setRegEmail("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunne ikke oprette lærerkontoen.");
     } finally {
       setBusy(false);
     }
@@ -99,6 +119,42 @@ export default function LoginPage() {
             <a href={devLink}>Åbn login-linket her (kun i udvikling)</a>
           </p>
         )}
+        <div style={{ maxWidth: 420, textAlign: "left", margin: "24px auto 0", borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: 16 }}>
+          <p className="eyebrow">NY LÆRER?</p>
+          <form
+            className="composer-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (regEmail.trim() && regName.trim()) void submitRegister();
+            }}
+          >
+            <label>
+              Navn
+              <input
+                required
+                value={regName}
+                placeholder="Fx Birte Holm"
+                onChange={(event) => setRegName(event.target.value)}
+              />
+            </label>
+            <label>
+              E-mail
+              <input
+                type="email"
+                required
+                value={regEmail}
+                placeholder="din@musikskole.dk"
+                onChange={(event) => setRegEmail(event.target.value)}
+              />
+            </label>
+            <button className="primary-small" type="submit" disabled={busy}>
+              {busy ? "Opretter..." : "Opret lærerkonto"}
+            </button>
+          </form>
+          <p className="task-desc" style={{ marginTop: 8 }}>
+            Elever oprettes aldrig her – læreren inviterer eleven, når kontoen findes.
+          </p>
+        </div>
         <div style={{ display: "flex", gap: 12, justifyContent: "center", marginTop: 24 }}>
           {quickUsers.map((user) => (
             <button key={user.email} className="filter-chip" disabled={busy} onClick={() => void submitDevLogin(user.email)}>
