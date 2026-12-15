@@ -416,6 +416,22 @@ export default function StudentPage(){
      {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title" style={{textDecoration:item.checked?"line-through":"none",color:item.checked?"#89958c":"inherit"}}>{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start en øvesession på en lektie ovenfor, så dukker trinene op her.</p>}
     </section>
    </div>
+   <section className="panel" id="oevehistorik" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Din øvehistorik</h2><p className="panel-hint">Dine senest afsluttede øvesessioner.</p></div></div>
+    {sessions.filter(session=>session.endedAt).sort((a,b)=>Date.parse(b.endedAt!)-Date.parse(a.endedAt!)).slice(0,10).length>0
+     ?<div className="task-list">{sessions.filter(session=>session.endedAt).sort((a,b)=>Date.parse(b.endedAt!)-Date.parse(a.endedAt!)).slice(0,10).map(session=>{
+       const assignment=myAssignments?.find(item=>item.id===session.assignmentId);
+       const duration=Math.max(0,Math.round((Date.parse(session.endedAt!)-Date.parse(session.startedAt))/60000));
+       return <article className="task-card" key={session.id}>
+        <div><strong>{assignment?.title??"Afsluttet øvesession"}</strong>
+         <p className="task-desc">{new Date(session.endedAt!).toLocaleString("da-DK")} · {duration} min.</p>
+         {session.reflection&&<p className="task-desc">“{session.reflection}”</p>}
+         <p className="task-desc">{session.progress.filter(item=>item.completed).length} af {session.assignment.steps.length} trin gennemført</p>
+        </div>
+       </article>;
+      })}</div>
+     :<p className="task-desc">Når du afslutter en øvesession, vises den her.</p>}
+   </section>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
     <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{apiNote&&<span className="status-text">{apiNote}</span>}</div>
