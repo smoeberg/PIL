@@ -428,7 +428,6 @@ export default function StudentPage(){
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
      const session=activeSessionFor(a.id);
-     const lastSession=sessions.filter(s=>s.assignmentId===a.id).sort((x,y)=>Date.parse(y.startedAt)-Date.parse(x.startedAt))[0];
      const completedCount=session?session.progress.filter(p=>p.completed).length:0;
      return <div className="task-card" key={a.id}><div className="task-content">
       <div className="task-title">{a.title}</div>
