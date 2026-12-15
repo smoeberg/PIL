@@ -5,7 +5,7 @@ import {
   assertScoreLayerProposalBase,
   parseScoreLayerContent,
   parseScoreLayerProposalChanges,
-} from "../../../packages/database/src/score-layer-contract.js";
+} from "@pil/database";
 
 const eventAnchor = {
   type: "event",
