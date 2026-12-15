@@ -43,6 +43,7 @@ const auditActionLabels: Record<string, string> = {
   "organization.invitation.accepted": "Organisationsinvitation accepteret",
   "organization.invitation.email_sent": "Invitationsmail sendt",
   "organization.invitation.revoked": "Organisationsinvitation tilbagekaldt",
+  "organization.updated": "Organisationsprofil opdateret",
 };
 
 const roleLabels: Record<OrganizationMember["role"], string> = {
