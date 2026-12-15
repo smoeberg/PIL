@@ -24,8 +24,8 @@ const event = (id: string, onset: number, midi: number): NormalizedNoteEvent => 
     isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
   };
 };
-const perf = (id: string, onset: number, midiPitch: number, confidence = 0.98) => ({
-  id, onset: rational(onset), duration: { numerator: 1, denominator: 1 }, midiPitch, confidence,
+const perf = (id: string, onset: number, midiPitch: number, confidence = 0.98, duration = 1) => ({
+  id, onset: rational(onset), duration: rational(duration), midiPitch, confidence,
 });
 const input = (scoreEvents: NormalizedNoteEvent[], performanceEvents: ReturnType<typeof perf>[]) => ({
   measures, scoreEvents, performanceEvents, partId: "P1", staffId: "staff-1-1", voiceId: "voice-1-1-1",
@@ -44,7 +44,7 @@ test("aligns a clean monophonic performance to stable score event IDs", () => {
 test("reports pitch deviations, missed score events and extra performance events", () => {
   const result = alignScorePerformance(input(
     [event("s1", 0, 60), event("s2", 1, 62), event("s3", 2, 64)],
-    [perf("p1", 0, 60), perf("extra", 0.5, 67), perf("p3", 2, 65)],
+    [perf("p1", 0, 60), perf("extra", 0.5, 67, 0.98, 0.5), perf("p3", 2, 65)],
   ));
   assert.equal(result.status, "ALIGNED");
   assert.ok(result.matches.some((match) => match.scoreEventId === "s3" && match.kind === "PITCH_DEVIATION"));
