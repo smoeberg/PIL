@@ -75,6 +75,7 @@ export type StudentProgression = {
 export type TeacherProgression = Omit<StudentProgression, "history"> & {
   currentLevel: LevelWithAreas;
   targetLevel: LevelWithAreas;
+  history: StudentProgressionEvent[];
 };
 
 export type Note = {
