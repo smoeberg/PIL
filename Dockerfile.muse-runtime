@@ -32,7 +32,8 @@ WORKDIR /app
 COPY apps/muse-runtime/requirements.txt ./requirements.txt
 RUN pip install -r requirements.txt
 COPY apps/muse-runtime/main.py apps/muse-runtime/test_runtime.py apps/muse-runtime/smoke_test_inference.py ./
-RUN python -m unittest -v test_runtime \
+COPY apps/muse-runtime/crf_marginals.py apps/muse-runtime/test_crf_marginals.py ./
+RUN python -m unittest -v test_runtime test_crf_marginals \
     && python smoke_test_inference.py \
     && rm test_runtime.py smoke_test_inference.py
 EXPOSE 8000
