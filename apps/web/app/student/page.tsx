@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
 const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
+const ScoreLayersPanel=dynamic(()=>import("../score-layers"),{ssr:false});
 const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
 import type {AnchoredNote} from "../piano-keyboard";
 import type {AnchorLike} from "../musical-anchors";
@@ -428,6 +429,7 @@ export default function StudentPage(){
        <ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={feedbackAnchor&&feedbackAnchor.taskId===a.id?[feedbackAnchor.anchor]:[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
        {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
        <div style={{marginTop:10}}><Metronome/></div>
+       {me&&<ScoreLayersPanel assignmentId={a.id} pieceVersionId={a.pieceVersion.id} pieceTitle={a.pieceVersion.piece.title} role="student" userId={me.user.id}/>}
       </div>}
       <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}>
        {!session&&<button className="primary-small" onClick={()=>void beginSession(a.id)}>Start øvesession</button>}

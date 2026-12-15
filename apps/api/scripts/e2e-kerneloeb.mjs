@@ -248,6 +248,132 @@ async function main() {
   res = await api(student, "GET", `/students/${studentId}/progression`);
   ok(res.status === 200 && (res.json.progression ?? res.json).areaProgress.some((a) => a.status === "ACHIEVED"), "elev ser godkendt mål (uden procenter)", JSON.stringify(res.json).slice(0, 200));
 
+  console.log("C. Nodevia-lag: elevrettelse, lærerforslag og elevbeslutning");
+  res = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
+  ok(res.status === 200 && res.json.layers?.length === 2, "elev ser begge nodevia-lag", JSON.stringify(res.json));
+  ok(res.json.basePieceVersionId === versionId, "lagene er bundet til lektiens nodeversion");
+  const layers = res.json.layers;
+  const studentLayer = layers.find((l) => l.kind === "STUDENT");
+  const teacherLayer = layers.find((l) => l.kind === "TEACHER");
+  ok(studentLayer.currentRevision === 1 && teacherLayer.currentRevision === 1, "begge lag starter på revision 1");
+
+  res = await api(teacher1, "GET", `/assignments/${assignmentId}/score-layers`);
+  ok(res.status === 200, "lærer ser nodevia-lagene");
+
+  const structure = await api(teacher1, "GET", `/piece-versions/${versionId}/structure`);
+  const baseEvent = structure.json.events.find((event) => event.pitch);
+  ok(!!baseEvent, "struktur har et nodeevent med tonehøjde");
+
+  const correctedPitch = { ...baseEvent.pitch, alter: (baseEvent.pitch.alter + 1) > 2 ? 0 : baseEvent.pitch.alter + 1 };
+  const correction = {
+    id: "elev-rettelse-1", type: "correction", operation: "set_pitch",
+    target: {
+      type: "event", pieceVersionId: versionId, partId: baseEvent.partId, measureId: baseEvent.measureId,
+      staffId: baseEvent.staffId, voiceId: baseEvent.voiceId, eventId: baseEvent.id,
+    },
+    pitch: correctedPitch,
+  };
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/student/revisions`, {
+    expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [correction] },
+  });
+  ok(res.status === 403, "lærer må ikke skrive i elevlaget", JSON.stringify(res.json));
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/revisions`, {
+    expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [correction] },
+  });
+  ok(res.status === 201 && res.json.revision === 2, "elevrettelse opretter revision 2", JSON.stringify(res.json));
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/revisions`, {
+    expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [correction] },
+  });
+  ok(res.status === 409, "stale revision afvises med 409 (ingen automatisk rebasering)");
+
+  const proposal = {
+    schema: "pil.score-layer-proposal", version: 1, targetEntryId: correction.id,
+    changes: [{
+      id: "forslag-1", type: "correction", operation: "set_pitch",
+      target: correction.target, pitch: { ...correctedPitch, octave: correctedPitch.octave + 1 },
+    }],
+  };
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/proposals`, {
+    expectedRevision: 2, proposal,
+  });
+  ok(res.status === 403, "elev må ikke oprette lærerforslag", JSON.stringify(res.json));
+
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/student/proposals`, {
+    expectedRevision: 2, proposal, reason: "Tonen skal op en oktav.",
+  });
+  ok(res.status === 201, "lærer foreslår rettelse af elevens correction", JSON.stringify(res.json));
+  const proposalId = res.json.id;
+
+  let proposalList = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
+  ok(proposalList.json.layers.find((l) => l.kind === "STUDENT").proposals.some((p) => p.id === proposalId && p.status === "PENDING"), "forslag venter hos eleven");
+
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/student/proposals/${proposalId}/decision`, { decision: "accept" });
+  ok(res.status === 403, "lærer må ikke beslutte forslag");
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/proposals/${proposalId}/decision`, { decision: "accept" });
+  ok(res.status === 200 && res.json.revision?.revision === 3, "elevens godkendelse opretter revision 3", JSON.stringify(res.json));
+  ok(res.json.proposal.status === "ACCEPTED" && !!res.json.proposal.acceptedRevisionId, "forslaget peger på acceptrevisionen (provenance)");
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/proposals/${proposalId}/decision`, { decision: "accept" });
+  ok(res.status === 409, "dubletbeslutning afvises med 409");
+
+  // Accept erstatter den målrettede correction med forslagets change-id, så det
+  // næste forslag skal pege på den nu gældende indgang ("forslag-1").
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/student/proposals`, {
+    expectedRevision: 3,
+    proposal: { ...proposal, targetEntryId: "forslag-1", changes: [{ ...proposal.changes[0], id: "forslag-2" }] },
+    reason: "Andet forslag",
+  });
+  ok(res.status === 201, "nyt lærerforslag på revision 3", JSON.stringify(res.json));
+  const staleProposalId = res.json.id;
+
+  // Eleven ændrer eget lag, så forslaget bliver stale og skal udløbe.
+  let current = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
+  const currentEntries = current.json.layers
+    .find((l) => l.kind === "STUDENT")
+    .revisions.find((revision) => revision.revision === 3).content.entries;
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/revisions`, {
+    expectedRevision: 3,
+    content: {
+      schema: "pil.score-layer-content", version: 1,
+      entries: [
+        ...currentEntries,
+        { id: "elev-note-1", type: "annotation", anchor: { type: "measure", pieceVersionId: versionId, partId: baseEvent.partId, measureId: baseEvent.measureId }, kind: "comment", text: "Husk roligt tempo" },
+      ],
+    },
+  });
+  ok(res.status === 201 && res.json.revision === 4, "elevrettelse opretter revision 4", JSON.stringify(res.json));
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/student/proposals/${staleProposalId}/decision`, { decision: "accept" });
+  ok(res.status === 409, "stale forslag udløber i stedet for at blive anvendt", JSON.stringify(res.json));
+
+  res = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
+  const layersAfter = res.json.layers;
+  const studentLayerAfter = layersAfter.find((l) => l.kind === "STUDENT");
+  ok(studentLayerAfter.currentRevision === 4, "elevlagets gældende revision er 4");
+  ok(studentLayerAfter.revisions.length === 4, "hele revisionhistorikken bevares");
+  ok(studentLayerAfter.proposals.find((p) => p.id === staleProposalId)?.status === "EXPIRED", "udløbet forslag er registreret");
+  ok(
+    studentLayerAfter.revisions[3].content.entries.some((entry) => entry.type === "annotation" && entry.text === "Husk roligt tempo"),
+    "elevlagets revision 4 indeholder elevens note og rettelse",
+  );
+
+  // Lærerlaget: lærerens egen annotation er adskilt fra elevlaget.
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, {
+    expectedRevision: 1,
+    content: {
+      schema: "pil.score-layer-content", version: 1,
+      entries: [{ id: "laerer-note-1", type: "annotation", anchor: { type: "measure", pieceVersionId: versionId, partId: baseEvent.partId, measureId: baseEvent.measureId }, kind: "instruction", text: "Spil roligt her" }],
+    },
+  });
+  ok(res.status === 201 && res.json.revision === 2, "lærerlaget får egen revision uafhængigt af elevlaget");
+
+  res = await api(student, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, { expectedRevision: 2, content: { schema: "pil.score-layer-content", version: 1, entries: [] } });
+  ok(res.status === 403, "elev må ikke skrive i lærerlaget");
+
+
   console.log("B. Lærerskifte: afslutning, ny lærer, AccessGrant");
   // Ny lærer tilmelder sig selv (register-teacher) og får et magic link
   res = await api(null, "POST", "/auth/register-teacher", { email: TEACHER2_EMAIL, displayName: "Kaj Møller" });
