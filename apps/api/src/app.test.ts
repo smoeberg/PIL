@@ -3185,3 +3185,33 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
   assert.equal(state.relationships[relationshipId].status, "PENDING");
   await app.close();
 });
+
+
+test("global mail administration is denied to teacher, student and organization admin roles", async () => {
+  const { prisma, state } = setupFake();
+  state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const organizationAdminToken = await login(app, emails.outsider);
+
+  const teacherRead = await app.inject({
+    method: "GET", url: "/admin/mail",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherRead.statusCode, 403);
+
+  const organizationRead = await app.inject({
+    method: "GET", url: "/admin/mail",
+    headers: { authorization: `Bearer ${organizationAdminToken}` },
+  });
+  assert.equal(organizationRead.statusCode, 403);
+
+  const teacherWrite = await app.inject({
+    method: "PUT", url: "/admin/mail/config",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { host: "smtp.example.test", port: 587, fromEmail: "mail@example.test", fromName: "PIL" },
+  });
+  assert.equal(teacherWrite.statusCode, 403);
+
+  await app.close();
+});
