@@ -77,17 +77,22 @@ Elevoptagelser gemmes lokalt i `apps/api/.pil-audio` (kan ændres med `AUDIO_STO
 
 ## Drift med Docker
 
-API'et, webklienten og Muse-workeren kan bygges og køres i containere. `Dockerfile.api` bygger databasepakken og API'et i to trin og kører `db:migrate:deploy` ved start, så containerens skema altid matcher koden. `Dockerfile.web` bygger Next.js-klienten med `NEXT_PUBLIC_API_URL` som build-argument (den bages ind ved build-tid, ikke ved kørsel). `Dockerfile.worker` bygger `apps/worker`, som poller broen, claimer analysejobs atomisk og stopper pænt ved SIGTERM/SIGINT, når igangværende job er færdigbehandlet.
+PIL har en samlet Docker Compose-installation med PostgreSQL, API, webklient, Muse/Transkun-runtime, PM2S-runtime, analyse-worker og separate workers til undervisnings- og organisationsinvitationer. API'et kører Prisma-migrationer før opstart. Compose bruger persistente volumes til database og private lyd-/node-filer, og healthchecks styrer opstartsrækkefølgen.
+
+Start med `cp .env.example .env`, generér de påkrævede hemmeligheder og kontrollér derefter konfigurationen:
 
 ```bash
-JWT_SECRET="en-lang-tilfældig-værdi" MUSE_BRIDGE_API_KEY="nøgle" MISTRAL_API_KEY="nøgle" docker compose up --build
+docker compose config --quiet
+docker compose build
+docker compose up -d
+docker compose ps
 ```
 
-Compose-filen starter fire tjenester: `postgres` (med vedvarende datavolume), `api` (port 4000), `worker` (kræver `MUSE_BRIDGE_API_KEY` og `MISTRAL_API_KEY`; uden dem afslutter den med en tydelig fejlbesked) og `web` (port 3000). API'et venter på `postgres` er klar via healthcheck, `worker` og `web` venter på `api`. Lyd og nodefiler ligger i volume `pil-filer` under `/data`, så de overlever genstarter – medtag i backup-strategien sammen med `pil-postgres-data`.
+Database, API og web bindes som standard kun til serverens loopback-adresse. Offentlig adgang skal gå gennem en HTTPS reverse proxy. `NEXT_PUBLIC_API_URL` er et build-argument og skal derfor være korrekt, før web-imaget bygges. Mistral-nøglen er valgfri; uden den er Mistral-fortolkning deaktiveret.
 
-**Jobrobusthed:** et analysejob claimes med en lease (`ANALYSIS_LEASE_SECONDS`, standard 900 s) og tæller forsøg. Går en worker ned under behandlingen, sender broens recovery-sweep jobbet tilbage til `PENDING`, når leasen udløber; efter `ANALYSIS_MAX_ATTEMPTS` (standard 3) forsøg markeres jobbet `FAILED`. Ved reclaim slettes joblets hidtidige observationer og `SUGGESTED`-fortolkninger, så gentaget behandling ikke duplikerer fund. Kontrakten for hele integrationen står i [Muse-integration: analysekontrakt](docs/architecture/muse-integration.md).
+**Vigtigt:** Behold `pil-postgres-data` og `pil-filer` ved opdateringer. Brug aldrig `docker compose down -v` som almindelig deploy-kommando. Backup skal omfatte både database og filvolumen samt de to krypteringsnøgler.
 
-Der er to helseendepunkter: `/health` svarer altid, hvis processen lever, mens `/ready` laver et rigtigt opslag mod databasen (`SELECT 1`) og svarer 503, hvis den ikke kan nås – brug `/ready` i load balancere og containar-orkestrering. Logniveauet styres med `LOG_LEVEL` (standard `info`). Serveren lukker pænt ned ved `SIGTERM` og `SIGINT`: den stopper med at tage imod nye kald og afslutter åbne forbindelser inden processen stopper, så færdige requests ikke skæres af ved hver deploy.
+Se den fulde vejledning med miljøvariabler, installation, SMTP-konfiguration, backup og accepttest i [Docker-installationsvejledningen](docs/deployment/docker-installation.md).
 
 ## Lokal udvikling
 Forudsætter Node.js 22+, pnpm 10+ og Docker.
