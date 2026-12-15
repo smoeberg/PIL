@@ -1,4 +1,5 @@
 "use client";
+import PortalShell from "../../components/portal-shell";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -365,18 +366,12 @@ export default function TeacherPage() {
     }
     return [...goals.values()];
   },[me,progressions,relationshipId]);
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <Link href="/" className="side-brand">pil<span>.</span></Link>
-      <div className="side-label">UNDERVISNING</div>
-      <nav className="side-nav">
-        <Link className="active" href="/teacher"><span className="nav-icon">⌂</span><span className="nav-text">Overblik</span></Link>
-        <Link href="#elever"><span className="nav-icon">♙</span><span className="nav-text">Mine elever</span></Link>
-        <Link href="#lektier"><span className="nav-icon">▤</span><span className="nav-text">Lektier</span></Link>
-        <Link href="#niveauer"><span className="nav-icon">↗</span><span className="nav-text">Niveauer</span></Link>
-      </nav>
-      <div className="side-bottom">Lærerarbejdsplads<br/>{me?.user.email??"Ikke logget ind"}</div>
-    </aside>
+  return <PortalShell sectionLabel="UNDERVISNING" userLabel={me?.user.email ?? "Lærerarbejdsplads"} navigation={[
+    { href: "/teacher", label: "Overblik", icon: "⌂", active: true },
+    { href: "#elever", label: "Mine elever", icon: "♙" },
+    { href: "#lektier", label: "Lektier", icon: "▤" },
+    { href: "#niveauer", label: "Niveauer", icon: "↗" },
+  ]}>
     <main className="main-area">
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       {me && <TeacherAnalysisReview />}
@@ -584,5 +579,5 @@ export default function TeacherPage() {
         <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Seneste aktivitet</h2><p className="panel-hint">Fra elevens øverum.</p></div></div><div className="activity-list">{recentActivity.length>0?recentActivity.map(item=><div className="activity-item" key={item.key}><div className="activity-mark">♪</div><div className="activity-copy"><strong>{item.name} har startet en øvesession</strong><small>{item.detail} · {item.when}</small></div></div>):<div className="empty-state">Ingen øvesessioner endnu.</div>}</div></section>
       </div>
     </main>
-  </div>;
+  </PortalShell>;
 }
