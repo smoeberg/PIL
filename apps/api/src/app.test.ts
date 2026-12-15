@@ -3752,6 +3752,37 @@ test("organization administration is scoped to active memberships and exposes no
 });
 
 
+test("organization administrators can update only their own organization profile and the change is audited", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-10T09:00:00.000Z");
+  state.organizations.push(
+    { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
+    { id: ids.otherOrganization, name: "Anden musikskole", kind: "MUSIC_SCHOOL", createdAt },
+  );
+  state.memberships.push(
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", userId: ids.organizationAdmin, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee4", userId: ids.outsider, organizationId: ids.otherOrganization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+  );
+  state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.organizationAdmin);
+  const updated = await app.inject({ method: "PATCH", url: "/organization-admin/organizations/" + ids.organization, headers: { authorization: "Bearer " + adminToken }, payload: { name: "  Musikskolen Syd  " } });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().organization.name, "Musikskolen Syd");
+  assert.equal(state.organizations.find((item) => item.id === ids.organization)?.name, "Musikskolen Syd");
+  const audit = await app.inject({ method: "GET", url: "/organization-admin/audit?organizationId=" + ids.organization, headers: { authorization: "Bearer " + adminToken } });
+  assert.equal(audit.statusCode, 200);
+  assert.equal(audit.json().events.some((event: { action: string }) => event.action === "organization.updated"), true);
+  const crossOrganization = await app.inject({ method: "PATCH", url: "/organization-admin/organizations/" + ids.otherOrganization, headers: { authorization: "Bearer " + adminToken }, payload: { name: "Uautoriseret navn" } });
+  assert.equal(crossOrganization.statusCode, 404);
+  assert.equal(state.organizations.find((item) => item.id === ids.otherOrganization)?.name, "Anden musikskole");
+  const teacherToken = await login(app, emails.teacher);
+  const teacherUpdate = await app.inject({ method: "PATCH", url: "/organization-admin/organizations/" + ids.organization, headers: { authorization: "Bearer " + teacherToken }, payload: { name: "Uautoriseret navn" } });
+  assert.equal(teacherUpdate.statusCode, 403);
+  const blankName = await app.inject({ method: "PATCH", url: "/organization-admin/organizations/" + ids.organization, headers: { authorization: "Bearer " + adminToken }, payload: { name: "   " } });
+  assert.equal(blankName.statusCode, 400);
+  await app.close();
+});
 test("organization audit history includes only relationship events from the caller's organization", async () => {
   const { prisma, state } = setupFake();
   const createdAt = new Date("2026-12-10T09:00:00.000Z");
