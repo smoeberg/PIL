@@ -260,6 +260,10 @@ export type Relationship = {
   status: "PENDING" | "ACTIVE" | "ENDED" | "REVOKED";
   startsAt: string | null;
   endsAt: string | null;
+  invitationEmailStatus: "NOT_SENT" | "SENT" | "FAILED";
+  invitationEmailAttempts: number;
+  invitationEmailLastError: string | null;
+  invitationEmailSentAt: string | null;
   createdAt: string;
   teacher: { id: string; displayName: string | null; email: string | null };
   student: { id: string; displayName: string | null; email: string | null };
@@ -274,6 +278,10 @@ export async function postRelationshipInvitation(input: { studentEmail: string; 
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export async function resendRelationshipInvitation(relationshipId: string): Promise<Relationship> {
+  return apiFetch<Relationship>(`/relationships/${relationshipId}/resend-invitation`, { method: "POST" });
 }
 
 export async function acceptRelationship(relationshipId: string): Promise<Relationship> {
