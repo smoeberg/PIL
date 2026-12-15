@@ -326,3 +326,12 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 
 - **PR #134:** Elevens afvisning af lærerinvitation er merged. Status `DECLINED` er adskilt fra tilbagekaldelse og afslutning af en aktiv relation. Browseraccepttest mangler.
 - **PR #136:** Samlet elevhistorik samler afsluttede øvesessioner, lærerens delte feedback, elevens private noter og lærerens godkendte progressionsbeslutninger i én kronologisk visning. Private elevnoter forbliver elevens egne og deles ikke gennem denne visning med læreren.
+
+
+## 18. Lærerens samlede elevhistorik – PR #140
+
+- **PR #136:** Elevens egen samlede historik er merged. Elevens private noter vises alene i elevens portal.
+- **PR #140 (draft):** Lærerens individuelle elevprofil samler øvesessioner, sessionstilknyttede elevrefleksioner, feedback og lærer-godkendte progressionsbeslutninger i én kronologisk historik.
+- Feedbackstatus vises eksplicit som kladde, delt eller set af eleven.
+- Lærerportalen henter ikke elevens private noter. De eksisterende elevnoter er fortsat beskyttet af et elev-ejet API-endpoint.
+- CI og browseraccepttest afventer. Status må først ændres til **Findes** efter grøn CI og gennemført accepttest.
