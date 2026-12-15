@@ -3109,7 +3109,7 @@ test("afsluttet underviser mister adgang til stykker og noder, eleven beholder s
 test("magic link og invitation sendes med maileren, og roller følger brugeren", async () => {
   const { prisma, state } = setupFake();
   const sent: { to: string; subject: string; text: string }[] = [];
-  const mailer = { sendMail: async (input: { to: string; subject: string; text: string }) => void sent.push(input) };
+  const mailer = { sendMail: async (input: { to: string; subject: string; text: string }) => { sent.push(input); return true; } };
   const app = await buildServer({ prisma, mailer });
   const teacherToken = await login(app, emails.teacher);
 
@@ -3139,5 +3139,43 @@ test("magic link og invitation sendes med maileren, og roller følger brugeren",
   // Nyoprettede elever får rollen STUDENT ved invitationen.
   assert.equal(Object.values(state.users).find((user) => user.email === studentEmail)?.role, "STUDENT");
 
+  await app.close();
+});
+
+
+test("invitation mail failure is persisted and only the inviting teacher can retry", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma, mailer: { sendMail: async () => false } });
+  const teacherToken = await login(app, emails.teacher);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const invited = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail: "mail-fejl@example.test", studentName: "Mail Fejl" },
+  });
+  assert.equal(invited.statusCode, 201);
+  assert.equal(invited.json().invitationEmailStatus, "FAILED");
+  assert.equal(invited.json().invitationEmailAttempts, 1);
+  assert.equal(invited.json().invitationEmailLastError, "Afsendelse kunne ikke gennemføres.");
+  const relationshipId = invited.json().id as string;
+
+  const forbidden = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/resend-invitation`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  const retried = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/resend-invitation`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(retried.statusCode, 200);
+  assert.equal(retried.json().invitationEmailStatus, "FAILED");
+  assert.equal(retried.json().invitationEmailAttempts, 2);
+  assert.equal(state.relationships[relationshipId].status, "PENDING");
   await app.close();
 });
