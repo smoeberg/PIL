@@ -36,6 +36,7 @@ function setup(actorId: string, options: {
   sessions?: ReturnType<typeof session>[];
   activeRelationships?: { id: string; teacherId: string; studentId: string }[];
   existing?: ReturnType<typeof session> | null;
+  grantedStudentIds?: string[];
 } = {}) {
   const sessions = options.sessions ?? [session("one", null)];
   const activeRelationships = options.activeRelationships ?? [
@@ -44,7 +45,7 @@ function setup(actorId: string, options: {
   let updated: Record<string, unknown> | null = null;
   let updateCalls = 0;
   const prisma = {
-    accessGrant: { findMany: async () => [] },
+    accessGrant: { findMany: async () => (options.grantedStudentIds ?? []).map((studentId) => ({ studentId })) },
     teachingRelationship: {
       findMany: async () => activeRelationships,
       findFirst: async () => activeRelationships.find((item) => item.studentId === studentId) ?? null,
@@ -106,10 +107,11 @@ test("a teacher sees a reflection only when it is explicitly shared with their a
   await app.close();
 });
 
-test("a teacher with history access but no active relationship cannot read an old shared reflection", async () => {
+test("a history grant does not expose a reflection that was not shared with the current relationship", async () => {
   const { app } = setup(otherTeacherId, {
     sessions: [session("old-share", previousRelationshipId)],
     activeRelationships: [],
+    grantedStudentIds: [studentId],
   });
   const response = await app.inject({ method: "GET", url: "/practice-sessions" });
   assert.equal(response.statusCode, 200);
