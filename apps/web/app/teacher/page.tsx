@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
+const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
+const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
+import type {AnchoredNote} from "../piano-keyboard";
 import {
   apiFetch,
   fetchAudioAssetFile,
@@ -74,6 +77,8 @@ export default function TeacherPage() {
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
   const [sessions,setSessions]=useState<PracticeSession[]>([]);
   const [scoreAssignmentId,setScoreAssignmentId]=useState<string|null>(null);
+  const [visTastatur,setVisTastatur]=useState(true);
+  const [scoreNotes,setScoreNotes]=useState<AnchoredNote[]>([]);
   const [audioAssets,setAudioAssets]=useState<AudioAsset[]>([]);
   const [referenceAssignmentId,setReferenceAssignmentId]=useState("");
   const [referenceFormat,setReferenceFormat]=useState("audio/mpeg");
@@ -100,6 +105,13 @@ export default function TeacherPage() {
   },[loadProgressions]);
 
   const gate=useRoleGate("teacher");
+
+  useEffect(()=>{
+    try{const stored=window.localStorage.getItem("pil.visTastatur");if(stored!==null)setVisTastatur(stored==="1");}catch{/* indstilling er kosmetisk */}
+  },[]);
+  const toggleTastatur=()=>{
+    setVisTastatur(current=>{const next=!current;try{window.localStorage.setItem("pil.visTastatur",next?"1":"0");}catch{/* indstilling er kosmetisk */}return next;});
+  };
 
   useEffect(()=>{
     if(!gate.me)return;
@@ -403,7 +415,14 @@ export default function TeacherPage() {
               :<button className="text-link" style={{marginLeft:8}} onClick={()=>setConfirmDeleteId(a.id)}>Slet</button>}
           </span>
         </div>)}</div>}
-        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&(()=>{const sa=apiAssignments.find(x=>x.id===scoreAssignmentId)!;return <div style={{marginTop:12}}><ScoreViewer pieceVersionId={sa.pieceVersion.id} title={`Noder: ${sa.pieceVersion.piece.title}`} anchors={[...sa.passages.map(p=>p.anchor),...sa.steps.map(s=>s.anchor)].filter(x=>x!=null)}/></div>;})()}
+        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&(()=>{const sa=apiAssignments.find(x=>x.id===scoreAssignmentId)!;return <div style={{marginTop:12}}>
+         <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
+          <button className="text-link" onClick={toggleTastatur} aria-pressed={visTastatur}>{visTastatur?"Skjul tastatur":"Vis tastatur"}</button>
+         </div>
+         <ScoreViewer pieceVersionId={sa.pieceVersion.id} title={`Noder: ${sa.pieceVersion.piece.title}`} anchors={[...sa.passages.map(p=>p.anchor),...sa.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
+         {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
+         <div style={{marginTop:10}}><Metronome/></div>
+        </div>;})()}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
           <label>Elev<select required value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
