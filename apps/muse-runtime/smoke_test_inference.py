@@ -86,6 +86,10 @@ def main() -> None:
                     raise RuntimeError("Transkun produced an invalid raw CRF marginal")
                 if not isinstance(interval.get("segmentIndex"), int):
                     raise RuntimeError("Transkun CRF provenance is missing its segment index")
+                if not isinstance(interval.get("forcedStartFrame"), int):
+                    raise RuntimeError("Transkun CRF provenance is missing its forced start frame")
+                if not isinstance(interval.get("hasOnset"), bool) or not isinstance(interval.get("hasOffset"), bool):
+                    raise RuntimeError("Transkun CRF provenance is missing its boundary flags")
         for note in notes:
             if not (0 <= note.pitch <= 127):
                 raise RuntimeError("Transkun produced an invalid MIDI pitch")
