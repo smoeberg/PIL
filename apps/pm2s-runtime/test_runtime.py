@@ -48,8 +48,8 @@ class PM2SRuntimeTests(unittest.TestCase):
         result = infer_context(self.events(), fake)
         self.assertEqual([event["eventId"] for event in result["events"]], ["evt-a", "evt-b"])
         self.assertEqual([event["sequenceIndex"] for event in result["events"]], [0, 1])
-        self.assertEqual(result["events"][0]["handPart"], "lower")
-        self.assertEqual(result["events"][1]["handPart"], "upper")
+        self.assertAlmostEqual(result["events"][0]["handPartScore"], 0.2)
+        self.assertAlmostEqual(result["events"][1]["handPartScore"], 0.9)
         self.assertEqual(result["events"][0]["keyDistribution"][0]["key"], "C")
 
     def test_first_onset_shift_is_zero_even_when_first_note_starts_late(self):
