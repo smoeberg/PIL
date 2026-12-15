@@ -27,7 +27,7 @@ export default function LoginPage() {
     } else if (params.get("magisk") === "ok") {
       setNotice("Du er logget ind – sender dig videre…");
       apiFetch<Me>("/me")
-        .then((me) => router.push(me.teacherOf.length > 0 ? "/teacher" : "/student"))
+        .then((me) => router.push(me.user.role === "TEACHER" ? "/teacher" : "/student"))
         .catch(() => setError("Log ind fejlede. Prøv igen."));
     }
   }, [router]);
@@ -54,7 +54,7 @@ export default function LoginPage() {
     try {
       await devLogin(loginEmail);
       const me = await apiFetch<Me>("/me");
-      router.push(me.teacherOf.length > 0 ? "/teacher" : "/student");
+      router.push(me.user.role === "TEACHER" ? "/teacher" : "/student");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login fejlede.");
     } finally {
