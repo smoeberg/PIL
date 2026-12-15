@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import type { Mailer } from "../mailer.js";
-import { encryptSmtpPassword, verifyConfiguredMailServer } from "../email-service.js";
+import { encryptSmtpPassword, renderEmailTemplate, verifyConfiguredMailServer } from "../email-service.js";
 
 const configSchema = {
   body: {
@@ -166,6 +166,20 @@ export function registerAdminMailRoutes(
     const { key } = request.params as { key: "magic_link" | "invitation" };
     const body = request.body as { locale?: string; subject: string; textBody: string; htmlBody?: string | null };
     const locale = body.locale ?? "da-DK";
+    const sampleVariables = key === "magic_link"
+      ? { link: "https://pil.example/login?preview=1" }
+      : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
+    const requiredVariables = key === "magic_link" ? ["link"] : ["teacherName", "loginUrl"];
+    if (requiredVariables.some((name) => !body.textBody.includes(`{{${name}}}`))) {
+      return reply.code(400).send({ error: "Skabelonens tekstversion mangler en nødvendig variabel." });
+    }
+    try {
+      renderEmailTemplate(body.subject, sampleVariables);
+      renderEmailTemplate(body.textBody, sampleVariables);
+      if (body.htmlBody) renderEmailTemplate(body.htmlBody, sampleVariables, true);
+    } catch {
+      return reply.code(400).send({ error: "Skabelonen indeholder en ukendt eller ugyldig variabel." });
+    }
     const saved = await prisma.$transaction(async (tx) => {
       const current = await tx.emailTemplate.findUnique({
         where: { key_locale: { key, locale } },
