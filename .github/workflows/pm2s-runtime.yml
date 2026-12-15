@@ -1,0 +1,22 @@
+name: PM2S runtime image
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile.pm2s-runtime"
+      - "apps/pm2s-runtime/**"
+      - ".github/workflows/pm2s-runtime.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile.pm2s-runtime"
+      - "apps/pm2s-runtime/**"
+      - ".github/workflows/pm2s-runtime.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated PM2S runtime and run CPU inference smoke test
+        run: docker build --file Dockerfile.pm2s-runtime --tag pil-pm2s-runtime:test .
