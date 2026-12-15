@@ -26,16 +26,14 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
           },
         },
       });
+      if (!profile) return null;
       // Only explicit, student-safe teacher decisions are included; AI assessments,
       // rejected suggestions, evidence references and private teacher rationale stay hidden.
-      if (!profile) return null;
       return {
         ...profile,
         history: profile.decisions,
         decisions: undefined,
       };
-      // AI assessments and unapproved proposals are deliberately excluded from this projection.
-      return profile;
     },
 
     async getTeacherView(studentId, teacherId) {
