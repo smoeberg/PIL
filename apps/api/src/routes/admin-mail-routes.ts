@@ -166,7 +166,7 @@ export function registerAdminMailRoutes(
     const { key } = request.params as { key: "magic_link" | "invitation" };
     const body = request.body as { locale?: string; subject: string; textBody: string; htmlBody?: string | null };
     const locale = body.locale ?? "da-DK";
-    const sampleVariables = key === "magic_link"
+    const sampleVariables: Record<string, string> = key === "magic_link"
       ? { link: "https://pil.example/login?preview=1" }
       : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
     const requiredVariables = key === "magic_link" ? ["link"] : ["teacherName", "loginUrl"];
