@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { levelGoalsCatalog, pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
 import { createLocalSourceStorage } from "./source-storage.js";
-import { purgeExpiredAudioAssets } from "./retention.js";
+import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers } from "./retention.js";
 
 const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
@@ -1162,6 +1162,9 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     teacher: "f1111111-1111-4111-8111-111111111111",
     student: "f2222222-2222-4222-8222-222222222222",
     relationship: "f3333333-3333-4333-8333-333333333333",
+    piece: "f7777777-7777-4777-8777-777777777701",
+    pieceVersion: "f7777777-7777-4777-8777-777777777702",
+    assignment: "f7777777-7777-4777-8777-777777777703",
   };
   const retentionEmails = {
     teacher: "retention-teacher@test.test",
@@ -1171,6 +1174,8 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     teacher: "f4444444-4444-4444-8444-444444444444",
     student: "f5555555-5555-4555-8555-555555555555",
     relationship: "f6666666-6666-4666-8666-666666666666",
+    expiredAssignment: "f8888888-8888-4888-8888-888888888801",
+    keptAssignment: "f8888888-8888-4888-8888-888888888802",
   };
   const purgeEmails = {
     teacher: "purge-teacher@test.test",
@@ -1179,7 +1184,17 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
 
   const cleanup = async () => {
     const allUsers = [retentionIds.teacher, retentionIds.student, purgeUserIds.teacher, purgeUserIds.student];
+    const existingAssets = await prisma.audioAsset.findMany({
+      where: { uploaderId: { in: allUsers } },
+      select: { id: true },
+    });
+    await prisma.audioAnalysisJob.deleteMany({
+      where: { audioAssetId: { in: existingAssets.map((asset) => asset.id) } },
+    });
     await prisma.audioAsset.deleteMany({ where: { uploaderId: { in: allUsers } } });
+    await prisma.assignment.deleteMany({ where: { pieceVersionId: retentionIds.pieceVersion } });
+    await prisma.pieceVersion.deleteMany({ where: { id: retentionIds.pieceVersion } });
+    await prisma.piece.deleteMany({ where: { id: retentionIds.piece } });
     await prisma.studentNote.deleteMany({ where: { studentId: { in: allUsers } } });
     await prisma.empiricalEvent.deleteMany({ where: { studentRef: { in: allUsers } } });
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: allUsers } } });
@@ -1203,7 +1218,7 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     });
 
     const studentFile = await storage.put(Buffer.from("elevens-optagelse"));
-    await prisma.audioAsset.create({
+    const studentAsset = await prisma.audioAsset.create({
       data: {
         kind: "STUDENT_RECORDING",
         uploaderId: retentionIds.student,
@@ -1211,6 +1226,43 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
         storageKey: studentFile.key,
         checksum: studentFile.checksum,
         retentionUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    // Elevlag med revision og analysejob, som sletningen skal omfatte (ADR 0007).
+    await prisma.piece.create({ data: { id: retentionIds.piece, title: "Sletningsnoder", composer: "Test", createdById: retentionIds.teacher } });
+    await prisma.pieceVersion.create({ data: { id: retentionIds.pieceVersion, pieceId: retentionIds.piece, version: 1, sourceKind: "MANUAL" } });
+    await prisma.assignment.create({
+      data: {
+        id: retentionIds.assignment,
+        relationshipId: retentionIds.relationship,
+        pieceVersionId: retentionIds.pieceVersion,
+        createdById: retentionIds.teacher,
+        title: "Sletningslektie",
+        scoreLayers: {
+          create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
+            kind,
+            basePieceVersionId: retentionIds.pieceVersion,
+            currentRevision: 1,
+            createdById: retentionIds.teacher,
+            revisions: {
+              create: {
+                revision: 1,
+                content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                createdById: retentionIds.teacher,
+              },
+            },
+          })),
+        },
+      },
+    });
+    const studentLayer = await prisma.scoreLayer.findFirstOrThrow({ where: { assignmentId: retentionIds.assignment, kind: "STUDENT" } });
+    const studentRevision = await prisma.scoreLayerRevision.findFirstOrThrow({ where: { layerId: studentLayer.id, revision: 1 } });
+    await prisma.audioAnalysisJob.create({
+      data: {
+        audioAssetId: studentAsset.id,
+        basePieceVersionId: retentionIds.pieceVersion,
+        studentScoreLayerRevisionId: studentRevision.id,
       },
     });
 
@@ -1230,6 +1282,54 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
         retentionUntil: new Date(Date.now() - 24 * 60 * 60 * 1000),
       },
     });
+
+    // To lektier til purge-scenariet: udløbet elevlag, beholdt elevlag og
+    // udløbet lærerlag – kun det udløbne elevlag må slettes (ADR 0007).
+    for (const assignmentId of [purgeUserIds.expiredAssignment, purgeUserIds.keptAssignment]) {
+      await prisma.assignment.create({
+        data: {
+          id: assignmentId,
+          relationshipId: purgeUserIds.relationship,
+          pieceVersionId: retentionIds.pieceVersion,
+          createdById: purgeUserIds.teacher,
+          title: assignmentId === purgeUserIds.expiredAssignment ? "Udløbet lektie" : "Beholdt lektie",
+          scoreLayers: {
+            create: [
+              {
+                kind: "TEACHER" as const,
+                basePieceVersionId: retentionIds.pieceVersion,
+                currentRevision: 1,
+                createdById: purgeUserIds.teacher,
+                retentionUntil: new Date(Date.now() - 24 * 60 * 60 * 1000),
+                revisions: {
+                  create: {
+                    revision: 1,
+                    content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                    createdById: purgeUserIds.teacher,
+                  },
+                },
+              },
+              {
+                kind: "STUDENT" as const,
+                basePieceVersionId: retentionIds.pieceVersion,
+                currentRevision: 1,
+                createdById: purgeUserIds.teacher,
+                retentionUntil: assignmentId === purgeUserIds.expiredAssignment
+                  ? new Date(Date.now() - 24 * 60 * 60 * 1000)
+                  : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                revisions: {
+                  create: {
+                    revision: 1,
+                    content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                    createdById: purgeUserIds.teacher,
+                  },
+                },
+              },
+            ],
+          },
+        },
+      });
+    }
 
     const app = await buildServer({ prisma, audioStorage: storage });
     const studentToken = await login(app, retentionEmails.student);
@@ -1252,6 +1352,12 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     assert.equal(await prisma.audioAsset.count({ where: { uploaderId: retentionIds.student } }), 0);
     await assert.rejects(() => storage.get(studentFile.key));
 
+    // Elevlaget (og dets revisioner/forslag) er slettet med kontoen;
+    // underviserens lærerlag er bevaret (ADR 0007).
+    assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: retentionIds.assignment, kind: "STUDENT" } }), 0);
+    assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: retentionIds.assignment, kind: "TEACHER" } }), 1);
+    assert.equal(await prisma.audioAnalysisJob.count({ where: { studentScoreLayerRevisionId: studentRevision.id } }), 0);
+
     const audit = await prisma.auditEvent.findFirst({ where: { actorId: retentionIds.student, action: "user.deleted" } });
     assert.ok(audit);
 
@@ -1266,6 +1372,12 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     assert.ok(purged >= 1);
     assert.equal(await prisma.audioAsset.count({ where: { id: expiredAsset.id } }), 0);
     await assert.rejects(() => storage.get(expiredFile.key));
+
+    const purgedLayers = await purgeExpiredStudentScoreLayers(prisma);
+    assert.ok(purgedLayers >= 1);
+    assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: purgeUserIds.expiredAssignment, kind: "STUDENT" } }), 0);
+    assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: purgeUserIds.expiredAssignment, kind: "TEACHER" } }), 1);
+    assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: purgeUserIds.keptAssignment, kind: "STUDENT" } }), 1);
   } finally {
     await cleanup();
     await prisma.$disconnect();
