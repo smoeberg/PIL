@@ -303,3 +303,15 @@ Denne baseline indarbejder de seneste merges, men er fortsat en statisk kildeaud
 **Sikkerhedsgrænse:** Organisationsoversigten henter ikke elevoptagelser, private noter, feedbackindhold, lærerens private noter eller analysepayloads. Organisationsmedlemskab giver ikke automatisk adgang til disse data.
 
 **Resterende organisationsarbejde:** organisationsprofil, invitation og tilbagekaldelse af medlemsinvitationer, søgning/filtrering, auditeret rolleadministration, organisatorisk tilknytning af undervisere/elever samt accepttest af adgangsgrænser. Disse funktioner er ikke implementeret i PR #121.
+
+## 15. Organisationsadministrator – afgrænset revisionshistorik
+
+Efter PR #121 er næste organisationsleverance implementeret i draft PR #122:
+
+- Organisationsadministratoren kan se op til 50 seneste hændelser for undervisningsrelationer i egne organisationer.
+- Hændelserne er filtreret via relationernes `organizationId`; et resource-ID fra en anden organisation kan ikke bruges til opslag.
+- Visningen omfatter handling, tidspunkt og aktørens navn/e-mail.
+- Audit-metadata, elevoptagelser, private noter, feedbackindhold og analysepayloads returneres ikke.
+- API-test dækker uautoriseret adgang, adgang til anden organisation og udeladelse af audit-metadata.
+
+**Begrænsning:** Historikken dækker kun de relationelle hændelser, der allerede skrives til `AuditEvent` (`relationship.invited`, `relationship.accepted`, `relationship.revoked`, `relationship.ended`). Den er ikke en komplet organisationsauditlog. Medlemsændringer, rolleændringer og invitationsadministration kræver særskilte modeller og auditerede flows.
