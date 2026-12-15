@@ -1,6 +1,6 @@
 # Pil – lærerens arbejdsplads
 
-**Status:** UX- og funktionsspecifikation; ikke implementeret GUI.
+**Status:** Første version af lærerens GUI er implementeret i [`apps/web/app/teacher/page.tsx`](../../apps/web/app/teacher/page.tsx). Dette dokument beskriver den tilsigtede sammenhængende læreroplevelse; ikke alle funktioner er leveret. Se [GUI-dækningsregisteret](GUI-DAEKNINGSREGISTER.md) for den aktuelle kodebaserede status.
 
 ## Formål
 
