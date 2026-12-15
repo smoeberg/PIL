@@ -9,8 +9,8 @@ const assignment = (id: string, relationshipId: string) => ({
   levelGoal: null, passages: [], steps: [],
 }) as unknown as Assignment;
 
-const session = (id: string, studentId: string, assignmentId: string, startedAt: string) => ({
-  id, studentId, assignmentId, startedAt, endedAt: null, reflection: null,
+const session = (id: string, studentId: string, assignmentId: string, startedAt: string, reflectionShared = false) => ({
+  id, studentId, assignmentId, startedAt, endedAt: null, reflection: reflectionShared ? "Delt refleksion" : null, reflectionShared,
   progress: [], assignment: { steps: [] },
 }) as unknown as PracticeSession;
 
@@ -28,10 +28,11 @@ test("teacher student profile includes only data from the selected active relati
       session("session-old", "student-a", "assignment-a", "2026-12-14T12:00:00Z"),
       session("session-other-student", "student-b", "assignment-a", "2026-12-15T13:00:00Z"),
       session("session-other-assignment", "student-a", "assignment-b", "2026-12-15T14:00:00Z"),
+      session("session-shared-old", "student-a", "assignment-b", "2026-12-15T15:00:00Z", true),
     ],
     feedback: [feedback("feedback-a", "assignment-a"), feedback("feedback-b", "assignment-b")],
   });
   assert.deepEqual(result.assignments.map((item) => item.id), ["assignment-a"]);
-  assert.deepEqual(result.sessions.map((item) => item.id), ["session-new", "session-old"]);
+  assert.deepEqual(result.sessions.map((item) => item.id), ["session-shared-old", "session-new", "session-old"]);
   assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-a"]);
 });
