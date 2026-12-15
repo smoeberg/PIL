@@ -70,6 +70,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
 | STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
+| STU-17 | Deling af øverefleksioner | Findes – TCH-11 | Refleksioner er private som standard; eleven kan dele med den aktuelle undervisningsrelation og tilbagekalde delingen. API-redaktion og lærerskift skal være dækket af tests. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
 | STU-18 | Samlet læringshistorik | Delvist – PR #136; CI/browsertest afventer | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Historikken viser seneste 40 hændelser; browseraccepttest afventer. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
