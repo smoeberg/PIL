@@ -42,6 +42,8 @@ Dette afsnit beskriver upstream-adfærd i de offentlige repositories; det er **i
 1. **Lyden:** rå fil (hentet via broen, maks. 25 MB, retention-tjekket).
 2. **Kontekst (valgfri, kun hvis motoren understøtter det):** nodeversionens normaliserede struktur (`MusicStructure` med stabile `measureId`-værdier) og lektiens passageankre, så observationer kan peges præcist.
 
+**Særligt for scorealignment v1:** Hver performance-note kræver en gyldig event-confidence på mindst 0,75, før den kan indgå i alignment. Dette er strengere end den generelle minimumsgrænse for at udsende andre observationstyper. Transkun-standard-MIDI indeholder ikke denne confidence; indtil en event-usikkerhedsmetode er valideret, må PIL ikke konstruere værdien ud fra velocity eller sætte den til 1.0. I sådanne tilfælde skal scorealignment afstå.
+
 ## Outputkontrakt: observationer
 
 Hver observation er én post, som broen gemmer som `AnalysisObservation`:
