@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, type Me } from "../../lib/auth";
+import { apiFetch, type Me } from "../../../lib/auth";
 
 type MailConfig = {
   host: string; port: number; secure: boolean; username: string | null;
