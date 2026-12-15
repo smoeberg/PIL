@@ -252,7 +252,7 @@ model InvitationEmailOutbox {
   relationshipId String                @unique @db.Uuid
   status         InvitationOutboxStatus @default(PENDING)
   attempts       Int                   @default(0)
-  nextAttemptAt  DateTime              @default(now())
+  nextAttemptAt  DateTime?
   leaseUntil     DateTime?
   lockedBy       String?
   lastError      String?
