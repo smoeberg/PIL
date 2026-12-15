@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { decideTeacherInterpretation, fetchTeacherAnalysisJobs, type TeacherAnalysisInterpretation, type TeacherAnalysisJob } from "../../lib/auth";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { decideTeacherInterpretation, fetchAudioAssetFile, fetchTeacherAnalysisJobs, type TeacherAnalysisInterpretation, type TeacherAnalysisJob } from "../../lib/auth";
 
 type Filter = "ALL" | "PENDING" | "COMPLETED" | "DECIDED";
 const jobLabels: Record<TeacherAnalysisJob["status"], string> = { PENDING: "Afventer", RUNNING: "Analyseres", COMPLETED: "Analyse klar", FAILED: "Fejlet" };
@@ -19,6 +19,9 @@ export default function TeacherAnalysisReview() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [audioSources, setAudioSources] = useState<Record<string, string>>({});
+  const [audioLoading, setAudioLoading] = useState<string | null>(null);
+  const audioUrls = useRef<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -29,6 +32,20 @@ export default function TeacherAnalysisReview() {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => () => { Object.values(audioUrls.current).forEach((url) => URL.revokeObjectURL(url)); }, []);
+
+  const loadAudio = async (job: TeacherAnalysisJob) => {
+    const assetId = job.audioAsset.id;
+    if (audioUrls.current[assetId]) { setAudioSources((current) => ({ ...current, [assetId]: audioUrls.current[assetId] })); return; }
+    setAudioLoading(job.id);
+    try {
+      const blob = await fetchAudioAssetFile(assetId);
+      const url = URL.createObjectURL(blob);
+      audioUrls.current[assetId] = url;
+      setAudioSources((current) => ({ ...current, [assetId]: url }));
+    } catch { setNotice("Elevoptagelsen kunne ikke hentes. Kontrollér delingsadgangen, og prøv igen."); }
+    finally { setAudioLoading(null); }
+  };
 
   const decide = async (job: TeacherAnalysisJob, item: TeacherAnalysisInterpretation, status: "ACCEPTED" | "ADJUSTED" | "REJECTED") => {
     const adjustedText = drafts[item.id] ?? item.adjustedSuggestion ?? item.suggestion;
@@ -69,6 +86,7 @@ export default function TeacherAnalysisReview() {
           const student = assignment?.relationship?.student;
           return <article className="analysis-job" key={job.id}>
             <div className="analysis-job-heading"><div><h3>{student?.displayName ?? "Elev"} <span>· {assignment?.title ?? "Lektie"}</span></h3><p>{job.audioAsset.durationSec ? `${Math.floor(job.audioAsset.durationSec / 60)}:${String(job.audioAsset.durationSec % 60).padStart(2,"0")} min. · ` : ""}{new Date(job.createdAt).toLocaleString("da-DK")} · {jobLabels[job.status]}</p></div><span className={`analysis-status analysis-status-${job.status.toLowerCase()}`}>{jobLabels[job.status]}</span></div>
+            <div className="analysis-audio-control"><button className="secondary-small" type="button" disabled={audioLoading === job.id} onClick={() => void loadAudio(job)}>{audioLoading === job.id ? "Henter optagelse…" : audioSources[job.audioAsset.id] ? "Opdatér lydafspiller" : "Hent elevoptagelse"}</button>{audioSources[job.audioAsset.id] && <audio controls preload="metadata" src={audioSources[job.audioAsset.id]}>Din browser understøtter ikke lydafspilning.</audio>}</div>
             {job.status === "PENDING" || job.status === "RUNNING" ? <p className="task-desc">Analysen er ikke færdig endnu.</p> : null}
             {job.status === "FAILED" && <p className="analysis-review-message">Analysen kunne ikke gennemføres.</p>}
             {job.observations.length > 0 && <details className="analysis-observations"><summary>Se {job.observations.length} registrerede observationer</summary>
