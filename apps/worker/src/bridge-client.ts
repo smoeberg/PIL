@@ -7,6 +7,18 @@ export type BridgeJob = {
   createdAt: string;
 };
 
+export type BridgeScoreSnapshot = {
+  schema: "pil.analysis-score-snapshot";
+  version: 1;
+  jobId: string;
+  basePieceVersionId: string;
+  studentScoreLayerRevisionId: string;
+  studentLayerRevision: number;
+  studentLayerContent: Record<string, unknown>;
+  measures: unknown[];
+  baseScoreEvents: unknown[];
+};
+
 export type BridgeObservationInput = {
   kind: string;
   anchor?: Record<string, unknown>;
@@ -25,7 +37,8 @@ export type BridgeInterpretationInput = {
 export type BridgeClient = {
   listPendingJobs(): Promise<BridgeJob[]>;
   claimJob(id: string): Promise<void>;
-  downloadAudio(id: string): Promise<Buffer>;
+  downloadAudio(id: string): Promise<Buffer>; 
+  getScoreSnapshot(id: string): Promise<BridgeScoreSnapshot>;
   postObservations(id: string, observations: BridgeObservationInput[]): Promise<string[]>;
   postInterpretation(id: string, input: BridgeInterpretationInput): Promise<void>;
   completeJob(id: string): Promise<void>;
@@ -91,6 +104,15 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
         throw new Error(`Bridge GET audio fejlede: ${message}`);
       }
       return result.bytes;
+    },
+    async getScoreSnapshot(id) {
+      const { json } = await requireOk("GET", `/bridge/analysis-jobs/${id}/score-snapshot`);
+      if (!json || typeof json !== "object" ||
+          (json as { schema?: unknown }).schema !== "pil.analysis-score-snapshot" ||
+          (json as { version?: unknown }).version !== 1) {
+        throw new Error("Bridge score snapshot har et ugyldigt schema.");
+      }
+      return json as BridgeScoreSnapshot;
     },
     async postObservations(id, observations) {
       const { json } = await requireOk("POST", `/bridge/analysis-jobs/${id}/observations`, { observations });

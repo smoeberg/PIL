@@ -1,4 +1,4 @@
-import type { BridgeClient, BridgeObservationInput } from "./bridge-client.js";
+import type { BridgeClient, BridgeObservationInput, BridgeScoreSnapshot } from "./bridge-client.js";
 import type { MistralAdapter } from "./mistral.js";
 
 export type MuseObservation = {
@@ -11,7 +11,7 @@ export type MuseObservation = {
 // Muse-motoren analyserer rå lyd og producerer de musikalske observationer,
 // der er det eneste gyldige evidensgrundlag for et AI-forslag.
 export type MuseEngine = {
-  analyze(input: { audio: Buffer }): Promise<MuseObservation[]>;
+  analyze(input: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot }): Promise<MuseObservation[]>;
 };
 
 export type WorkerOptions = {
@@ -58,7 +58,11 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       if (!adapter) {
         throw new Error("Mistral-adapteren er ikke konfigureret (MISTRAL_API_KEY mangler).");
       }
-      const observations = await options.muse.analyze({ audio });
+      const scoreSnapshot = await bridge.getScoreSnapshot(job.id);
+      if (scoreSnapshot.jobId !== job.id) {
+        throw new Error("Bridge score snapshot tilhører et andet analysejob.");
+      }
+      const observations = await options.muse.analyze({ audio, scoreSnapshot });
 
       let observationIds: string[] = [];
       if (observations.length > 0) {
