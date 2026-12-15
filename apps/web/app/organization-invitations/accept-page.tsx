@@ -64,6 +64,9 @@ export default function AcceptOrganizationInvitationPage() {
             </label>
             {error && <p role="alert" className="task-desc">{error}</p>}
             <button type="submit" disabled={busy || !token}>{busy ? "Accepterer…" : "Accepter invitation"}</button>
+            <p className="task-desc">
+              Har du allerede en PIL-konto? <a href="/login" target="_blank" rel="noreferrer">Log ind i en anden fane</a>, og vend derefter tilbage hertil for at acceptere.
+            </p>
           </form>
         )}
       </section>
