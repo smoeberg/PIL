@@ -4,6 +4,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
+import TeacherAnalysisReview from "./analysis-review";
 import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
 import { anchorLabel, type AnchorLike } from "../musical-anchors";
 
@@ -359,6 +360,7 @@ export default function TeacherPage() {
     </aside>
     <main className="main-area">
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
+      {me && <TeacherAnalysisReview />}
       <section className="grid-4">
         <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:"–"}</div><div className="stat-foot">Aktive undervisningsrelationer</div></div>
         <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:"–"}</div><div className="stat-foot">For dine aktive elever</div></div>

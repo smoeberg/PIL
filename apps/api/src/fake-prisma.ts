@@ -1062,15 +1062,61 @@ export function createFakePrisma() {
         analysisJobs.push(row);
         return { ...row };
       },
-      findMany: async ({ where, orderBy }: { where?: { status?: string | { in: string[] } }; orderBy?: { createdAt: string } } = {}) => {
+      findMany: async ({
+        where,
+        orderBy,
+      }: {
+        where?: {
+          status?: string | { in: string[] };
+          audioAsset?: {
+            kind?: string;
+            sharingScope?: { in: string[] };
+            assignment?: { relationship?: { status: string; teacherId: string } };
+          };
+        };
+        orderBy?: { createdAt: string };
+      } = {}) => {
         const rows = analysisJobs.filter((job) => {
           const status = where?.status;
-          if (!status) return true;
-          if (typeof status === "string") return job.status === status;
-          return status.in.includes(job.status);
+          if (status && (typeof status === "string" ? job.status !== status : !status.in.includes(job.status))) return false;
+          const filter = where?.audioAsset;
+          if (!filter) return true;
+          const asset = audioAssets.find((item) => item.id === job.audioAssetId);
+          if (!asset || (filter.kind && asset.kind !== filter.kind)) return false;
+          if (filter.sharingScope && !filter.sharingScope.in.includes(asset.sharingScope)) return false;
+          const assignment = asset.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
+          const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
+          const relationFilter = filter.assignment?.relationship;
+          if (relationFilter && (!relationship || relationship.status !== relationFilter.status || relationship.teacherId !== relationFilter.teacherId)) return false;
+          return true;
         });
-        const sorted = orderBy?.createdAt === "asc" ? [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : rows;
-        return sorted.map((job) => ({ ...job }));
+        const sorted = orderBy?.createdAt === "asc" ? [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        return sorted.map((job) => {
+          const asset = audioAssets.find((item) => item.id === job.audioAssetId);
+          const assignment = asset?.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
+          const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
+          return {
+            ...job,
+            audioAsset: asset ? {
+              id: asset.id,
+              kind: asset.kind,
+              assignmentId: asset.assignmentId,
+              format: asset.format,
+              durationSec: asset.durationSec,
+              createdAt: asset.createdAt,
+              assignment: assignment ? {
+                id: assignment.id,
+                title: assignment.title,
+                relationship: relationship ? { student: users[relationship.studentId] ? { id: relationship.studentId, displayName: users[relationship.studentId].displayName } : null } : null,
+              } : null,
+            } : null,
+            observations: observations.filter((item) => item.jobId === job.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((item) => ({ ...item })),
+            interpretations: interpretations.filter((item) => item.jobId === job.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((item) => ({
+              ...item,
+              observations: observations.filter((observation) => item.observationIds.includes(observation.id)).map((observation) => ({ ...observation })),
+            })),
+          };
+        });
       },
       findUnique: async ({
         where,

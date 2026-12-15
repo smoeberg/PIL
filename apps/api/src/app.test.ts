@@ -3316,3 +3316,65 @@ test("global mail administration is denied to teacher, student and organization 
 
   await app.close();
 });
+
+
+test("teacher analysis queue is private to the active teacher and omits storage keys", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-14T10:00:00.000Z");
+  const assignmentId = "55555555-5555-4555-8555-555555555555";
+  const assetId = "66666666-6666-4666-8666-666666666666";
+  const jobId = "77777777-7777-4777-8777-777777777777";
+  const observationId = "88888888-8888-4888-8888-888888888888";
+  const interpretationId = "99999999-9999-4999-8999-999999999999";
+  state.assignments.push({
+    id: assignmentId, relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion,
+    levelGoalId: null, createdById: ids.teacher, title: "Menuet – højre hånd",
+    instructions: null, dueAt: null, createdAt, passages: [], steps: [],
+  });
+  state.audioAssets.push({
+    id: assetId, kind: "STUDENT_RECORDING", uploaderId: ids.student, assignmentId,
+    pieceVersionId: null, anchor: null, format: "audio/webm", durationSec: 42,
+    checksum: "sha256-test", storageKey: "private/storage/key", provenance: null,
+    rightsStatus: "OWN_WORK", sharingScope: "ASSIGNMENT", retentionUntil: null, createdAt,
+  });
+  state.analysisJobs.push({
+    id: jobId, audioAssetId: assetId, basePieceVersionId: null, studentScoreLayerRevisionId: null,
+    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", error: null,
+    attempts: 1, leaseUntil: null, createdAt, updatedAt: createdAt,
+  });
+  state.observations.push({
+    id: observationId, jobId, kind: "RHYTHM", anchor: null, confidence: 0.9,
+    payload: { measure: 1 }, createdAt,
+  });
+  state.interpretations.push({
+    id: interpretationId, jobId, modelVersion: "test-model", promptVersion: "v1",
+    suggestion: "Hold pulsen gennem takten.", adjustedSuggestion: null, status: "SUGGESTED",
+    confidence: 0.8, createdAt, observationIds: [observationId],
+  });
+
+  const app = await buildServer({ prisma });
+  const unauthenticated = await app.inject({ method: "GET", url: "/teacher/analysis-jobs" });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const studentToken = await login(app, emails.student);
+  const student = await app.inject({
+    method: "GET", url: "/teacher/analysis-jobs",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(student.statusCode, 403);
+
+  const teacherToken = await login(app, emails.teacher);
+  const teacher = await app.inject({
+    method: "GET", url: "/teacher/analysis-jobs",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacher.statusCode, 200);
+  const result = teacher.json();
+  assert.equal(result.length, 1);
+  assert.equal(result[0].audioAsset.assignment.relationship.student.displayName, "Alma Jensen");
+  assert.equal(result[0].interpretations[0].suggestion, "Hold pulsen gennem takten.");
+  assert.equal(result[0].interpretations[0].observations[0].kind, "RHYTHM");
+  assert.equal(result[0].audioAsset.storageKey, undefined);
+  await app.close();
+});
+
