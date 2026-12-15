@@ -276,7 +276,7 @@ export function createFakePrisma() {
     },
 
     membership: {
-      findMany: async ({ where, select, orderBy }: { where: { userId?: string; organizationId?: string; role?: string; active?: boolean }; select?: Record<string, unknown>; orderBy?: unknown }) => {
+      findMany: async ({ where, orderBy }: { where: { userId?: string; organizationId?: string; role?: string; active?: boolean }; select?: Record<string, unknown>; orderBy?: unknown }) => {
         const rows = memberships.filter((item) =>
           (!where.userId || item.userId === where.userId) &&
           (!where.organizationId || item.organizationId === where.organizationId) &&
