@@ -42,6 +42,17 @@ services:
       retries: 5
       start_period: 20s
 
+  muse-runtime:
+    build:
+      context: .
+      dockerfile: Dockerfile.muse-runtime
+    environment:
+      TRANSKUN_DEVICE: ${TRANSKUN_DEVICE:-cpu}
+      TRANSKUN_TIMEOUT_SECONDS: ${TRANSKUN_TIMEOUT_SECONDS:-900}
+    ports:
+      - "8001:8000"
+    restart: unless-stopped
+
   worker:
     build:
       context: .
