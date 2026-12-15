@@ -108,28 +108,52 @@ enum FeedbackStatus {
 }
 
 model User {
-  id                 String                    @id @default(uuid()) @db.Uuid
-  displayName        String?
-  email              String?                   @unique
-  status             String                    @default("ACTIVE")
-  createdAt          DateTime                  @default(now())
-  updatedAt          DateTime                  @updatedAt
-  identities         ExternalIdentity[]
-  memberships        Membership[]
-  teacherLinks       TeachingRelationship[]    @relation("Teacher")
-  studentLinks       TeachingRelationship[]    @relation("Student")
-  assignmentsCreated Assignment[]              @relation("AssignmentCreator")
-  practiceSessions   PracticeSession[]         @relation("PracticeStudent")
-  progressEvidence   ProgressEvidence[]        @relation("EvidenceStudent")
-  aiAssessments      AiProgressAssessment[]    @relation("AssessmentActor")
-  teacherDecisions   TeacherProgressDecision[] @relation("DecisionTeacher")
-  levelProfile       StudentLevelProfile?
-  notes              StudentNote[]             @relation("StudentNoteAuthor")
-  uploadedAudio      AudioAsset[]              @relation("AudioUploader")
-  feedbackGiven      Feedback[]                @relation("FeedbackCreator")
-  feedbackReceived   Feedback[]                @relation("FeedbackStudent")
-  piecesCreated      Piece[]                   @relation("PieceCreator")
-  loginTokens        LoginToken[]
+  id                    String                    @id @default(uuid()) @db.Uuid
+  displayName           String?
+  email                 String?                   @unique
+  status                String                    @default("ACTIVE")
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+  identities            ExternalIdentity[]
+  memberships           Membership[]
+  teacherLinks          TeachingRelationship[]    @relation("Teacher")
+  studentLinks          TeachingRelationship[]    @relation("Student")
+  assignmentsCreated    Assignment[]              @relation("AssignmentCreator")
+  practiceSessions      PracticeSession[]         @relation("PracticeStudent")
+  progressEvidence      ProgressEvidence[]        @relation("EvidenceStudent")
+  aiAssessments         AiProgressAssessment[]    @relation("AssessmentActor")
+  teacherDecisions      TeacherProgressDecision[] @relation("DecisionTeacher")
+  levelProfile          StudentLevelProfile?
+  notes                 StudentNote[]             @relation("StudentNoteAuthor")
+  uploadedAudio         AudioAsset[]              @relation("AudioUploader")
+  feedbackGiven         Feedback[]                @relation("FeedbackCreator")
+  feedbackReceived      Feedback[]                @relation("FeedbackStudent")
+  piecesCreated         Piece[]                   @relation("PieceCreator")
+  historyGrantsGiven    AccessGrant[]             @relation("GrantStudent")
+  historyGrantsReceived AccessGrant[]             @relation("GrantTeacher")
+  loginTokens           LoginToken[]
+}
+
+enum AccessGrantStatus {
+  PENDING
+  GRANTED
+  REVOKED
+}
+
+model AccessGrant {
+  // Elevens godkendelse af en undervisers adgang til tidligere læringsdata (ADR 0007).
+  id        String            @id @default(uuid()) @db.Uuid
+  studentId String            @db.Uuid
+  teacherId String            @db.Uuid
+  status    AccessGrantStatus @default(PENDING)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  student   User              @relation("GrantStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  teacher   User              @relation("GrantTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, teacherId])
+  @@index([teacherId, status])
+  @@index([studentId])
 }
 
 model ExternalIdentity {

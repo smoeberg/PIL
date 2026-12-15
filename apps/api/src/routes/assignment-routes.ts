@@ -238,12 +238,20 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
     "/assignments",
     { preHandler: [app.authenticate] },
     async (request) => {
+      // Godkendte historikadgange udvider den aktive undervisers liste med
+      // elevens tidligere lektier (ADR 0007).
+      const granted = await prisma.accessGrant.findMany({
+        where: { teacherId: request.user.sub, status: "GRANTED" },
+        select: { studentId: true },
+      });
+      const grantedIds = granted.map((row: { studentId: string }) => row.studentId);
       return prisma.assignment.findMany({
         where: {
           OR: [
             { relationship: { teacherId: request.user.sub, status: "ACTIVE" } },
             // Elevens lektiehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
             { relationship: { studentId: request.user.sub } },
+            ...(grantedIds.length ? [{ relationship: { studentId: { in: grantedIds } } }] : []),
           ],
         },
         include: {
@@ -278,11 +286,24 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         assignment.relationship.teacherId !== request.user.sub &&
         assignment.relationship.studentId !== request.user.sub
       ) {
-        return reply.code(403).send({ error: "You are not part of this assignment." });
+        // En underviser med elevgodkendt historikadgang kan læse lektien (ADR 0007).
+        const grant = await prisma.accessGrant.findFirst({
+          where: { studentId: assignment.relationship.studentId, teacherId: request.user.sub, status: "GRANTED" },
+        });
+        if (!grant) {
+          return reply.code(403).send({ error: "You are not part of this assignment." });
+        }
+        return assignment;
       }
-      // En afsluttet relation lukker lærerens adgang; eleven beholder sin historik (ADR 0007).
+      // En afsluttet relation lukker lærerens adgang; eleven beholder sin historik,
+      // og en tidligere underviser ser lektien igen kun efter en ny godkendelse (ADR 0007).
       if (assignment.relationship.status !== "ACTIVE" && assignment.relationship.studentId !== request.user.sub) {
-        return reply.code(404).send({ error: "Assignment not found." });
+        const grant = await prisma.accessGrant.findFirst({
+          where: { studentId: assignment.relationship.studentId, teacherId: request.user.sub, status: "GRANTED" },
+        });
+        if (!grant) {
+          return reply.code(404).send({ error: "Assignment not found." });
+        }
       }
       return assignment;
     },

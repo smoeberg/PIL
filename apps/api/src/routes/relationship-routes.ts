@@ -187,6 +187,13 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
         },
       });
       const profile = await ensureProgressionProfile(link.studentId);
+      // Den nye underviser beder samtidig om adgang til elevens historik;
+      // eleven godkender anmodningen separat (ADR 0007).
+      await prisma.accessGrant.upsert({
+        where: { studentId_teacherId: { studentId: link.studentId, teacherId: link.teacherId } },
+        update: {},
+        create: { studentId: link.studentId, teacherId: link.teacherId },
+      });
       return { ...updated, progressionProfile: profile };
     },
   );

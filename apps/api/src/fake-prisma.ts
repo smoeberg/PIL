@@ -166,12 +166,19 @@ export function createFakePrisma() {
   const empiricalEvents: EmpiricalEventRow[] = [];
   const feedback: FeedbackRow[] = [];
   const loginTokens: { id: string; userId: string; tokenHash: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }[] = [];
+  const accessGrants: { id: string; studentId: string; teacherId: string; status: string; createdAt: Date; updatedAt: Date }[] = [];
 
   const feedbackAudioAssetView = (assetId: string | null) => {
     if (!assetId) return null;
     const asset = audioAssets.find((item) => item.id === assetId);
     return asset ? { id: asset.id, format: asset.format, durationSec: asset.durationSec } : null;
   };
+
+  const grantView = (row: { id: string; studentId: string; teacherId: string; status: string; createdAt: Date; updatedAt: Date }) => ({
+    ...row,
+    student: users[row.studentId] ?? null,
+    teacher: users[row.teacherId] ?? null,
+  });
 
   const assertSingleActiveTeacher = (studentId: string, exceptId: string) => {
     const clash = Object.values(relationships).some(
@@ -477,16 +484,25 @@ export function createFakePrisma() {
           }) ?? null
         );
       },
-      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string; status?: string } }[] } } = {}) => {
-        const teacherFilter = where?.OR?.find((clause) => clause.relationship?.teacherId)?.relationship?.teacherId;
-        const studentFilter = where?.OR?.find((clause) => clause.relationship?.studentId)?.relationship?.studentId;
-        const activeOnly = where?.OR?.some((clause) => clause.relationship?.status === "ACTIVE");
+      findMany: async ({ where }: { where?: { OR?: { relationship?: { teacherId?: string; studentId?: string | { in: string[] }; status?: string } }[] } } = {}) => {
+        const orClauses = where?.OR ?? [];
         return assignments
           .filter((row) => {
-            if (!teacherFilter && !studentFilter) return true;
+            if (orClauses.length === 0) return true;
             const link = relationships[row.relationshipId];
-            if (activeOnly && link?.status !== "ACTIVE") return false;
-            return link && (link.teacherId === teacherFilter || link.studentId === studentFilter);
+            return orClauses.some((clause) => {
+              const rel = clause.relationship;
+              if (!rel) return true;
+              if (!link) return false;
+              if (rel.status !== undefined && link.status !== rel.status) return false;
+              if (rel.teacherId !== undefined && link.teacherId !== rel.teacherId) return false;
+              if (rel.studentId !== undefined) {
+                if (typeof rel.studentId === "string") {
+                  if (link.studentId !== rel.studentId) return false;
+                } else if (!rel.studentId.in.includes(link.studentId)) return false;
+              }
+              return true;
+            });
           })
           .map(assignmentIncludes);
       },
@@ -549,19 +565,27 @@ export function createFakePrisma() {
         sessions.push(row);
         return { ...row };
       },
-      findMany: async ({ where }: { where?: { OR?: { studentId?: string; assignment?: { relationship?: { teacherId?: string; status?: string } } }[] } } = {}) => {
-        const studentFilter = where?.OR?.find((clause) => clause.studentId)?.studentId;
-        const teacherFilter = where?.OR?.find((clause) => clause.assignment?.relationship?.teacherId)?.assignment?.relationship
-          ?.teacherId;
-        const activeOnly = where?.OR?.some((clause) => clause.assignment?.relationship?.status === "ACTIVE");
+      findMany: async ({ where }: { where?: { OR?: { studentId?: string | { in: string[] }; assignment?: { relationship?: { teacherId?: string; status?: string } } }[] } } = {}) => {
+        const orClauses = where?.OR ?? [];
         return sessions
           .filter((session) => {
+            if (orClauses.length === 0) return true;
             const assignment = assignments.find((item) => item.id === session.assignmentId);
             const link = assignment ? relationships[assignment.relationshipId] : undefined;
-            if (activeOnly && link?.status !== "ACTIVE") return false;
-            if (!studentFilter && !teacherFilter) return true;
-            if (session.studentId === studentFilter) return true;
-            return link?.teacherId === teacherFilter;
+            return orClauses.some((clause) => {
+              if (clause.studentId !== undefined) {
+                if (typeof clause.studentId === "string") {
+                  if (session.studentId !== clause.studentId) return false;
+                } else if (!clause.studentId.in.includes(session.studentId)) return false;
+              }
+              const rel = clause.assignment?.relationship;
+              if (rel) {
+                if (!link) return false;
+                if (rel.status !== undefined && link.status !== rel.status) return false;
+                if (rel.teacherId !== undefined && link.teacherId !== rel.teacherId) return false;
+              }
+              return true;
+            });
           })
           .map((session) => ({
             ...session,
@@ -667,6 +691,65 @@ export function createFakePrisma() {
           count += 1;
         }
         return { count };
+      },
+    },
+
+    accessGrant: {
+      upsert: async ({
+        where,
+        create,
+      }: {
+        where: { studentId_teacherId: { studentId: string; teacherId: string } };
+        create: { studentId: string; teacherId: string };
+        update?: Record<string, never>;
+      }) => {
+        const existing = accessGrants.find(
+          (grant) => grant.studentId === where.studentId_teacherId.studentId && grant.teacherId === where.studentId_teacherId.teacherId,
+        );
+        if (existing) return grantView(existing);
+        const row = {
+          id: crypto.randomUUID(),
+          studentId: create.studentId,
+          teacherId: create.teacherId,
+          status: "PENDING",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        accessGrants.push(row);
+        return grantView(row);
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = accessGrants.find((grant) => grant.id === where.id);
+        return row ? grantView(row) : null;
+      },
+      findFirst: async ({ where }: { where: { studentId?: string; teacherId?: string; status?: string } }) => {
+        const row = accessGrants.find(
+          (grant) =>
+            (!where.studentId || grant.studentId === where.studentId) &&
+            (!where.teacherId || grant.teacherId === where.teacherId) &&
+            (!where.status || grant.status === where.status),
+        );
+        return row ? grantView(row) : null;
+      },
+      findMany: async ({ where, orderBy }: { where?: { studentId?: string; teacherId?: string; status?: string }; orderBy?: { updatedAt?: string } } = {}) => {
+        return accessGrants
+          .filter(
+            (grant) =>
+              (!where?.studentId || grant.studentId === where.studentId) &&
+              (!where?.teacherId || grant.teacherId === where.teacherId) &&
+              (!where?.status || grant.status === where.status),
+          )
+          .sort((a, b) =>
+            orderBy?.updatedAt === "desc" ? b.updatedAt.getTime() - a.updatedAt.getTime() : a.updatedAt.getTime() - b.updatedAt.getTime(),
+          )
+          .map(grantView);
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { status: string } }) => {
+        const row = accessGrants.find((grant) => grant.id === where.id);
+        if (!row) throw new Error("Record not found");
+        row.status = data.status;
+        row.updatedAt = new Date();
+        return grantView(row);
       },
     },
 
