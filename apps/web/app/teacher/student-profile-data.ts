@@ -12,7 +12,7 @@ export function getTeacherStudentProfileData(input: {
   return {
     assignments,
     sessions: input.sessions
-      .filter((item) => item.studentId === input.studentId && assignmentIds.has(item.assignmentId))
+      .filter((item) => item.studentId === input.studentId && (assignmentIds.has(item.assignmentId) || item.reflectionShared))
       .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)),
     feedback: input.feedback
       .filter((item) => item.assignment !== null && assignmentIds.has(item.assignment.id))
