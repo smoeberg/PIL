@@ -136,7 +136,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
 | ORG-01 | Organisationsdashboard | Delvist – PR #121 | Første read-only oversigt viser kun egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Organisationsprofil og administrative handlinger mangler. |
-| ORG-02 | Organisationsprofil | Mangler | Navn, kontaktoplysninger, indstillinger og status kan vedligeholdes. |
+| ORG-02 | Organisationsprofil | Delvist – denne PR | Organisationsadministrator kan ændre organisationens navn; kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
 | ORG-03 | Invitere medlemmer | Mangler | Invitation med rolle, udløb, status og tilbagekaldelse. |
 | ORG-04 | Medlemsoversigt | Delvist – PR #121 | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Søgning, filtrering og rolleændring mangler. |
 | ORG-05 | Medlemsroller | Mangler | Tildeling/fjernelse af organisationsroller med auditspor. |
