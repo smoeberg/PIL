@@ -94,6 +94,7 @@ services:
       MUSE_RUNTIME_TIMEOUT_MS: ${MUSE_RUNTIME_TIMEOUT_MS:-900000}
       TRANSKUN_RUNTIME_URL: http://muse-runtime:8000
       PM2S_RUNTIME_URL: http://pm2s-runtime:8000
+      WORKER_HEALTH_PORT: "8080"
     depends_on:
       api:
         condition: service_healthy
@@ -102,6 +103,12 @@ services:
       pm2s-runtime:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
     init: true
 
   retention-worker:
@@ -113,12 +120,19 @@ services:
       DATABASE_URL: postgresql://pil:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pil?schema=public
       AUDIO_STORAGE_DIR: /data/audio
       RETENTION_INTERVAL_MS: ${RETENTION_INTERVAL_MS:-86400000}
+      WORKER_HEALTH_PORT: "8080"
     volumes:
       - pil-filer:/data
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
     init: true
 
   invitation-mailer:
@@ -133,10 +147,17 @@ services:
       INVITATION_EMAIL_POLL_MS: ${INVITATION_EMAIL_POLL_MS:-5000}
       INVITATION_EMAIL_LEASE_MS: ${INVITATION_EMAIL_LEASE_MS:-900000}
       INVITATION_EMAIL_MAX_ATTEMPTS: ${INVITATION_EMAIL_MAX_ATTEMPTS:-6}
+      WORKER_HEALTH_PORT: "8080"
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
     init: true
 
   organization-invitation-mailer:
@@ -153,10 +174,17 @@ services:
       ORGANIZATION_INVITATION_EMAIL_POLL_MS: ${ORGANIZATION_INVITATION_EMAIL_POLL_MS:-5000}
       ORGANIZATION_INVITATION_EMAIL_LEASE_MS: ${ORGANIZATION_INVITATION_EMAIL_LEASE_MS:-900000}
       ORGANIZATION_INVITATION_EMAIL_MAX_ATTEMPTS: ${ORGANIZATION_INVITATION_EMAIL_MAX_ATTEMPTS:-6}
+      WORKER_HEALTH_PORT: "8080"
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
     init: true
 
   web:

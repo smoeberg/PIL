@@ -1,5 +1,6 @@
 import { createDecipheriv, createHash, randomUUID } from "node:crypto";
 import { PrismaClient } from "@pil/database";
+import { startWorkerHealthServer } from "./worker-health.js";
 import { createDatabaseMailer } from "./email-service.js";
 
 const MAX_ATTEMPTS = Math.max(1, Number(process.env.ORGANIZATION_INVITATION_EMAIL_MAX_ATTEMPTS ?? 6));
@@ -119,15 +120,29 @@ export async function processOneOrganizationInvitationEmail(now = new Date()): P
 async function main() {
   console.info(`PIL organization-invitation-email-worker startet (${workerId}).`);
   const controller = new AbortController();
+  const startedAt = Date.now();
+  let lastSuccessfulPollAt: number | null = null;
+  const healthServer = startWorkerHealthServer({
+    service: "pil-organization-invitation-mailer",
+    port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
+    isHealthy: () => lastSuccessfulPollAt !== null
+      ? Date.now() - lastSuccessfulPollAt <= Math.max(60_000, POLL_MS * 12)
+      : Date.now() - startedAt <= 60_000,
+  });
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => controller.abort());
   try {
     while (!controller.signal.aborted) {
       let processed = false;
-      try { processed = await processOneOrganizationInvitationEmail(); }
-      catch (error) { console.error("Organisationsinvitation-worker fejlede:", error); }
+      try {
+        processed = await processOneOrganizationInvitationEmail();
+        lastSuccessfulPollAt = Date.now();
+      } catch (error) {
+        console.error("Organisationsinvitation-worker fejlede:", error);
+      }
       if (!processed && !controller.signal.aborted) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
   } finally {
+    await new Promise<void>((resolve, reject) => healthServer.close((error) => error ? reject(error) : resolve()));
     await prisma.$disconnect();
   }
 }
