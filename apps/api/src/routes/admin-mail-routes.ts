@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import type { Mailer } from "../mailer.js";
 import { encryptSmtpPassword, verifyConfiguredMailServer } from "../email-service.js";
@@ -27,7 +27,7 @@ export function registerAdminMailRoutes(
 ) {
   const { prisma, mailer } = deps;
 
-  const requirePilAdmin = async (request: Parameters<typeof app.authenticate>[0], reply: Parameters<typeof app.authenticate>[1]) => {
+  const requirePilAdmin = async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await prisma.user.findUnique({
       where: { id: request.user.sub },
       select: { role: true, email: true },
