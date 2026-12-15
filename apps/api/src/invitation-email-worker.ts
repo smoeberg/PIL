@@ -66,15 +66,27 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
   if (!job) return false;
 
   if (job.relationship.status !== "PENDING" || !job.relationship.student.email) {
-    await prisma.invitationEmailOutbox.updateMany({
-      where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
-      data: {
-        status: "FAILED",
-        nextAttemptAt: null,
-        leaseUntil: null,
-        lockedBy: null,
-        lastError: "Invitationen er ikke længere aktiv eller mangler en e-mailadresse.",
-      },
+    await prisma.$transaction(async (tx) => {
+      const failed = await tx.invitationEmailOutbox.updateMany({
+        where: { id: job.id, status: "PROCESSING", lockedBy: workerId },
+        data: {
+          status: "FAILED",
+          nextAttemptAt: null,
+          leaseUntil: null,
+          lockedBy: null,
+          lastError: "Invitationen er ikke længere aktiv eller mangler en e-mailadresse.",
+        },
+      });
+      if (failed.count === 1) {
+        await tx.teachingRelationship.update({
+          where: { id: job.relationshipId },
+          data: {
+            invitationEmailStatus: "FAILED",
+            invitationEmailAttempts: job.attempts,
+            invitationEmailLastError: "Invitationen er ikke længere aktiv eller mangler en e-mailadresse.",
+          },
+        });
+      }
     });
     return true;
   }
