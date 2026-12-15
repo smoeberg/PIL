@@ -64,6 +64,24 @@ test("organisationsadministrator kan oprette og se en invitation i egen organisa
   assert.equal(listed.statusCode, 200);
   assert.equal(listed.json().invitations.length, 1);
   assert.equal(listed.json().invitations[0].emailDelivery.status, "PENDING");
+
+  const overview = await app.inject({
+    method: "GET",
+    url: "/organization-admin/overview",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(overview.statusCode, 200);
+  assert.deepEqual(overview.json().organizations.map((organization: { id: string }) => organization.id), [orgId]);
+
+  const me = await app.inject({
+    method: "GET",
+    url: "/me",
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(me.statusCode, 200);
+  assert.equal(me.json().memberships.some((membership: { organizationId: string; role: string }) =>
+    membership.organizationId === orgId && membership.role === "ORGANIZATION_ADMIN",
+  ), true);
   await app.close();
 });
 
