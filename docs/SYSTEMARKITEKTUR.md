@@ -82,10 +82,14 @@ Dette er en logisk målarkitektur, ikke et krav om separate deploybare services 
 | Trin | Input | Output | Valideringskrav (POC) |
 |---|---|---|---|
 | Demucs (valgfrit) | WAV/MP3 fra telefon/computer | Klaverstem (16/48 kHz) | Separationskvalitet på reelle børneoptagelser med baggrundsstøj; ellers udelades |
-| Transkun V2 | Klaverlyd | Performance-MIDI (noder, onset/offset, hastighed, konfidens) | Nøjagtighed på børnespil (fejl, langsomt tempo, ujævn timing), på både telefon- og computerlyd |
-| PM2S | Performance-MIDI | Score-repræsentation (beat/takt, kvantiserede noter) | Konvergens med Pil's nodeversion og passageankre; outputkontrakt fastlægges først derefter |
+| Transkun V2 | Klaverlyd | Performance-MIDI med estimeret pitch, onset, offset og velocity; standard-MIDI-outputtet indeholder ikke kalibreret konfidens pr. note | Nøjagtighed på børnespil (fejl, langsomt tempo, ujævn timing), på både telefon- og computerlyd; undersøg om modelinterne scores kan give valideret event-usikkerhed |
+| PM2S | Performance-MIDI | Separate estimater for beat/downbeat, kvantisering, håndfordeling, toneart og taktart; `convert()` kan skrive en ny kvantiseret score-MIDI | Bevar mapping til de oprindelige Transkun-events; mål beat-/taktkvalitet mod kendt nodegrundlag uden at erstatte rå performance-timing |
 
-Pil ejer konteksten omkring pipelinen: nodeversion, forventede events, passageankre og lærerens intention. Pipelinen producerer kun estimater med konfidens – aldrig endelige bedømmelser (ADR 0005).
+Pil ejer konteksten omkring pipelinen: nodeversion, forventede events, passageankre og lærerens intention. Pipelinen producerer kun estimater – aldrig endelige bedømmelser (ADR 0005). Transkun V2's standard-MIDI-output indeholder ikke kalibreret konfidens pr. note; PIL må derfor afstå fra scorealignment, indtil en event-usikkerhedsmetode er valideret. PM2S' kvantiserede output må ikke erstatte de oprindelige performance-tider.
+
+**Verificeret upstream-adfærd (kildekodegennemgang 2026-12-15, ikke lokal kørsel):** Transkun CLI'en `transkun <audioPath> <outPath.mid>` skriver Standard MIDI med note-start/-slut, pitch, velocity og understøttede pedal-CC-events. PM2S læser en onset-sorteret note-sekvens med pitch, onset/varighed i sekunder og velocity; dets processorer estimerer bl.a. beat/downbeat, kvantisering og håndfordeling. `CRNNJointPM2S.convert()` skriver en ny kvantiseret score-MIDI, ikke en event-for-event alignment til PIL's nodeversion. PIL skal bevare en stabil eventliste og ID-mapping gennem PM2S og bevare rå performance-tider til timingmålinger.
+
+Transkun og PM2S har separate Python/PyTorch-afhængigheder. PM2S README angiver Python 3.8/PyTorch 1.12.0 som testet; kompatibilitet med Transkuns runtime er ikke verificeret. PM2S downloader som standard model-checkpoints fra Zenodo, hvis lokale vægte mangler. Produktionsruntime skal pinne versionsnumre og checksums og bruge lokalt tilgængelige vægte – ikke implicitte downloads ved første job. Se den opdaterede [Muse-POC-plan](architecture/muse-poc-plan.md).
 
 Konkret POC-plan med optagematrix, succeskriterier og licenscheckliste til afprøvning på rigtige optagelser: [architecture/muse-poc-plan.md](architecture/muse-poc-plan.md).
 
