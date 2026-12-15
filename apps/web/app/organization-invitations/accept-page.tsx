@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { apiFetch, type Me } from "../../../lib/auth";
+import { apiFetch, type Me } from "../../lib/auth";
 
 type AcceptResult = {
   status: "ACCEPTED";
