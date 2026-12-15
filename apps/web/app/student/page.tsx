@@ -456,14 +456,7 @@ export default function StudentPage(){
        <textarea className="reflection" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
        <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem refleksion</button></div>
       </div>}
-      {lastSession?.reflection&&<div style={{marginTop:10,padding:10,borderRadius:8,background:"#f5f7f5"}}>
-       <p className="task-desc" style={{margin:0}}>Din refleksion: {lastSession.reflection}</p>
-       <p className="task-desc" style={{margin:"6px 0"}}>{lastSession.reflectionShared?"Delt med din nuværende lærer.":"Privat – kun synlig for dig."}</p>
-       <button className="text-link" disabled={!activeTeacherRel} onClick={()=>void toggleReflectionSharing(lastSession.id,!lastSession.reflectionShared)}>
-        {lastSession.reflectionShared?"Tilbagekald deling":"Del refleksion med min lærer"}
-       </button>
-       {!activeTeacherRel&&<small className="task-desc">Deling kræver en aktiv lærerrelation.</small>}
-      </div>}
+
      </div></div>;
     })}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
@@ -518,6 +511,19 @@ export default function StudentPage(){
      </div>
     </li>)}</ol>:<p className="task-desc">Din historik bliver samlet her, efterhånden som du øver, får feedback og når dine læringsmål.</p>}
     {studentHistory.length>40&&<p className="task-desc">Viser de 40 seneste hændelser.</p>}
+   </section>
+   <section className="panel" id="refleksionsdeling" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Mine øverefleksioner</h2><p className="panel-hint">Dine refleksioner er private som standard. Du vælger, om din aktuelle lærer må se hver enkelt refleksion – også fra tidligere undervisningsforløb.</p></div></div>
+    {sessions.some(item=>item.reflection?.trim())?<div className="goal-list">{sessions.filter(item=>item.reflection?.trim()).map(item=>{
+     const title=myAssignments?.find(assignment=>assignment.id===item.assignmentId)?.title??"Tidligere øvesession";
+     return <div className="goal-item" key={item.id} style={{alignItems:"flex-start"}}>
+      <span style={{flex:1}}><strong>{title}</strong><small style={{display:"block",opacity:0.7}}>{new Date(item.startedAt).toLocaleDateString("da-DK")}</small><span style={{display:"block",marginTop:5}}>{item.reflection}</span><small style={{display:"block",marginTop:5}}>{item.reflectionShared?"Delt med din nuværende lærer":"Privat – kun synlig for dig"}</small></span>
+      <button className="text-link" disabled={!activeTeacherRel} onClick={()=>void toggleReflectionSharing(item.id,!item.reflectionShared)}>
+       {item.reflectionShared?"Tilbagekald deling":"Del med min lærer"}
+      </button>
+     </div>;
+    })}</div>:<p className="task-desc">Dine refleksioner vises her, når du har gemt dem efter en øvesession.</p>}
+    {!activeTeacherRel&&<p className="task-desc">Deling kræver en aktiv lærerrelation. Dine refleksioner forbliver private, indtil du vælger at dele dem.</p>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
