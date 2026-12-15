@@ -7,6 +7,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
       userLabel="Global platformadministration · Kun for PIL-administratorer"
       navigation={[
         { href: "/admin/mail", label: "E-mail", icon: "✉", active: true },
+        { href: "/admin/operations", label: "Driftsstatus", icon: "◷", active: false },
       ]}
     >
       {children}
