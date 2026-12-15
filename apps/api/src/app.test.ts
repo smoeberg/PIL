@@ -1800,6 +1800,39 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(claim.json().basePieceVersionId, ids.pieceVersion);
   assert.equal(claim.json().studentScoreLayerRevisionId, studentRevision?.id);
 
+  // The worker receives only the exact pinned student revision and immutable base events.
+  const studentContent = {
+    schema: "pil.score-layer-content",
+    version: 1,
+    entries: [{ id: "student-correction-1", type: "correction", operation: "set_pitch", targetEntryId: "score-event-1", pitch: { step: "D", octave: 4 } }],
+  };
+  if (studentRevision) studentRevision.content = studentContent;
+  const teacherLayer = state.scoreLayers.find((layer) => layer.assignmentId === assignmentId && layer.kind === "TEACHER");
+  const teacherRevision = state.scoreLayerRevisions.find((revision) => revision.layerId === teacherLayer?.id);
+  if (teacherRevision) teacherRevision.content = {
+    schema: "pil.score-layer-content",
+    version: 1,
+    entries: [{ id: "teacher-note", type: "annotation", annotationType: "comment", text: "teacher-only" }],
+  };
+  state.musicStructures[ids.pieceVersion] = {
+    id: "music-structure-1",
+    pieceVersionId: ids.pieceVersion,
+    version: 1,
+    measures: [{ id: "measure-1", number: 1 }],
+    events: [{ id: "score-event-1", partId: "P1", measureId: "measure-1", staffId: "1", voiceId: "1", onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 1 }, pitch: { step: "C", octave: 4 }, effectivePitch: { step: "C", octave: 4 } }],
+  };
+  const snapshot = await app.inject({
+    method: "GET",
+    url: `/bridge/analysis-jobs/${jobId}/score-snapshot`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(snapshot.statusCode, 200);
+  assert.equal(snapshot.json().studentScoreLayerRevisionId, studentRevision?.id);
+  assert.equal(snapshot.json().studentLayerRevision, 1);
+  assert.deepEqual(snapshot.json().studentLayerContent, studentContent);
+  assert.deepEqual(snapshot.json().baseScoreEvents, state.musicStructures[ids.pieceVersion]?.events);
+  assert.ok(!JSON.stringify(snapshot.json()).includes("teacher-only"));
+
   const audioForWorker = await app.inject({
     method: "GET",
     url: `/bridge/analysis-jobs/${jobId}/audio`,
