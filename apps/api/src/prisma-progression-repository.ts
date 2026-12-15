@@ -41,7 +41,7 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
         where: { studentId, teacherId, status: "ACTIVE" },
       });
       if (!relationship) return null;
-      return prisma.studentLevelProfile.findFirst({
+      const profile = await prisma.studentLevelProfile.findFirst({
         where: { studentId },
         include: {
           currentLevel: { include: { areas: { include: { goals: true }, orderBy: { position: "asc" } } } },
@@ -51,10 +51,26 @@ export function createPrismaProgressionRepository(prisma: any): ProgressionRepos
             include: { goal: { include: { area: true } }, evidence: { include: { evidence: true } } },
             orderBy: { createdAt: "desc" },
           },
-          decisions: { include: { goal: true, evidence: { include: { evidence: true } } }, orderBy: { createdAt: "desc" } },
+          // The profile timeline is deliberately a student-safe projection. Do not
+          // return teacher rationale, evidence links, assessment IDs or actor IDs.
+          decisions: {
+            where: { decision: { in: ["APPROVE_GOAL", "SET_GOAL_STATUS", "ADVANCE_LEVEL"] } },
+            select: {
+              id: true,
+              decision: true,
+              approvedStatus: true,
+              createdAt: true,
+              goal: { select: { title: true, area: { select: { title: true } } } },
+              fromLevel: { select: { number: true, title: true } },
+              toLevel: { select: { number: true, title: true } },
+            },
+            orderBy: { createdAt: "desc" },
+          },
           evidence: { orderBy: { capturedAt: "desc" } },
         },
       });
+      if (!profile) return null;
+      return { ...profile, history: profile.decisions, decisions: undefined };
     },
 
     async createTeacherDecision({ studentId, teacherId, decision }) {
