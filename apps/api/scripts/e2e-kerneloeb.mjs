@@ -37,7 +37,71 @@ async function devLogin(email) {
 
 const RUN = Date.now().toString(36);
 const STUDENT_EMAIL = `elev-${RUN}@example.test`;
-const TEACHER2_EMAIL = "kaj@example.test";
+const TEACHER2_EMAIL = `kaj-${RUN}@example.test`;
+
+/** Bygger en minimal MXL-fil (stored ZIP) med container.xml og noden. */
+function buildMxl(xml) {
+  const crcTable = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i += 1) {
+      let c = i;
+      for (let bit = 0; bit < 8; bit += 1) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+      table[i] = c >>> 0;
+    }
+    return table;
+  })();
+  const crc32 = (bytes) => {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff];
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+  const container = `<?xml version="1.0" encoding="UTF-8"?>
+<container><rootfiles><rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>`;
+  const entries = [
+    { name: "META-INF/container.xml", bytes: Buffer.from(container, "utf-8") },
+    { name: "score.musicxml", bytes: Buffer.from(xml, "utf-8") },
+  ];
+  const chunks = [];
+  const central = [];
+  let localOffset = 0;
+  for (const item of entries) {
+    const nameBytes = Buffer.from(item.name, "ascii");
+    const crc = crc32(item.bytes);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(item.bytes.length, 18);
+    local.writeUInt32LE(item.bytes.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    local.writeUInt16LE(0, 28);
+    const localRecord = Buffer.concat([local, nameBytes, item.bytes]);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt32LE(crc, 16);
+    cd.writeUInt32LE(item.bytes.length, 20);
+    cd.writeUInt32LE(item.bytes.length, 24);
+    cd.writeUInt16LE(nameBytes.length, 28);
+    cd.writeUInt32LE(localOffset, 42);
+    central.push(Buffer.concat([cd, nameBytes]));
+    chunks.push(localRecord);
+    localOffset += localRecord.length;
+  }
+  const centralBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(centralBuf.length, 12);
+  end.writeUInt32LE(localOffset, 16);
+  return Buffer.concat([...chunks, centralBuf, end]);
+}
 
 async function main() {
   console.log("A. Kerneløb: ny elev fra invitation til feedback");
@@ -82,6 +146,14 @@ async function main() {
   ok(res.status === 200 && (res.json.measures?.length ?? 0) >= 2, "normaliseret struktur kan hentes (measureId + events)");
   const measureId = res.json.measures[0].id;
 
+  res = await api(teacher1, "POST", "/pieces", { title: "Menuet i G (MXL)", composer: "Christian Petzold" });
+  const mxlVersionId = res.json.versions[0].id;
+  res = await api(teacher1, "POST", `/piece-versions/${mxlVersionId}/score`, buildMxl(musicXml), { "content-type": "application/octet-stream" });
+  ok(res.status === 201 && res.json.sourceKind === "MXL", "MXL-pakke importeres (container.xml + rootfile)", JSON.stringify(res.json));
+
+  res = await api(teacher1, "POST", `/piece-versions/${mxlVersionId}/score`, Buffer.from("dette er ikke xml"), { "content-type": "application/octet-stream" });
+  ok(res.status === 400, "ugyldigt nodegrundlag afvises med 400", JSON.stringify(res.json));
+
   res = await api(student, "GET", "/me");
   const studentId = res.json.user.id;
   res = await api(teacher1, "GET", `/teacher/students/${studentId}/progression`);
@@ -104,6 +176,9 @@ async function main() {
   ok(res.status === 201, "lærer opretter lektie med passager + ankre", JSON.stringify(res.json));
   const assignmentId = res.json.id;
   const steps = res.json.steps;
+
+  res = await api(teacher1, "POST", `/piece-versions/${versionId}/score`, Buffer.from(musicXml, "utf-8"), { "content-type": "application/octet-stream" });
+  ok(res.status === 409, "nodegrundlag er låst, når lektien bruger det (409)", JSON.stringify(res.json));
 
   let bad = await api(teacher1, "POST", "/assignments", {
     relationshipId: relId, pieceVersionId: versionId, title: "Ugyldigt anker",
@@ -137,6 +212,26 @@ async function main() {
   res = await api(student, "GET", "/feedback");
   ok(res.status === 200 && res.json.some((f) => f.anchor && f.positionSec === 12), "elevens feedbackliste viser anker + tidsstempel");
 
+  // Referencelyd: delt på lektien kan eleven høre; lærer-privat kan hun ikke
+  res = await api(teacher1, "POST", "/audio-assets", {
+    kind: "REFERENCE", assignmentId, format: "audio/mp4", durationSec: 30,
+    sharingScope: "ASSIGNMENT", provenance: "Lærerens egen indspilning",
+  });
+  ok(res.status === 201, "lærer registrerer referencelyd delt på lektien");
+  const refId = res.json.id;
+  res = await api(teacher1, "POST", `/audio-assets/${refId}/file`, Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]), { "content-type": "application/octet-stream" });
+  ok(res.status === 201 || res.status === 200, "lærer uploader referencefilen");
+  res = await api(teacher1, "POST", "/audio-assets", {
+    kind: "REFERENCE", assignmentId, format: "audio/mp4", sharingScope: "TEACHER",
+  });
+  const privateRefId = res.json.id;
+  res = await api(student, "GET", "/audio-assets");
+  ok(res.status === 200 && res.json.some((asset) => asset.id === refId), "elevens lydliste viser referencen");
+  res = await api(student, "GET", `/audio-assets/${refId}/file`);
+  ok(res.status === 200, "elev kan hente referencelydfilen");
+  res = await api(student, "GET", `/audio-assets/${privateRefId}/file`);
+  ok(res.status === 403 || res.status === 404, "elev kan ikke hente lærerens private lyd", JSON.stringify(res.json));
+
   // Målgodkendelse
   res = await api(teacher1, "GET", `/teacher/students/${studentId}/progression`);
   const goals = [];
@@ -154,20 +249,19 @@ async function main() {
   ok(res.status === 200 && (res.json.progression ?? res.json).areaProgress.some((a) => a.status === "ACHIEVED"), "elev ser godkendt mål (uden procenter)", JSON.stringify(res.json).slice(0, 200));
 
   console.log("B. Lærerskifte: afslutning, ny lærer, AccessGrant");
-  // Ny lærer oprettes via dev-login (nye brugere uden invitation har ikke
-  // tilmeldingsvej endnu). Derefter testes selve magic-link-flowet.
-  let teacher2 = await devLogin(TEACHER2_EMAIL);
-  res = await api(null, "POST", "/auth/magic-link", { email: TEACHER2_EMAIL });
+  // Ny lærer tilmelder sig selv (register-teacher) og får et magic link
+  res = await api(null, "POST", "/auth/register-teacher", { email: TEACHER2_EMAIL, displayName: "Kaj Møller" });
   const link = res.json?.devLink ?? null;
-  ok(!!link, "magic link udstedt (devLink uden for produktion)");
+  ok(res.status === 202 && !!link, "ny lærer tilmelder sig og får magic link", JSON.stringify(res.json));
   const rawToken = link ? /[?&]token=([A-Za-z0-9._~-]+)/.exec(link)?.[1] ?? null : null;
+  res = await api(null, "POST", "/auth/register-teacher", { email: TEACHER2_EMAIL, displayName: "Kaj Møller" });
+  ok(res.status === 409, "dublet-tilmelding afvises med 409");
   res = await api(null, "POST", "/auth/magic-link/verify", { token: rawToken });
   ok(res.status === 200, "magic link kan indløses", JSON.stringify(res.json));
   // Svarer med HttpOnly-session-cookie; værdien kan bruges som Bearer-token
   const setCookie = res.headers?.get("set-cookie") ?? "";
-  const cookieToken = /pil\.token=([^;]+)/.exec(setCookie)?.[1] ?? null;
-  ok(!!cookieToken, "session-cookie udstedt efter indløsning");
-  teacher2 = cookieToken ?? teacher2;
+  const teacher2 = /pil\.token=([^;]+)/.exec(setCookie)?.[1] ?? null;
+  ok(!!teacher2, "session-cookie udstedt efter indløsning");
 
   res = await api(teacher2, "POST", "/relationships", { studentEmail: STUDENT_EMAIL, studentName: "Grete Jensen" });
   ok(res.status === 409, "elev med aktiv lærer kan ikke inviteres igen", JSON.stringify(res.json));
