@@ -61,9 +61,10 @@ class RuntimeSerializationTests(unittest.TestCase):
 
         result = serialize_midi(midi, evidence)
 
-        self.assertEqual(result["events"][0]["rawCrfEvidence"][0]["segmentIndex"], 0)
-        self.assertEqual(result["events"][0]["rawCrfEvidence"][0]["rawMarginal"], 0.74)
-        self.assertEqual(result["events"][1]["rawCrfEvidence"][0]["rawMarginal"], 0.81)
+        self.assertEqual(result["events"][0]["pitch"], 60)
+        self.assertEqual(result["events"][0]["rawCrfEvidence"][0]["rawMarginal"], 0.81)
+        self.assertEqual(result["events"][1]["pitch"], 64)
+        self.assertEqual(result["events"][1]["rawCrfEvidence"][0]["rawMarginal"], 0.74)
         self.assertEqual(result["confidence"], None)
         self.assertEqual(result["confidenceStatus"], "raw-crf-marginals-not-calibrated")
 
