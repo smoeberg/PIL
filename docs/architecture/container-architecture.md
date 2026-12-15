@@ -20,7 +20,7 @@ Muse er ikke en løs analyse-plugin i produktkonceptet. Muse er den centrale lyt
 | Musikalsk domæne | Nodeversioner, events, musikalske ankre og undervisningslag | PostgreSQL/Prisma |
 | Fil- og lydlager | Originale noder, reference-lyd, elevoptagelser og afledte filer | Privat S3-kompatibelt objektlager; leverandør ikke valgt |
 | Muse runtime/bridge | Kører Muse-pipelinen og returnerer strukturerede node-events | Python-service/worker er integrationsforslag; kræver validering |
-| Muse-pipeline | Demucs, Transkun V2 og PM2S som beskrevet i Muse-konceptet | Underkomponenter i Muse-pipelinen; versioner/licenser/ydelse skal verificeres |
+| Muse-pipeline | [Demucs](https://github.com/adefossez/demucs), [Transkun V2](https://github.com/Yujia-Yan/Transkun) og [PM2S](https://github.com/cheriell/PM2S) som beskrevet i Muse-konceptet | Underkomponenter i Muse-pipelinen (alle tre MIT-licenserede, tjekket 2026-12-15); versioner/ydelse skal verificeres på reelle optagelser |
 | Mistral-adapter | Sender afgrænset kontekst, håndterer struktureret output og fejl | Pil-backend; Mistral er ekstern service eller mulig senere selvhostet model |
 | Empirical Learning Engine | Hændelsesopsamling, måling, evaluering, aggregering og vidensgrundlag | Pil-ejet domænemodul; første version regel-/analysebaseret |
 | Joborkestrering | Kø, retries, status og behandling af lydjobs | PostgreSQL-kø eller Redis/RabbitMQ-kandidat; ikke valgt |
