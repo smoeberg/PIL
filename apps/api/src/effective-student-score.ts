@@ -1,11 +1,6 @@
 import type { ScoreLayerContent, ScoreCorrection } from "@pil/database";
 import type { NormalizedMeasure, NormalizedNoteEvent, Rational } from "./musicxml.js";
 
-function sameRational(left: Rational, right: Rational): boolean {
-  return BigInt(left.numerator) * BigInt(right.denominator) ===
-    BigInt(right.numerator) * BigInt(left.denominator);
-}
-
 function rationalWithin(value: Rational, maximum: Rational): boolean {
   return BigInt(value.numerator) * BigInt(maximum.denominator) <=
     BigInt(maximum.numerator) * BigInt(value.denominator);
@@ -21,9 +16,10 @@ function assertPositiveRational(value: Rational, label: string): void {
 function eventForCorrection(
   events: Map<string, NormalizedNoteEvent>,
   correction: Exclude<ScoreCorrection, { operation: "insert_note" }>,
+  baseEventIds: Set<string>,
 ): NormalizedNoteEvent {
   const target = correction.target;
-  const event = events.get(target.eventId);
+  const event = baseEventIds.has(target.eventId) ? events.get(target.eventId) : undefined;
   if (!event || event.partId !== target.partId || event.measureId !== target.measureId ||
       event.staffId !== target.staffId || event.voiceId !== target.voiceId) {
     throw new Error(`Student score correction ${correction.id} does not match an event in the immutable base score.`);
@@ -42,9 +38,10 @@ export function applyStudentScoreLayer(
   studentLayerContent: ScoreLayerContent,
   basePieceVersionId: string,
 ): NormalizedNoteEvent[] {
-  const events = new Map(baseEvents.map((event) => [event.id, { ...event }]));
+  const events = new Map<string, NormalizedNoteEvent>(baseEvents.map((event) => [event.id, { ...event }] as const));
+  const baseEventIds = new Set(baseEvents.map((event) => event.id));
   if (events.size !== baseEvents.length) throw new Error("Base score contains duplicate event IDs.");
-  const measuresById = new Map(measures.map((measure) => [measure.id, measure]));
+  const measuresById = new Map<string, NormalizedMeasure>(measures.map((measure) => [measure.id, measure] as const));
   const removed = new Set<string>();
   const touched = new Map<string, Set<string>>();
   const insertedIds = new Set<string>();
@@ -100,7 +97,7 @@ export function applyStudentScoreLayer(
       continue;
     }
 
-    const event = eventForCorrection(events, correction);
+    const event = eventForCorrection(events, correction, baseEventIds);
     markOperation(event.id, correction.operation);
     if (correction.operation === "set_pitch") {
       if (event.isRest || event.isGrace) {
