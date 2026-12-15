@@ -34,6 +34,11 @@ transcription. Raw performance timing is not quantized by PM2S.
 - The upstream CLI currently forces MP3 decoding; the image applies a narrow
   change to let ffmpeg identify the actual uploaded audio format.
 - CPU-only PyTorch and torchaudio are installed on the same pinned release.
+- The image build runs both serializer unit tests and a CPU inference smoke test
+  using a deterministic, locally synthesized piano-like WAV. This verifies
+  checkpoint loading, audio decoding, model inference, MIDI writing, and MIDI
+  parsing; it is not an accuracy benchmark or a substitute for validation on
+  real student recordings.
 - The endpoint returns `confidence: null`. It must never be converted into
   an invented confidence score. Transkun output alone is not sufficient for
   categorical student feedback.
