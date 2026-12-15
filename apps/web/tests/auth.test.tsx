@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink } from "../lib/auth";
+import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession } from "../lib/auth";
 
 type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>;
 
@@ -154,6 +154,25 @@ describe("magic link", () => {
 
     expect(seenInit?.credentials).toBe("include");
     expect(JSON.parse(String(seenInit?.body))).toEqual({ token: "good-token" });
+  });
+});
+
+
+describe("practice session completion", () => {
+  it("saves an explicit end timestamp through the session API", async () => {
+    let seenUrl = "";
+    let seenInit: RequestInit | undefined;
+    stubFetch(async (input, init) => {
+      seenUrl = String(input);
+      seenInit = init;
+      return jsonResponse(200, { id: "session-1" });
+    });
+
+    await endPracticeSession("session-1", "2026-12-15T12:30:00.000Z");
+
+    expect(seenUrl).toBe("http://api.test/practice-sessions/session-1");
+    expect(seenInit?.method).toBe("PATCH");
+    expect(JSON.parse(String(seenInit?.body))).toEqual({ endedAt: "2026-12-15T12:30:00.000Z" });
   });
 });
 
