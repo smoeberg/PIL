@@ -32,6 +32,7 @@ import {
   setStepProgress,
   startPracticeSession,
   updateSessionReflection,
+  endPracticeSession,
   uploadAudioAssetFile,
   type AccessGrant,
   type AnalysisJob,
@@ -240,6 +241,15 @@ export default function StudentPage(){
    setApiNote("Din refleksion er gemt i databasen.");
   }catch{setApiNote("Kunne ikke gemme refleksionen.");}
  }
+ async function finishSession(assignmentId:string){
+  const session=activeSessionFor(assignmentId);
+  if(!session)return;
+  try{
+   await endPracticeSession(session.id);
+   await refreshSessions();
+   setApiNote("Øvesessionen er afsluttet og gemt i din historik.");
+  }catch{setApiNote("Kunne ikke afslutte øvesessionen. Prøv igen.");}
+ }
  const pendingInvite=relationships.find(r=>r.status==="PENDING");
  const activeTeacherRel=relationships.find(r=>r.status==="ACTIVE");
  async function acceptInvite(){
@@ -361,6 +371,7 @@ export default function StudentPage(){
       <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}>
        {!session&&<button className="primary-small" onClick={()=>void beginSession(a.id)}>Start øvesession</button>}
        {session&&<span className="mini-tag">Session i gang · {completedCount}/{a.steps.length} trin</span>}
+       {session&&<button className="primary-small" onClick={()=>void finishSession(a.id)}>Afslut øvesession</button>}
       </div>
       {session&&<div style={{marginTop:10}}>
        <textarea className="reflection" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
