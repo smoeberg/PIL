@@ -70,6 +70,7 @@ type SessionRow = {
   endedAt: Date | null;
   reflection: string | null;
 };
+type TeacherNoteRow = { id: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
 type NoteRow = {
   id: string;
   studentId: string;
@@ -201,6 +202,7 @@ export function createFakePrisma() {
   const stepProgress: { id: string; sessionId: string; stepId: string; completed: boolean; updatedAt: Date }[] = [];
   const auditEvents: { id: string; actorId: string | null; action: string; resource: string; resourceId: string | null; occurredAt: Date; metadata: unknown }[] = [];
   const notes: NoteRow[] = [];
+  const teacherNotes: TeacherNoteRow[] = [];
   const audioAssets: AudioAssetRow[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
   const observations: ObservationRow[] = [];
@@ -1079,6 +1081,36 @@ export function createFakePrisma() {
       },
     },
 
+    teacherNote: {
+      create: async ({ data }: { data: { relationshipId: string; content: string } }) => {
+        const row: TeacherNoteRow = { id: crypto.randomUUID(), ...data, createdAt: new Date(), updatedAt: new Date() };
+        teacherNotes.push(row);
+        return { ...row };
+      },
+      findMany: async ({ where, orderBy }: { where: { relationshipId: string }; orderBy?: { updatedAt: "desc" | "asc" } }) =>
+        teacherNotes.filter((note) => note.relationshipId === where.relationshipId)
+          .sort((a, b) => orderBy?.updatedAt === "desc" ? b.updatedAt.getTime() - a.updatedAt.getTime() : a.updatedAt.getTime() - b.updatedAt.getTime())
+          .map((note) => ({ ...note })),
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { relationship?: { select?: { teacherId?: boolean } } } }) => {
+        const row = teacherNotes.find((note) => note.id === where.id);
+        if (!row) return null;
+        const relationship = relationships[row.relationshipId];
+        return { ...row, ...(include?.relationship ? { relationship: relationship ? { teacherId: relationship.teacherId } : null } : {}) };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { content: string } }) => {
+        const row = teacherNotes.find((note) => note.id === where.id);
+        if (!row) throw new Error("Record not found");
+        row.content = data.content;
+        row.updatedAt = new Date();
+        return { ...row };
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        const index = teacherNotes.findIndex((note) => note.id === where.id);
+        if (index < 0) throw new Error("Record not found");
+        const [row] = teacherNotes.splice(index, 1);
+        return { ...row };
+      },
+    },
     studentNote: {
       create: async ({ data }: { data: { studentId: string; assignmentId?: string; anchor?: unknown; content: string } }) => {
         const row: NoteRow = {
@@ -1736,6 +1768,7 @@ export function createFakePrisma() {
       organizationInvitations,
       organizationInvitationEmailOutbox,
       notes,
+      teacherNotes,
       audioAssets,
       analysisJobs,
       observations,

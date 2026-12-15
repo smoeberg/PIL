@@ -223,6 +223,79 @@ test("/ready returnerer 503, når databasen ikke svarer", async () => {
   await app.close();
 });
 
+test("private teacher notes are limited to the author and active teaching relationship", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/notes`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Fokus på håndstilling næste gang." },
+  });
+  assert.equal(created.statusCode, 201);
+  const note = created.json() as { id: string; relationshipId: string };
+  assert.equal(note.relationshipId, ids.relationship);
+
+  const listed = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/notes`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(listed.statusCode, 200);
+  assert.equal(listed.json().length, 1);
+
+  const studentRead = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/notes`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentRead.statusCode, 403);
+
+  state.users[ids.outsider].role = "TEACHER";
+  const outsiderToken = await login(app, emails.outsider);
+  const outsiderList = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/notes`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderList.statusCode, 404);
+
+  const outsiderEdit = await app.inject({
+    method: "PATCH",
+    url: `/teacher/notes/${note.id}`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { content: "Uautoriseret ændring" },
+  });
+  assert.equal(outsiderEdit.statusCode, 403);
+
+  const teacherEdit = await app.inject({
+    method: "PATCH",
+    url: `/teacher/notes/${note.id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Opdateret privat note." },
+  });
+  assert.equal(teacherEdit.statusCode, 200);
+  assert.equal(teacherEdit.json().content, "Opdateret privat note.");
+
+  const outsiderDelete = await app.inject({
+    method: "DELETE",
+    url: `/teacher/notes/${note.id}`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderDelete.statusCode, 403);
+
+  const teacherDelete = await app.inject({
+    method: "DELETE",
+    url: `/teacher/notes/${note.id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherDelete.statusCode, 204);
+  await app.close();
+});
+
 test("dev-login er rate limited", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   let last: Awaited<ReturnType<typeof app.inject>> | undefined;

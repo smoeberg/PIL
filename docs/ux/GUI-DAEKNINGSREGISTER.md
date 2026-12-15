@@ -2,7 +2,7 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved commit [`d4b55ed699b13162205a3031643a3689b013ca46`](https://github.com/smoeberg/PIL/commit/d4b55ed699b13162205a3031643a3689b013ca46) (15. december 2026; efter merge af PR #134).  
+**Baseline:** `main` ved seneste verificerede commit. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.  
 **Auditmetode:** Statisk kildegennemgang af samtlige webapp-ruter, elev- og lærersider, klientens rolle-/API-lag, registrerede API-rutemoduler, relevante Prisma-modeller, udvalgte integrationstests og UX-/organisationsdokumentation. Status er kodeverificeret, men ikke browser-/accepttestet. CI på baseline-commit er grøn; det er ikke det samme som accepttest af brugerrejser.
 
 ## 1. Statusdefinitioner
@@ -104,7 +104,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | TCH-09 | Adgang til elevhistorik | Delvist | Lærer kan anmode om adgang; status og begrænsninger er tydelige indtil elevens godkendelse. |
 | TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
 | TCH-11 | Elevens refleksioner | Mangler | Eleven kan vælge at dele relevante refleksioner; lærerens visning respekterer privatlivsindstillinger. |
-| TCH-12 | Lærerens private undervisningsnoter | Mangler | Noter har tydeligt ophav, privat scope, historik og retention. |
+| TCH-12 | Lærerens private undervisningsnoter | Delvist – PR under review | Læreren kan oprette, læse, redigere og slette egne noter på den aktive elevprofil. API kontrollerer lærerrolle, aktiv relation og noteophav; noter er adskilt fra elevens noter og historik. Browseraccepttest, retentionpolitik og audit-review mangler. |
 | TCH-13 | Undervisningsjournal | Mangler | Lærer kan dokumentere lektioner, observationer, aftaler og næste skridt. |
 | TCH-14 | Kalender og planlægning | Mangler | Lærer kan planlægge lektioner, se kommende aftaler og håndtere ændringer. |
 | TCH-15 | Repertoireoversigt | Findes | Lærer kan oprette og se egne stykker. |

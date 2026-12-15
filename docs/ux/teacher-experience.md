@@ -21,6 +21,17 @@ Lærerens arbejdsplads skal gøre det let at planlægge undervisning, oprette me
 - Elevens refleksioner og delte optagelser.
 - Lærerens private undervisningsnoter.
 
+### Private undervisningsnoter
+
+Lærerens private noter er en separat datakategori fra elevens egne noter og fra feedback, som deles med eleven.
+
+- Noter er knyttet til en konkret lærer-elev-undervisningsrelation.
+- Kun den lærer, der ejer relationen, kan læse, oprette, redigere og slette noterne.
+- Eleven, andre lærere og organisationsadministratorer har ikke adgang.
+- Noterne indgår ikke i elevens samlede læringshistorik og sendes ikke til AI-analyse.
+- Adgang kontrolleres i API'et; skjulte GUI-elementer er ikke en sikkerhedsgrænse.
+- Retention, eksport og sletning skal følge en særskilt fastlagt databeskyttelsespolitik.
+
 ### 3. Niveauplanlægning
 Læreren skal kunne åbne målniveauet, se fagområder og læringsmål og vælge, hvad eleven skal arbejde med. Læreren kan tilføje:
 - skalaer, arpeggioer og tekniske øvelser

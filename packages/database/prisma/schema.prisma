@@ -253,6 +253,7 @@ model TeachingRelationship {
   student                  User                   @relation("Student", fields: [studentId], references: [id])
   organization             Organization?          @relation(fields: [organizationId], references: [id])
   assignments              Assignment[]
+  privateTeachingNotes     TeacherNote[]
   invitationEmailOutbox    InvitationEmailOutbox?
 
   @@index([teacherId, status])
@@ -626,6 +627,17 @@ model StudentNote {
   assignment   Assignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
 
   @@index([studentId, updatedAt])
+}
+
+model TeacherNote {
+  id             String               @id @default(uuid()) @db.Uuid
+  relationshipId String               @db.Uuid
+  content        String
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  relationship   TeachingRelationship @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+
+  @@index([relationshipId, updatedAt])
 }
 
 model AudioAsset {
