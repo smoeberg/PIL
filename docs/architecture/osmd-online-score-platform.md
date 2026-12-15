@@ -172,7 +172,9 @@ Filer:
 - apps/api/src/musicxml.ts
 - apps/api/src/mxl-import.ts
 
-Parseren producerer en normaliseret struktur med schema pil.music-structure, version 1, parts og measures. Den registrerer bl.a. taktindeks, rationel taktvarighed, staff/voice-id'er og noteantal. Den parser **ikke** en fuld, forventet liste af note-events med pitch, onset, duration, tie, accidental og artikulation, som Muse kan sammenligne direkte med elevens performance.
+Parseren producerer en normaliseret struktur med schema pil.music-structure, version 1, parts, measures og events. Eventlaget udtrækker deterministiske, scoreversionsbundne event-id'er samt part, takt, staff, voice, rationel onset og duration, skrevet tonehøjde, pause/grace/chord-status og tie start/stop. Event-id'er er kun stabile inden for den uforanderlige PieceVersion, de er genereret fra.
+
+**Afgrænsning:** Tonehøjden er den skrevne MusicXML-pitch; parseren opløser endnu ikke toneartens fortegn eller accidental-arv til klingende/effective pitch. Artikulation, dynamik, pedal, enharmonisk normalisering og fuld tie-sammenkædning er heller ikke normaliseret. Eventmodellen er derfor et første strukturelt grundlag – ikke endnu en komplet, valideret expected-performance-model. Score-layer event anchors kan nu kontrolleres mod faktiske event-id'er, men Muse må først bruge dem til kategorisk pitch-/performancefeedback, når tonearts-/accidentalregler og de relevante notationselementer er dækket og testet.
 
 MXL-importeren åbner ZIP-containeren, kontrollerer filstier, entry-størrelser, kompressionsforhold, CRC og rootfile og sender den indeholdte MusicXML videre til parseren. Der er grænser for filstørrelse, antal entries og samlet ukomprimeret indhold.
 
