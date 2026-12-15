@@ -36,6 +36,7 @@ import {
   setStepProgress,
   startPracticeSession,
   updateSessionReflection,
+  updateSessionReflectionSharing,
   endPracticeSession,
   uploadAudioAssetFile,
   type AccessGrant,
@@ -306,6 +307,13 @@ export default function StudentPage(){
    setApiNote("Din refleksion er gemt i databasen.");
   }catch{setApiNote("Kunne ikke gemme refleksionen.");}
  }
+ async function toggleReflectionSharing(sessionId:string,share:boolean){
+  try{
+   await updateSessionReflectionSharing(sessionId,share);
+   await refreshSessions();
+   setApiNote(share?"Refleksionen er delt med din nuværende lærer.":"Delingen af refleksionen er tilbagekaldt.");
+  }catch{setApiNote(share?"Kunne ikke dele refleksionen. Kontrollér, at du har en aktiv lærer.":"Kunne ikke tilbagekalde delingen.");}
+ }
  async function finishSession(assignmentId:string){
   const session=activeSessionFor(assignmentId);
   if(!session)return;
@@ -448,7 +456,14 @@ export default function StudentPage(){
        <textarea className="reflection" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
        <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem refleksion</button></div>
       </div>}
-      {!session&&lastSession?.reflection&&<p className="task-desc" style={{marginTop:8}}>Sidste refleksion: {lastSession.reflection}</p>}
+      {lastSession?.reflection&&<div style={{marginTop:10,padding:10,borderRadius:8,background:"#f5f7f5"}}>
+       <p className="task-desc" style={{margin:0}}>Din refleksion: {lastSession.reflection}</p>
+       <p className="task-desc" style={{margin:"6px 0"}}>{lastSession.reflectionShared?"Delt med din nuværende lærer.":"Privat – kun synlig for dig."}</p>
+       <button className="text-link" disabled={!activeTeacherRel} onClick={()=>void toggleReflectionSharing(lastSession.id,!lastSession.reflectionShared)}>
+        {lastSession.reflectionShared?"Tilbagekald deling":"Del refleksion med min lærer"}
+       </button>
+       {!activeTeacherRel&&<small className="task-desc">Deling kræver en aktiv lærerrelation.</small>}
+      </div>}
      </div></div>;
     })}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
