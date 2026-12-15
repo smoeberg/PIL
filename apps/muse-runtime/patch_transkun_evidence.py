@@ -30,7 +30,7 @@ replace_once(
         # not calibrated note confidence. Keep the exact interval/track mapping.
         from crf_marginals import decoded_interval_marginals
         intervalMarginals = decoded_interval_marginals(
-            crfBatch.score, crfBatch.noiseScore, path
+            crfBatch.score, crfBatch.noiseScore, path, forcedStartPos
         )
 
 """,
