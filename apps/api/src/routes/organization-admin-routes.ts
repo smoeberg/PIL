@@ -102,9 +102,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
       ]);
       const relationshipIds = relationships.map((item) => item.id);
       const invitationIds = invitations.map((item) => item.id);
-      if (relationshipIds.length === 0 && invitationIds.length === 0) return { events: [] };
-
-      const [relationshipEvents, invitationEvents] = await Promise.all([
+      const [relationshipEvents, invitationEvents, organizationEvents] = await Promise.all([
         relationshipIds.length ? prisma.auditEvent.findMany({
           where: { resource: "TeachingRelationship", resourceId: { in: relationshipIds } },
           select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
@@ -117,8 +115,14 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           orderBy: { occurredAt: "desc" },
           take: 50,
         }) : [],
+        prisma.auditEvent.findMany({
+          where: { resource: "Organization", resourceId: { in: [membership.organizationId] } },
+          select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
+          orderBy: { occurredAt: "desc" },
+          take: 50,
+        }),
       ]);
-      const events = [...relationshipEvents, ...invitationEvents]
+      const events = [...relationshipEvents, ...invitationEvents, ...organizationEvents]
         .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
         .slice(0, 50);
 
