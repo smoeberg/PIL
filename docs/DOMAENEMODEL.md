@@ -4,7 +4,7 @@
 
 ## 1. Modellens principper
 - Interne primærnøgler er tilfældige, stabile id'er (UUID eller tilsvarende).
-- Eksterne id'er fra Uni-Login og Musicalion gemmes som eksterne referencer.
+- Eksterne id'er fra en godkendt ekstern kilde gemmes som eksterne referencer.
 - Elevadgang styres af eksplicitte undervisningsrelationer.
 - Kildemateriale, musikalsk struktur og undervisningsdata er adskilte.
 - Reference-lyd og elevoptagelser er separate aktivtyper og må ikke blandes.
@@ -16,7 +16,7 @@
 | Entitet | Formål | Vigtige relationer |
 |---|---|---|
 | User | Intern Pil-bruger | Har eksterne identiteter og roller |
-| ExternalIdentity | Uni-Login eller anden godkendt loginudbyder | Tilhører én User; unik på issuer + subject |
+| ExternalIdentity | Anden godkendt loginudbyder (ikke anvendt i første version) | Tilhører én User; unik på issuer + subject |
 | Organization | Skole, musikskole eller aftalepart | Har medlemmer og relationer |
 | Membership | Brugerens organisationsmedlemskab | User + Organization + rolle/status |
 | TeachingRelationship | Aktiv lærer-elev-relation | Lærer + elev + organisation + gyldighed |

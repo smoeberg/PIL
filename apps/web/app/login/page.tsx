@@ -69,7 +69,7 @@ export default function LoginPage() {
         <p className="eyebrow">LOG IND</p>
         <h1>Velkommen tilbage.<br /><em>Find din arbejdsplads.</em></h1>
         <p className="hero-copy">
-          Skriv din e-mail, så sender vi et login-link. Uni-Login kobles på senere.
+          Skriv din e-mail, så sender vi et login-link.
         </p>
         <form
           className="composer-form"

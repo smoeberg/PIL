@@ -17,5 +17,5 @@ En sammenhængende TypeScript-stack til webproduktet, mens Python-baseret signal
 ## Forbehold
 - Versionsnumre og dependency-kompatibilitet skal valideres ved installation.
 - OpenSheetMusicDisplay skal afprøves med reelle MusicXML-filer og passageankre.
-- Uni-Login og Musicalion skal afprøves i godkendte testmiljøer.
+- Musicalion skal afprøves i godkendte testmiljøer.
 - Hosting, databehandlerforhold og region er endnu ikke valgt.
