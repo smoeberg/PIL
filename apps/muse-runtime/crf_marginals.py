@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import torch
-from transkun.CRF.NeuralSemiCRFInterval import computeLogZ
+from transkun.CRF.NeuralSemiCRFInterval import computeLogZ, forward_backward
 
 Interval = tuple[int, int]
 
@@ -43,10 +43,10 @@ def decoded_interval_marginals(
             if not (0 <= begin <= end < frame_count):
                 raise ValueError(f"Decoded interval {(begin, end)} is outside [0, {frame_count}).")
 
-    with torch.enable_grad():
-        score_for_grad = score.detach().requires_grad_(True)
-        log_partition = computeLogZ(score_for_grad, noise_score.detach())
-        marginal_matrix, = torch.autograd.grad(log_partition.sum(), score_for_grad)
+    # Use Transkun's own forward/backward implementation. It returns the exact
+    # derivative of log Z without retaining an autograd graph across every
+    # frame pair, which would be prohibitively expensive for full audio segments.
+    _, marginal_matrix, _ = forward_backward(score.detach(), noise_score.detach())
 
     result: list[list[dict[str, float | int]]] = []
     for track_index, track in enumerate(decoded_intervals):
