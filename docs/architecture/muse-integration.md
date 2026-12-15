@@ -1,6 +1,6 @@
 # Muse-integration: analysekontrakt (specifikation)
 
-**Status:** Implementeret worker-/bridge-skelet; faktisk Muse-runtime og event-transskription er endnu ikke koblet på. Denne spec fastlægger kontrakten mellem Pils API, analyse-workeren og Muse-pipelinen, så AI-evidenskravene i ADR 0004 kan opfyldes.
+**Status:** Transkun V2 og PM2S er implementeret som isolerede runtimes og koblet til Muse-workeren. Transkun leverer MIDI-events med rå CRF-intervalmarginaler og segmentproveniens; disse værdier er ikke kalibreret confidence. Den nuværende worker afstår derfor fortsat fra musikalske observationer. Reelle optagelser, ground-truth-evaluering og kalibrering er endnu ikke godkendt.
 
 ## Problemstilling
 
@@ -23,7 +23,7 @@ Dette afsnit beskriver upstream-adfærd i de offentlige repositories; det er **i
 
 - Den officielle CLI er `transkun <audioPath> <outPath>`; outputtet er en Standard MIDI-fil. Modellen kan også kaldes direkte via Python og returnerer note-events med start/slut, pitch, velocity samt flags for event-onset/-offset.
 - Den officielle MIDI-serialisering skriver note-start, note-slut, pitch og velocity samt understøttede pedal-CC-events. Den serialiserer ikke et kalibreret confidence-felt pr. note.
-- PIL må derfor ikke udfylde `PerformanceNoteEvent.confidence` med en konstant eller udlede en sandsynlighed af velocity. Event-confidence kræver en separat, valideret metode; indtil da skal alignment afstå fra påstande, der kræver confidence.
+- PIL må derfor ikke udfylde `PerformanceNoteEvent.confidence` med en konstant eller udlede en sandsynlighed af velocity. Runtime-prototypen eksponerer nu rå CRF-intervalmarginaler og bevarer mappingen fra endelige MIDI-events tilbage til de segmenterede CRF-intervaller, også når upstream fletter ufuldstændige events på tværs af segmenter. Rå marginaler er stadig ikke kalibreret confidence. Indtil real-recording-evaluering og kalibrering er gennemført, skal alignment afstå fra musikalske påstande.
 
 ### PM2S
 

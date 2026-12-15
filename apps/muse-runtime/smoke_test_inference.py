@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import math
+import os
 import struct
 import subprocess
 import tempfile
@@ -8,6 +10,8 @@ import wave
 from pathlib import Path
 
 import pretty_midi
+
+from main import map_crf_evidence
 
 
 def write_synthetic_piano_wav(path: Path) -> None:
@@ -45,6 +49,7 @@ def main() -> None:
         root = Path(directory)
         audio_path = root / "synthetic-piano.wav"
         midi_path = root / "transcription.mid"
+        evidence_path = root / "evidence.json"
         write_synthetic_piano_wav(audio_path)
 
         subprocess.run(
@@ -55,6 +60,7 @@ def main() -> None:
             ],
             check=True,
             timeout=900,
+            env={**os.environ, "PIL_TRANSKUN_EVIDENCE_PATH": str(evidence_path)},
         )
 
         if not midi_path.is_file() or midi_path.stat().st_size <= 0:
@@ -62,6 +68,28 @@ def main() -> None:
 
         midi = pretty_midi.PrettyMIDI(str(midi_path))
         notes = [note for instrument in midi.instruments for note in instrument.notes]
+        if not evidence_path.is_file():
+            raise RuntimeError("Transkun did not write the requested CRF evidence sidecar")
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        if not isinstance(evidence, list) or len(evidence) != len(notes):
+            raise RuntimeError("Transkun CRF sidecar does not match final MIDI note count")
+        mapped = map_crf_evidence(midi, evidence)
+        if len(mapped) != len(notes):
+            raise RuntimeError("Not every final MIDI note retained its CRF interval provenance")
+        for item in evidence:
+            intervals = item.get("sourceIntervals")
+            if not isinstance(intervals, list) or not intervals:
+                raise RuntimeError("A final MIDI note has no source CRF intervals")
+            for interval in intervals:
+                marginal = interval.get("rawMarginal")
+                if not isinstance(marginal, (int, float)) or not math.isfinite(marginal) or not 0 <= marginal <= 1:
+                    raise RuntimeError("Transkun produced an invalid raw CRF marginal")
+                if not isinstance(interval.get("segmentIndex"), int):
+                    raise RuntimeError("Transkun CRF provenance is missing its segment index")
+                if not isinstance(interval.get("forcedStartFrame"), int):
+                    raise RuntimeError("Transkun CRF provenance is missing its forced start frame")
+                if not isinstance(interval.get("hasOnset"), bool) or not isinstance(interval.get("hasOffset"), bool):
+                    raise RuntimeError("Transkun CRF provenance is missing its boundary flags")
         for note in notes:
             if not (0 <= note.pitch <= 127):
                 raise RuntimeError("Transkun produced an invalid MIDI pitch")

@@ -23,6 +23,15 @@ The response preserves MIDI pitch, velocity, raw onset/offset seconds, and
 control-change events. Event IDs are stable only within the returned
 transcription. Raw performance timing is not quantized by PM2S.
 
+Each note also carries `rawCrfEvidence` when the mapping from the final MIDI
+event back to the decoded Transkun CRF intervals is unambiguous. Every source
+interval records its segment index, CRF track, frame boundaries, and raw
+inclusion marginal. If Transkun merges an incomplete note across segment
+boundaries, the final event retains the list of contributing source intervals;
+the values are not averaged or collapsed. MIDI matching uses pitch and timing,
+not array order, and unmatched evidence is omitted rather than attached to the
+wrong note.
+
 ## Safety and limitations
 
 - The upstream Transkun source is pinned to commit
@@ -39,9 +48,16 @@ transcription. Raw performance timing is not quantized by PM2S.
   checkpoint loading, audio decoding, model inference, MIDI writing, and MIDI
   parsing; it is not an accuracy benchmark or a substitute for validation on
   real student recordings.
-- The endpoint returns `confidence: null`. It must never be converted into
-  an invented confidence score. Transkun output alone is not sufficient for
-  categorical student feedback.
+- The endpoint returns `confidence: null`. Raw CRF inclusion marginals are
+  exposed only as `rawCrfEvidence`; they are not calibrated confidence and
+  must never be promoted into `confidence` or used as a categorical feedback
+  threshold. Transkun output alone is not sufficient for student feedback.
+- The CRF evidence is computed with Transkun's optimized forward/backward
+  algorithm, conditioned on each track's actual forced segment start, and mapped
+  through the pinned upstream segment-merge path.
+  Synthetic inference smoke verifies execution and serialization, not accuracy
+  or calibration. Real-recording validation and calibration remain mandatory
+  before the worker may emit musical observations.
 - The default checkpoint is documented upstream as trained without pedal
   extension. Control-change events are passed through if present; absence of
   pedal evidence must not be interpreted as a pedal error.
