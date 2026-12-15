@@ -7,7 +7,9 @@ test("SMTP password encryption uses authenticated AES-GCM ciphertext", () => {
   const encrypted = encryptSmtpPassword("a secret password");
   assert.notEqual(encrypted, "a secret password");
   assert.equal(decryptSmtpPassword(encrypted), "a secret password");
-  assert.throws(() => decryptSmtpPassword(`${encrypted.slice(0, -2)}xx`));
+  const parts = encrypted.split(":");
+  parts[2] = `A${parts[2].slice(1)}`;
+  assert.throws(() => decryptSmtpPassword(parts.join(":")));
 });
 
 test("HTML template variables are escaped and text variables remain literal", () => {
