@@ -9,14 +9,15 @@ export type PerformanceNoteEvent = {
   /** MIDI note number (0–127), already expressed in the same written/concert-pitch convention as the score. */
   midiPitch: number;
   /** Transcription model confidence, not alignment confidence. */
-  confidence: number;
+  /** Optional because Transkun V2 does not provide calibrated per-note confidence. */
+  confidence?: number | null;
 };
 
 export type ScorePerformanceAlignment = {
   schema: "pil.score-performance-alignment";
   version: 1;
   status: "ALIGNED" | "ABSTAINED";
-  reason?: "LOW_TRANSCRIPTION_CONFIDENCE" | "UNSUPPORTED_SCORE_CONTENT" | "AMBIGUOUS_POLYPHONY";
+  reason?: "LOW_TRANSCRIPTION_CONFIDENCE" | "TRANSCRIPTION_CONFIDENCE_UNAVAILABLE" | "UNSUPPORTED_SCORE_CONTENT" | "AMBIGUOUS_POLYPHONY";
   matches: {
     scoreEventId: string;
     performanceEventId: string;
@@ -102,7 +103,8 @@ export function alignScorePerformance(input: AlignmentInput): ScorePerformanceAl
   const performance = [...input.performanceEvents].sort((a, b) => beat(a.onset) - beat(b.onset) || a.id.localeCompare(b.id));
   if (performance.some((event) =>
     !event.id || !Number.isInteger(event.midiPitch) || event.midiPitch < 0 || event.midiPitch > 127 ||
-    !Number.isFinite(event.confidence) || event.confidence < 0 || event.confidence > 1 ||
+    (event.confidence !== undefined && event.confidence !== null &&
+      (!Number.isFinite(event.confidence) || event.confidence < 0 || event.confidence > 1)) ||
     beat(event.duration) <= 0 || beat(event.onset) < 0
   )) throw new Error("Performance events contain invalid pitch, confidence, or beat values.");
 
@@ -117,15 +119,20 @@ export function alignScorePerformance(input: AlignmentInput): ScorePerformanceAl
     return { schema: "pil.score-performance-alignment", version: 1, status: "ABSTAINED",
       reason: "UNSUPPORTED_SCORE_CONTENT", matches: [], missedScoreEventIds: [], extraPerformanceEventIds: [] };
   }
-  if (performance.some((event) => event.confidence < minimumConfidence)) {
+  if (performance.some((event) => event.confidence === undefined || event.confidence === null)) {
+    return { schema: "pil.score-performance-alignment", version: 1, status: "ABSTAINED",
+      reason: "TRANSCRIPTION_CONFIDENCE_UNAVAILABLE", matches: [], missedScoreEventIds: [], extraPerformanceEventIds: [] };
+  }
+  const confidentPerformance = performance as (PerformanceNoteEvent & { confidence: number })[];
+  if (confidentPerformance.some((event) => event.confidence < minimumConfidence)) {
     return { schema: "pil.score-performance-alignment", version: 1, status: "ABSTAINED",
       reason: "LOW_TRANSCRIPTION_CONFIDENCE", matches: [], missedScoreEventIds: [], extraPerformanceEventIds: [] };
   }
 
   const scoreSpan = Math.max(1e-9, score[score.length - 1]!.onset + score[score.length - 1]!.duration);
   const performanceSpan = Math.max(1e-9,
-    beat(performance[performance.length - 1]!.onset) + beat(performance[performance.length - 1]!.duration));
-  const n = score.length, m = performance.length;
+    beat(confidentPerformance[confidentPerformance.length - 1]!.onset) + beat(confidentPerformance[confidentPerformance.length - 1]!.duration));
+  const n = score.length, m = confidentPerformance.length;
   const gapCost = 1.5;
   const costs = Array.from({ length: n + 1 }, () => Array<number>(m + 1).fill(Number.POSITIVE_INFINITY));
   const back = Array.from({ length: n + 1 }, () => Array<"MATCH" | "MISS" | "EXTRA" | null>(m + 1).fill(null));
@@ -158,7 +165,7 @@ export function alignScorePerformance(input: AlignmentInput): ScorePerformanceAl
     const step = back[i]![j];
     if (step === "MATCH") {
       const expected = score[i - 1]!;
-      const actual = performance[j - 1]!;
+      const actual = confidentPerformance[j - 1]!;
       const pitchDelta = actual.midiPitch - expected.midiPitch;
       const onsetDelta = beat(actual.onset) - expected.onset;
       const durationDelta = beat(actual.duration) - expected.duration;
@@ -177,7 +184,7 @@ export function alignScorePerformance(input: AlignmentInput): ScorePerformanceAl
       });
       i -= 1; j -= 1;
     } else if (step === "MISS") { missedScoreEventIds.push(score[i - 1]!.event.id); i -= 1; }
-    else if (step === "EXTRA") { extraPerformanceEventIds.push(performance[j - 1]!.id); j -= 1; }
+    else if (step === "EXTRA") { extraPerformanceEventIds.push(confidentPerformance[j - 1]!.id); j -= 1; }
     else throw new Error("Alignment backtrace is incomplete.");
   }
   matches.reverse();
