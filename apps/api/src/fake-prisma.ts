@@ -1453,6 +1453,7 @@ export function createFakePrisma() {
     state: {
       users,
       relationships,
+      invitationEmailOutbox,
       pieces,
       pieceVersions,
       assignments,
