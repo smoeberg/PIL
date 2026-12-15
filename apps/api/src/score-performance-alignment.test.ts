@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { alignScorePerformance } from "./score-performance-alignment.js";
 import type { NormalizedMeasure, NormalizedNoteEvent } from "./musicxml.js";
 
+const rational = (value: number) => Number.isInteger(value)
+  ? { numerator: value, denominator: 1 }
+  : { numerator: Math.round(value * 2), denominator: 2 };
+
 const measures: NormalizedMeasure[] = [{
   id: "m1", partId: "P1", index: 0, sourceNumber: "1",
   duration: { numerator: 4, denominator: 1 },
@@ -14,14 +18,14 @@ const event = (id: string, onset: number, midi: number): NormalizedNoteEvent => 
   const note = midi % 12;
   return {
     id, partId: "P1", measureId: "m1", staffId: "staff-1-1", voiceId: "voice-1-1-1",
-    onset: { numerator: onset, denominator: 1 }, duration: { numerator: 1, denominator: 1 },
+    onset: rational(onset), duration: { numerator: 1, denominator: 1 },
     pitch: { step: steps[note] as "C"|"D"|"E"|"F"|"G"|"A"|"B", alter: alterations[note]!, octave: Math.floor(midi / 12) - 1 },
     effectivePitch: { step: steps[note] as "C"|"D"|"E"|"F"|"G"|"A"|"B", alter: alterations[note]!, octave: Math.floor(midi / 12) - 1 },
     isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
   };
 };
 const perf = (id: string, onset: number, midiPitch: number, confidence = 0.98) => ({
-  id, onset: { numerator: onset, denominator: 1 }, duration: { numerator: 1, denominator: 1 }, midiPitch, confidence,
+  id, onset: rational(onset), duration: { numerator: 1, denominator: 1 }, midiPitch, confidence,
 });
 const input = (scoreEvents: NormalizedNoteEvent[], performanceEvents: ReturnType<typeof perf>[]) => ({
   measures, scoreEvents, performanceEvents, partId: "P1", staffId: "staff-1-1", voiceId: "voice-1-1-1",
