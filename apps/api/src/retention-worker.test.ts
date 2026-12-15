@@ -14,7 +14,11 @@ test("retention loop runs both existing cleanup operations immediately", async (
       deleteMany: async () => { calls.push("scoreLayer.deleteMany"); return { count: 3 }; },
     },
   };
-  const storage = { remove: async () => undefined };
+  const storage = {
+    put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
+    get: async () => Buffer.alloc(0),
+    remove: async () => undefined,
+  };
 
   await runRetentionLoop({
     prisma,
@@ -45,7 +49,11 @@ test("audio cleanup failure does not prevent student score-layer retention", asy
 
   await runRetentionLoop({
     prisma,
-    storage: { remove: async () => undefined },
+    storage: {
+      put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
+      get: async () => Buffer.alloc(0),
+      remove: async () => undefined,
+    },
     intervalMs: 60_000,
     signal: controller.signal,
     onError: (scope) => errors.push(scope),
@@ -66,7 +74,11 @@ test("retention loop rejects invalid polling intervals", async () => {
         audioAsset: { findMany: async () => [], deleteMany: async () => ({ count: 0 }) },
         scoreLayer: { deleteMany: async () => ({ count: 0 }) },
       },
-      storage: { remove: async () => undefined },
+      storage: {
+        put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
+        get: async () => Buffer.alloc(0),
+        remove: async () => undefined,
+      },
       intervalMs: 0,
       signal: controller.signal,
     }),
