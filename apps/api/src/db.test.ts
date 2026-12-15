@@ -1518,3 +1518,143 @@ test("et underviserskifte nulstiller ikke elevens progression", async (t) => {
   await app.close();
   await prisma.$disconnect();
 });
+
+test("elevens lektie- og øvehistorik overlever en afsluttet relation", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma });
+
+  // Ryd rester fra tidligere kørsler i en delt database.
+  await prisma.practiceSession.deleteMany({ where: { student: { email: { startsWith: "historik-elev-" } } } });
+  await prisma.assignment.deleteMany({ where: { relationship: { student: { email: { startsWith: "historik-elev-" } } } } });
+  await prisma.teachingRelationship.deleteMany({ where: { student: { email: { startsWith: "historik-elev-" } } } });
+  await prisma.studentLevelProfile.deleteMany({ where: { student: { email: { startsWith: "historik-elev-" } } } });
+  await prisma.user.deleteMany({ where: { email: { startsWith: "historik-elev-" } } });
+
+  await prisma.piece.upsert({
+    where: { id: ids.piece },
+    update: {},
+    create: { id: ids.piece, title: "Teststykke", composer: "Testkomponist" },
+  });
+  await prisma.pieceVersion.upsert({
+    where: { pieceId_version: { pieceId: ids.piece, version: 1 } },
+    update: {},
+    create: { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MUSICXML" },
+  });
+
+  const teacherToken = await login(app, emails.teacher);
+
+  const stamp = Date.now();
+  const studentEmail = `historik-elev-${stamp}@test.test`;
+  const invite = await app.inject({
+    method: "POST",
+    url: "/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { studentEmail, studentName: "Historikelev" },
+  });
+  assert.equal(invite.statusCode, 201);
+  const relationshipId = invite.json().id as string;
+  const studentId = invite.json().student.id as string;
+  const studentToken = await login(app, studentEmail);
+
+  const accepted = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/accept`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(accepted.statusCode, 200);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId,
+      pieceVersionId: ids.pieceVersion,
+      title: "Historik-lektie",
+      steps: [{ title: "Trin 1" }],
+    },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const session = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(session.statusCode, 201);
+  const sessionId = session.json().id as string;
+
+  const ended = await app.inject({
+    method: "POST",
+    url: `/relationships/${relationshipId}/end`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+
+  const assignmentList = await app.inject({
+    method: "GET",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(assignmentList.statusCode, 200);
+  assert.ok(assignmentList.json().some((item: { id: string }) => item.id === assignmentId));
+
+  const assignmentDetail = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(assignmentDetail.statusCode, 200);
+
+  const teacherDetailView = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherDetailView.statusCode, 404);
+
+  const teacherListView = await app.inject({
+    method: "GET",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.ok(!teacherListView.json().some((item: { id: string }) => item.id === assignmentId));
+
+  const sessionList = await app.inject({
+    method: "GET",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(sessionList.statusCode, 200);
+  assert.ok(sessionList.json().some((item: { id: string }) => item.id === sessionId));
+
+  const teacherSessionList = await app.inject({
+    method: "GET",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.ok(!teacherSessionList.json().some((item: { id: string }) => item.id === sessionId));
+
+  const sessionUpdate = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { reflection: "Refleksion efter relationens afslutning" },
+  });
+  assert.equal(sessionUpdate.statusCode, 409);
+
+  await prisma.practiceSession.deleteMany({ where: { studentId } });
+  await prisma.assignment.deleteMany({ where: { relationshipId } });
+  await prisma.studentLevelProfile.deleteMany({ where: { studentId } });
+  await prisma.teachingRelationship.deleteMany({ where: { id: relationshipId } });
+  await prisma.user.delete({ where: { id: studentId } });
+
+  await app.close();
+  await prisma.$disconnect();
+});

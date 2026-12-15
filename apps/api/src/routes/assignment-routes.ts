@@ -242,7 +242,8 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
         where: {
           OR: [
             { relationship: { teacherId: request.user.sub, status: "ACTIVE" } },
-            { relationship: { studentId: request.user.sub, status: "ACTIVE" } },
+            // Elevens lektiehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
+            { relationship: { studentId: request.user.sub } },
           ],
         },
         include: {
@@ -279,7 +280,8 @@ export function registerAssignmentRoutes(app: FastifyInstance, deps: { prisma: P
       ) {
         return reply.code(403).send({ error: "You are not part of this assignment." });
       }
-      if (assignment.relationship.status !== "ACTIVE") {
+      // En afsluttet relation lukker lærerens adgang; eleven beholder sin historik (ADR 0007).
+      if (assignment.relationship.status !== "ACTIVE" && assignment.relationship.studentId !== request.user.sub) {
         return reply.code(404).send({ error: "Assignment not found." });
       }
       return assignment;
