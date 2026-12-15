@@ -157,6 +157,8 @@ export function createFakePrisma() {
   }));
 
   const users: Record<string, UserRow> = {};
+  const organizations: { id: string; name: string; kind: string; createdAt: Date }[] = [];
+  const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
   const invitationEmailOutbox: InvitationOutboxRow[] = [];
   const profiles: Record<string, ProfileRow> = {};
@@ -273,6 +275,27 @@ export function createFakePrisma() {
       },
     },
 
+    membership: {
+      findMany: async ({ where, orderBy }: { where: { userId?: string; organizationId?: string; role?: string; active?: boolean }; select?: Record<string, unknown>; orderBy?: unknown }) => {
+        const rows = memberships.filter((item) =>
+          (!where.userId || item.userId === where.userId) &&
+          (!where.organizationId || item.organizationId === where.organizationId) &&
+          (!where.role || item.role === where.role) &&
+          (where.active === undefined || item.active === where.active),
+        );
+        if (orderBy) rows.sort((a, b) => a.role.localeCompare(b.role) || a.createdAt.getTime() - b.createdAt.getTime());
+        return rows.map((item) => ({
+          ...item,
+          organization: organizations.find((org) => org.id === item.organizationId) ?? null,
+          user: users[item.userId] ? { ...users[item.userId], status: users[item.userId].status ?? "ACTIVE" } : null,
+        }));
+      },
+      count: async ({ where }: { where: { organizationId: string; active?: boolean; role?: string } }) =>
+        memberships.filter((item) => item.organizationId === where.organizationId &&
+          (where.active === undefined || item.active === where.active) &&
+          (!where.role || item.role === where.role)).length,
+    },
+
     user: {
       findFirst: async ({ where }: { where: { email: string; status?: string } }) => {
         const row = Object.values(users).find((user) => user.email === where.email && (user.status ?? "ACTIVE") === "ACTIVE");
@@ -341,7 +364,17 @@ export function createFakePrisma() {
       },
     },
 
+    organization: {
+      create: async ({ data }: { data: { id?: string; name: string; kind: string } }) => {
+        const row = { id: data.id ?? crypto.randomUUID(), name: data.name, kind: data.kind, createdAt: new Date() };
+        organizations.push(row);
+        return { ...row };
+      },
+    },
+
     teachingRelationship: {
+      count: async ({ where }: { where: { organizationId: string; status: string } }) =>
+        Object.values(relationships).filter((item) => item.organizationId === where.organizationId && item.status === where.status).length,
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = relationships[where.id];
         return row ? { ...row, teacher: users[row.teacherId] ?? null, student: users[row.studentId] ?? null } : null;
@@ -1535,6 +1568,8 @@ export function createFakePrisma() {
     prisma: prisma as unknown as PrismaClient,
     state: {
       users,
+      organizations,
+      memberships,
       relationships,
       invitationEmailOutbox,
       pieces,
