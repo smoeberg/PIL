@@ -3164,6 +3164,7 @@ test("invitation mail failure is persisted and only the inviting teacher can ret
   assert.equal(invited.json().invitationEmailAttempts, 0);
   assert.equal(state.invitationEmailOutbox[0].status, "PENDING");
   const relationshipId = invited.json().id as string;
+  state.invitationEmailOutbox[0].status = "FAILED";
 
   const forbidden = await app.inject({
     method: "POST",
