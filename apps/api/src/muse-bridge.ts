@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Prisma, type PrismaClient } from "@pil/database";
 import type { SourceStorage } from "./source-storage.js";
@@ -43,7 +44,9 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       return reply.code(503).send({ error: "Muse-bridge is not configured." });
     }
     const provided = request.headers["x-api-key"];
-    if (provided !== apiKey) {
+    const expectedBytes = Buffer.from(apiKey, "utf8");
+    const providedBytes = typeof provided === "string" ? Buffer.from(provided, "utf8") : Buffer.alloc(0);
+    if (providedBytes.length !== expectedBytes.length || !timingSafeEqual(providedBytes, expectedBytes)) {
       return reply.code(401).send({ error: "Invalid bridge API key." });
     }
   };
