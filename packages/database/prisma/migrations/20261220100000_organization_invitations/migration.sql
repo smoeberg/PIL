@@ -1,3 +1,5 @@
+ALTER TYPE "InvitationOutboxStatus" ADD VALUE IF NOT EXISTS 'CANCELLED';
+
 CREATE TYPE "OrganizationInvitationStatus" AS ENUM ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED');
 
 CREATE TABLE "OrganizationInvitation" (
