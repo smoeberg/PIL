@@ -160,9 +160,13 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
       // The first comparator is intentionally limited to one unambiguous score voice.
       if (voices.size !== 1) return [];
       const voice = [...voices.values()][0]!;
+      const firstPerformanceBeat = secondsToBeat(
+        Math.min(...transcription.events.map((event) => event.startSeconds)),
+        context.beatTimesSeconds,
+      );
       const performanceEvents = transcription.events.map((event) => ({
         id: event.eventId,
-        onset: rational(secondsToBeat(event.startSeconds, context.beatTimesSeconds)),
+        onset: rational(secondsToBeat(event.startSeconds, context.beatTimesSeconds) - firstPerformanceBeat),
         duration: rational(
           secondsToBeat(event.endSeconds, context.beatTimesSeconds) -
           secondsToBeat(event.startSeconds, context.beatTimesSeconds),
