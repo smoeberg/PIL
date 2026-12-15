@@ -12,8 +12,6 @@ const event = (id: string, onset: number, midi: number): NormalizedNoteEvent => 
   const steps = ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"];
   const alterations = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
   const note = midi % 12;
-  const natural = [0, 2, 4, 5, 7, 9, 11].findIndex((value) => value === note || value === note - 1);
-  const stepIndex = Math.max(0, natural);
   return {
     id, partId: "P1", measureId: "m1", staffId: "staff-1-1", voiceId: "voice-1-1-1",
     onset: { numerator: onset, denominator: 1 }, duration: { numerator: 1, denominator: 1 },
