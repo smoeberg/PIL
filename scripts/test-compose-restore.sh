@@ -17,7 +17,7 @@ for file in "$DB_DUMP" "$FILES_TAR" "$BACKUP_DIR/SHA256SUMS"; do
 done
 
 (cd "$BACKUP_DIR" && sha256sum --check SHA256SUMS)
-pg_restore --list "$DB_DUMP" >/dev/null
+docker run --rm -v "$BACKUP_DIR:/backup:ro" postgres:17-alpine pg_restore --list /backup/pil-db.dump >/dev/null
 tar -tzf "$FILES_TAR" >/dev/null
 
 suffix="$(date +%s)-$$"
@@ -56,7 +56,7 @@ if [[ ! "$table_count" =~ ^[0-9]+$ ]] || ((table_count == 0)); then
   exit 1
 fi
 
-expected_files="$(tar -tzf "$FILES_TAR" | grep -Ev '/$' | wc -l | tr -d ' ')"
+expected_files="$(tar -tzf "$FILES_TAR" | awk '!/\/$/ { count++ } END { print count+0 }')"
 docker run --rm -v "$volume:/restore" -v "$BACKUP_DIR:/backup:ro" postgres:17-alpine \
   sh -c 'tar -xzf /backup/pil-files.tar.gz -C /restore'
 restored_files="$(docker run --rm -v "$volume:/restore:ro" postgres:17-alpine sh -c 'find /restore -type f | wc -l' | tr -d ' ')"
