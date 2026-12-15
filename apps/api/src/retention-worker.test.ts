@@ -25,13 +25,14 @@ test("retention loop runs both existing cleanup operations immediately", async (
     storage,
     intervalMs: 60_000,
     signal: controller.signal,
+    onCycleStart: () => calls.push("cycle.start"),
     onCycle: (result) => {
       assert.deepEqual(result, { purgedAudioAssets: 2, purgedStudentScoreLayers: 3 });
       controller.abort();
     },
   });
 
-  assert.deepEqual(calls, ["audio.findMany", "audio.deleteMany", "scoreLayer.deleteMany"]);
+  assert.deepEqual(calls, ["cycle.start", "audio.findMany", "audio.deleteMany", "scoreLayer.deleteMany"]);
 });
 
 test("audio cleanup failure does not prevent student score-layer retention", async () => {
