@@ -76,6 +76,8 @@ type AudioAssetRow = {
 type AnalysisJobRow = {
   id: string;
   audioAssetId: string;
+  basePieceVersionId: string | null;
+  studentScoreLayerRevisionId: string | null;
   engineName: string | null;
   engineVersion: string | null;
   status: string;
@@ -1029,10 +1031,12 @@ export function createFakePrisma() {
     },
 
     audioAnalysisJob: {
-      create: async ({ data }: { data: { audioAssetId: string; engineName?: string; engineVersion?: string } }) => {
+      create: async ({ data }: { data: { audioAssetId: string; basePieceVersionId?: string | null; studentScoreLayerRevisionId?: string | null; engineName?: string; engineVersion?: string } }) => {
         const row: AnalysisJobRow = {
           id: crypto.randomUUID(),
           audioAssetId: data.audioAssetId,
+          basePieceVersionId: data.basePieceVersionId ?? null,
+          studentScoreLayerRevisionId: data.studentScoreLayerRevisionId ?? null,
           engineName: data.engineName ?? null,
           engineVersion: data.engineVersion ?? null,
           status: "PENDING",
@@ -1381,6 +1385,16 @@ export function createFakePrisma() {
     },
 
     scoreLayer: {
+      findFirst: async ({ where }: { where: { id?: string; assignmentId: string; kind: "TEACHER" | "STUDENT" }; include?: { revisions?: { orderBy?: { revision: "asc" | "desc" }; take?: number } } }) => {
+        const layer = scoreLayers.find((item) => item.assignmentId === where.assignmentId &&
+          item.kind === where.kind && (!where.id || item.id === where.id));
+        if (!layer) return null;
+        let revisions = scoreLayerRevisions.filter((revision) => revision.layerId === layer.id)
+          .sort((a, b) => a.revision - b.revision);
+        if (include?.revisions?.orderBy?.revision === "desc") revisions = [...revisions].reverse();
+        if (include?.revisions?.take !== undefined) revisions = revisions.slice(0, include.revisions.take);
+        return { ...layer, revisions };
+      },
       findMany: async ({ where }: { where: { assignmentId: string } }) => scoreLayers
         .filter((layer) => layer.assignmentId === where.assignmentId)
         .map((layer) => ({
