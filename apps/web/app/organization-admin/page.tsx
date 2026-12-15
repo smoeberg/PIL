@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../lib/auth";
+import OrganizationInvitations from "./organization-invitations";
 
 type OrganizationMember = {
   id: string;
@@ -38,6 +39,10 @@ const auditActionLabels: Record<string, string> = {
   "relationship.accepted": "Invitation accepteret",
   "relationship.revoked": "Invitation tilbagekaldt",
   "relationship.ended": "Undervisningsrelation afsluttet",
+  "organization.invitation.created": "Organisationsinvitation oprettet",
+  "organization.invitation.accepted": "Organisationsinvitation accepteret",
+  "organization.invitation.email_sent": "Invitationsmail sendt",
+  "organization.invitation.revoked": "Organisationsinvitation tilbagekaldt",
 };
 
 const roleLabels: Record<OrganizationMember["role"], string> = {
@@ -138,6 +143,7 @@ export default function OrganizationAdminPage() {
               ))}
             </div>
           ) : <div className="empty-state">Ingen aktive medlemmer.</div>}
+          <OrganizationInvitations organizationId={organization.id} />
           <div className="panel-head" style={{ marginTop: 26 }}>
             <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
           </div>

@@ -26,6 +26,7 @@ import type { Mailer } from "./mailer.js";
 import { createDatabaseMailer } from "./email-service.js";
 import { registerAdminMailRoutes } from "./routes/admin-mail-routes.js";
 import { registerOrganizationAdminRoutes } from "./routes/organization-admin-routes.js";
+import { registerOrganizationInvitationRoutes } from "./routes/organization-invitation-routes.js";
 
 function createDefaultStorage(directoryEnv: string, fallbackDirectory: string): SourceStorage {
   const bucket = process.env.S3_BUCKET;
@@ -158,6 +159,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerAuthRoutes(app, { prisma, mailer });
   registerAdminMailRoutes(app, { prisma, mailer });
   registerOrganizationAdminRoutes(app, { prisma });
+  registerOrganizationInvitationRoutes(app, { prisma });
   registerLevelRoutes(app, { prisma });
   registerRelationshipRoutes(app, { prisma });
   registerPieceRoutes(app, { prisma, sourceStorage });

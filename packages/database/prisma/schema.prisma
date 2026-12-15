@@ -46,6 +46,14 @@ enum InvitationOutboxStatus {
   PROCESSING
   SENT
   FAILED
+  CANCELLED
+}
+
+enum OrganizationInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
 }
 
 enum ProgressStatus {
@@ -144,6 +152,7 @@ model User {
   updatedAt             DateTime                  @updatedAt
   identities            ExternalIdentity[]
   memberships           Membership[]
+  organizationInvitationsSent OrganizationInvitation[] @relation("OrganizationInvitationInviter")
   teacherLinks          TeachingRelationship[]    @relation("Teacher")
   studentLinks          TeachingRelationship[]    @relation("Student")
   assignmentsCreated    Assignment[]              @relation("AssignmentCreator")
@@ -207,6 +216,7 @@ model Organization {
   createdAt     DateTime               @default(now())
   memberships   Membership[]
   relationships TeachingRelationship[]
+  invitations   OrganizationInvitation[]
 }
 
 model Membership {
@@ -262,6 +272,47 @@ model InvitationEmailOutbox {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
   relationship   TeachingRelationship   @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([status, leaseUntil])
+}
+
+
+model OrganizationInvitation {
+  id             String                       @id @default(uuid()) @db.Uuid
+  organizationId String                       @db.Uuid
+  inviterId      String                       @db.Uuid
+  email          String
+  role           UserRole
+  tokenHash      String                       @unique
+  status         OrganizationInvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime                     @default(now())
+  updatedAt      DateTime                     @updatedAt
+  organization   Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inviter        User                         @relation("OrganizationInvitationInviter", fields: [inviterId], references: [id], onDelete: Restrict)
+  outbox         OrganizationInvitationEmailOutbox?
+
+  @@index([organizationId, status, createdAt])
+  @@index([email, status])
+  @@index([expiresAt, status])
+}
+
+model OrganizationInvitationEmailOutbox {
+  id             String                 @id @default(uuid()) @db.Uuid
+  invitationId  String                 @unique @db.Uuid
+  tokenCiphertext String
+  status         InvitationOutboxStatus @default(PENDING)
+  attempts       Int                    @default(0)
+  nextAttemptAt  DateTime?              @default(now())
+  leaseUntil     DateTime?
+  lockedBy       String?
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  invitation     OrganizationInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
 
   @@index([status, nextAttemptAt, createdAt])
   @@index([status, leaseUntil])
