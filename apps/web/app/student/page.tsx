@@ -45,6 +45,7 @@ import {
   type StudentProgression,
 } from "../../lib/auth";
 import { acceptRelationship, endRelationship } from "../../lib/auth";
+import { buildStudentProgressionSummary } from "./progression-summary";
 
 const audioKindLabels: Record<string, string> = {
   REFERENCE: "Reference fra læreren",
@@ -281,6 +282,7 @@ export default function StudentPage(){
   });
  },[myAssignments,sessions]);
  const planDone=planSteps.filter(item=>item.checked).length;
+ const progressionSummary=useMemo(()=>progression?buildStudentProgressionSummary(progression,myAssignments):null,[progression,myAssignments]);
  return <div className="app-shell">
   <aside className="sidebar"><Link href="/" className="side-brand">pil<span>.</span></Link><div className="side-label">MIT KLAVER</div><nav className="side-nav">
    <Link className="active" href="/student"><span className="nav-icon">⌂</span><span className="nav-text">Mit øverum</span></Link>
@@ -313,9 +315,17 @@ export default function StudentPage(){
     })}</div>
    </section>}
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
-   {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig.</p></div></div>
-    <div className="goal-list">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
-   </section>}
+    {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
+     {progressionSummary&&<div className="student-focus-grid">
+      <div className="student-focus-card"><span className="student-focus-kicker">DET ARBEJDER DU MED NU</span>
+       {progressionSummary.activeGoals.length>0?progressionSummary.activeGoals.map(item=><div className="student-focus-goal" key={item.id}><strong>{item.goal.title}</strong><span>{item.area.title}</span>{item.goal.description&&<p>{item.goal.description}</p>}{item.assignment?<Link href="#mine-lektier" className="text-link">Øveopgave: {item.assignment.title} ↗</Link>:<small>Din lærer har endnu ikke knyttet en øveopgave til målet.</small>}</div>):<p className="task-desc">Din lærer har ikke valgt et aktivt fokusområde endnu.</p>}
+      </div>
+      <div className="student-focus-card"><span className="student-focus-kicker">ET MULIGT NÆSTE SKRIDT</span>
+       {progressionSummary.nextGoals.length>0?progressionSummary.nextGoals.map(item=><div className="student-focus-goal" key={item.id}><strong>{item.goal.title}</strong><span>{item.area.title}</span>{item.goal.description&&<p>{item.goal.description}</p>}</div>):<p className="task-desc">Der er ikke registreret et næste mål endnu. Tal med din lærer om, hvad I skal arbejde videre med.</p>}
+      </div>
+     </div>}
+     <div className="goal-list" style={{marginTop:18}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
+    </section>}
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
      const session=activeSessionFor(a.id);
@@ -398,7 +408,7 @@ export default function StudentPage(){
     </div>)}</div>}
    </section>
    {me&&<section className="panel" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Feedback fra din lærer</h2><p className="panel-hint">Beskeder, din lærer har delt med dig.</p></div></div>
-    {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=>{const assetId=f.audioAsset?.id;const asset=assetId?audioAssets.find(a=>a.id===assetId):undefined;const canShowInScore=!!(f.anchor&&f.assignment&&myAssignments?.some(a=>a.id===f.assignment!.id&&a.pieceVersion));return <div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong>{f.positionSec!=null&&<span className="mini-tag" style={{marginLeft:8}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</span>}<p>{f.content}</p>{asset&&f.positionSec!=null&&<button className="text-link" onClick={()=>void playAsset(asset,f.positionSec??0)}>Afspil herfra ▶</button>}{canShowInScore&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setScoreTaskId(f.assignment!.id);setFeedbackAnchor({taskId:f.assignment!.id,anchor:f.anchor as AnchorLike});window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);}}>Vis i noderne ↗</button>}</div>;})}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}
+    {feedbackList.length>0?<div className="feedback-list">{feedbackList.map(f=>{const assetId=f.audioAsset?.id;const asset=assetId?audioAssets.find(a=>a.id===assetId):undefined;const canShowInScore=!!(f.anchor&&f.assignment&&myAssignments?.some(a=>a.id===f.assignment!.id&&a.pieceVersion));return <div className="feedback-card" key={f.id}><strong>{f.createdBy?.displayName??"Lærer"}{f.assignment?` · ${f.assignment.title}`:""}</strong><span className="mini-tag" style={{marginLeft:8}}>{f.source==="AI_SUGGESTION"?"AI-forslag delt af din lærer":"Lærerfeedback"}</span>{f.positionSec!=null&&<span className="mini-tag" style={{marginLeft:8}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</span>}<p>{f.content}</p>{asset&&f.positionSec!=null&&<button className="text-link" onClick={()=>void playAsset(asset,f.positionSec??0)}>Afspil herfra ▶</button>}{canShowInScore&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setScoreTaskId(f.assignment!.id);setFeedbackAnchor({taskId:f.assignment!.id,anchor:f.anchor as AnchorLike});window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);}}>Vis i noderne ↗</button>}</div>;})}</div>:<p className="task-desc">Ingen feedback endnu – din lærer skriver, når der er noget at høre.</p>}
    </section>}
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
   </main>
