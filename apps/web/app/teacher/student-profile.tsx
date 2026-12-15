@@ -24,7 +24,7 @@ function duration(startedAt: string, endedAt: string | null) {
 
 export default function TeacherStudentProfile(props: Props) {
   const { student, progression, onClose } = props;
-  const data = getTeacherStudentProfileData(props);
+  const data = getTeacherStudentProfileData({ ...props, studentId: student.id });
   const assignmentTitles = new Map(data.assignments.map((item) => [item.id, item.title]));
   const name = student.displayName ?? "Elev";
 
@@ -49,7 +49,7 @@ export default function TeacherStudentProfile(props: Props) {
           <strong>{progression ? `${progression.targetLevel.number} · ${progression.targetLevel.title}` : "Ikke fastsat"}</strong>
         </div>
         <div className="goal-item">
-          <span>Aktive lektier</span>
+          <span>Lektier</span>
           <strong>{data.assignments.length}</strong>
         </div>
         <div className="goal-item">
