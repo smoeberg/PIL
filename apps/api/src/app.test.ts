@@ -3285,11 +3285,11 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   const jobId = "77777777-7777-4777-8777-777777777777";
   const observationId = "88888888-8888-4888-8888-888888888888";
   const interpretationId = "99999999-9999-4999-8999-999999999999";
-  state.assignments[assignmentId] = {
+  state.assignments.push({
     id: assignmentId, relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion,
     levelGoalId: null, createdById: ids.teacher, title: "Menuet – højre hånd",
     instructions: null, dueAt: null, createdAt, passages: [], steps: [],
-  };
+  });
   state.audioAssets.push({
     id: assetId, kind: "STUDENT_RECORDING", uploaderId: ids.student, assignmentId,
     pieceVersionId: null, anchor: null, format: "audio/webm", durationSec: 42,
