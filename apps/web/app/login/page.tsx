@@ -84,7 +84,7 @@ export default function LoginPage() {
     try {
       await devLogin(loginEmail);
       const me = await apiFetch<Me>("/me");
-      router.push(destinationForRole(me.user.role));
+      router.push(destinationForMe(me));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login fejlede.");
     } finally {
