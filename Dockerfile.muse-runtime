@@ -33,11 +33,11 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu \
 WORKDIR /app
 COPY apps/muse-runtime/requirements.txt ./requirements.txt
 RUN pip install -r requirements.txt
-COPY apps/muse-runtime/main.py apps/muse-runtime/test_runtime.py apps/muse-runtime/smoke_test_inference.py ./
+COPY apps/muse-runtime/main.py apps/muse-runtime/test_runtime.py apps/muse-runtime/test_evaluation.py apps/muse-runtime/smoke_test_inference.py apps/muse-runtime/evaluate_transcriptions.py ./
 COPY apps/muse-runtime/crf_marginals.py apps/muse-runtime/test_crf_marginals.py ./
-RUN python -m unittest -v test_runtime test_crf_marginals \
+RUN python -m unittest -v test_runtime test_crf_marginals test_evaluation \
     && python smoke_test_inference.py \
-    && rm test_runtime.py smoke_test_inference.py
+    && rm test_runtime.py test_evaluation.py smoke_test_inference.py
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=120s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
