@@ -30,6 +30,7 @@ import {
   postTeacherDecision,
   probeAudioDuration,
   uploadAudioAssetFile,
+  uploadPieceScore,
   type Assignment,
   type AudioAsset,
   type Feedback,
@@ -60,6 +61,8 @@ export default function TeacherPage() {
   const [title,setTitle]=useState("");
   const [pieceTitle,setPieceTitle]=useState("");
   const [pieceComposer,setPieceComposer]=useState("");
+  const [pieceFile,setPieceFile]=useState<File|null>(null);
+  const [pieceUploading,setPieceUploading]=useState(false);
   const [stepsText,setStepsText]=useState("");
   const [apiNote,setApiNote]=useState<string|null>(null);
   const [progressions,setProgressions]=useState<Record<string,TeacherProgression|null>>({});
@@ -285,12 +288,24 @@ export default function TeacherPage() {
 
   async function createPiece(){
     if(!pieceTitle.trim())return;
+    setPieceUploading(true);
     try{
       const created=await postPiece({title:pieceTitle.trim(),composer:pieceComposer.trim()||undefined});
       setPieces(current=>[...current,created]);
       setPieceTitle("");setPieceComposer("");
-      setApiNote("Stykket er gemt i dit repertoire.");
+      const file=pieceFile;
+      setPieceFile(null);
+      const fileInput=document.getElementById("stykke-nodefil") as HTMLInputElement|null;
+      if(fileInput)fileInput.value="";
+      if(!file){setApiNote("Stykket er gemt i dit repertoire.");return;}
+      try{
+        const upload=await uploadPieceScore(created.versions[0].id,file);
+        setApiNote(`Stykket er gemt i dit repertoire, og noderne er importeret (${upload.measures} takter, ${upload.parts} stemmer).`);
+      }catch(error){
+        setApiNote(`Stykket er gemt, men noderne kunne ikke importeres: ${error instanceof Error?error.message:"ukendt fejl"}.`);
+      }
     }catch{setApiNote("Kunne ikke oprette stykket i API'et.");}
+    finally{setPieceUploading(false);}
   }
 
   async function createAssignment(){
@@ -441,7 +456,8 @@ export default function TeacherPage() {
         {me&&<form className="composer-form" style={{marginTop:8,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}} onSubmit={e=>{e.preventDefault();void createPiece()}}>
           <label>Titel<input required value={pieceTitle} onChange={e=>setPieceTitle(e.target.value)} placeholder="Fx Lille etude i C-dur"/></label>
           <label>Komponist<input value={pieceComposer} onChange={e=>setPieceComposer(e.target.value)} placeholder="Fx egen komposition"/></label>
-          <button className="primary-small" type="submit">Opret stykke i repertoiret</button>
+          <label>Nodefil (MusicXML eller MXL, valgfri)<input id="stykke-nodefil" type="file" accept=".xml,.musicxml,.mxl" onChange={e=>setPieceFile(e.target.files?.[0]??null)}/></label>
+          <button className="primary-small" type="submit" disabled={pieceUploading}>{pieceUploading?"Gemmer…":"Opret stykke i repertoiret"}</button>
         </form>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
