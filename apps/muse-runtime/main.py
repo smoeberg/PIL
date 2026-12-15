@@ -2,19 +2,28 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
 
 import pretty_midi
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 TRANSKUN_TIMEOUT_SECONDS = int(os.getenv("TRANSKUN_TIMEOUT_SECONDS", "900"))
 TRANSKUN_DEVICE = os.getenv("TRANSKUN_DEVICE", "cpu")
+RUNTIME_API_KEY = os.getenv("PIL_RUNTIME_API_KEY", "")
 
 app = FastAPI(title="PIL isolated Transkun runtime", version="1.0.0")
+
+
+def require_runtime_api_key(x_api_key: str | None = Header(default=None)) -> None:
+    if not RUNTIME_API_KEY:
+        raise HTTPException(status_code=503, detail="Runtime authentication is not configured")
+    if not x_api_key or not secrets.compare_digest(x_api_key, RUNTIME_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid runtime API key")
 
 
 def map_crf_evidence(
@@ -107,7 +116,10 @@ def healthz() -> dict[str, str]:
 
 
 @app.post("/v1/transcribe")
-async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
+async def transcribe(
+    audio: UploadFile = File(...),
+    _authorized: None = Depends(require_runtime_api_key),
+) -> dict[str, Any]:
     suffix = Path(audio.filename or "audio.wav").suffix.lower()
     if suffix not in {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".webm"}:
         raise HTTPException(status_code=415, detail="Unsupported audio format")
