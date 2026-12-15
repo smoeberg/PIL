@@ -1,0 +1,51 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+export type PortalNavigationItem = {
+  href: string;
+  label: string;
+  icon: string;
+  active?: boolean;
+};
+
+type PortalShellProps = {
+  sectionLabel: string;
+  userLabel?: string | null;
+  navigation: PortalNavigationItem[];
+  children: ReactNode;
+};
+
+export default function PortalShell({
+  sectionLabel,
+  userLabel,
+  navigation,
+  children,
+}: PortalShellProps) {
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <Link className="side-brand" href="/" aria-label="PIL – forsiden">
+          pil<span>.</span>
+        </Link>
+        <div className="side-label">{sectionLabel}</div>
+        <nav className="side-nav" aria-label={sectionLabel}>
+          {navigation.map((item) => (
+            <Link
+              key={item.href}
+              className={item.active ? "active" : undefined}
+              href={item.href}
+              aria-current={item.active ? "page" : undefined}
+            >
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+              <span className="nav-text">{item.label}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="side-bottom">
+          {userLabel || "PIL"}
+        </div>
+      </aside>
+      {children}
+    </div>
+  );
+}
