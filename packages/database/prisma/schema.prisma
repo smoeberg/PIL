@@ -163,7 +163,6 @@ model User {
   teacherDecisions      TeacherProgressDecision[] @relation("DecisionTeacher")
   levelProfile          StudentLevelProfile?
   notes                 StudentNote[]             @relation("StudentNoteAuthor")
-  privateTeachingNotes TeacherNote[]              @relation("TeacherNoteAuthor")
   uploadedAudio         AudioAsset[]              @relation("AudioUploader")
   feedbackGiven         Feedback[]                @relation("FeedbackCreator")
   feedbackReceived      Feedback[]                @relation("FeedbackStudent")
@@ -633,15 +632,13 @@ model StudentNote {
 
 model TeacherNote {
   id             String               @id @default(uuid()) @db.Uuid
-  teacherId      String               @db.Uuid
   relationshipId String               @db.Uuid
   content        String
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
-  teacher        User                 @relation("TeacherNoteAuthor", fields: [teacherId], references: [id], onDelete: Cascade)
   relationship   TeachingRelationship @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
 
-  @@index([teacherId, relationshipId, updatedAt])
+  @@index([relationshipId, updatedAt])
   @@index([relationshipId, updatedAt])
 }
 
