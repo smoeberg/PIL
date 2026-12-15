@@ -70,7 +70,7 @@ type SessionRow = {
   endedAt: Date | null;
   reflection: string | null;
 };
-type TeacherNoteRow = { id: string; teacherId: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
+type TeacherNoteRow = { id: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
 type NoteRow = {
   id: string;
   studentId: string;
@@ -1082,18 +1082,20 @@ export function createFakePrisma() {
     },
 
     teacherNote: {
-      create: async ({ data }: { data: { teacherId: string; relationshipId: string; content: string } }) => {
+      create: async ({ data }: { data: { relationshipId: string; content: string } }) => {
         const row: TeacherNoteRow = { id: crypto.randomUUID(), ...data, createdAt: new Date(), updatedAt: new Date() };
         teacherNotes.push(row);
         return { ...row };
       },
-      findMany: async ({ where, orderBy }: { where: { teacherId: string; relationshipId: string }; orderBy?: { updatedAt: "desc" | "asc" } }) =>
-        teacherNotes.filter((note) => note.teacherId === where.teacherId && note.relationshipId === where.relationshipId)
+      findMany: async ({ where, orderBy }: { where: { relationshipId: string }; orderBy?: { updatedAt: "desc" | "asc" } }) =>
+        teacherNotes.filter((note) => note.relationshipId === where.relationshipId)
           .sort((a, b) => orderBy?.updatedAt === "desc" ? b.updatedAt.getTime() - a.updatedAt.getTime() : a.updatedAt.getTime() - b.updatedAt.getTime())
           .map((note) => ({ ...note })),
-      findUnique: async ({ where }: { where: { id: string } }) => {
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { relationship?: { select?: { teacherId?: boolean } } } }) => {
         const row = teacherNotes.find((note) => note.id === where.id);
-        return row ? { ...row } : null;
+        if (!row) return null;
+        const relationship = relationships[row.relationshipId];
+        return { ...row, ...(include?.relationship ? { relationship: relationship ? { teacherId: relationship.teacherId } : null } : {}) };
       },
       update: async ({ where, data }: { where: { id: string }; data: { content: string } }) => {
         const row = teacherNotes.find((note) => note.id === where.id);
