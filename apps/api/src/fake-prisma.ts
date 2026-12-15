@@ -511,6 +511,12 @@ export function createFakePrisma() {
         organizations.push(row);
         return { ...row };
       },
+      update: async ({ where, data, select }: { where: { id: string }; data: { name?: string }; select?: Record<string, boolean> }) => {
+        const row = organizations.find((item) => item.id === where.id);
+        if (!row) throw new Error("Record not found");
+        if (data.name !== undefined) row.name = data.name;
+        return select ? Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, row[key as keyof typeof row]])) : { ...row };
+      },
     },
 
     teachingRelationship: {
