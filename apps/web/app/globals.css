@@ -54,3 +54,15 @@
 .student-history-item>div{display:grid;gap:3px;min-width:0}
 .student-history-item strong{font-size:12px;color:var(--ink)}
 .student-history-item span,.student-history-item time{font-size:10px;color:var(--muted)}
+
+
+/* Shared portal navigation and keyboard-accessible interaction states */
+.side-nav a{min-height:42px;transition:background-color .16s ease,color .16s ease}
+.side-nav a:focus-visible,.side-brand:focus-visible,.button:focus-visible,
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,
+textarea:focus-visible{outline:3px solid #a9c78e;outline-offset:3px}
+.side-nav a[aria-current="page"]{background:#30483b;color:#fff}
+.main-area{min-width:0}
+.panel,.stat-card,.task-card{min-width:0}
+button:disabled{cursor:not-allowed;opacity:.55}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
