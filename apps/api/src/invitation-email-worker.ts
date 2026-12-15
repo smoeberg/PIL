@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@pil/database";
+import { startWorkerHealthServer } from "./worker-health.js";
 import { invitationEmail } from "./mailer.js";
 import { createDatabaseMailer } from "./email-service.js";
 
@@ -151,6 +152,15 @@ export async function processOneInvitationEmail(now = new Date()): Promise<boole
 async function main() {
   console.info(`PIL invitation-email-worker startet (${workerId}).`);
   const controller = new AbortController();
+  const startedAt = Date.now();
+  let lastSuccessfulPollAt: number | null = null;
+  const healthServer = startWorkerHealthServer({
+    service: "pil-invitation-mailer",
+    port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
+    isHealthy: () => lastSuccessfulPollAt !== null
+      ? Date.now() - lastSuccessfulPollAt <= Math.max(60_000, POLL_MS * 12)
+      : Date.now() - startedAt <= 60_000,
+  });
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => controller.abort());
   }
@@ -159,6 +169,7 @@ async function main() {
       let processed = false;
       try {
         processed = await processOneInvitationEmail();
+        lastSuccessfulPollAt = Date.now();
       } catch (error) {
         console.error("Invitation-email-worker fejlede:", error);
       }
@@ -167,6 +178,7 @@ async function main() {
       }
     }
   } finally {
+    await new Promise<void>((resolve, reject) => healthServer.close((error) => error ? reject(error) : resolve()));
     await prisma.$disconnect();
   }
 }
