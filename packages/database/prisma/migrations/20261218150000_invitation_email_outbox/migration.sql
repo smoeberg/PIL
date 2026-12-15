@@ -5,7 +5,7 @@ CREATE TABLE "InvitationEmailOutbox" (
     "relationshipId" UUID NOT NULL,
     "status" "InvitationOutboxStatus" NOT NULL DEFAULT 'PENDING',
     "attempts" INTEGER NOT NULL DEFAULT 0,
-    "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "nextAttemptAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
     "leaseUntil" TIMESTAMP(3),
     "lockedBy" TEXT,
     "lastError" TEXT,
