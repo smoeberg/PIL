@@ -14,9 +14,61 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate deployment scripts
+        run: bash -n scripts/backup-compose.sh scripts/test-compose-restore.sh
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create a disposable database and file backup
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          work="$(mktemp -d)"
+          container="pil-backup-fixture-${GITHUB_RUN_ID}"
+          cleanup() {
+            docker rm -f "$container" >/dev/null 2>&1 || true
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+
+          docker run -d --name "$container" \
+            -e POSTGRES_USER=pil \
+            -e POSTGRES_PASSWORD=fixture-only \
+            -e POSTGRES_DB=pil \
+            postgres:17-alpine >/dev/null
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            if docker exec "$container" pg_isready -U pil -d pil >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if ((ready == 0)); then
+            echo "Fixture PostgreSQL did not become ready." >&2
+            exit 1
+          fi
+
+          docker exec "$container" psql -U pil -d pil -v ON_ERROR_STOP=1 \
+            -c 'CREATE TABLE backup_fixture (id integer PRIMARY KEY, value text NOT NULL);' \
+            -c "INSERT INTO backup_fixture VALUES (1, 'restore-ok');"
+          mkdir -p "$work/backup" "$work/files/recordings"
+          docker exec "$container" pg_dump -U pil -d pil -Fc --no-owner --no-acl \
+            > "$work/backup/pil-db.dump"
+          printf 'fixture-audio' > "$work/files/recordings/fixture.wav"
+          tar -czf "$work/backup/pil-files.tar.gz" -C "$work/files" .
+          (
+            cd "$work/backup"
+            sha256sum pil-db.dump pil-files.tar.gz > SHA256SUMS
+          )
+
+          bash scripts/test-compose-restore.sh "$work/backup"
