@@ -60,7 +60,7 @@ Dette er en logisk målarkitektur, ikke et krav om separate deploybare services 
 | AI-fortolkning | Mistral AI via adapter | Ekstern service/modelvalg og databehandlerforhold udestår |
 | Empiri | Pil-ejet modul og datalag | Skal designes og implementeres |
 | Jobkø | PostgreSQL-baseret kø eller Redis/RabbitMQ | Ikke valgt |
-| Login | Uni-Login adapter | Afhænger af godkendt integration |
+| Login | Magic link via e-mail (SMTP) | Implementeret; e-mailleverandør vælges til drift |
 | Nodekilde | Musicalion-adapter + direkte MusicXML/MXL | Musicalion-vilkår skal afklares |
 
 ## 5. Materialer og lyd

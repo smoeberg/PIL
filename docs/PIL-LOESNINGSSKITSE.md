@@ -17,9 +17,9 @@ Pil forbinder lærerens undervisning med elevens øvning mellem lektionerne. Ele
 - **Organisationsadministrator:** Kan administrere organisationstilknytning og aftalte administrative funktioner.
 - **Pil-support:** Teknisk drift med begrænset, logget adgang efter behov.
 
-**Uni-Login er identitet – ikke autorisation.** Uni-Login er loginfundament for elever og lærere i skolesammenhæng. Pil skal selv styre, hvilke elever en lærer må se, via aktive undervisningsrelationer, organisationstilknytning og roller.
+**Login sker via magic link til e-mailen – identitet er ikke autorisation.** Pil ejer selv identitet, roller og autorisation: Pil skal styre, hvilke elever en lærer må se, via aktive undervisningsrelationer, organisationstilknytning og roller.
 
-Der etableres **ikke en særskilt forældrekonto eller forældreprofil som standardfunktion**. Eventuel information eller samtykke fra forældre/værge håndteres gennem skolens processer eller en særskilt samtykkefunktion uden almindelig Pil-bruger. Uni-Login fjerner ikke krav til behandlingsgrundlag, information, dataansvar eller eventuelt samtykke. Dette afklares med pilotorganisationen og juridisk rådgivning.
+Der etableres **ikke en særskilt forældrekonto eller forældreprofil som standardfunktion**. Eventuel information eller samtykke fra forældre/værge håndteres gennem skolens processer eller en særskilt samtykkefunktion uden almindelig Pil-bruger. Dette afklares med pilotorganisationen og juridisk rådgivning.
 
 ## 3. Nodekilder og import
 ### 3.1 Musicalion – mulig primær nodekilde
@@ -77,8 +77,7 @@ Første forbedringsmekanisme er et kvalitetssikret, aggregeret videnslag, som Mi
 
 ## 8. Platformprincipper
 - Online-first og webbaseret lærer-/elevoplevelse.
-- Uni-Login via relevant broker/protokol, når Pil er godkendt og tilsluttet.
-- Intern brugeridentitet og adgangsstyring adskilt fra ekstern autentifikation.
+- Login via magic link til e-mailen; Pil ejer identitet, roller og adgangsstyring.
 - API-baseret backend med tydelige domænegrænser.
 - Originale nodefiler, reference-lyd, elevoptagelser, normaliseret musik og undervisningsdata holdes adskilt.
 - Muse er central lyttekomponent; Mistral er fortolkningsadapter; Pil ejer empiri og pædagogisk beslutning.
@@ -98,7 +97,6 @@ Første forbedringsmekanisme er et kvalitetssikret, aggregeret videnslag, som Mi
 
 ## 10. Åbne beslutninger
 - Musicalions API-, visnings-, lagrings- og elevadgangsvilkår.
-- Uni-Login-tilslutning og login for private lærere/musikskoler uden for skolekontekst.
 - Muse-kodebase, licens, integrationsform, outputkontrakt, hardwarebehov og kvalitet på reelle klaveroptagelser.
 - Mistral-model, API kontra selvhosting, databehandleraftale, region, retention og omfang af dataoverførsel.
 - Reference-lydens licenser, download-/streamingrettigheder og mulighed for tempoændring/afspilning af spor.

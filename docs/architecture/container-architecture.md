@@ -69,12 +69,10 @@ flowchart TB
   end
 
   subgraph External[Eksterne services]
-    Uni[Uni-Login]
     Musicalion[Musicalion]
     Mistral[Mistral AI]
   end
 
-  API <--> Uni
   API <--> Musicalion
   MistralAdapter <--> Mistral
 ```

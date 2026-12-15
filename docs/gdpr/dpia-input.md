@@ -66,7 +66,7 @@ Den fulde risikoanalyse findes i [risikovurdering.md](risikovurdering.md) (12 ri
 - Onboarding-flow med forældresamtykke (kommunal beslutning + teknisk flow).
 - TLS og kryptering under hvile ved valg af hosting og objektlager.
 - Driftsovervågning, logning og backup-strategi med tilsvarende retention (færdiggørelseslisten: "Drift").
-- Magic link-login med engangstokens og HttpOnly-cookie (`pil.token`) i stedet for localStorage (Uni-Login er et muligt fremtidigt valg).
+- Magic link-login med engangstokens og HttpOnly-cookie (`pil.token`) i stedet for localStorage.
 - Databehandleraftale og underdatabehandlerliste på plads og underskrevet.
 
 ## 5. Spørgsmål, kun kommunen kan besvare

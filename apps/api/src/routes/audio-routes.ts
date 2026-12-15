@@ -323,37 +323,40 @@ export function registerAudioRoutes(
       if (body.status === "ADJUSTED" && !body.adjustedText) {
         return reply.code(400).send({ error: "En justering kræver en justeret tekst (adjustedText)." });
       }
-      const updated = await prisma.aIInterpretation.update({
-        where: { id: interpretation.id },
-        data: {
-          status: body.status,
-          adjustedSuggestion: body.status === "ADJUSTED" ? body.adjustedText : undefined,
-        },
-      });
-      const asset = interpretation.job.audioAsset;
-      await prisma.empiricalEvent.create({
-        data: {
-          studentRef: asset?.assignment?.relationship?.studentId ?? asset?.uploaderId ?? "unknown",
-          action: `ai_interpretation.${body.status.toLowerCase()}`,
-          context: {
-            jobId: interpretation.jobId,
-            modelVersion: interpretation.modelVersion,
-            promptVersion: interpretation.promptVersion,
-            confidence: interpretation.confidence,
-            adjusted: body.status === "ADJUSTED",
-          } as Prisma.InputJsonValue,
-          sourceRef: interpretation.id,
-          occurredAt: new Date(),
-          interpretationId: interpretation.id,
-        },
-      });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: request.user.sub,
-          action: `ai_interpretation.${body.status.toLowerCase()}`,
-          resource: "AIInterpretation",
-          resourceId: interpretation.id,
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        const interpretationUpdate = await tx.aIInterpretation.update({
+          where: { id: interpretation.id },
+          data: {
+            status: body.status,
+            adjustedSuggestion: body.status === "ADJUSTED" ? body.adjustedText : undefined,
+          },
+        });
+        const asset = interpretation.job.audioAsset;
+        await tx.empiricalEvent.create({
+          data: {
+            studentRef: asset?.assignment?.relationship?.studentId ?? asset?.uploaderId ?? "unknown",
+            action: `ai_interpretation.${body.status.toLowerCase()}`,
+            context: {
+              jobId: interpretation.jobId,
+              modelVersion: interpretation.modelVersion,
+              promptVersion: interpretation.promptVersion,
+              confidence: interpretation.confidence,
+              adjusted: body.status === "ADJUSTED",
+            } as Prisma.InputJsonValue,
+            sourceRef: interpretation.id,
+            occurredAt: new Date(),
+            interpretationId: interpretation.id,
+          },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: request.user.sub,
+            action: `ai_interpretation.${body.status.toLowerCase()}`,
+            resource: "AIInterpretation",
+            resourceId: interpretation.id,
+          },
+        });
+        return interpretationUpdate;
       });
       return updated;
     },
