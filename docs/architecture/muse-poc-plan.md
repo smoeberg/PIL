@@ -1,6 +1,6 @@
 # Muse-POC: afprøvning af pipelinen på rigtige optagelser
 
-**Status:** Plan – ikke kørt endnu. POC'en kræver GPU/runtime uden for Pils udviklingsmiljø og rigtige optagelser.
+**Status:** Runtime-POC ikke kørt. Upstream-kildekode og fil-/modelkontrakter er gennemgået 2026-12-15; der mangler stadig kompatibilitets-, vægt- og lydkvalitetstest på rigtige optagelser.
 **Kontekst:** [Muse-pipelinen i SYSTEMARKITEKTUR.md](../SYSTEMARKITEKTUR.md#5-muse-pipelinen) · [Analysekontrakt](muse-integration.md) · [ADR 0004](../ADR/0004-muse-mistral-og-empiri.md)
 
 ## Formål og afgrænsning
@@ -12,6 +12,25 @@ POC'en skal bevise eller afkræfte tre ting, **før** AI kobles på elevflowet (
 3. Demucs' klaverseparation er god nok på støjfyldte optagelser til at være et valgfrit forbehandlingstrin – ellers udelades den.
 
 POC'en fastlægger ikke den endelige integration: outputkontrakten for observationer ([muse-integration.md](muse-integration.md)) skærpes først, når resultatet foreligger.
+
+## Verificeret upstream-adfærd (kildekodegennemgang 2026-12-15)
+
+Denne gennemgang er statisk læsning af upstream-kode og README'er; den er **ikke** en gennemført runtime-POC.
+
+| Komponent | Faktisk input/output | Konsekvens for PIL |
+|---|---|---|
+| Transkun V2 | Audio → MIDI. Note-events indeholder pitch, start/slut og velocity. MIDI-skriveren bevarer også pedal-CC, men ikke et kalibreret confidence pr. note. | PIL skal bevare MIDI-eventernes rå tider. Ingen kunstig confidence (fx 1.0) må sættes på events. Undersøg eventuelle modelinterne scores eller kalibrér en separat usikkerhedsmetode. |
+| PM2S | Performance-MIDI → beat/downbeat-, kvantiserings-, hånd-, tonearts- og taktartsestimater. `convert()` skriver en ny kvantiseret score-MIDI. | PM2S-outputtet er ikke alignment mod PIL's nodegrundlag. Brug processorerne til beat-/taktkontekst, mens den oprindelige Transkun-eventliste og ID-mapping bevares. |
+| PM2S runtime | README angiver Python 3.8 / PyTorch 1.12.0 som testet; standardprocessorer downloader modelvægte fra Zenodo, hvis de mangler. | Pin runtime, modelversioner og checksums. Sørg for lokale vægte; ingen implicitte netværksdownloads under analysejob. |
+| Transkun runtime | Officiel CLI: `transkun <audioPath> <outPath.mid>`; egen Python/PyTorch-stack og V2 checkpoint. | Runtime-kompatibilitet med PM2S er uafklaret og skal testes før fælles container vælges. |
+
+### Krav til eventmapping og timing
+
+- Læs Transkun-MIDI én gang til en kanonisk, onset-sorteret performance-eventliste med stabile PIL-event-ID'er.
+- Kør PM2S-processorer på den samme note-sekvens, så kvantiseret onset, noteværdi, hånd og beatkontekst kan knyttes til præcis samme eventindeks. Brug ikke en separat sortering uden at bevise, at mappingen er identisk.
+- Bevar Transkuns oprindelige onset/offset i sekunder. PM2S' kvantiserede positioner er rytmisk kontekst, ikke den målte performance-timing.
+- Konverter sekunder til rationelle kvartnode-beats via den estimerede beat-grid med dokumenteret usikkerhed. Hvis beat-grid eller mapping er tvetydig, afstå fra scorealignment.
+- Alignment v1 kræver `confidence` pr. performance-event. Da standard-MIDI-outputtet ikke indeholder dette, er det et åbent POC-stopkriterium; velocity må ikke bruges som confidence.
 
 ## Forudsætninger
 
@@ -38,10 +57,10 @@ POC'en fastlægger ikke den endelige integration: outputkontrakten for observati
 ## Fremgangsmåde
 
 1. **Setup:** Klon de tre repos, verificér licens- og vægtchecklisten (næste afsnit), kør hver pipeline-komponent på optagelse #1 som røgtest.
-2. **Transkun V2 først (kernen):** Kør alle optagelser igennem. Sammenlign performance-MIDI'et med det, der faktisk blev spillet (kend stykkerne). Notér: antal korrekte onsets, falske noter, manglende noter, groft forkerte oktaver.
-3. **PM2S:** Kvantisér Transkun-output'et og sammenlign med nodeversionens score-events (fra `GET /piece-versions/:id/structure`). Notér: findes takt-/beat-strukturen, lander noter i forventede takter, hvor stor er tidsafvigelsen.
+2. **Transkun V2 først (kernen):** Kør alle optagelser igennem. Sammenlign performance-MIDI'et med det, der faktisk blev spillet (kend stykkerne). Notér: antal korrekte onsets, falske noter, manglende noter, groft forkerte oktaver. Undersøg særskilt om modelinterne scores kan udtrækkes på eventniveau; standard-MIDI-filen indeholder ikke kalibreret note-confidence.
+3. **PM2S:** Kør beat-, quantisation- og hand-part-processorer på den samme kanoniske note-sekvens fra Transkun. Bevar eventindeks og rå tider; sammenlign beat-/taktstruktur med nodeversionens score-events (fra `GET /piece-versions/:id/structure`). Notér: findes takt-/beat-strukturen, lander noter i forventede takter, og hvor stor er forskellen mellem rå performance-onset og forventet scoreposition? Brug ikke kun PM2S' færdige kvantiserede MIDI til timingmåling.
 4. **Demucs (kun hvis optagelse #4 lyder dårligt):** Separér klaverstem og gentag trin 2–3 med og uden separation. Sammenlign. Hvis kvaliteten ikke forbedres mærkbart, anbefales trin 1 udeladt.
-5. **Outputkontrakt:** Skitsér, hvordan observationer (`kind`, `anchor`, `confidence`, `payload`) kan afledes af PM2S-output'et, og afstem mod [analysekontrakten](muse-integration.md) – især ADR 0003-ankrene og afstå-reglen ved lav konfidens.
+5. **Outputkontrakt:** Skitsér, hvordan observationer (`kind`, `anchor`, `confidence`, `payload`) kan afledes af Transkun-events plus PM2S beat-/taktkontekst. Dokumentér eventmapping og usikkerhed. Hvis event-confidence ikke kan kalibreres, skal alignment afstå; opfind ikke confidence. Afstem mod [analysekontrakten](muse-integration.md) – især ADR 0003-ankrene og afstå-reglen.
 
 ## Licens- og vægtcheckliste (udfyldes under POC)
 
