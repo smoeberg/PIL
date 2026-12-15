@@ -340,7 +340,7 @@ export function createFakePrisma() {
           status: data.status ?? "PENDING",
           startsAt: null,
           endsAt: null,
-          invitationEmailStatus: "NOT_SENT",
+          invitationEmailStatus: data.status === "PENDING" ? "QUEUED" : "NOT_SENT",
           invitationEmailAttempts: 0,
           invitationEmailLastError: null,
           invitationEmailSentAt: null,
