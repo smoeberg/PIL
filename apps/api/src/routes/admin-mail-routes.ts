@@ -242,12 +242,18 @@ export function registerAdminMailRoutes(
     if (!admin) return;
     if (!admin.email) return reply.code(400).send({ error: "Administratorens konto mangler en e-mailadresse." });
     const { key } = request.params as { key: "magic_link" | "invitation" };
-    const variables = key === "magic_link"
-      ? { link: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login?preview=1` }
-      : { teacherName: "Testunderviser", loginUrl: `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login` };
-    const fallback = key === "magic_link"
-      ? { subject: "Forhåndsvisning: log ind-link", text: `Testlink: ${variables.link}` }
-      : { subject: "Forhåndsvisning: elevinvitation", text: `${variables.teacherName} inviterer dig. ${variables.loginUrl}` };
+    let variables: Record<string, string>;
+    let fallback: { subject: string; text: string };
+    if (key === "magic_link") {
+      const link = `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login?preview=1`;
+      variables = { link };
+      fallback = { subject: "Forhåndsvisning: log ind-link", text: `Testlink: ${link}` };
+    } else {
+      const teacherName = "Testunderviser";
+      const loginUrl = `${process.env.WEB_ORIGIN ?? "http://localhost:3000"}/login`;
+      variables = { teacherName, loginUrl };
+      fallback = { subject: "Forhåndsvisning: elevinvitation", text: `${teacherName} inviterer dig. ${loginUrl}` };
+    }
     try {
       const accepted = mailer.sendTemplateMail
         ? await mailer.sendTemplateMail({ to: admin.email, key, variables, fallback })
