@@ -71,7 +71,7 @@ Datamodellen indeholder de fire roller, men webklientens eksisterende rolleflow 
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
 | STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
-| STU-18 | Samlet læringshistorik | Delvist – implementeres i PR | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Historikken viser seneste 40 hændelser; browseraccepttest afventer. |
+| STU-18 | Samlet læringshistorik | Delvist – PR #136; CI/browsertest afventer | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Historikken viser seneste 40 hændelser; browseraccepttest afventer. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
 | STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
@@ -325,4 +325,4 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 ## 17. Seneste GUI-ændringer efter baseline
 
 - **PR #134:** Elevens afvisning af lærerinvitation er merged. Status `DECLINED` er adskilt fra tilbagekaldelse og afslutning af en aktiv relation. Browseraccepttest mangler.
-- **Næste PR:** Samlet elevhistorik samler afsluttede øvesessioner, lærerens delte feedback, elevens private noter og lærerens godkendte progressionsbeslutninger i én kronologisk visning. Private elevnoter forbliver elevens egne og deles ikke gennem denne visning med læreren.
+- **PR #136:** Samlet elevhistorik samler afsluttede øvesessioner, lærerens delte feedback, elevens private noter og lærerens godkendte progressionsbeslutninger i én kronologisk visning. Private elevnoter forbliver elevens egne og deles ikke gennem denne visning med læreren.
