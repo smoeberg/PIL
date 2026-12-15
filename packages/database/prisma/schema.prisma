@@ -574,18 +574,19 @@ model AnalysisObservation {
 }
 
 model AIInterpretation {
-  id              String                @id @default(uuid()) @db.Uuid
-  jobId           String                @db.Uuid
-  modelVersion    String?
-  promptVersion   String?
-  suggestion      String
-  status          InterpretationStatus  @default(SUGGESTED)
-  confidence      Float?
-  createdAt       DateTime              @default(now())
-  job             AudioAnalysisJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  observations    AnalysisObservation[]
-  empiricalEvents EmpiricalEvent[]
-  feedback        Feedback[]
+  id                 String                @id @default(uuid()) @db.Uuid
+  jobId              String                @db.Uuid
+  modelVersion       String?
+  promptVersion      String?
+  suggestion         String
+  adjustedSuggestion String?
+  status             InterpretationStatus  @default(SUGGESTED)
+  confidence         Float?
+  createdAt          DateTime              @default(now())
+  job                AudioAnalysisJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  observations       AnalysisObservation[]
+  empiricalEvents    EmpiricalEvent[]
+  feedback           Feedback[]
 
   @@index([jobId, status])
 }

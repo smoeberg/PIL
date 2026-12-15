@@ -897,10 +897,11 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED" },
+    payload: { status: "ADJUSTED", adjustedText: "Øv overgangen i halv tempo med metronom." },
   });
   assert.equal(decision.statusCode, 200);
   assert.equal(decision.json().status, "ADJUSTED");
+  assert.equal(decision.json().adjustedSuggestion, "Øv overgangen i halv tempo med metronom.");
 
   const events = await prisma.empiricalEvent.findMany({ where: { interpretationId } });
   assert.equal(events.length, 1);
