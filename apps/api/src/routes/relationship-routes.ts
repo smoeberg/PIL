@@ -311,6 +311,44 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
   );
 
   app.post<{ Params: { id: string } }>(
+    "/relationships/:id/decline",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const link = await prisma.teachingRelationship.findUnique({
+        where: { id: request.params.id },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      if (!link) return reply.code(404).send({ error: "Teaching relationship not found." });
+      if (link.studentId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the invited student can decline." });
+      }
+      if (link.status !== "PENDING") {
+        return reply.code(409).send({ error: "This invitation is no longer pending." });
+      }
+      const updated = await prisma.teachingRelationship.update({
+        where: { id: link.id },
+        data: { status: "DECLINED", endsAt: new Date() },
+        include: {
+          teacher: { select: { id: true, displayName: true, email: true } },
+          student: { select: { id: true, displayName: true, email: true } },
+        },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "relationship.declined",
+          resource: "TeachingRelationship",
+          resourceId: link.id,
+        },
+      });
+      return updated;
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
     "/relationships/:id/end",
     { preHandler: [app.authenticate], schema: { params: idParams } },
     async (request, reply) => {
