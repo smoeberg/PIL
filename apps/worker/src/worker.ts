@@ -65,15 +65,22 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       const observations = await options.muse.analyze({ audio, scoreSnapshot });
 
       let observationIds: string[] = [];
-      if (observations.length > 0) {
-        const observationInputs: BridgeObservationInput[] = observations.map((observation) => ({
-          kind: observation.kind,
-          anchor: observation.anchor,
-          confidence: observation.confidence,
-          payload: observation.payload,
-        }));
-        observationIds = await bridge.postObservations(job.id, observationInputs);
+      if (observations.length === 0) {
+        // A successful analysis may still be inconclusive. Complete it as an abstention:
+        // never ask Mistral to invent guidance when Muse supplied no validated evidence.
+        await bridge.completeJob(job.id);
+        completed += 1;
+        log?.(`Job ${job.id} afsluttet uden forslag: Muse fandt ingen validerede observationer og afstod.`);
+        continue;
       }
+
+      const observationInputs: BridgeObservationInput[] = observations.map((observation) => ({
+        kind: observation.kind,
+        anchor: observation.anchor,
+        confidence: observation.confidence,
+        payload: observation.payload,
+      }));
+      observationIds = await bridge.postObservations(job.id, observationInputs);
 
       const suggestion = await adapter.suggest({
         engineName: job.engineName,
