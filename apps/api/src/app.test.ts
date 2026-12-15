@@ -3398,6 +3398,7 @@ test("organization administration is scoped to active memberships and exposes no
     { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
     { id: ids.otherOrganization, name: "Anden musikskole", kind: "MUSIC_SCHOOL", createdAt },
   );
+  state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
   state.memberships.push(
     { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", userId: ids.organizationAdmin, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
     { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2", userId: ids.teacher, organizationId: ids.organization, role: "TEACHER", active: true, createdAt },
