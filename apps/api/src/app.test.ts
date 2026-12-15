@@ -334,6 +334,47 @@ test("magic link-login udsteder engangs-cookie uden at afsl\u00f8re e-mail-adres
   await app.close();
 });
 
+test("ny l\u00e6rer kan tilmelde sig og logge ind via magic link", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+
+  const taken = await app.inject({
+    method: "POST",
+    url: "/auth/register-teacher",
+    payload: { email: emails.teacher, displayName: "Dublet" },
+  });
+  assert.equal(taken.statusCode, 409);
+
+  const missing = await app.inject({
+    method: "POST",
+    url: "/auth/register-teacher",
+    payload: { email: "ny@example.test" },
+  });
+  assert.equal(missing.statusCode, 400);
+
+  const registered = await app.inject({
+    method: "POST",
+    url: "/auth/register-teacher",
+    payload: { email: "Ny@Example.test", displayName: "  Birte Holm  " },
+  });
+  assert.equal(registered.statusCode, 202);
+  const devLink = registered.json().devLink as string;
+  assert.ok(devLink.startsWith("http://localhost:3000/login/magisk?token="));
+
+  const token = new URL(devLink).searchParams.get("token") as string;
+  const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
+  assert.equal(verify.statusCode, 200);
+  assert.equal(verify.json().user.email, "ny@example.test");
+  assert.equal(verify.json().user.displayName, "Birte Holm");
+
+  const cookie = (verify.headers["set-cookie"] as string).split(";")[0];
+  const me = await app.inject({ method: "GET", url: "/me", headers: { cookie } });
+  assert.equal(me.statusCode, 200);
+  assert.equal(me.json().user.role, "TEACHER");
+  assert.ok(state.loginTokens.length >= 1);
+  await app.close();
+});
+
 test("magic link indløses atomisk – to samtidige verify giver kun én session", async () => {
   const { prisma } = setupFake();
   const app = await buildServer({ prisma });

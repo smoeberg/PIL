@@ -241,6 +241,27 @@ export async function devLogin(email: string) {
   }
 }
 
+export async function registerTeacher(email: string, displayName: string): Promise<string | null> {
+  const response = await fetch(`${apiBaseUrl}/auth/register-teacher`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ email, displayName }),
+  });
+  if (!response.ok) {
+    let message = `Kunne ikke oprette lærerkontoen (${response.status}).`;
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      /* svaret var ikke JSON; brug standardbeskeden */
+    }
+    throw new ApiError(response.status, message);
+  }
+  const data = (await response.json()) as { devLink?: string };
+  return data.devLink ?? null;
+}
+
 export async function requestMagicLink(email: string): Promise<string | null> {
   const response = await fetch(`${apiBaseUrl}/auth/magic-link`, {
     method: "POST",

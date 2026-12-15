@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import { issueSessionCookie, SESSION_COOKIE } from "./session-cookie.js";
 import { magicLinkEmail, type Mailer } from "../mailer.js";
@@ -35,6 +35,18 @@ const magicLinkVerifySchema = {
   },
 } as const;
 
+const registerTeacherSchema = {
+  body: {
+    type: "object",
+    required: ["email", "displayName"],
+    additionalProperties: false,
+    properties: {
+      email: { type: "string", format: "email", maxLength: 200 },
+      displayName: { type: "string", minLength: 1, maxLength: 120 },
+    },
+  },
+} as const;
+
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 
 export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; mailer: Mailer }) {
@@ -64,8 +76,44 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
     return { token, user };
   });
 
-  // Magic link: engangs-token pr. e-mail, gemt som SHA-256-hash. Svaret
-  // afslører aldrig, om e-mailen findes (mod enumeration).
+  // Udsteder engangs-loginlink for en eksisterende bruger: token gemt som
+  // SHA-256-hash, e-mail sendt, og uden for produktion returneres devLink.
+  const issueLoginLink = async (email: string, reply: FastifyReply) => {
+    const user = await prisma.user.findFirst({
+      where: { email, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (user) {
+      const rawToken = randomBytes(32).toString("base64url");
+      const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+      await prisma.loginToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      await prisma.loginToken.create({
+        data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS) },
+      });
+      const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
+      const link = `${webOrigin}/login/magisk?token=${rawToken}`;
+      const fallback = magicLinkEmail(link);
+      try {
+        if (mailer.sendTemplateMail) {
+          await mailer.sendTemplateMail({ to: email, key: "magic_link", variables: { link }, fallback });
+        } else {
+          await mailer.sendMail({ to: email, ...fallback });
+        }
+      } catch (error) {
+        app.log.error(error, "Kunne ikke sende log ind-mail.");
+      }
+      if (process.env.NODE_ENV !== "production") {
+        // Kun uden for produktion: linket giver adgang til kontoen og må
+        // aldrig ende i serverlogge, som flere kan læse.
+        app.log.info(`magic link til log ind: ${link}`);
+        return reply.code(202).send({ status: "accepted", devLink: link });
+      }
+    }
+    return reply.code(202).send({ status: "accepted" });
+  };
+
+  // Magic link: engangs-token pr. e-mail. Svaret afslører aldrig, om
+  // e-mailen findes (mod enumeration).
   app.post(
     "/auth/magic-link",
     {
@@ -74,38 +122,29 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
     },
     async (request, reply) => {
       const body = request.body as { email: string };
+      return issueLoginLink(body.email.trim().toLowerCase(), reply);
+    },
+  );
+
+  // Tilmelding for nye lærere: elleve undervisere opstår via seed eller
+  // invitationer i dag, men en ny lærer har ingen vej ind i systemet.
+  // Kontoen oprettes som TEACHER, hvorefter der udstedes et magic link.
+  app.post(
+    "/auth/register-teacher",
+    {
+      schema: registerTeacherSchema,
+      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+    },
+    async (request, reply) => {
+      const body = request.body as { email: string; displayName: string };
       const email = body.email.trim().toLowerCase();
-      const user = await prisma.user.findFirst({
-        where: { email, status: "ACTIVE" },
-        select: { id: true },
-      });
-      if (user) {
-        const rawToken = randomBytes(32).toString("base64url");
-        const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-        await prisma.loginToken.deleteMany({ where: { userId: user.id, usedAt: null } });
-        await prisma.loginToken.create({
-          data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS) },
-        });
-        const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:3000";
-        const link = `${webOrigin}/login/magisk?token=${rawToken}`;
-        const fallback = magicLinkEmail(link);
-        try {
-          if (mailer.sendTemplateMail) {
-            await mailer.sendTemplateMail({ to: email, key: "magic_link", variables: { link }, fallback });
-          } else {
-            await mailer.sendMail({ to: email, ...fallback });
-          }
-        } catch (error) {
-          app.log.error(error, "Kunne ikke sende log ind-mail.");
-        }
-        if (process.env.NODE_ENV !== "production") {
-          // Kun uden for produktion: linket giver adgang til kontoen og må
-          // aldrig ende i serverlogge, som flere kan læse.
-          app.log.info(`magic link til log ind: ${link}`);
-          return reply.code(202).send({ status: "accepted", devLink: link });
-        }
+      const displayName = body.displayName.trim();
+      const existing = await prisma.user.findFirst({ where: { email }, select: { id: true } });
+      if (existing) {
+        return reply.code(409).send({ error: "Der findes allerede en konto med denne e-mail. Log ind i stedet." });
       }
-      return reply.code(202).send({ status: "accepted" });
+      await prisma.user.create({ data: { email, displayName, role: "TEACHER" } });
+      return issueLoginLink(email, reply);
     },
   );
 
