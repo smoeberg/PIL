@@ -46,7 +46,8 @@ Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte var
 - API og invitations-worker skal bruge samme databasebaserede mailservice.
 - Mailkonfigurationen indlæses ved afsendelse, så ændringer fra administrationen træder i kraft uden genstart.
 - En manglende databasekonfiguration kan i en overgangsperiode falde tilbage til eksisterende miljøvariabler i lokale miljøer. En eksplicit deaktiveret databasekonfiguration må aldrig falde tilbage til miljøvariabler.
-- Magic-link- og invitationsmails skal bruge de aktive skabeloner. Outboxen gemmer ikke SMTP-hemmeligheder eller rå magic-link-token.
+- Magic-link-mails bruger den aktive skabelon ved afsendelse. Invitations-outboxen gemmer skabelonversionen ved køoprettelse; worker bruger den fastlåste version, også hvis administratoren redigerer skabelonen, før mailen sendes.
+- Outboxen gemmer ikke SMTP-hemmeligheder eller rå magic-link-token.
 - SMTP-serverens accept er ikke dokumentation for levering til modtagerens indbakke.
 
 ## Administrationens GUI
