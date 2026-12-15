@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../lib/auth";
 
@@ -51,7 +51,7 @@ export default function AdminMailPage() {
     [templates, selectedKey],
   );
 
-  async function load() {
+  const load = useCallback(async () => {
     const data = await apiFetch<MailAdminResponse>("/admin/mail");
     setConfig(data.config);
     setTemplates(data.templates);
@@ -60,7 +60,7 @@ export default function AdminMailPage() {
       setUsername(data.config.username ?? ""); setFromEmail(data.config.fromEmail);
       setFromName(data.config.fromName); setEnabled(data.config.enabled);
     }
-  }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +72,7 @@ export default function AdminMailPage() {
       finally { if (!cancelled) setLoading(false); }
     }).catch(() => { if (!cancelled) router.replace("/login"); });
     return () => { cancelled = true; };
-  }, [router]);
+  }, [router, load]);
 
   useEffect(() => {
     if (!selectedTemplate) return;
@@ -81,7 +81,7 @@ export default function AdminMailPage() {
     setHtmlBody(selectedTemplate.htmlBody ?? "");
   }, [selectedTemplate]);
 
-  async function saveConfig(event: React.FormEvent<HTMLFormElement>) {
+  async function saveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice("");
     try {
       const saved = await apiFetch<MailConfig>("/admin/mail/config", {
@@ -105,7 +105,7 @@ export default function AdminMailPage() {
     } catch { setError("Handlingen kunne ikke gennemføres. Kontrollér mailserverens indstillinger."); }
   }
 
-  async function saveTemplate(event: React.FormEvent<HTMLFormElement>) {
+  async function saveTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setNotice("");
     try {
       const saved = await apiFetch<EmailTemplate>(`/admin/mail/templates/${selectedKey}`, {
