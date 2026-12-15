@@ -122,6 +122,8 @@ Elevportal: `http://localhost:3000/student`
 
 Scriptet `apps/api/scripts/e2e-kerneloeb.mjs` gennemfører hele forløbet mod en kørende API: invitation og accept, stykke med MusicXML-upload, lektie med passager og ankre, øvesession, lydupload, feedback med tidsstempel og nodeanker, målgodkendelse – og derefter et helt lærerskifte med magic link og elevgodkendt historikadgang (ADR 0007).
 
+Kerneløbet dækker også de tre nodevia-lag: elevens rettelse i elevlaget, lærerens forslag mod elevens correction, elevens accept med ny revision og provenance, stale-revisioner og stale forslag (som udløber i stedet for at blive rebaseret) samt adskillelsen fra lærerlaget.
+
 Kør det mod en server med dev-login slået til:
 
 ```bash

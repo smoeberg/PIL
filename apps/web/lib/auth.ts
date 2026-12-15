@@ -172,6 +172,72 @@ export type AnalysisJob = {
   createdAt: string;
 };
 
+export type ScoreCorrectionInput = {
+  id: string;
+  type: "correction";
+  operation: "set_pitch";
+  target: {
+    type: "event";
+    pieceVersionId: string;
+    partId: string;
+    measureId: string;
+    staffId: string;
+    voiceId: string;
+    eventId: string;
+  };
+  pitch: { step: "A" | "B" | "C" | "D" | "E" | "F" | "G"; alter: number; octave: number };
+};
+
+export type ScoreLayerEntry = {
+  id: string;
+  type: "annotation" | "correction";
+  anchor?: {
+    type: "measure";
+    pieceVersionId: string;
+    partId: string;
+    measureId: string;
+  };
+  target?: ScoreCorrectionInput["target"];
+  operation?: string;
+  pitch?: ScoreCorrectionInput["pitch"];
+  kind?: string;
+  text?: string;
+};
+
+export type ScoreLayerRevision = {
+  id: string;
+  revision: number;
+  content: { schema: string; version: number; entries: ScoreLayerEntry[] };
+  createdById: string;
+  createdAt: string;
+};
+
+export type ScoreProposal = {
+  id: string;
+  status: "PENDING" | "ACCEPTED" | "REJECTED" | "EXPIRED";
+  targetRevisionId: string;
+  changes: { schema: string; version: number; targetEntryId: string; changes: ScoreCorrectionInput[] };
+  reason: string | null;
+  createdById: string;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+export type ScoreLayer = {
+  id: string;
+  kind: "TEACHER" | "STUDENT";
+  basePieceVersionId: string;
+  currentRevision: number;
+  revisions: ScoreLayerRevision[];
+  proposals: ScoreProposal[];
+};
+
+export type ScoreLayersResponse = {
+  assignmentId: string;
+  basePieceVersionId: string;
+  layers: ScoreLayer[];
+};
+
 export type AudioAssetInput = {
   kind: "REFERENCE" | "STUDENT_RECORDING";
   assignmentId?: string;
@@ -513,6 +579,50 @@ export async function postFeedback(
 
 export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {
   return apiFetch<TeacherAnalysisJob[]>("/teacher/analysis-jobs");
+}
+
+export async function fetchScoreLayers(assignmentId: string): Promise<ScoreLayersResponse> {
+  return apiFetch<ScoreLayersResponse>(`/assignments/${assignmentId}/score-layers`);
+}
+
+export async function postScoreLayerRevision(
+  assignmentId: string,
+  kind: "teacher" | "student",
+  expectedRevision: number,
+  content: { schema: "pil.score-layer-content"; version: 1; entries: ScoreLayerEntry[] },
+): Promise<ScoreLayerRevision> {
+  return apiFetch<ScoreLayerRevision>(`/assignments/${assignmentId}/score-layers/${kind}/revisions`, {
+    method: "POST",
+    body: JSON.stringify({ expectedRevision, content }),
+  });
+}
+
+export async function postScoreLayerProposal(
+  assignmentId: string,
+  expectedRevision: number,
+  proposal: {
+    schema: "pil.score-layer-proposal";
+    version: 1;
+    targetEntryId: string;
+    changes: ScoreCorrectionInput[];
+  },
+  reason?: string,
+): Promise<ScoreProposal> {
+  return apiFetch<ScoreProposal>(`/assignments/${assignmentId}/score-layers/student/proposals`, {
+    method: "POST",
+    body: JSON.stringify({ expectedRevision, proposal, ...(reason ? { reason } : {}) }),
+  });
+}
+
+export async function decideScoreLayerProposal(
+  assignmentId: string,
+  proposalId: string,
+  decision: "accept" | "reject",
+): Promise<{ proposal: ScoreProposal; revision: ScoreLayerRevision | null }> {
+  return apiFetch(`/assignments/${assignmentId}/score-layers/student/proposals/${proposalId}/decision`, {
+    method: "POST",
+    body: JSON.stringify({ decision }),
+  });
 }
 
 export async function decideTeacherInterpretation(

@@ -16,12 +16,26 @@ export type ScoreNoteEvent = {
   tieStop: boolean;
 };
 
+export type ScoreMeasure = {
+  id: string;
+  partId: string;
+  index: number;
+  sourceNumber: string | null;
+  staffIds: string[];
+  voiceIds: string[];
+};
+
 export type ScoreStructure = {
   pieceVersionId: string;
   version: number;
   measures: unknown[];
   events: ScoreNoteEvent[];
 };
+
+/** Læsbart taktnummer: kildens eget nummer, ellers 1-baseret index. */
+export function measureLabel(measure: ScoreMeasure): string {
+  return measure.sourceNumber ?? String(measure.index + 1);
+}
 
 const STEP_SEMITONES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 

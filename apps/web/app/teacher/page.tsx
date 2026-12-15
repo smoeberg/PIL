@@ -12,6 +12,7 @@ import { anchorLabel, type AnchorLike } from "../musical-anchors";
 import { formatRecordedSeconds } from "../media-recorder";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
+const ScoreLayersPanel=dynamic(()=>import("../score-layers"),{ssr:false});
 const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
 const Metronome=dynamic(()=>import("../metronome"),{ssr:false});
 import type {AnchoredNote} from "../piano-keyboard";
@@ -456,6 +457,7 @@ export default function TeacherPage() {
          <ScoreViewer pieceVersionId={sa.pieceVersion.id} title={`Noder: ${sa.pieceVersion.piece.title}`} anchors={[...sa.passages.map(p=>p.anchor),...sa.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
          {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
          <div style={{marginTop:10}}><Metronome/></div>
+         {me&&<ScoreLayersPanel assignmentId={sa.id} pieceVersionId={sa.pieceVersion.id} pieceTitle={sa.pieceVersion.piece.title} role="teacher" userId={me.user.id}/>}
         </div>;})()}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
         {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
