@@ -51,13 +51,19 @@ export async function runRetentionLoop(options: {
     if (options.signal.aborted) break;
 
     await new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const finish = () => {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         options.signal.removeEventListener("abort", finish);
         resolve();
       };
-      const timer = setTimeout(finish, options.intervalMs);
+      if (options.signal.aborted) {
+        resolve();
+        return;
+      }
+      timer = setTimeout(finish, options.intervalMs);
       options.signal.addEventListener("abort", finish, { once: true });
+      if (options.signal.aborted) finish();
     });
   }
 }
