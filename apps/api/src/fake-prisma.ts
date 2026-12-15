@@ -11,7 +11,7 @@ type ProfileRow = {
   createdAt: Date;
   updatedAt: Date;
 };
-type InvitationOutboxRow = { id: string; relationshipId: string; status: string; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
+type InvitationOutboxRow = { id: string; relationshipId: string; status: string; templateVersion: number | null; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
 type RelationshipRow = {
   id: string;
   status: string;
@@ -293,12 +293,17 @@ export function createFakePrisma() {
       },
     },
 
+    emailTemplate: {
+      findUnique: async () => null,
+    },
+
     invitationEmailOutbox: {
-      create: async ({ data }: { data: { relationshipId: string; status?: string; nextAttemptAt?: Date } }) => {
+      create: async ({ data }: { data: { relationshipId: string; status?: string; nextAttemptAt?: Date; templateVersion?: number | null } }) => {
         const row: InvitationOutboxRow = {
           id: crypto.randomUUID(),
           relationshipId: data.relationshipId,
           status: data.status ?? "PENDING",
+          templateVersion: data.templateVersion ?? null,
           attempts: 0,
           nextAttemptAt: data.nextAttemptAt ?? new Date(),
           leaseUntil: null,
