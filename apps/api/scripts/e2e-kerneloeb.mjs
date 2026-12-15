@@ -1,3 +1,5 @@
+/* global console, fetch, Buffer, process */
+
 const BASE = "http://localhost:4100";
 let passed = 0;
 let failed = 0;
@@ -85,7 +87,6 @@ async function main() {
   res = await api(teacher1, "GET", `/teacher/students/${studentId}/progression`);
   const progression = res.json?.progression;
   ok(res.status === 200 && !!progression?.currentLevel, "lærer ser elevens progression");
-  const targetLevelId = res.json.targetLevelId;
   res = await api(teacher1, "GET", "/levels");
   const level1 = res.json.levels.find((l) => l.number === 1);
   ok(Array.isArray(level1?.focusAreas) && level1.focusAreas.length > 0, "niveaukatalog med fokusområder");
