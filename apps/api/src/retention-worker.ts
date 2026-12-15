@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { PrismaClient } from "@pil/database";
+import { startWorkerHealthServer } from "./worker-health.js";
 import { createLocalSourceStorage } from "./source-storage.js";
 import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers } from "./retention.js";
 
@@ -72,6 +73,15 @@ async function main(): Promise<void> {
   const storage = createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
   const intervalMs = Number(process.env.RETENTION_INTERVAL_MS ?? 86_400_000);
   const controller = new AbortController();
+  const startedAt = Date.now();
+  let lastSuccessfulCycleAt: number | null = null;
+  const healthServer = startWorkerHealthServer({
+    service: "pil-retention-worker",
+    port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
+    isHealthy: () => lastSuccessfulCycleAt !== null
+      ? Date.now() - lastSuccessfulCycleAt <= Math.max(60_000, intervalMs * 2)
+      : Date.now() - startedAt <= 60_000,
+  });
 
   for (const signal of ["SIGTERM", "SIGINT"] as const) {
     process.on(signal, () => controller.abort());
@@ -84,10 +94,16 @@ async function main(): Promise<void> {
       storage,
       intervalMs,
       signal: controller.signal,
-      onCycle: (result) => console.info("Retention-cycle afsluttet.", result),
+      onCycle: (result) => {
+        if (result.purgedAudioAssets !== null && result.purgedStudentScoreLayers !== null) {
+          lastSuccessfulCycleAt = Date.now();
+        }
+        console.info("Retention-cycle afsluttet.", result);
+      },
       onError: (scope, error) => console.error(`Retention ${scope}-oprydning fejlede:`, error),
     });
   } finally {
+    await new Promise<void>((resolve, reject) => healthServer.close((error) => error ? reject(error) : resolve()));
     await prisma.$disconnect();
     console.info("PIL retention-worker stoppet.");
   }
