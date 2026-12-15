@@ -24,6 +24,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-local-dev}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
       MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:-}
+      ANALYSIS_LEASE_SECONDS: ${ANALYSIS_LEASE_SECONDS:-2100}
       AUDIO_STORAGE_DIR: /data/audio
       SOURCE_STORAGE_DIR: /data/sources
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -71,9 +72,16 @@ services:
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
       MUSE_WORKER_INTERVAL_MS: ${MUSE_WORKER_INTERVAL_MS:-5000}
+      MUSE_RUNTIME_TIMEOUT_MS: ${MUSE_RUNTIME_TIMEOUT_MS:-900000}
+      TRANSKUN_RUNTIME_URL: http://muse-runtime:8000
+      PM2S_RUNTIME_URL: http://pm2s-runtime:8000
     depends_on:
       api:
         condition: service_healthy
+      muse-runtime:
+        condition: service_started
+      pm2s-runtime:
+        condition: service_started
     restart: unless-stopped
 
   invitation-mailer:

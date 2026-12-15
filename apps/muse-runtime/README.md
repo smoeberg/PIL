@@ -1,9 +1,9 @@
 # Isolated Transkun runtime
 
-PIL's Transkun V2 runtime is a separate CPU-only container. It is intentionally
-not yet wired into the Muse worker's observation endpoint: Transkun emits
-performance MIDI events, not calibrated per-note confidence or validated
-score-comparison observations.
+PIL's Transkun V2 runtime is a separate CPU-only container. The Muse worker
+orchestrates it with the isolated PM2S context runtime and the shared score
+alignment package. Because Transkun does not provide calibrated per-note
+confidence, the current pipeline abstains instead of emitting musical claims.
 
 ## Run locally
 
@@ -13,7 +13,7 @@ docker compose up -d muse-runtime
 curl http://127.0.0.1:8001/healthz
 ```
 
-Submit a supported audio file (WAV, MP3, FLAC, M4A, or OGG):
+Submit a supported audio file (WAV, MP3, FLAC, M4A, OGG, or WebM):
 
 ```bash
 curl -F "audio=@performance.wav" http://127.0.0.1:8001/v1/transcribe
@@ -45,6 +45,7 @@ transcription. Raw performance timing is not quantized by PM2S.
 - The default checkpoint is documented upstream as trained without pedal
   extension. Control-change events are passed through if present; absence of
   pedal evidence must not be interpreted as a pedal error.
-- This is an isolated transcription boundary, not the finished Muse pipeline.
-  PM2S context, original-event index mapping, alignment, calibration, and
-  evidence-based abstention remain separate subsequent milestones.
+- The worker now orchestrates this endpoint with PM2S context and shared score
+  alignment. The current pipeline still abstains from musical observations
+  because Transkun does not provide calibrated per-note confidence. Calibration
+  and real-recording validation remain open.

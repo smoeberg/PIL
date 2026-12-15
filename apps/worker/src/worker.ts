@@ -55,9 +55,6 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
           "Muse-motoren er ikke koblet på – jobbet kan ikke behandles evidensbaseret (se docs/architecture/muse-integration.md).",
         );
       }
-      if (!adapter) {
-        throw new Error("Mistral-adapteren er ikke konfigureret (MISTRAL_API_KEY mangler).");
-      }
       const scoreSnapshot = await bridge.getScoreSnapshot(job.id);
       if (scoreSnapshot.jobId !== job.id) {
         throw new Error("Bridge score snapshot tilhører et andet analysejob.");
@@ -82,6 +79,9 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       }));
       observationIds = await bridge.postObservations(job.id, observationInputs);
 
+      if (!adapter) {
+        throw new Error("Mistral-adapteren er ikke konfigureret (MISTRAL_API_KEY mangler).");
+      }
       const suggestion = await adapter.suggest({
         engineName: job.engineName,
         engineVersion: job.engineVersion,

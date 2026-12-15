@@ -381,22 +381,13 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   };
   const server = await stubBridge(state);
   const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
-  let mistralCalls = 0;
-  const adapter = createMistralAdapter({
-    apiKey: "test",
-    fetchImpl: (async () => {
-      mistralCalls += 1;
-      throw new Error("Mistral must not be called for an empty observation set");
-    }) as unknown as typeof fetch,
-  });
   const result = await runOnce({
     bridge,
-    adapter,
+    adapter: null,
     muse: { analyze: async () => [] },
   });
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
   assert.equal(state.jobs[0].status, "COMPLETED");
-  assert.equal(mistralCalls, 0);
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
   await new Promise((resolve) => server.close(resolve));

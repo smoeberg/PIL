@@ -61,7 +61,7 @@ def healthz() -> dict[str, str]:
 @app.post("/v1/transcribe")
 async def transcribe(audio: UploadFile = File(...)) -> dict[str, Any]:
     suffix = Path(audio.filename or "audio.wav").suffix.lower()
-    if suffix not in {".wav", ".mp3", ".flac", ".m4a", ".ogg"}:
+    if suffix not in {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".webm"}:
         raise HTTPException(status_code=415, detail="Unsupported audio format")
     content = await audio.read(MAX_AUDIO_BYTES + 1)
     if not content:
