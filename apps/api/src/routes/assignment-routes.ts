@@ -31,6 +31,7 @@ type CreateFeedbackBody = {
   interpretationId?: string;
   audioAssetId?: string;
   positionSec?: number | null;
+  anchor?: unknown;
 };
 
 const createAssignmentSchema = {
@@ -89,6 +90,7 @@ const createFeedbackSchema = {
       interpretationId: uuid,
       audioAssetId: uuid,
       positionSec: { type: ["integer", "null"], minimum: 0, maximum: 86400 },
+      anchor: { type: ["object", "null"] },
     },
   },
 } as const;
@@ -499,6 +501,28 @@ export function registerAssignmentRoutes(
           return reply.code(400).send({ error: "Stedet i optagelsen ligger uden for optagelsens længde." });
         }
       }
+      let anchor: Prisma.InputJsonValue | null = null;
+      if (body.anchor !== undefined && body.anchor !== null) {
+        if (!assignment.pieceVersionId) {
+          return reply.code(400).send({ error: "Lektien har ingen nodeversion, så anker kan ikke bruges." });
+        }
+        const structure = await prisma.musicStructure.findUnique({
+          where: { pieceVersionId: assignment.pieceVersionId },
+        });
+        try {
+          anchor = parseOptionalMusicalAnchor(
+            body.anchor,
+            structure ? { measures: structure.measures as unknown as NormalizedMeasure[] } : null,
+            assignment.pieceVersionId,
+          );
+        } catch (error) {
+          if (error instanceof AnchorValidationError) {
+            return reply.code(400).send({ error: error.message });
+          }
+          throw error;
+        }
+        anchor = anchor as Prisma.InputJsonValue;
+      }
       const feedback = await prisma.feedback.create({
         data: {
           studentId: assignment.relationship.studentId,
@@ -510,6 +534,7 @@ export function registerAssignmentRoutes(
           interpretationId: body.interpretationId,
           audioAssetId: body.audioAssetId,
           positionSec: body.positionSec ?? null,
+          anchor: anchor ?? Prisma.JsonNull,
         },
         include: { audioAsset: { select: { id: true, format: true, durationSec: true } } },
       });

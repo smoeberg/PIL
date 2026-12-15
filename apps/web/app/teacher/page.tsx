@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
 import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
+import { anchorLabel, type AnchorLike } from "../musical-anchors";
 
 const ScoreViewer=dynamic(()=>import("../score-viewer"),{ssr:false});
 const PianoKeyboard=dynamic(()=>import("../piano-keyboard"),{ssr:false});
@@ -66,6 +67,7 @@ export default function TeacherPage() {
   const [feedbackText,setFeedbackText]=useState("");
   const [feedbackAudioId,setFeedbackAudioId]=useState("");
   const [feedbackStamp,setFeedbackStamp]=useState("");
+  const [feedbackAnchorKey,setFeedbackAnchorKey]=useState("");
   const [editingAssignmentId,setEditingAssignmentId]=useState<string|null>(null);
   const [relationships,setRelationships]=useState<Relationship[]>([]);
   const [inviteEmail,setInviteEmail]=useState("");
@@ -170,6 +172,20 @@ export default function TeacherPage() {
     if(/^\d+$/.test(trimmed))return Number(trimmed);
     return null;
   }
+  const feedbackAnchorOptions=useMemo(()=>{
+    const assignment=(apiAssignments??[]).find(a=>a.id===feedbackAssignmentId);
+    if(!assignment)return [];
+    const options:{key:string;label:string;anchor:unknown}[]=[];
+    for(const passage of assignment.passages){
+      const label=anchorLabel(passage.anchor as AnchorLike);
+      if(label)options.push({key:`passage:${passage.id}`,label:`Passage · ${label}${passage.instruction?` · ${passage.instruction}`:""}`,anchor:passage.anchor});
+    }
+    for(const step of assignment.steps){
+      const label=anchorLabel(step.anchor as AnchorLike);
+      if(label)options.push({key:`step:${step.id}`,label:`Trin · ${step.title} · ${label}`,anchor:step.anchor});
+    }
+    return options;
+  },[apiAssignments,feedbackAssignmentId]);
   async function giveFeedback(){
     if(!feedbackAssignmentId||!feedbackText.trim())return;
     const asset=audioAssets.find(a=>a.id===feedbackAudioId&&a.assignmentId===feedbackAssignmentId);
@@ -179,11 +195,16 @@ export default function TeacherPage() {
       if(parsed===null){setApiNote("Stedet skal skrives som mm:ss eller som sekunder.");return;}
       positionSec=parsed;
     }
+    const anchorOption=feedbackAnchorOptions.find(option=>option.key===feedbackAnchorKey);
+    const input:{audioAssetId?:string;positionSec?:number;anchor?:unknown}={};
+    if(asset){input.audioAssetId=asset.id;if(positionSec!==undefined)input.positionSec=positionSec;}
+    if(anchorOption)input.anchor=anchorOption.anchor;
     try{
-      const created=await postFeedback(feedbackAssignmentId,feedbackText.trim(),asset?{audioAssetId:asset.id,positionSec}:undefined);
+      const created=await postFeedback(feedbackAssignmentId,feedbackText.trim(),Object.keys(input).length?input:undefined);
       setFeedbackList(current=>[created,...current]);
       setFeedbackText("");
       setFeedbackStamp("");
+      setFeedbackAnchorKey("");
       setApiNote("Feedbacken er delt med eleven.");
     }catch{setApiNote("Kunne ikke dele feedbacken.");}
   }
@@ -488,7 +509,7 @@ export default function TeacherPage() {
         })}
         <div className="composer-form" style={{marginTop:16,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}}>
           <label>Lektie
-            <select value={feedbackAssignmentId} onChange={e=>{setFeedbackAssignmentId(e.target.value);setFeedbackAudioId("");setFeedbackStamp("");}}>
+            <select value={feedbackAssignmentId} onChange={e=>{setFeedbackAssignmentId(e.target.value);setFeedbackAudioId("");setFeedbackStamp("");setFeedbackAnchorKey("");}}>
               <option value="" disabled>Vælg lektie</option>
               {(apiAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}
             </select>
@@ -508,9 +529,15 @@ export default function TeacherPage() {
               <button className="text-link" type="button" onClick={()=>{const sec=audioRef.current?.currentTime;if(sec!=null)setFeedbackStamp(`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,"0")}`);else setApiNote("Afspil en optagelse først – så sætter knappen stedet fra afspilleren.");}}>Sæt fra afspilleren</button>
             </span>
           </label>}
+          {feedbackAnchorOptions.length>0&&<label>Sted i noderne (valgfri)
+            <select value={feedbackAnchorKey} onChange={e=>setFeedbackAnchorKey(e.target.value)}>
+              <option value="">Hele stykket</option>
+              {feedbackAnchorOptions.map(option=><option key={option.key} value={option.key}>{option.label}</option>)}
+            </select>
+          </label>}
           <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
         </div>
-        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</small>}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>)}</div>}
+        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=><div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {Math.floor(f.positionSec/60)}:{String(f.positionSec%60).padStart(2,"0")}</small>}{anchorLabel(f.anchor)&&<small style={{opacity:0.7,marginLeft:6}}>📍 {anchorLabel(f.anchor)}</small>}</span><span>{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>)}</div>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>}
 

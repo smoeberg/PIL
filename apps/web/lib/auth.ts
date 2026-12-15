@@ -2,6 +2,7 @@
 
 import { apiBaseUrl } from "./api";
 import type { ScoreStructure } from "../app/score-events";
+import type { AnchorLike } from "../app/musical-anchors";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -26,7 +27,7 @@ export type Assignment = {
   relationship: { id: string };
   pieceVersion: { id: string; piece: { title: string; composer: string | null } };
   levelGoal: { id: string; code: string; title: string; area: { id: string; code: string; title: string } } | null;
-  passages: { id: string; anchor: unknown }[];
+  passages: { id: string; anchor: unknown; instruction: string | null }[];
   steps: { id: string; position: number; title: string; instruction: string | null; anchor: unknown }[];
 };
 
@@ -80,6 +81,7 @@ export type Feedback = {
   status: "DRAFT" | "SHARED" | "ACKNOWLEDGED";
   source: "TEACHER" | "AI_SUGGESTION";
   positionSec: number | null;
+  anchor: AnchorLike | null;
   createdAt: string;
   assignment: { id: string; title: string } | null;
   createdBy: { id: string; displayName: string | null } | null;
@@ -389,7 +391,7 @@ export async function postPiece(input: { title: string; composer?: string }): Pr
 export async function postFeedback(
   assignmentId: string,
   content: string,
-  input?: { audioAssetId?: string; positionSec?: number },
+  input?: { audioAssetId?: string; positionSec?: number; anchor?: unknown },
 ): Promise<Feedback> {
   return apiFetch<Feedback>(`/assignments/${assignmentId}/feedback`, {
     method: "POST",
