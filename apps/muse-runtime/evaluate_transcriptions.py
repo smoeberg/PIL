@@ -146,6 +146,8 @@ def evaluate_recording(
         "precision": precision,
         "recall": recall,
         "f1": f1,
+        "onsetErrorsSeconds": [item[2] for item in matches],
+        "offsetErrorsSeconds": [item[3] for item in matches],
         "medianOnsetErrorSeconds": statistics.median([item[2] for item in matches]) if matches else None,
         "medianOffsetErrorSeconds": statistics.median([item[3] for item in matches]) if matches else None,
         "rawEvidenceCoverage": evidence_count / len(predicted) if predicted else 1.0,
@@ -278,26 +280,30 @@ def main() -> None:
             continue
         scores = [score for item in subset for score in item["calibrationScores"]]
         labels = [label for item in subset for label in item["calibrationLabels"]]
+        true_positives = sum(item["matchedNotes"] for item in subset)
+        false_positives = sum(item["falsePositives"] for item in subset)
+        false_negatives = sum(item["falseNegatives"] for item in subset)
+        precision = true_positives / (true_positives + false_positives) if true_positives + false_positives else 0.0
+        recall = true_positives / (true_positives + false_negatives) if true_positives + false_negatives else 0.0
+        onset_errors = [error for item in subset for error in item["onsetErrorsSeconds"]]
+        offset_errors = [error for item in subset for error in item["offsetErrorsSeconds"]]
         report: dict[str, Any] = {
             "recordings": len(subset),
             "predictedNotes": sum(item["predictedNotes"] for item in subset),
             "referenceNotes": sum(item["referenceNotes"] for item in subset),
-            "matchedNotes": sum(item["matchedNotes"] for item in subset),
-            "falsePositives": sum(item["falsePositives"] for item in subset),
-            "falseNegatives": sum(item["falseNegatives"] for item in subset),
+            "matchedNotes": true_positives,
+            "falsePositives": false_positives,
+            "falseNegatives": false_negatives,
+            "precision": precision,
+            "recall": recall,
+            "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
             "rawEvidenceCoverage": (
                 sum(item["rawEvidenceCount"] for item in subset)
                 / sum(item["predictedNotes"] for item in subset)
                 if sum(item["predictedNotes"] for item in subset) else 1.0
             ),
-            "medianOnsetErrorSeconds": statistics.median([
-                item["medianOnsetErrorSeconds"] for item in subset
-                if item["medianOnsetErrorSeconds"] is not None
-            ]) if any(item["medianOnsetErrorSeconds"] is not None for item in subset) else None,
-            "medianOffsetErrorSeconds": statistics.median([
-                item["medianOffsetErrorSeconds"] for item in subset
-                if item["medianOffsetErrorSeconds"] is not None
-            ]) if any(item["medianOffsetErrorSeconds"] is not None for item in subset) else None,
+            "medianOnsetErrorSeconds": statistics.median(onset_errors) if onset_errors else None,
+            "medianOffsetErrorSeconds": statistics.median(offset_errors) if offset_errors else None,
             "rawMarginalAsProbabilityDiagnosticOnly": calibration_metrics(scores, labels),
         }
         if calibration_model is not None:
@@ -317,7 +323,7 @@ def main() -> None:
         },
         "splits": split_reports,
         "recordings": [
-            {key: value for key, value in item.items() if key not in {"calibrationScores", "calibrationLabels"}}
+            {key: value for key, value in item.items() if key not in {"calibrationScores", "calibrationLabels", "onsetErrorsSeconds", "offsetErrorsSeconds"}}
             for item in recordings
         ],
         "limitations": [
