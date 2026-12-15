@@ -109,12 +109,23 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
   return { seen: jobs.length, completed, failed };
 }
 
-export async function runLoop(options: WorkerOptions, intervalMs: number): Promise<void> {
+export async function runLoop(
+  options: WorkerOptions,
+  intervalMs: number,
+  lifecycle?: {
+    onCycleStart?: () => void;
+    onCycleComplete?: () => void;
+    onCycleError?: (error: unknown) => void;
+  },
+): Promise<void> {
   for (;;) {
     if (options.signal?.aborted) return;
+    lifecycle?.onCycleStart?.();
     try {
       await runOnce(options);
+      lifecycle?.onCycleComplete?.();
     } catch (error) {
+      lifecycle?.onCycleError?.(error);
       options.log?.(error instanceof Error ? error.message : String(error));
     }
     if (options.signal?.aborted) return;
