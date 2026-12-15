@@ -139,4 +139,67 @@ export function registerAdminMailRoutes(
       return reply.code(502).send({ error: "Testmailen kunne ikke sendes." });
     }
   });
+  app.put("/admin/mail/templates/:key", {
+    preHandler: [app.authenticate],
+    schema: {
+      params: {
+        type: "object", required: ["key"], additionalProperties: false,
+        properties: { key: { type: "string", enum: ["magic_link", "invitation"] } },
+      },
+      body: {
+        type: "object", required: ["subject", "textBody"],
+        additionalProperties: false,
+        properties: {
+          locale: { type: "string", minLength: 2, maxLength: 20 },
+          subject: { type: "string", minLength: 1, maxLength: 500 },
+          textBody: { type: "string", minLength: 1, maxLength: 30000 },
+          htmlBody: { type: ["string", "null"], maxLength: 50000 },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const admin = await requirePilAdmin(request, reply);
+    if (!admin) return;
+    const { key } = request.params as { key: "magic_link" | "invitation" };
+    const body = request.body as { locale?: string; subject: string; textBody: string; htmlBody?: string | null };
+    const locale = body.locale ?? "da-DK";
+    const saved = await prisma.$transaction(async (tx) => {
+      const current = await tx.emailTemplate.findUnique({
+        where: { key_locale: { key, locale } },
+      });
+      let result;
+      if (current) {
+        await tx.emailTemplateRevision.create({
+          data: {
+            templateId: current.id, version: current.version,
+            subject: current.subject, textBody: current.textBody, htmlBody: current.htmlBody,
+          },
+        });
+        result = await tx.emailTemplate.update({
+          where: { id: current.id },
+          data: {
+            subject: body.subject, textBody: body.textBody,
+            htmlBody: body.htmlBody ?? null, version: { increment: 1 },
+          },
+        });
+      } else {
+        result = await tx.emailTemplate.create({
+          data: { key, locale, subject: body.subject, textBody: body.textBody, htmlBody: body.htmlBody ?? null },
+        });
+      }
+      await tx.auditEvent.create({
+        data: {
+          actorId: request.user.sub, action: "admin.mail.template.updated",
+          resource: "EmailTemplate", resourceId: result.id,
+          metadata: { key, locale, version: result.version },
+        },
+      });
+      return result;
+    });
+    return {
+      id: saved.id, key: saved.key, locale: saved.locale, subject: saved.subject,
+      textBody: saved.textBody, htmlBody: saved.htmlBody, version: saved.version, updatedAt: saved.updatedAt,
+    };
+  });
+
 }
