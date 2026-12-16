@@ -3933,6 +3933,13 @@ test("organization administrators can change member roles without changing globa
     newRole: "STUDENT",
     resultingMembershipId: existingStudentMembershipId,
   });
+  const audit = await app.inject({
+    method: "GET",
+    url: `/organization-admin/audit?organizationId=${ids.organization}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(audit.statusCode, 200);
+  assert.equal(audit.json().events.some((event: { action: string }) => event.action === "organization.member_role_changed"), true);
 
   const lastAdmin = await app.inject({
     method: "PATCH",
