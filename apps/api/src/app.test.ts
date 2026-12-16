@@ -532,7 +532,7 @@ test("magic links are never disclosed in API responses outside explicit email de
     assert.deepEqual(staging.json(), { status: "accepted" });
     assert.equal(delivered.length, 1);
 
-    const stagingLink = delivered[0].match(/https?:\/\/[^\s]+/)?.[0];
+    const stagingLink = delivered[0].split(/\s+/).find((part) => part.includes("/login/magisk?token="));
     assert.ok(stagingLink, "magic link must be delivered by email");
     const token = new URL(stagingLink).searchParams.get("token");
     assert.ok(token && token.length > 20);
@@ -615,7 +615,7 @@ test("teacher self-registration is disabled by default and requires explicit non
     });
     assert.equal(registered.statusCode, 202);
     assert.deepEqual(registered.json(), { status: "accepted" });
-    const registrationLink = delivered[0].match(/https?:\\/\\/[^\\s]+/)?.[0];
+    const registrationLink = delivered[0].split(/\\s+/).find((part) => part.includes("/login/magisk?token="));
     assert.ok(registrationLink);
     const token = new URL(registrationLink).searchParams.get("token") as string;
     const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
@@ -647,7 +647,7 @@ test("magic link indløses atomisk – to samtidige verify giver kun én session
 
   const known = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
   assert.deepEqual(known.json(), { status: "accepted" });
-  const link = delivered[0].match(/https?:\\/\\/[^\\s]+/)?.[0];
+  const link = delivered[0].split(/\\s+/).find((part) => part.includes("/login/magisk?token="));
   assert.ok(link);
   const token = new URL(link).searchParams.get("token") as string;
 
