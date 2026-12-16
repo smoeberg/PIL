@@ -25,6 +25,9 @@ jobs:
       - name: Install Playwright Chromium for browser acceptance
         run: |
           npm install --prefix "$RUNNER_TEMP/pil-playwright" --no-save --no-audit --no-fund playwright@1.58.2
+          # The hosted Ubuntu image may contain a Microsoft apt source that returns 403.
+          # Disable only that unrelated source so Playwright's dependency installer can update apt.
+          sudo grep -rlZ 'packages.microsoft.com/ubuntu/24.04/prod' /etc/apt/sources.list.d /etc/apt/sources.list 2>/dev/null | xargs -0r sudo rm -f
           "$RUNNER_TEMP/pil-playwright/node_modules/.bin/playwright" install --with-deps chromium
       - name: Run production browser acceptance
         env:
