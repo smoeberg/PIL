@@ -3887,3 +3887,92 @@ test("organization audit history includes only relationship events from the call
   assert.equal(teacherRead.statusCode, 403);
   await app.close();
 });
+
+
+
+test("organization administrators can change member roles without changing global roles or creating duplicate memberships", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-10T09:00:00.000Z");
+  const adminMembershipId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1";
+  const secondAdminMembershipId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2";
+  const teacherMembershipId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3";
+  const existingStudentMembershipId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee4";
+  state.organizations.push(
+    { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
+    { id: ids.otherOrganization, name: "Anden musikskole", kind: "MUSIC_SCHOOL", createdAt },
+  );
+  state.memberships.push(
+    { id: adminMembershipId, userId: ids.organizationAdmin, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+    { id: secondAdminMembershipId, userId: ids.outsider, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+    { id: teacherMembershipId, userId: ids.teacher, organizationId: ids.organization, role: "TEACHER", active: true, createdAt },
+    { id: existingStudentMembershipId, userId: ids.teacher, organizationId: ids.organization, role: "STUDENT", active: false, createdAt },
+  );
+  state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
+
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.organizationAdmin);
+  const changed = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.organization}/members/${teacherMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "STUDENT" },
+  });
+  assert.equal(changed.statusCode, 200);
+  assert.deepEqual(changed.json().membership, {
+    id: existingStudentMembershipId, userId: ids.teacher, role: "STUDENT", active: true,
+  });
+  assert.equal(state.memberships.filter((item) => item.userId === ids.teacher && item.organizationId === ids.organization).length, 2);
+  assert.equal(state.memberships.find((item) => item.id === teacherMembershipId)?.active, false);
+  assert.equal(state.memberships.find((item) => item.id === existingStudentMembershipId)?.active, true);
+  assert.equal(state.users[ids.teacher].role, "TEACHER");
+  assert.equal(state.auditEvents.at(-1)?.action, "organization.member_role_changed");
+  assert.deepEqual(state.auditEvents.at(-1)?.metadata, {
+    organizationId: ids.organization,
+    userId: ids.teacher,
+    previousRole: "TEACHER",
+    newRole: "STUDENT",
+    resultingMembershipId: existingStudentMembershipId,
+  });
+  const audit = await app.inject({
+    method: "GET",
+    url: `/organization-admin/audit?organizationId=${ids.organization}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(audit.statusCode, 200);
+  assert.equal(audit.json().events.some((event: { action: string }) => event.action === "organization.member_role_changed"), true);
+
+  const demoteSecondAdmin = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.organization}/members/${secondAdminMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "TEACHER" },
+  });
+  assert.equal(demoteSecondAdmin.statusCode, 200);
+  assert.equal(state.memberships.find((item) => item.id === secondAdminMembershipId)?.active, false);
+
+  const lastAdmin = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.organization}/members/${adminMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "TEACHER" },
+  });
+  assert.equal(lastAdmin.statusCode, 409);
+  assert.equal(state.memberships.find((item) => item.id === adminMembershipId)?.active, true);
+
+  const outsideOrganization = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.otherOrganization}/members/${teacherMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "TEACHER" },
+  });
+  assert.equal(outsideOrganization.statusCode, 404);
+
+  const invalidRole = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.organization}/members/${teacherMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "PIL_ADMIN" },
+  });
+  assert.equal(invalidRole.statusCode, 400);
+  await app.close();
+});

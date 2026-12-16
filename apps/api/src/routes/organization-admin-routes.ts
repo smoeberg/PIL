@@ -84,7 +84,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
       const membership = adminMemberships.find((item) => item.organizationId === request.query.organizationId);
       if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
 
-      const [relationships, invitations] = await Promise.all([
+      const [relationships, invitations, memberships] = await Promise.all([
         prisma.teachingRelationship.findMany({
           where: { organizationId: membership.organizationId },
           select: { id: true },
@@ -93,10 +93,15 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           where: { organizationId: membership.organizationId },
           select: { id: true },
         }),
+        prisma.membership.findMany({
+          where: { organizationId: membership.organizationId },
+          select: { id: true },
+        }),
       ]);
       const relationshipIds = relationships.map((item) => item.id);
       const invitationIds = invitations.map((item) => item.id);
-      const [relationshipEvents, invitationEvents, organizationEvents] = await Promise.all([
+      const membershipIds = memberships.map((item) => item.id);
+      const [relationshipEvents, invitationEvents, membershipEvents, organizationEvents] = await Promise.all([
         relationshipIds.length ? prisma.auditEvent.findMany({
           where: { resource: "TeachingRelationship", resourceId: { in: relationshipIds } },
           select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
@@ -109,6 +114,12 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           orderBy: { occurredAt: "desc" },
           take: 50,
         }) : [],
+        membershipIds.length ? prisma.auditEvent.findMany({
+          where: { resource: "Membership", resourceId: { in: membershipIds } },
+          select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
+          orderBy: { occurredAt: "desc" },
+          take: 50,
+        }) : [],
         prisma.auditEvent.findMany({
           where: { resource: "Organization", resourceId: { in: [membership.organizationId] } },
           select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
@@ -116,7 +127,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           take: 50,
         }),
       ]);
-      const events = [...relationshipEvents, ...invitationEvents, ...organizationEvents]
+      const events = [...relationshipEvents, ...invitationEvents, ...membershipEvents, ...organizationEvents]
         .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
         .slice(0, 50);
 
@@ -179,6 +190,110 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
         });
         return { organization };
       });
+    },
+  );
+
+
+  app.patch<{ Params: { organizationId: string; membershipId: string }; Body: { role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" } }>(
+    "/organization-admin/organizations/:organizationId/members/:membershipId",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        params: {
+          type: "object", required: ["organizationId", "membershipId"], additionalProperties: false,
+          properties: {
+            organizationId: { type: "string", format: "uuid" },
+            membershipId: { type: "string", format: "uuid" },
+          },
+        },
+        body: {
+          type: "object", required: ["role"], additionalProperties: false,
+          properties: { role: { type: "string", enum: ["TEACHER", "STUDENT", "ORGANIZATION_ADMIN"] } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const adminMemberships = await requireOrganizationAdmin(request, reply);
+      if (!adminMemberships) return;
+      const organizationMembership = adminMemberships.find((item) => item.organizationId === request.params.organizationId);
+      if (!organizationMembership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
+
+      try {
+        return await prisma.$transaction(async (tx) => {
+          const currentAdminMembership = await tx.membership.findFirst({
+            where: {
+              userId: request.user.sub,
+              organizationId: organizationMembership.organizationId,
+              role: "ORGANIZATION_ADMIN",
+              active: true,
+            },
+          });
+          if (!currentAdminMembership) {
+            return reply.code(403).send({ error: "Organisationsadministratoradgangen er ikke længere aktiv." });
+          }
+
+          const membership = await tx.membership.findFirst({
+            where: { id: request.params.membershipId, organizationId: organizationMembership.organizationId, active: true },
+          });
+          if (!membership) return reply.code(404).send({ error: "Det aktive medlemskab blev ikke fundet." });
+          if (membership.role === request.body.role) {
+            return { membership: { id: membership.id, userId: membership.userId, role: membership.role, active: true } };
+          }
+
+          if (membership.role === "ORGANIZATION_ADMIN" && request.body.role !== "ORGANIZATION_ADMIN") {
+            const activeAdmins = await tx.membership.count({
+              where: { organizationId: organizationMembership.organizationId, role: "ORGANIZATION_ADMIN", active: true },
+            });
+            if (activeAdmins <= 1) {
+              return reply.code(409).send({ error: "Organisationens sidste aktive administrator kan ikke nedgraderes." });
+            }
+          }
+
+          const updated = await tx.membership.updateMany({
+            where: { id: membership.id, organizationId: organizationMembership.organizationId, active: true, role: membership.role },
+            data: { active: false },
+          });
+          if (updated.count !== 1) {
+            return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+          }
+
+          const replacement = await tx.membership.upsert({
+            where: { userId_organizationId_role: {
+              userId: membership.userId,
+              organizationId: organizationMembership.organizationId,
+              role: request.body.role,
+            } },
+            create: {
+              userId: membership.userId,
+              organizationId: organizationMembership.organizationId,
+              role: request.body.role,
+              active: true,
+            },
+            update: { active: true },
+          });
+          await tx.auditEvent.create({
+            data: {
+              actorId: request.user.sub,
+              action: "organization.member_role_changed",
+              resource: "Membership",
+              resourceId: membership.id,
+              metadata: {
+                organizationId: organizationMembership.organizationId,
+                userId: membership.userId,
+                previousRole: membership.role,
+                newRole: request.body.role,
+                resultingMembershipId: replacement.id,
+              },
+            },
+          });
+          return { membership: { id: replacement.id, userId: replacement.userId, role: replacement.role, active: replacement.active } };
+        }, { isolationLevel: "Serializable" });
+      } catch (error) {
+        if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+          return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+        }
+        throw error;
+      }
     },
   );
 
