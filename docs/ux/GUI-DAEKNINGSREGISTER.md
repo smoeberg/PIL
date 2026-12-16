@@ -137,8 +137,8 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | ORG-01 | Organisationsdashboard | Delvist – PR #121 | Første read-only oversigt viser kun egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Organisationsprofil og administrative handlinger mangler. |
 | ORG-02 | Organisationsprofil | Delvist – denne PR | Organisationsadministrator kan ændre organisationens navn; kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
-| ORG-03 | Invitere medlemmer | Mangler | Invitation med rolle, udløb, status og tilbagekaldelse. |
-| ORG-04 | Medlemsoversigt | Delvist – PR #121 | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Søgning, filtrering og rolleændring mangler. |
+| ORG-03 | Invitere medlemmer | Findes – organisationsinvitationer implementeret | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Invitationen er afgrænset til egen organisation. |
+| ORG-04 | Medlemsoversigt | Delvist – PR #121; søgning/filtrering i PR under review | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Navn/e-mail-søgning samt filtre for medlemsrolle og kontostatus er implementeret i denne PR. Rolleændring hører under ORG-05. |
 | ORG-05 | Medlemsroller | Mangler | Tildeling/fjernelse af organisationsroller med auditspor. |
 | ORG-06 | Læreradministration | Mangler | Tilknyt/fraknyt lærere organisatorisk uden at ændre elevens læringshistorik. |
 | ORG-07 | Elevadministration | Mangler | Administrere organisatorisk tilhørsforhold uden automatisk at få privat dataadgang. |
@@ -335,3 +335,11 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 - Feedbackstatus vises eksplicit som kladde, delt eller set af eleven.
 - Lærerportalen henter ikke elevens private noter. De eksisterende elevnoter er fortsat beskyttet af et elev-ejet API-endpoint.
 - CI og browseraccepttest afventer. Status må først ændres til **Findes** efter grøn CI og gennemført accepttest.
+
+
+## 19. Organisationsmedlemsoversigt – søgning og filtrering
+
+- **PR under review:** Organisationsadministratorens medlemsliste kan søges på navn og e-mail og filtreres på organisationsrolle og kontostatus.
+- Filtreringen foregår på de allerede hentede medlemmer for den valgte organisation; den giver ikke adgang til andre organisationers data og ændrer ikke medlemsdata.
+- Rolleændring er fortsat en separat leverance under ORG-05 og ændrer aldrig brugerens globale portalrolle.
+- Søgning/filtrering er dækket af enhedstests. Browseraccepttest af den samlede organisationsadministratorrejse er fortsat nødvendig.
