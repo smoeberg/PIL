@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../lib/auth";
 import OrganizationInvitations from "./organization-invitations";
+import { filterOrganizationMembers } from "../../lib/organization-members";
 
 type OrganizationMember = {
   id: string;
@@ -163,7 +164,9 @@ export default function OrganizationAdminPage() {
         <section className="panel"><div className="empty-state">Der er endnu ikke knyttet en organisation til din administratoradgang.</div></section>
       )}
 
-      {organizations.map((organization) => (
+      {organizations.map((organization) => {
+        const filteredMembers = filterOrganizationMembers(organization.members, memberSearch, memberRoleFilter, memberStatusFilter);
+        return (
         <section className="panel" key={organization.id} aria-labelledby={`organization-${organization.id}`}>
           <div className="panel-head">
             <div>
@@ -231,23 +234,11 @@ export default function OrganizationAdminPage() {
                 <option value="INACTIVE">Inaktive konti</option>
               </select>
             </label>
-            <span className="student-meta" role="status">{organization.members.filter((member) => {
-              const query = memberSearch.trim().toLocaleLowerCase("da-DK");
-              const matchesSearch = !query || [member.user.displayName, member.user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
-              const matchesRole = memberRoleFilter === "ALL" || member.role === memberRoleFilter;
-              const matchesStatus = memberStatusFilter === "ALL" || (memberStatusFilter === "ACTIVE" ? member.user.status === "ACTIVE" : member.user.status !== "ACTIVE");
-              return matchesSearch && matchesRole && matchesStatus;
-            }).length} af {organization.members.length} medlemmer</span>
+            <span className="student-meta" role="status">{filteredMembers.length} af {organization.members.length} medlemmer</span>
           </div>
           {organization.members.length ? (
             <div className="student-list">
-              {organization.members.filter((member) => {
-                const query = memberSearch.trim().toLocaleLowerCase("da-DK");
-                const matchesSearch = !query || [member.user.displayName, member.user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
-                const matchesRole = memberRoleFilter === "ALL" || member.role === memberRoleFilter;
-                const matchesStatus = memberStatusFilter === "ALL" || (memberStatusFilter === "ACTIVE" ? member.user.status === "ACTIVE" : member.user.status !== "ACTIVE");
-                return matchesSearch && matchesRole && matchesStatus;
-              }).map((member) => (
+              {filteredMembers.map((member) => (
                 <div className="student-row" key={member.id}>
                   <div className="student-info">
                     <div className="student-avatar">{(member.user.displayName ?? member.user.email ?? "?").slice(0, 1).toUpperCase()}</div>
@@ -260,13 +251,7 @@ export default function OrganizationAdminPage() {
               ))}
             </div>
           ) : <div className="empty-state">Ingen aktive medlemmer.</div>}
-          {organization.members.length > 0 && !organization.members.some((member) => {
-            const query = memberSearch.trim().toLocaleLowerCase("da-DK");
-            const matchesSearch = !query || [member.user.displayName, member.user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
-            const matchesRole = memberRoleFilter === "ALL" || member.role === memberRoleFilter;
-            const matchesStatus = memberStatusFilter === "ALL" || (memberStatusFilter === "ACTIVE" ? member.user.status === "ACTIVE" : member.user.status !== "ACTIVE");
-            return matchesSearch && matchesRole && matchesStatus;
-          }) && <div className="empty-state">Ingen medlemmer matcher søgningen og filtrene.</div>}
+          {organization.members.length > 0 && filteredMembers.length === 0 && <div className="empty-state">Ingen medlemmer matcher søgningen og filtrene.</div>}
           <OrganizationInvitations organizationId={organization.id} />
           <div className="panel-head" style={{ marginTop: 26 }}>
             <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
@@ -289,7 +274,8 @@ export default function OrganizationAdminPage() {
             Denne oversigt viser ikke elevoptagelser, private noter, individuelle feedbacktekster eller lærerens fortrolige indhold.
           </p>
         </section>
-      ))}
+      );
+      })}
     </main>
   );
 }
