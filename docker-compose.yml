@@ -14,6 +14,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_POSTGRES_MEMORY_LIMIT:-1G}
+          cpus: ${PIL_POSTGRES_CPU_LIMIT:-1.5}
     restart: unless-stopped
 
   api:
@@ -50,6 +55,11 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_API_MEMORY_LIMIT:-1G}
+          cpus: ${PIL_API_CPU_LIMIT:-1.5}
     restart: unless-stopped
     init: true
 
@@ -69,6 +79,11 @@ services:
       timeout: 5s
       retries: 5
       start_period: 120s
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_MUSE_RUNTIME_MEMORY_LIMIT:-8G}
+          cpus: ${PIL_MUSE_RUNTIME_CPU_LIMIT:-4.0}
     restart: unless-stopped
     init: true
 
@@ -86,6 +101,11 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_PM2S_RUNTIME_MEMORY_LIMIT:-3G}
+          cpus: ${PIL_PM2S_RUNTIME_CPU_LIMIT:-2.0}
     restart: unless-stopped
     init: true
 
@@ -111,6 +131,11 @@ services:
         condition: service_healthy
       pm2s-runtime:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_WORKER_MEMORY_LIMIT:-1G}
+          cpus: ${PIL_WORKER_CPU_LIMIT:-1.0}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
@@ -135,6 +160,11 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_RETENTION_WORKER_MEMORY_LIMIT:-512M}
+          cpus: ${PIL_RETENTION_WORKER_CPU_LIMIT:-0.5}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
@@ -160,6 +190,11 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_INVITATION_MAILER_MEMORY_LIMIT:-256M}
+          cpus: ${PIL_INVITATION_MAILER_CPU_LIMIT:-0.25}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
@@ -187,6 +222,11 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_ORGANIZATION_INVITATION_MAILER_MEMORY_LIMIT:-256M}
+          cpus: ${PIL_ORGANIZATION_INVITATION_MAILER_CPU_LIMIT:-0.25}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "require(\"node:http\").get(\"http://127.0.0.1:8080/healthz\", r => process.exit(r.statusCode === 200 ? 0 : 1)).on(\"error\", () => process.exit(1))"]
@@ -213,6 +253,11 @@ services:
       timeout: 3s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: ${PIL_WEB_MEMORY_LIMIT:-512M}
+          cpus: ${PIL_WEB_CPU_LIMIT:-1.0}
     restart: unless-stopped
     init: true
 

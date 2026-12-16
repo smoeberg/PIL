@@ -53,6 +53,40 @@ docker compose build
 
 Første build kan tage lang tid, fordi Muse- og PM2S-runtime-images installerer Python-afhængigheder og henter modelartefakter. Vent på, at alle images er bygget, før installationen startes.
 
+## 2a. Ressourcegrænser
+
+Compose sætter eksplicitte CPU- og hukommelsesgrænser for alle services. Standardværdierne er konservative startlofter, ikke kapacitetsgarantier:
+
+| Service | Hukommelsesloft | CPU-loft |
+| --- | ---: | ---: |
+| PostgreSQL | 1 GiB | 1,5 |
+| API | 1 GiB | 1,5 |
+| Muse/Transkun | 8 GiB | 4 |
+| PM2S | 3 GiB | 2 |
+| Analyse-worker | 1 GiB | 1 |
+| Retention-worker | 512 MiB | 0,5 |
+| Hver mail-worker | 256 MiB | 0,25 |
+| Web | 512 MiB | 1 |
+
+Standardlofterne summerer til ca. 15,5 GiB, hvis alle services rammer deres loft samtidigt. Vælg derfor værdier efter serverens RAM, CPU'er og samtidige analysebelastning; Muse/Transkun er den vigtigste service at dimensionere. Et for lavt hukommelsesloft kan afbryde et analysejob ved OOM. CPU-tal er maksimale CPU-andele og reserverer ikke CPU-kapacitet.
+
+Alle værdier kan overskrives i `.env` med variablerne `PIL_<SERVICE>_MEMORY_LIMIT` og `PIL_<SERVICE>_CPU_LIMIT`; de konkrete navne og standarder står i `.env.example`. Eksempel:
+
+```dotenv
+PIL_MUSE_RUNTIME_MEMORY_LIMIT=10G
+PIL_MUSE_RUNTIME_CPU_LIMIT=6.0
+PIL_PM2S_RUNTIME_MEMORY_LIMIT=4G
+```
+
+Kontrollér den endelige Compose-konfiguration efter ændringer:
+
+```bash
+docker compose config --quiet
+docker compose config
+```
+
+Kontrollér efter opstart faktisk forbrug og eventuelle OOM-hændelser med `docker stats` og `docker inspect`. Justér grænserne efter målinger fra repræsentative analysejobs, før systemet dimensioneres til produktion.
+
 ## 3. Start PIL
 
 ```bash
