@@ -215,7 +215,7 @@ test("PIL operations snapshot is restricted to PIL admins and reports queue pres
     count: async ({ where }: { where: { status: string; leaseUntil?: unknown } }) =>
       where.status === "PENDING" ? 2 : where.status === "RUNNING" ? (where.leaseUntil ? 1 : 3) : where.status === "FAILED" ? 4 : 9,
     findFirst: async ({ where }: { where: { status: string } }) => where.status === "PENDING"
-      ? { createdAt: new Date(Date.now() - 5_000) }
+      ? { createdAt: new Date(Date.now() - 15_000) }
       : { updatedAt: new Date("2026-12-15T20:00:00Z"), attempts: 3 },
   });
   const outboxCount = async ({ where }: { where: { status: string; nextAttemptAt?: unknown; leaseUntil?: unknown } }) =>
@@ -283,7 +283,7 @@ test("PIL operations snapshot is restricted to PIL admins and reports queue pres
     count: async ({ where }: { where: { status: string; leaseUntil?: unknown } }) =>
       where.status === "PENDING" ? 2 : where.status === "RUNNING" ? (where.leaseUntil ? 1 : 3) : where.status === "FAILED" ? 4 : 9,
     findFirst: async ({ where }: { where: { status: string } }) => where.status === "PENDING"
-      ? { createdAt: new Date(Date.now() - 5_000) }
+      ? { createdAt: new Date(Date.now() - 15_000) }
       : { updatedAt: new Date("2026-12-15T20:00:00Z"), attempts: 3 },
   });
   const outboxCount = async ({ where }: { where: { status: string; nextAttemptAt?: unknown; leaseUntil?: unknown } }) =>
