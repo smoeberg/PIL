@@ -53,6 +53,7 @@ export type BuildServerOptions = {
   audioStorage?: SourceStorage;
   sourceStorage?: SourceStorage;
   mailer?: Mailer;
+  trustedProxies?: string[];
 };
 
 declare module "@fastify/jwt" {
@@ -85,7 +86,17 @@ export async function buildServer(options: BuildServerOptions = {}) {
     ? null
     : Math.max(1, Number(rawScoreLayerRetentionDays));
 
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "info" } });
+  // Never trust forwarded headers implicitly. Operators must list only the
+  // reverse-proxy addresses/CIDRs that can reach this API directly.
+  const trustedProxies = options.trustedProxies ?? (process.env.TRUSTED_PROXIES ?? "")
+    .split(",")
+    .map((address) => address.trim())
+    .filter(Boolean);
+
+  const app = Fastify({
+    logger: { level: process.env.LOG_LEVEL ?? "info" },
+    trustProxy: trustedProxies.length > 0 ? trustedProxies : false,
+  });
   const mailer = options.mailer ?? createDatabaseMailer(prisma, app.log);
 
   await app.register(cors, {
@@ -98,6 +109,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
     global: true,
     max: 300,
     timeWindow: "1 minute",
+    keyGenerator: (request) => request.ip,
   });
   await app.register(fastifyCookie);
   await app.register(fastifyJwt, { secret: jwtSecret });
