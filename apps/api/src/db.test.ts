@@ -1556,13 +1556,18 @@ test("magic link-login fungerer mod en rigtig database", async (t) => {
     await cleanup();
 
     await prisma.user.create({ data: { id: magicIds.teacher, displayName: "Magisk lærer", email: magicEmail } });
-    const app = await buildServer({ prisma });
+    const delivered: string[] = [];
+    const app = await buildServer({
+      prisma,
+      mailer: { async sendMail(input) { delivered.push(input.text); return true; } },
+    });
 
     const request = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: magicEmail } });
     assert.equal(request.statusCode, 202);
-    const devLink = request.json().devLink as string;
-    assert.ok(devLink);
-    const token = new URL(devLink).searchParams.get("token") as string;
+    assert.deepEqual(request.json(), { status: "accepted" });
+    const link = delivered[0].split(/\s+/).find((part) => part.includes("/login/magisk?token="));
+    assert.ok(link);
+    const token = new URL(link).searchParams.get("token") as string;
 
     const tokenRow = await prisma.loginToken.findFirst({ where: { userId: magicIds.teacher } });
     assert.ok(tokenRow);
