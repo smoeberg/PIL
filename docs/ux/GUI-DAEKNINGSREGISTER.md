@@ -137,7 +137,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | ORG-01 | Organisationsdashboard | Delvist – PR #121 | Første read-only oversigt viser kun egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Organisationsprofil og administrative handlinger mangler. |
 | ORG-02 | Organisationsprofil | Delvist – denne PR | Organisationsadministrator kan ændre organisationens navn; kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
-| ORG-03 | Invitere medlemmer | Findes – PR #146 og efterfølgende organisationsinvitationer | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Invitationen er afgrænset til egen organisation. |
+| ORG-03 | Invitere medlemmer | Findes – organisationsinvitationer implementeret | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Invitationen er afgrænset til egen organisation. |
 | ORG-04 | Medlemsoversigt | Delvist – PR #121; søgning/filtrering i PR under review | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Navn/e-mail-søgning samt filtre for medlemsrolle og kontostatus er implementeret i denne PR. Rolleændring hører under ORG-05. |
 | ORG-05 | Medlemsroller | Mangler | Tildeling/fjernelse af organisationsroller med auditspor. |
 | ORG-06 | Læreradministration | Mangler | Tilknyt/fraknyt lærere organisatorisk uden at ændre elevens læringshistorik. |
