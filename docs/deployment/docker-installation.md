@@ -102,6 +102,16 @@ docker compose ps
 
 Slet ikke volumes ved normal opdatering. `docker compose down -v` sletter persistente data og må ikke bruges som almindelig stop-/deploy-kommando.
 
+**Første opdatering til non-root-containere:** API, retention-worker, web, analyse-worker og begge Python-runtimes kører nu som ikke-root-brugere. På en helt ny installation får filvolumet de korrekte rettigheder automatisk. Hvis `pil-filer` allerede findes fra en tidligere root-baseret installation, skal ejerskabet rettes én gang, før de nye containere startes. Tag først en backup, og kør derefter:
+
+```bash
+docker compose stop api retention-worker
+docker compose run --rm --no-deps --user root api sh -c 'chown -R node:node /data'
+docker compose up -d
+```
+
+Kommandoen ændrer kun ejerskab i filvolumet; den sletter eller overskriver ikke lyd- eller nodefiler. Kør den ikke mod et volume, som ikke er PILs `pil-filer`.
+
 Backup skal omfatte både PostgreSQL og det private filvolume. Brug de medfølgende scripts fra repository-roden:
 
 ```bash

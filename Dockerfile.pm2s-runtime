@@ -18,6 +18,10 @@ RUN python download_models.py \
     && python smoke_test.py \
     && rm test_runtime.py smoke_test.py
 
+RUN groupadd --system --gid 10001 pil \
+    && useradd --system --uid 10001 --gid pil --create-home --home-dir /home/pil --shell /usr/sbin/nologin pil
+ENV HOME=/home/pil
+USER pil
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"

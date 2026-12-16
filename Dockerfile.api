@@ -19,10 +19,13 @@ COPY apps/api apps/api
 RUN pnpm --filter @pil/api build
 
 FROM node:22-alpine
-RUN corepack enable
+RUN corepack enable \
+    && mkdir -p /data/audio /data/sources \
+    && chown -R node:node /data
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=builder /app /app
+USER node
 EXPOSE 4000
 # Migrationer køres ved start, så hver container altid matcher skemaet.
 CMD ["sh", "-c", "pnpm --filter @pil/database migrate:deploy && pnpm --filter @pil/api start"]
