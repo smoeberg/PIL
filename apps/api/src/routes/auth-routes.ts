@@ -106,12 +106,6 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
       } catch (error) {
         app.log.error(error, "Kunne ikke sende log ind-mail.");
       }
-      if (process.env.NODE_ENV !== "production") {
-        // Kun uden for produktion: linket giver adgang til kontoen og må
-        // aldrig ende i serverlogge, som flere kan læse.
-        app.log.info(`magic link til log ind: ${link}`);
-        return reply.code(202).send({ status: "accepted", devLink: link });
-      }
     }
     return reply.code(202).send({ status: "accepted" });
   };
