@@ -62,12 +62,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          docker compose exec -T postgres sh -c 'test "$(id -u)" -ne 0'
-          docker compose exec -T api sh -c 'test "$(id -u)" -ne 0 && test -w /data/audio && test -w /data/sources'
-          docker compose exec -T web sh -c 'test "$(id -u)" -ne 0'
+          for service in postgres api web; do
+            uid="$(docker compose exec -T "$service" sh -c 'id -u')"
+            echo "$service uid=$uid"
+            test "$uid" -ne 0
+          done
+
+          docker compose exec -T api sh -c 'test -w /data/audio && test -w /data/sources'
 
           for service in worker retention-worker invitation-mailer organization-invitation-mailer muse-runtime pm2s-runtime; do
-            docker compose run --rm --no-deps --entrypoint sh "$service" -c 'test "$(id -u)" -ne 0'
+            uid="$(docker compose run --rm --no-deps --entrypoint sh "$service" -c 'id -u')"
+            echo "$service uid=$uid"
+            test "$uid" -ne 0
           done
       - name: Verify file-volume persistence across API restart
         shell: bash
