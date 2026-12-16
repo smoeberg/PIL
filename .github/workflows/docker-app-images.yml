@@ -62,7 +62,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          for service in postgres api web; do
+          # PostgreSQL's entrypoint can retain root as the container exec user
+          # while dropping privileges for the actual server process. Inspect PID 1,
+          # not a new shell started by "docker compose exec".
+          postgres_uid="$(docker compose exec -T postgres sh -c "awk '/^Uid:/{print \$2}' /proc/1/status")"
+          echo "postgres server uid=$postgres_uid"
+          test "$postgres_uid" -ne 0
+
+          for service in api web; do
             uid="$(docker compose exec -T "$service" sh -c 'id -u')"
             echo "$service uid=$uid"
             test "$uid" -ne 0
