@@ -3941,14 +3941,23 @@ test("organization administrators can change member roles without changing globa
   assert.equal(audit.statusCode, 200);
   assert.equal(audit.json().events.some((event: { action: string }) => event.action === "organization.member_role_changed"), true);
 
-  const lastAdmin = await app.inject({
+  const demoteSecondAdmin = await app.inject({
     method: "PATCH",
     url: `/organization-admin/organizations/${ids.organization}/members/${secondAdminMembershipId}`,
     headers: { authorization: `Bearer ${adminToken}` },
     payload: { role: "TEACHER" },
   });
+  assert.equal(demoteSecondAdmin.statusCode, 200);
+  assert.equal(state.memberships.find((item) => item.id === secondAdminMembershipId)?.active, false);
+
+  const lastAdmin = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.organization}/members/${adminMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "TEACHER" },
+  });
   assert.equal(lastAdmin.statusCode, 409);
-  assert.equal(state.memberships.find((item) => item.id === secondAdminMembershipId)?.active, true);
+  assert.equal(state.memberships.find((item) => item.id === adminMembershipId)?.active, true);
 
   const outsideOrganization = await app.inject({
     method: "PATCH",
