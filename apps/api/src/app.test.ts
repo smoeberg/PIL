@@ -554,12 +554,6 @@ test("magic links are never disclosed in API responses outside explicit email de
     assert.equal(reuse.statusCode, 401);
     assert.equal(reuse.json().error, "Login-linket er ugyldigt eller udløbet.");
 
-    process.env.NODE_ENV = "production";
-    const production = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
-    assert.equal(production.statusCode, 202);
-    assert.deepEqual(production.json(), { status: "accepted" });
-    assert.equal(delivered.length, 2);
-
     const forged = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token: "a".repeat(43) } });
     assert.equal(forged.statusCode, 401);
 
@@ -569,7 +563,7 @@ test("magic links are never disclosed in API responses outside explicit email de
 
     const noCookie = await app.inject({ method: "GET", url: "/me" });
     assert.equal(noCookie.statusCode, 401);
-    assert.equal(state.loginTokens.filter((row) => row.userId === ids.teacher).length, 2);
+    assert.equal(state.loginTokens.filter((row) => row.userId === ids.teacher).length, 1);
   } finally {
     if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousNodeEnv;
@@ -594,7 +588,11 @@ test("teacher self-registration is disabled by default and requires explicit non
 
     process.env.TEACHER_REGISTRATION_ENABLED = "true";
     const { prisma, state } = setupFake();
-    const app = await buildServer({ prisma });
+    const delivered: string[] = [];
+    const app = await buildServer({
+      prisma,
+      mailer: { async sendMail(input) { delivered.push(input.text); return true; } },
+    });
 
     const taken = await app.inject({
       method: "POST",
@@ -616,10 +614,10 @@ test("teacher self-registration is disabled by default and requires explicit non
       payload: { email: "Ny@Example.test", displayName: "  Birte Holm  " },
     });
     assert.equal(registered.statusCode, 202);
-    const devLink = registered.json().devLink as string;
-    assert.ok(devLink.startsWith("http://localhost:3000/login/magisk?token="));
-
-    const token = new URL(devLink).searchParams.get("token") as string;
+    assert.deepEqual(registered.json(), { status: "accepted" });
+    const registrationLink = delivered[0].match(/https?:\\/\\/[^\\s]+/)?.[0];
+    assert.ok(registrationLink);
+    const token = new URL(registrationLink).searchParams.get("token") as string;
     const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
     assert.equal(verify.statusCode, 200);
     assert.equal(verify.json().user.email, "ny@example.test");
@@ -641,10 +639,17 @@ test("teacher self-registration is disabled by default and requires explicit non
 
 test("magic link indløses atomisk – to samtidige verify giver kun én session", async () => {
   const { prisma } = setupFake();
-  const app = await buildServer({ prisma });
+  const delivered: string[] = [];
+  const app = await buildServer({
+    prisma,
+    mailer: { async sendMail(input) { delivered.push(input.text); return true; } },
+  });
 
   const known = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
-  const token = new URL(known.json().devLink as string).searchParams.get("token") as string;
+  assert.deepEqual(known.json(), { status: "accepted" });
+  const link = delivered[0].match(/https?:\\/\\/[^\\s]+/)?.[0];
+  assert.ok(link);
+  const token = new URL(link).searchParams.get("token") as string;
 
   const [first, second] = await Promise.all([
     app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } }),
@@ -3560,7 +3565,7 @@ test("magic link og invitation sendes med maileren, og roller følger brugeren",
 
   const magic = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.student } });
   assert.equal(magic.statusCode, 202);
-  assert.ok(magic.json().devLink);
+  assert.deepEqual(magic.json(), { status: "accepted" });
   const magicMail = sent.find((mail) => mail.to === emails.student);
   assert.ok(magicMail);
   assert.ok(magicMail.text.includes("/login/magisk?token="));
