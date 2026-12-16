@@ -17,17 +17,18 @@ Kopiér skabelonen:
 cp .env.example .env
 ```
 
-Generér fem uafhængige hemmeligheder:
+Generér seks uafhængige hemmeligheder:
 
 ```bash
 openssl rand -hex 32   # POSTGRES_PASSWORD
 openssl rand -hex 32   # JWT_SECRET
 openssl rand -hex 32   # MUSE_BRIDGE_API_KEY
+openssl rand -hex 32   # PIL_RUNTIME_API_KEY (Muse/PM2S inference)
 openssl rand -base64 32 # SMTP_CREDENTIALS_ENCRYPTION_KEY
 openssl rand -base64 32 # ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY
 ```
 
-Indsæt hver værdi i den tilsvarende variabel i `.env`. Brug aldrig samme værdi til flere formål. Gem en sikker kopi af de to krypteringsnøgler: mister man dem, kan PIL ikke dekryptere eksisterende SMTP-adgangskoder eller ventende organisationsinvitationers leveringstokens.
+Indsæt hver værdi i den tilsvarende variabel i `.env`. Brug aldrig samme værdi til flere formål. `PIL_RUNTIME_API_KEY` deles kun mellem analyse-workeren og de to inference-runtimes; den skal være forskellig fra `MUSE_BRIDGE_API_KEY`. Gem en sikker kopi af de to krypteringsnøgler: mister man dem, kan PIL ikke dekryptere eksisterende SMTP-adgangskoder eller ventende organisationsinvitationers leveringstokens.
 
 Offentlig selvregistrering af lærere er slået fra som standard (`TEACHER_REGISTRATION_ENABLED=false`) og er hårdt deaktiveret i `NODE_ENV=production`, også hvis flaget fejlagtigt sættes til `true`. Opret produktionskonti via den godkendte onboarding-/provisioneringsproces; brug ikke offentlig selvregistrering som administrationsvej.
 

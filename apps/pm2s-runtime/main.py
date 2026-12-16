@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import math
 import os
+import secrets
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import onnxruntime as ort
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from beat_grid import extract_beat_grid
@@ -20,8 +21,16 @@ MODEL_FILES = {
 }
 KEY_NAMES = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 MODEL_DIR = Path(os.environ.get("PM2S_MODEL_DIR", "/opt/pm2s-models"))
+RUNTIME_API_KEY = os.getenv("PIL_RUNTIME_API_KEY", "")
 
 app = FastAPI(title="PIL isolated PM2S context runtime", version="1.0.0")
+
+
+def require_runtime_api_key(x_api_key: str | None = Header(default=None)) -> None:
+    if not RUNTIME_API_KEY:
+        raise HTTPException(status_code=503, detail="Runtime authentication is not configured")
+    if not x_api_key or not secrets.compare_digest(x_api_key, RUNTIME_API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid runtime API key")
 
 
 class PerformanceEvent(BaseModel):
@@ -163,7 +172,10 @@ def healthz() -> dict[str, str]:
 
 
 @app.post("/v1/context")
-def context(request: ContextRequest) -> dict[str, Any]:
+def context(
+    request: ContextRequest,
+    _authorized: None = Depends(require_runtime_api_key),
+) -> dict[str, Any]:
     if request.schema_name != "pil.transkun-performance-midi" or request.version != 1:
         raise HTTPException(status_code=400, detail="Unsupported performance MIDI schema")
     if request.timeUnit != "seconds":

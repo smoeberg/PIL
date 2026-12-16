@@ -58,6 +58,7 @@ services:
       context: .
       dockerfile: Dockerfile.muse-runtime
     environment:
+      PIL_RUNTIME_API_KEY: ${PIL_RUNTIME_API_KEY:?Set PIL_RUNTIME_API_KEY in .env}
       TRANSKUN_DEVICE: ${TRANSKUN_DEVICE:-cpu}
       TRANSKUN_TIMEOUT_SECONDS: ${TRANSKUN_TIMEOUT_SECONDS:-900}
     ports:
@@ -75,6 +76,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.pm2s-runtime
+    environment:
+      PIL_RUNTIME_API_KEY: ${PIL_RUNTIME_API_KEY:?Set PIL_RUNTIME_API_KEY in .env}
     ports:
       - "127.0.0.1:8002:8000"
     healthcheck:
@@ -91,6 +94,7 @@ services:
       context: .
       dockerfile: Dockerfile.worker
     environment:
+      PIL_RUNTIME_API_KEY: ${PIL_RUNTIME_API_KEY:?Set PIL_RUNTIME_API_KEY in .env}
       MUSE_BRIDGE_URL: http://api:4000
       MUSE_BRIDGE_API_KEY: ${MUSE_BRIDGE_API_KEY:?Set MUSE_BRIDGE_API_KEY in .env}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}

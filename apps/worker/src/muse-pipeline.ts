@@ -27,6 +27,7 @@ type BeatGrid = {
 export type MusePipelineOptions = {
   transkunUrl: string;
   pm2sUrl: string;
+  runtimeApiKey: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 };
@@ -126,6 +127,7 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
       form.set("audio", new Blob([new Uint8Array(input.audio)]), `performance-audio${audioExtension(input.audio)}`);
       const transcriptionResponse = await fetchImpl(`${transkunUrl}/v1/transcribe`, {
         method: "POST",
+        headers: { "x-api-key": options.runtimeApiKey },
         body: form,
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -137,7 +139,7 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
 
       const contextResponse = await fetchImpl(`${pm2sUrl}/v1/context`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-api-key": options.runtimeApiKey },
         body: JSON.stringify(transcription),
         signal: AbortSignal.timeout(timeoutMs),
       });
