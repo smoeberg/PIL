@@ -81,7 +81,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
   });
 
   // Udsteder engangs-loginlink for en eksisterende bruger: token gemt som
-  // SHA-256-hash, e-mail sendt, og uden for produktion returneres devLink.
+  // SHA-256-hash og link sendt udelukkende via den registrerede e-mailadresse.
   const issueLoginLink = async (email: string, reply: FastifyReply) => {
     const user = await prisma.user.findFirst({
       where: { email, status: "ACTIVE" },
