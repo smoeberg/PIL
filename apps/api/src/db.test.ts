@@ -1565,7 +1565,7 @@ test("magic link-login fungerer mod en rigtig database", async (t) => {
     const request = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: magicEmail } });
     assert.equal(request.statusCode, 202);
     assert.deepEqual(request.json(), { status: "accepted" });
-    const link = delivered[0].match(/https?:\\/\\/[^\\s]+/)?.[0];
+    const link = delivered[0].split(/\\s+/).find((part) => part.includes("/login/magisk?token="));
     assert.ok(link);
     const token = new URL(link).searchParams.get("token") as string;
 
