@@ -318,8 +318,9 @@ export function createFakePrisma() {
           user: users[item.userId] ? { ...users[item.userId], status: users[item.userId].status ?? "ACTIVE" } : null,
         }));
       },
-      findFirst: async ({ where }: { where: { userId?: string; organizationId?: string; role?: string; active?: boolean } }) => {
+      findFirst: async ({ where }: { where: { id?: string; userId?: string; organizationId?: string; role?: string; active?: boolean } }) => {
         const row = memberships.find((item) =>
+          (!where.id || item.id === where.id) &&
           (!where.userId || item.userId === where.userId) &&
           (!where.organizationId || item.organizationId === where.organizationId) &&
           (!where.role || item.role === where.role) &&
@@ -335,6 +336,15 @@ export function createFakePrisma() {
           memberships.push(row);
         }
         return { ...row };
+      },
+      updateMany: async ({ where, data }: { where: { id?: string; organizationId?: string; active?: boolean; role?: string }; data: { active?: boolean; role?: string } }) => {
+        const matches = memberships.filter((item) =>
+          (!where.id || item.id === where.id) &&
+          (!where.organizationId || item.organizationId === where.organizationId) &&
+          (where.active === undefined || item.active === where.active) &&
+          (!where.role || item.role === where.role));
+        for (const item of matches) Object.assign(item, data);
+        return { count: matches.length };
       },
       count: async ({ where }: { where: { organizationId: string; active?: boolean; role?: string } }) =>
         memberships.filter((item) => item.organizationId === where.organizationId &&
