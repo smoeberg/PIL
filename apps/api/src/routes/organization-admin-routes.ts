@@ -84,7 +84,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
       const membership = adminMemberships.find((item) => item.organizationId === request.query.organizationId);
       if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
 
-      const [relationships, invitations] = await Promise.all([
+      const [relationships, invitations, memberships] = await Promise.all([
         prisma.teachingRelationship.findMany({
           where: { organizationId: membership.organizationId },
           select: { id: true },
@@ -93,10 +93,15 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           where: { organizationId: membership.organizationId },
           select: { id: true },
         }),
+        prisma.membership.findMany({
+          where: { organizationId: membership.organizationId },
+          select: { id: true },
+        }),
       ]);
       const relationshipIds = relationships.map((item) => item.id);
       const invitationIds = invitations.map((item) => item.id);
-      const [relationshipEvents, invitationEvents, organizationEvents] = await Promise.all([
+      const membershipIds = memberships.map((item) => item.id);
+      const [relationshipEvents, invitationEvents, membershipEvents, organizationEvents] = await Promise.all([
         relationshipIds.length ? prisma.auditEvent.findMany({
           where: { resource: "TeachingRelationship", resourceId: { in: relationshipIds } },
           select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
@@ -109,6 +114,12 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           orderBy: { occurredAt: "desc" },
           take: 50,
         }) : [],
+        membershipIds.length ? prisma.auditEvent.findMany({
+          where: { resource: "Membership", resourceId: { in: membershipIds } },
+          select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
+          orderBy: { occurredAt: "desc" },
+          take: 50,
+        }) : [],
         prisma.auditEvent.findMany({
           where: { resource: "Organization", resourceId: { in: [membership.organizationId] } },
           select: { id: true, actorId: true, action: true, resourceId: true, occurredAt: true },
@@ -116,7 +127,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           take: 50,
         }),
       ]);
-      const events = [...relationshipEvents, ...invitationEvents, ...organizationEvents]
+      const events = [...relationshipEvents, ...invitationEvents, ...membershipEvents, ...organizationEvents]
         .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime())
         .slice(0, 50);
 
