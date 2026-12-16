@@ -22,6 +22,14 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Install Playwright Chromium for browser acceptance
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pil-playwright" --no-save --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/pil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run production browser acceptance
+        env:
+          PLAYWRIGHT_MODULE_PATH: ${{ runner.temp }}/pil-playwright/node_modules/playwright
+        run: pnpm --filter @pil/web test:browser
 
   backup-restore:
     runs-on: ubuntu-latest
