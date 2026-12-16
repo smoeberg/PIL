@@ -220,6 +220,18 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
 
       try {
         return await prisma.$transaction(async (tx) => {
+          const currentAdminMembership = await tx.membership.findFirst({
+            where: {
+              userId: request.user.sub,
+              organizationId: organizationMembership.organizationId,
+              role: "ORGANIZATION_ADMIN",
+              active: true,
+            },
+          });
+          if (!currentAdminMembership) {
+            return reply.code(403).send({ error: "Organisationsadministratoradgangen er ikke længere aktiv." });
+          }
+
           const membership = await tx.membership.findFirst({
             where: { id: request.params.membershipId, organizationId: organizationMembership.organizationId, active: true },
           });
