@@ -1,4 +1,4 @@
-# Byg og kør webklienten. NEXT_PUBLIC_API_URL bages ind ved build-tid.
+# Build the web client. NEXT_PUBLIC_API_URL is baked in at build time.
 FROM node:22-alpine AS builder
 RUN corepack enable
 WORKDIR /app
@@ -20,12 +20,14 @@ ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN pnpm --filter @pil/web build
 
-FROM node:22-alpine
-RUN corepack enable
+# Next.js standalone output contains only the traced production runtime.
+FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=builder /app /app
-RUN chown -R node:node /app/apps/web/.next
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
 USER node
 EXPOSE 3000
-CMD ["pnpm", "--filter", "@pil/web", "start"]
+CMD ["node", "apps/web/server.js"]
