@@ -505,50 +505,76 @@ test("dev-login issues a token for seeded users and rejects unknown emails", asy
   await app.close();
 });
 
-test("magic link-login udsteder engangs-cookie uden at afsl\u00f8re e-mail-adresser", async () => {
+test("magic links are never disclosed in API responses outside explicit email delivery", async () => {
   const { prisma, state } = setupFake();
-  const app = await buildServer({ prisma });
+  const delivered: string[] = [];
+  const previousNodeEnv = process.env.NODE_ENV;
+  const app = await buildServer({
+    prisma,
+    mailer: {
+      async sendMail(input) {
+        delivered.push(input.text);
+        return true;
+      },
+    },
+  });
 
-  const unknown = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: "nobody@example.test" } });
-  assert.equal(unknown.statusCode, 202);
-  assert.equal(unknown.json().status, "accepted");
-  assert.equal(unknown.json().devLink, undefined);
+  try {
+    const unknown = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: "nobody@example.test" } });
+    assert.equal(unknown.statusCode, 202);
+    assert.equal(unknown.json().status, "accepted");
+    assert.equal(unknown.json().devLink, undefined);
+    assert.equal(delivered.length, 0);
 
-  const known = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
-  assert.equal(known.statusCode, 202);
-  const devLink = known.json().devLink as string;
-  assert.ok(devLink.startsWith("http://localhost:3000/login/magisk?token="));
-  const token = new URL(devLink).searchParams.get("token") as string;
-  assert.ok(token.length > 20);
+    process.env.NODE_ENV = "staging";
+    const staging = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
+    assert.equal(staging.statusCode, 202);
+    assert.deepEqual(staging.json(), { status: "accepted" });
+    assert.equal(delivered.length, 1);
 
-  const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
-  assert.equal(verify.statusCode, 200);
-  assert.equal(verify.json().user.email, emails.teacher);
-  const setCookie = verify.headers["set-cookie"] as string;
-  assert.ok(setCookie.includes("pil.token="));
-  assert.ok(setCookie.includes("HttpOnly"));
-  assert.ok(setCookie.includes("SameSite=Lax"));
+    const stagingLink = delivered[0].match(/https?:\/\/[^\s]+/)?.[0];
+    assert.ok(stagingLink, "magic link must be delivered by email");
+    const token = new URL(stagingLink).searchParams.get("token");
+    assert.ok(token && token.length > 20);
 
-  const cookie = setCookie.split(";")[0];
-  const me = await app.inject({ method: "GET", url: "/me", headers: { cookie } });
-  assert.equal(me.statusCode, 200);
-  assert.equal(me.json().user.id, ids.teacher);
+    const verify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
+    assert.equal(verify.statusCode, 200);
+    assert.equal(verify.json().user.email, emails.teacher);
+    const setCookie = verify.headers["set-cookie"] as string;
+    assert.ok(setCookie.includes("pil.token="));
+    assert.ok(setCookie.includes("HttpOnly"));
+    assert.ok(setCookie.includes("SameSite=Lax"));
 
-  const reuse = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
-  assert.equal(reuse.statusCode, 401);
-  assert.equal(reuse.json().error, "Login-linket er ugyldigt eller udl\u00f8bet.");
+    const cookie = setCookie.split(";")[0];
+    const me = await app.inject({ method: "GET", url: "/me", headers: { cookie } });
+    assert.equal(me.statusCode, 200);
+    assert.equal(me.json().user.id, ids.teacher);
 
-  const forged = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token: "a".repeat(43) } });
-  assert.equal(forged.statusCode, 401);
+    const reuse = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token } });
+    assert.equal(reuse.statusCode, 401);
+    assert.equal(reuse.json().error, "Login-linket er ugyldigt eller udløbet.");
 
-  const logout = await app.inject({ method: "POST", url: "/auth/logout", headers: { cookie } });
-  assert.equal(logout.statusCode, 204);
-  assert.ok((logout.headers["set-cookie"] as string).includes("pil.token="));
+    process.env.NODE_ENV = "production";
+    const production = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
+    assert.equal(production.statusCode, 202);
+    assert.deepEqual(production.json(), { status: "accepted" });
+    assert.equal(delivered.length, 2);
 
-  const noCookie = await app.inject({ method: "GET", url: "/me" });
-  assert.equal(noCookie.statusCode, 401);
-  assert.equal(state.loginTokens.filter((row) => row.userId === ids.teacher).length, 1);
-  await app.close();
+    const forged = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token: "a".repeat(43) } });
+    assert.equal(forged.statusCode, 401);
+
+    const logout = await app.inject({ method: "POST", url: "/auth/logout", headers: { cookie } });
+    assert.equal(logout.statusCode, 204);
+    assert.ok((logout.headers["set-cookie"] as string).includes("pil.token="));
+
+    const noCookie = await app.inject({ method: "GET", url: "/me" });
+    assert.equal(noCookie.statusCode, 401);
+    assert.equal(state.loginTokens.filter((row) => row.userId === ids.teacher).length, 2);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    await app.close();
+  }
 });
 
 test("teacher self-registration is disabled by default and requires explicit non-production opt-in", async () => {
