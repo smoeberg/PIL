@@ -29,6 +29,8 @@ openssl rand -base64 32 # ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY
 
 Indsæt hver værdi i den tilsvarende variabel i `.env`. Brug aldrig samme værdi til flere formål. Gem en sikker kopi af de to krypteringsnøgler: mister man dem, kan PIL ikke dekryptere eksisterende SMTP-adgangskoder eller ventende organisationsinvitationers leveringstokens.
 
+Offentlig selvregistrering af lærere er slået fra som standard (`TEACHER_REGISTRATION_ENABLED=false`) og er hårdt deaktiveret i `NODE_ENV=production`, også hvis flaget fejlagtigt sættes til `true`. Opret produktionskonti via den godkendte onboarding-/provisioneringsproces; brug ikke offentlig selvregistrering som administrationsvej.
+
 Til lokal installation kan standardadresserne i `.env.example` bruges. På en server med domæne skal mindst disse værdier ændres:
 
 - `WEB_ORIGIN`: webappens offentlige origin, fx `https://pil.example.dk`.

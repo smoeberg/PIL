@@ -52,6 +52,10 @@ const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
 export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; mailer: Mailer }) {
   const { prisma, mailer } = deps;
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
+  // Public teacher self-registration is opt-in outside production only.
+  // Production accounts must be provisioned through the approved onboarding flow.
+  const teacherRegistrationEnabled =
+    process.env.TEACHER_REGISTRATION_ENABLED === "true" && process.env.NODE_ENV !== "production";
 
   app.post(
     "/auth/dev-login",
@@ -136,6 +140,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
       config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
     },
     async (request, reply) => {
+      if (!teacherRegistrationEnabled) {
+        return reply.code(404).send({ error: "Teacher registration is disabled." });
+      }
       const body = request.body as { email: string; displayName: string };
       const email = body.email.trim().toLowerCase();
       const displayName = body.displayName.trim();
