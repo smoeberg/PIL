@@ -224,6 +224,7 @@ export default function OrganizationAdminPage() {
                 <option value="ORGANIZATION_ADMIN">Organisationsadministrator</option>
                 <option value="TEACHER">Underviser</option>
                 <option value="STUDENT">Elev</option>
+                <option value="PIL_ADMIN">PIL-administrator</option>
               </select>
             </label>
             <label style={{ display: "grid", gap: 4 }}>
@@ -236,7 +237,7 @@ export default function OrganizationAdminPage() {
             </label>
             <span className="student-meta" role="status">{filteredMembers.length} af {organization.members.length} medlemmer</span>
           </div>
-          {organization.members.length ? (
+          {filteredMembers.length ? (
             <div className="student-list">
               {filteredMembers.map((member) => (
                 <div className="student-row" key={member.id}>
@@ -250,8 +251,7 @@ export default function OrganizationAdminPage() {
                 </div>
               ))}
             </div>
-          ) : <div className="empty-state">Ingen aktive medlemmer.</div>}
-          {organization.members.length > 0 && filteredMembers.length === 0 && <div className="empty-state">Ingen medlemmer matcher søgningen og filtrene.</div>}
+          ) : <div className="empty-state">{organization.members.length ? "Ingen medlemmer matcher søgningen og filtrene." : "Ingen aktive medlemmer."}</div>}
           <OrganizationInvitations organizationId={organization.id} />
           <div className="panel-head" style={{ marginTop: 26 }}>
             <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
