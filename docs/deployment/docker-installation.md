@@ -40,6 +40,25 @@ Til lokal installation kan standardadresserne i `.env.example` bruges. På en se
 
 De publicerede PostgreSQL-, API- og webporte er som standard kun bundet til loopback. Eksponér ikke PostgreSQL direkte på internettet. Reverse proxy skal terminere HTTPS og videresende web- og API-domænet til henholdsvis port 3000 og 4000.
 
+### Betroede reverse proxies og rate limiting
+
+API'et stoler **ikke** på `X-Forwarded-For` eller andre forwarded headers som standard. Det beskytter mod, at en klient selv vælger sin IP-adresse og dermed omgår IP-baseret rate limiting. Rate limiteren bruger Fastifys `request.ip`, som kun tager forwarded headers i betragtning, når forbindelsen kommer fra en eksplicit betroet proxy.
+
+Hvis installationen bruger en reverse proxy, kan `TRUSTED_PROXIES` sættes til en kommasepareret liste af præcise IP-adresser eller CIDR-net, fx:
+
+```dotenv
+TRUSTED_PROXIES="10.20.0.5"
+```
+
+Værdien skal være den **kildeadresse, som API-containeren faktisk ser på proxyforbindelsen** – ikke nødvendigvis proxyens adresse på værtsmaskinen. Ved Docker-netværk kan det være en gatewayadresse eller proxy-containerens netværksadresse. Fastlæg den ud fra den konkrete netværkstopologi, og giv reverse proxyen en stabil adresse, hvis muligt.
+
+- Lad variablen være tom/udeladt, indtil proxyens faktiske kildeadresse er kendt. Standard er ingen betroede proxies.
+- Betro kun proxy-adresser, der er under din kontrol og er de eneste, som kan videresende trafik med forwarded headers.
+- Betro ikke ukritisk hele et Docker bridge-subnet, et privat netværk eller `0.0.0.0/0`; andre containere/klienter på samme net kan ellers forfalske klient-IP.
+- Sørg for, at API-porten ikke kan nås direkte fra netværk, der ikke er betroet, uden om reverse proxyen.
+
+Efter ændring af `TRUSTED_PROXIES` skal API-containeren genstartes. Hvis proxyens netværksadresse eller netværkstopologi ændres, skal værdien gennemgås igen.
+
 `MISTRAL_API_KEY` er valgfri ved opstart. Uden den kan Muse-workeren køre, men Mistral-fortolkning er deaktiveret.
 
 ## 2. Kontrollér og byg
