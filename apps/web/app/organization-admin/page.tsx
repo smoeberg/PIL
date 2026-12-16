@@ -64,6 +64,9 @@ export default function OrganizationAdminPage() {
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
   const [savingOrganizationId, setSavingOrganizationId] = useState<string | null>(null);
   const [savedOrganizationId, setSavedOrganizationId] = useState<string | null>(null);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [memberRoleFilter, setMemberRoleFilter] = useState<"ALL" | OrganizationMember["role"]>("ALL");
+  const [memberStatusFilter, setMemberStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
 
   useEffect(() => {
     let cancelled = false;
@@ -200,9 +203,51 @@ export default function OrganizationAdminPage() {
           <div className="panel-head">
             <div><h3 className="panel-title">Medlemmer</h3><p className="panel-hint">Kun aktive medlemskaber i denne organisation.</p></div>
           </div>
+          <div className="member-filters" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", margin: "12px 0 16px" }}>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span className="stat-label">Søg medlemmer</span>
+              <input
+                type="search"
+                aria-label="Søg medlemmer på navn eller e-mail"
+                placeholder="Navn eller e-mail"
+                value={memberSearch}
+                onChange={(event) => setMemberSearch(event.target.value)}
+              />
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span className="stat-label">Filtrér efter rolle</span>
+              <select aria-label="Filtrér medlemmer efter rolle" value={memberRoleFilter} onChange={(event) => setMemberRoleFilter(event.target.value as typeof memberRoleFilter)}>
+                <option value="ALL">Alle roller</option>
+                <option value="ORGANIZATION_ADMIN">Organisationsadministrator</option>
+                <option value="TEACHER">Underviser</option>
+                <option value="STUDENT">Elev</option>
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: 4 }}>
+              <span className="stat-label">Filtrér efter kontostatus</span>
+              <select aria-label="Filtrér medlemmer efter kontostatus" value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value as typeof memberStatusFilter)}>
+                <option value="ALL">Alle konti</option>
+                <option value="ACTIVE">Aktive konti</option>
+                <option value="INACTIVE">Inaktive konti</option>
+              </select>
+            </label>
+            <span className="student-meta" role="status">{organization.members.filter((member) => {
+              const query = memberSearch.trim().toLocaleLowerCase("da-DK");
+              const matchesSearch = !query || [member.user.displayName, member.user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
+              const matchesRole = memberRoleFilter === "ALL" || member.role === memberRoleFilter;
+              const matchesStatus = memberStatusFilter === "ALL" || (memberStatusFilter === "ACTIVE" ? member.user.status === "ACTIVE" : member.user.status !== "ACTIVE");
+              return matchesSearch && matchesRole && matchesStatus;
+            }).length} af {organization.members.length} medlemmer</span>
+          </div>
           {organization.members.length ? (
             <div className="student-list">
-              {organization.members.map((member) => (
+              {organization.members.filter((member) => {
+                const query = memberSearch.trim().toLocaleLowerCase("da-DK");
+                const matchesSearch = !query || [member.user.displayName, member.user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
+                const matchesRole = memberRoleFilter === "ALL" || member.role === memberRoleFilter;
+                const matchesStatus = memberStatusFilter === "ALL" || (memberStatusFilter === "ACTIVE" ? member.user.status === "ACTIVE" : member.user.status !== "ACTIVE");
+                return matchesSearch && matchesRole && matchesStatus;
+              }).map((member) => (
                 <div className="student-row" key={member.id}>
                   <div className="student-info">
                     <div className="student-avatar">{(member.user.displayName ?? member.user.email ?? "?").slice(0, 1).toUpperCase()}</div>
@@ -215,6 +260,13 @@ export default function OrganizationAdminPage() {
               ))}
             </div>
           ) : <div className="empty-state">Ingen aktive medlemmer.</div>}
+          {organization.members.length > 0 && !organization.members.some((member) => {
+            const query = memberSearch.trim().toLocaleLowerCase("da-DK");
+            const matchesSearch = !query || [member.user.displayName, member.user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
+            const matchesRole = memberRoleFilter === "ALL" || member.role === memberRoleFilter;
+            const matchesStatus = memberStatusFilter === "ALL" || (memberStatusFilter === "ACTIVE" ? member.user.status === "ACTIVE" : member.user.status !== "ACTIVE");
+            return matchesSearch && matchesRole && matchesStatus;
+          }) && <div className="empty-state">Ingen medlemmer matcher søgningen og filtrene.</div>}
           <OrganizationInvitations organizationId={organization.id} />
           <div className="panel-head" style={{ marginTop: 26 }}>
             <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
