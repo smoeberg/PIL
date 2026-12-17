@@ -66,6 +66,19 @@ else
   echo "Keeping the existing .env; no configuration or secrets were overwritten."
 fi
 
+required_secrets=(
+  POSTGRES_PASSWORD
+  JWT_SECRET
+  MUSE_BRIDGE_API_KEY
+  PIL_RUNTIME_API_KEY
+  SMTP_CREDENTIALS_ENCRYPTION_KEY
+  ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY
+)
+for key in "${required_secrets[@]}"; do
+  grep -qE "^${key}=.+" .env || fail "$key is missing or empty in .env."
+  grep -qE "^${key}=GENERER_" .env && fail "$key still contains the example placeholder; set a unique secret in .env."
+done
+
 docker compose config --quiet
 echo "Building and starting the complete PIL stack. First build can take considerable time."
 docker compose up -d --build
