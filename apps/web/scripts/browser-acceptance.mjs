@@ -177,6 +177,7 @@ try {
   });
   await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
+  assert.equal(await adminPage.getByRole("link", { name: "Overblik" }).getAttribute("aria-current"), "page");
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
   await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
   await adminPage.getByText("Fejlede job og mails").waitFor();
