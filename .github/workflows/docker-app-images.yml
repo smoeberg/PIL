@@ -68,6 +68,8 @@ jobs:
               })
               .catch(() => process.exit(1));
           '
+      - name: Start and verify the complete Compose stack
+        run: bash scripts/verify-compose-stack.sh
       - name: Verify non-root identities and writable file storage
         shell: bash
         run: |
