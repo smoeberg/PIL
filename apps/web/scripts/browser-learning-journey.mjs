@@ -22,6 +22,7 @@ const ids = {
   version: "10000000-0000-4000-8000-000000000005",
   assignment: "10000000-0000-4000-8000-000000000006",
   step: "10000000-0000-4000-8000-000000000007",
+  step2: "10000000-0000-4000-8000-000000000010",
   session: "10000000-0000-4000-8000-000000000008",
   feedback: "10000000-0000-4000-8000-000000000009",
 };
@@ -82,7 +83,7 @@ try {
       assignment = {
         id: ids.assignment, title: body.title, instructions: "Arbejd roligt og lyt efter klangen.",
         relationship: { id: ids.relationship }, pieceVersion, levelGoal: null, passages: [],
-        steps: (body.steps ?? []).map((step, index) => ({ id: ids.step, position: index + 1, title: step.title, instruction: null, anchor: null })),
+        steps: (body.steps ?? []).map((step, index) => ({ id: index === 0 ? ids.step : ids.step2, position: index + 1, title: step.title, instruction: null, anchor: null })),
       };
       return json(route, 201, assignment);
     }
