@@ -115,7 +115,7 @@ jobs:
           docker compose exec -T api sh -c 'test "$(cat /data/.pil-compose-smoke)" = "persisted" && rm /data/.pil-compose-smoke'
       - name: Collect container diagnostics on failure
         if: failure()
-        run: docker compose ps && docker compose logs --no-color --tail=200
+        run: sudo docker compose ps && sudo docker compose logs --no-color --tail=200
       - name: Stop test stack and remove ephemeral volumes
         if: always()
-        run: docker compose down --volumes --remove-orphans
+        run: sudo docker compose down --volumes --remove-orphans
