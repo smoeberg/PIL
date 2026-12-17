@@ -80,6 +80,17 @@ try {
   assert.equal(await page.getByRole("link", { name: /Gå til elevens øverum/i }).count(), 1);
   assert.equal(await page.getByRole("link", { name: /Åbn lærerens arbejdsplads/i }).count(), 1);
   console.log("PASS landing page renders the main learning routes");
+  const designSystemPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  designSystemPage.on("pageerror", (error) => pageErrors.push(error.message));
+  await designSystemPage.goto(`${baseUrl}/design-system`, { waitUntil: "networkidle" });
+  await designSystemPage.getByRole("heading", { name: "Et roligt og tydeligt arbejdsrum for læring." }).waitFor();
+  assert.equal(await designSystemPage.getByRole("button").count(), 4);
+  assert.equal(await designSystemPage.getByLabel("Elevens navn").inputValue(), "Anna Jensen");
+  assert.equal(await designSystemPage.getByText("Gennemført", { exact: true }).count(), 1);
+  await assertResponsiveAndKeyboard(designSystemPage, "PIL design system reference");
+  await designSystemPage.close();
+  console.log("PASS PIL design system reference renders tokens, components and responsive layout");
+
 
   await page.getByRole("link", { name: "Log ind" }).click();
   await page.getByRole("heading", { name: /Velkommen tilbage/i }).waitFor();
