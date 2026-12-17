@@ -1,104 +1,122 @@
 # Pilotdrift – verificeret status og åbne beslutninger
 
-**Status: arbejdsnotat – ikke en driftsgodkendelse.** Dokumentet beskriver den nuværende kode og de beslutninger, der stadig skal træffes, før PIL må bruges med rigtige elever. Det erstatter hverken kommunens DPIA, databehandleraftale eller en faktisk restore-øvelse på det valgte driftsmiljø.
+**Status: arbejdsnotat – ikke en driftsgodkendelse.** Dokumentet beskriver implementeret kode og CI-verifikation samt det, der fortsat kræver installation, konkret miljøtest eller beslutning fra organisationen. Det erstatter hverken kommunens DPIA, databehandleraftale eller en restore-øvelse på det valgte driftsmiljø.
 
-## 1. Nuværende driftsfundament (verificeret i repository)
+## 1. Nuværende driftsfundament
 
-| Område | Det findes i koden | Hvad det ikke dokumenterer |
+| Område | Implementeret i repository | Verificeret / begrænsning |
 | --- | --- | --- |
-| Applikation | Docker Compose med PostgreSQL 17, API, web, Muse/PM2S-runtime og workers | Ingen valgt hostingudbyder eller EU-region |
-| Database og filer | Named volumes `pil-postgres-data` og `pil-filer`; API/retention-worker deler fillageret | Ingen dokumenteret ekstern/off-site kopi eller leverandørens kryptering |
-| Health | API `/health` og databaseafhængig `/ready`; Compose healthchecks for web og workers | Ingen metrics, alarmer, tracing eller vagtprocedure |
-| Retention | `retention-worker` kører `worker:retention`; standardinterval er 24 timer; lydstandard er 90 dage | Ingen dokumenteret kommunalt godkendt retention eller overvågning af fejlede kørsler |
-| E-mail | Separate invitations-workers; mailopsætning administreres i PIL; kø-/retry-konfiguration findes | Ingen valgt mailleverandør, dokumenteret leverings-SLA eller end-to-end leveringsaccept |
-| Objektlager | Lokal privat fillagring og S3-adapter; `apps/api/src/verify-s3.ts` tester PUT/GET/checksum/DELETE | Ingen valgt S3-udbyder eller gennemført verifikation mod den valgte konto |
-| Backup | `scripts/backup-compose.sh` laver konsistent dump/filarkiv; `scripts/backup-encrypted-compose.sh` krypterer payloads; `scripts/backup-offsite-compose.sh` uploader via rclone og byte-verificerer destinationen; systemd-timer kan køre dagligt | Ekstern destination/dataplacering, retention, secrets-vault, alarmer og restore-øvelse på konkret driftsmiljø mangler |
-| Restore | `scripts/test-compose-restore.sh` validerer checksums, PostgreSQL-arkiv, database-restore og filantal i isolerede containere | Filantal og tabelantal er ikke en fuld applikations-/dataintegritetskontrol |
-| CI | Workflowet har en backup/restore-job med syntetisk fixture | Det er ikke en backup/restore-test af en reel PIL-database eller et valgt produktionsmiljø |
+| Applikation | Docker Compose med PostgreSQL 17, API, web, Muse/PM2S-runtime og workers | CI-app-image checks på Ubuntu 22.04 og 24.04 er bestået. Det er ikke en fysisk installation på enhver Ubuntu-server. |
+| Ubuntu-installation | `scripts/install-ubuntu.sh`; Docker Engine, Compose, .env bootstrap og service-start | Ren CI-accept på Ubuntu 22.04/24.04 amd64 er bestået. ARM64 og andre versioner er ikke del af den verificerede matrix. |
+| Database og filer | Named volumes `pil-postgres-data` og `pil-filer`; lokal privat fillagring og S3-adapter | S3-adapterens verifikation er kode, ikke bevis for en valgt produktionskonto. |
+| Health | API `/health` og databaseafhængig `/ready`; Compose healthchecks | Backup health-check og systemd-installationsscript findes. Ekstern alarmmodtager/vagtplan er ikke konfigureret af PIL. |
+| Retention af applikationsdata | `retention-worker` og eksisterende retention-indstillinger | Standardinterval og standard for lyddata skal vurderes mod organisationens godkendte slettepolitik. |
+| E-mail | Invitations-workers, kø-/retry-konfiguration og mailadministration | Ingen valgt mailleverandør eller dokumenteret end-to-end leveringsaccept for et konkret domæne. |
+| Krypteret backup | Age-kryptering af database og filarkiv | CI tester kryptering med syntetiske data. Produktionsnøgler skal oprettes og opbevares separat. |
+| Off-site-upload | `scripts/backup-offsite-compose.sh`, rclone, byte-verifikation og daglig systemd-timer | CI tester upload mod lokal rclone mirror. Ingen konkret produktionsdestination eller konto er valgt/verificeret. |
+| Backup health | `scripts/check-offsite-backup.sh` og fire daglige systemd-kørsler | Script og timer-installation er testet i CI. Den faktiske timer skal installeres og kobles til organisationens alarmsetup. |
+| Backup retention | `scripts/retain-offsite-backups.sh`; 30 daglige dage, 12 månedlige måneder, nyeste punkt altid | Dry-run, slettebeskyttelse og timer-installation har CI-tests. Faktisk serverinstallation og juridisk godkendelse mangler. |
+| Restore | Krypteret restore-script og isolerede Compose restore-tests | CI har bestået restore af syntetiske data på uafhængig Ubuntu-runner. Det er ikke en restore-øvelse med produktionsbackup, produktionsnøgler eller valgt ekstern konto. |
 
-## 2. Eksisterende backup- og restore-kommandoer
+## 2. Systemd-timere – implementeret, men skal installeres
 
-Tag backup fra repositoryets rod, mens Docker Compose-miljøet kører:
+Alle kommandoer køres fra PIL-repositoryets rod. Backupforudsætninger og root-only konfiguration er beskrevet i `automated-offsite-backups.md`.
+
+| Funktion | Installationskommando | Plan |
+| --- | --- | --- |
+| Daglig krypteret off-site-backup | `sudo bash scripts/install-offsite-backup-timer.sh` | Dagligt ca. 02:15 lokal tid |
+| Backup freshness/integrity | `sudo bash scripts/install-offsite-backup-health-timer.sh` | Fire gange dagligt ca. 00:15, 06:15, 12:15, 18:15 |
+| Retention | `sudo bash scripts/install-offsite-backup-retention-timer.sh` | Dagligt ca. 03:15 lokal tid |
+
+Timerne er uafhængige. Health-checken skal kontrollere backupservicen og dens output; retention-servicen skal overvåges særskilt. En implementeret installer betyder ikke, at timeren er aktiveret på en konkret server.
+
+Kontrollér efter installation:
 
 ```bash
-bash scripts/backup-compose.sh ./backups
+systemctl list-timers 'pil-backup*'
+systemctl status pil-backup.service
+systemctl status pil-backup-health.service
+systemctl status pil-backup-retention.service
+journalctl -u pil-backup.service -u pil-backup-health.service -u pil-backup-retention.service --since today --no-pager
 ```
 
-Scriptet opretter en tidsstemplet mappe med:
+Organisationens eksisterende overvågning skal alarmere ved fejlede services eller inaktive timere. PIL opretter ikke automatisk alarmmodtagere, vagtplan eller eskalation.
 
-- `pil-db.dump` – PostgreSQL custom-format dump.
-- `pil-files.tar.gz` – arkiv af indholdet i `pil-filer`.
-- `SHA256SUMS` – checksums for begge arkiver.
+## 3. Backup- og restoreaccept
 
-Test en backup i isolerede containere:
+CI har verificeret følgende med syntetiske data:
+- Kryptering af database- og filbackup.
+- Upload til en separat testdestination og byte-verifikation.
+- Restore på en uafhængig Ubuntu-runner.
+- Freshness-/checksum-check.
+- Retention dry-run, sletning af udløbet punkt og fail-closed ved korrupt bevaret punkt.
+- Ubuntu 22.04 og 24.04 amd64 installations-/Compose-accept.
 
-```bash
-bash scripts/test-compose-restore.sh ./backups/<tidsstempel>
-```
+Det beviser ikke:
+- At en bestemt ekstern leverandør, konto, region eller bucket er konfigureret.
+- At produktionsnøgler og `.env` er sikkert opbevaret og kan genskabes.
+- At timere er installeret på en faktisk driftsserver.
+- At en backup med rigtige data kan dekrypteres, gendannes og bruges af PIL.
+- At login, elev-/lærerrelationer, lektier, lydfiler og adgangskontrol fungerer efter en konkret produktionsrestore.
 
-**Krypteret off-site-backup:** Konfigurér age recipient og en root-only rclone remote, og installér `scripts/install-offsite-backup-timer.sh`. Se `docs/operations/automated-offsite-backups.md` og `docs/operations/encrypted-backups-and-secrets.md`. CI tester kryptering, upload-bytekontrol og restore på en separat Ubuntu-runner med syntetiske data. Produktionsdestination, retention, secrets-vault integration, alarmer og godkendt restore-procedure er stadig åbne. Brug ikke rigtige elevdata til at afprøve nye scripts uden en godkendt testprocedure.
+En godkendt restore-øvelse skal udføres på en separat Ubuntu-host fra den valgte eksterne kopi. Brug ikke rigtige elevdata til nye testforløb uden en godkendt procedure.
 
-## 3. P0-blokeringer før pilot
+## 4. P0-blokeringer før pilot
 
 ### Hosting og dataplacering
-- [ ] Vælg det konkrete driftsmiljø (egen Ubuntu-server, kommunal IT eller ekstern hosting) og dokumentér fysisk dataplacering.
-- [ ] PIL har ikke krav om en bestemt hostingudbyder: standardinstallationen skal kunne køre på understøttede Ubuntu Server-versioner med Docker Engine og Compose.
-- [ ] Afklar om objektlager, mail og backup ligger i samme eller andre regioner, og dokumentér de faktiske databehandlere.
-- [ ] Dokumentér kryptering under transport og hvile, nøgleansvar, adgangsstyring og underleverandører.
-- [ ] Opdatér `docs/gdpr/underdatabehandlere.md` med verificerede leverandør- og lokalitetsoplysninger for det valgte konkrete miljø.
+- [ ] Vælg konkret driftsmiljø (egen Ubuntu-server, kommunal IT eller ekstern hosting) og dokumentér fysisk dataplacering.
+- [ ] Afklar om objektlager, mail og backup ligger i samme eller andre regioner; dokumentér faktiske databehandlere og underleverandører.
+- [ ] Dokumentér kryptering under transport og hvile, nøgleansvar og adgangsstyring.
+- [ ] Opdatér `docs/gdpr/underdatabehandlere.md` med verificerede leverandør- og lokalitetsoplysninger.
 
 ### Backup og gendannelse
 - [ ] Beslut RPO (maksimalt accepteret datatab) og RTO (maksimal gendannelsestid).
-- [ ] Beslut backupfrekvens, off-site-kopi, kryptering, adgang, retention og sletning.
-- [ ] Gennemfør restore på det valgte miljø fra den eksterne kopi – både database og filer.
-- [ ] Verificér efter restore: migrationstilstand, login, relationer, lektier, lyd-/nodefiler og adgangskontrol.
-- [ ] Dokumentér ansvarlig, tidspunkt, resultat og afvigelser fra restore-øvelsen.
+- [ ] Vælg og konfigurér konkret off-site-destination og opbevar recovery-identiteter i godkendt separat vault/offline recovery.
+- [ ] Installér og kontrollér de tre systemd-timere på den faktiske server.
+- [ ] Gennemfør restore på separat host fra den eksterne kopi med de faktiske recovery-nøgler.
+- [ ] Verificér migrationstilstand, login, relationer, lektier, lyd-/nodefiler og adgangskontrol efter restore.
+- [ ] Dokumentér ansvarlig, tidspunkt, resultat og afvigelser.
 
 ### Overvågning og hændelser
-- [ ] Vælg metrics-/alarmmekanisme og modtagere.
+- [ ] Kobl backup-, health- og retention-services til organisationens eksisterende alarmmodtagere.
 - [ ] Alarmér på utilgængelig API/database, stoppede workers, gentagne mailfejl, fejlet retention og disk-/lagerkapacitet.
-- [ ] Fastlæg logretention, adgang til logs og procedure ved persondatabrud.
-- [ ] Afklar om AI-kald kræver en separat driftslog; den tekniske AI-forhåndsvurdering markerer dette som et åbent punkt.
+- [ ] Fastlæg logretention, logadgang og procedure ved persondatabrud.
+- [ ] Afklar driftslogning af AI-kald i den tekniske AI-forhåndsvurdering.
 
 ### E-mail
 - [ ] Vælg leverandør og verificér dataplacering/databehandlerforhold.
-- [ ] Test invitation og magic link fra ende til ende, herunder afvisning, timeout, retry og permanent fejl.
-- [ ] Bekræft at brugerstatus ikke fremstiller en invitation som leveret, når SMTP-/providerlevering er fejlet.
-- [ ] Dokumentér afsenderdomæne, SPF, DKIM, DMARC og håndtering af bounce/complaint.
+- [ ] Test invitation og magic link ende til ende, herunder afvisning, timeout, retry og permanent fejl.
+- [ ] Bekræft at brugerstatus ikke fremstiller en invitation som leveret, når providerlevering er fejlet.
+- [ ] Dokumentér afsenderdomæne, SPF, DKIM, DMARC og bounce/complaint-håndtering.
 
 ### Adgang til produktion
 - [ ] Kontrollér branch protection på `main`: påkrævet CI og review.
-- [ ] Kontrollér at produktionshemmeligheder er unikke, ikke ligger i repoet og kan roteres.
+- [ ] Kontrollér unikke produktionshemmeligheder og sikker rotationsprocedure.
 - [ ] Kontrollér at dev-login er deaktiveret og at database-/API-porte ikke er offentligt eksponeret uden godkendt proxy/TLS.
 
-## 4. Beslutninger, der kræver produktejer/kommune/leverandør
+## 5. Beslutninger, der kræver produktejer/kommune/leverandør
 
 Følgende kan ikke afgøres sikkert af kodeændringer alene:
 
-1. Det konkrete driftsmiljø og den faktiske dataplacering (ikke en bestemt hostingudbyder).
-2. Eventuel objektlager- og backupudbyder.
-3. Mailleverandør.
-4. RPO/RTO og godkendt backup-/slettepolitik.
-5. Kommunens krav til logning, dataplacering, kryptering og hændelsesvarsling.
-6. Dataansvarlig, behandlingsgrundlag, forældreinformations-/samtykkeflow og godkendelse af DPIA/databehandleraftale.
+1. Konkret driftsmiljø og fysisk dataplacering.
+2. Objektlager-, backup- og mailleverandør.
+3. RPO/RTO og juridisk godkendt retention/slettepolitik.
+4. Kommunens krav til logning, dataplacering, kryptering og hændelsesvarsling.
+5. Dataansvarlig, behandlingsgrundlag, forældreinformations-/samtykkeflow og godkendelse af DPIA/databehandleraftale.
 
 Disse valg skal afspejles i `docs/gdpr/underdatabehandlere.md`, `docs/gdpr/dpia-input.md`, risikovurderingen og databehandleraftalen. Dokumenterne er udkast, indtil kommunen og dens rådgivere har godkendt dem.
 
-## 5. Relaterede kilder
+## 6. Relaterede dokumenter
 
-- `docker-compose.yml`
-- `scripts/backup-compose.sh`
-- `scripts/test-compose-restore.sh`
-- `.env.example`
-- `apps/api/src/verify-s3.ts`
-- `.github/workflows/ci.yml`
+- `docs/operations/ubuntu-server-installation.md`
+- `docs/operations/automated-offsite-backups.md`
+- `docs/operations/encrypted-backups-and-secrets.md`
+- `docs/operations/offsite-backup-monitoring.md`
+- `docs/operations/offsite-backup-retention.md`
 - `docs/gdpr/README.md`
 - `docs/gdpr/underdatabehandlere.md`
 - `docs/gdpr/dpia-input.md`
 - `docs/gdpr/risikovurdering.md`
 - `docs/gdpr/ai-act-forhandsvurdering.md`
 
-
-## 6. Leverandørneutral Ubuntu-installation
-
-PIL's tekniske installationsmål er en almindelig Ubuntu Server med Docker Engine og Docker Compose – ikke en bestemt cloud eller hostingudbyder. Den første automatiserede installationsprocedure og dens foreløbige supportmatrix er beskrevet i `docs/operations/ubuntu-server-installation.md`. De angivne Ubuntu-versioner er mål for accept og må først betegnes som verificeret support, når ren-server-testene er gennemført.
+PIL er leverandørneutral og målrettet almindelig Ubuntu Server med Docker Engine og Docker Compose. Den verificerede installationsmatrix og dens begrænsninger er beskrevet i `ubuntu-server-installation.md`.
