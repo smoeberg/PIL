@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-if [[ "\${EUID}" -ne 0 ]]; then
+if [[ "${EUID}" -ne 0 ]]; then
   echo "Run this installer with sudo from the PIL repository root." >&2
   exit 2
 fi
-repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="/etc/pil/backup.env"
-rclone_config="\${PIL_RCLONE_CONFIG:-/etc/rclone/rclone.conf}"
+rclone_config="${PIL_RCLONE_CONFIG:-/etc/rclone/rclone.conf}"
 
 [[ -f "$repo_root/scripts/backup-offsite-compose.sh" ]] || { echo "Run from a complete PIL checkout." >&2; exit 1; }
 command -v age >/dev/null 2>&1 || { echo "Install age first." >&2; exit 1; }
