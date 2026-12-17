@@ -154,7 +154,7 @@ try {
   assert.equal(session.progress.some(item => item.stepId === ids.step && item.completed), true);
   await page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill("Jeg kan spille skalaen mere jævnt nu.");
   await page.getByRole("button", { name: "Gem refleksion" }).click();
-  await page.getByText("Din refleksion er gemt i databasen.").waitFor();
+  await page.locator("span.status-text").filter({ hasText: "Din refleksion er gemt i databasen." }).waitFor();
   assert.equal(session.reflection, "Jeg kan spille skalaen mere jævnt nu.");
   assert.equal(session.progress[0].completed, true);
   await page.getByRole("button", { name: "Afslut øvesession" }).click();
