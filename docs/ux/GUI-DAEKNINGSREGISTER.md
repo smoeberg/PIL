@@ -157,7 +157,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
 | ADM-01 | PIL-admin dashboard | Delvist – denne PR | `/admin` samler links til bruger-, e-mail- og driftsadministration og viser aggregeret worker-/køstatus fra `/admin/operations`. Brugeradministration, audit og øvrige driftskontroller vurderes fortsat særskilt. |
-| ADM-02 | Brugeradministration | Mangler | Søg, se kontostatus, deaktivér/genaktivér og håndtér sletning efter politik. |
+| ADM-02 | Brugeradministration | Delvist | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Kontosletning og den fulde livscyklus efter politik mangler. |
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
 | ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
