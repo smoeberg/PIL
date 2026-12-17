@@ -146,6 +146,13 @@ try {
     if (path === "/notes" && method === "GET") return json(route, 200, []);
     if (path === "/access-grants" && method === "GET") return json(route, 200, []);
     if (/^\/teacher\/students\/[^/]+\/progression$/.test(path) || /^\/students\/[^/]+\/progression$/.test(path)) return json(route, 404, { error: "No progression fixture." });
+    if (path === "/student/analysis-jobs" && method === "GET") return json(route, 200, role === "STUDENT" ? [{
+      id: "approved-analysis-1",
+      status: "COMPLETED",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      audioAsset: { id: "recording-1", assignmentId: ids.assignment, format: "audio/webm", durationSec: 42, createdAt: "2026-12-17T09:00:00.000Z", assignment: { id: ids.assignment, title: assignment?.title ?? "Øv G-dur skala" } },
+      interpretations: [{ id: "interpretation-1", content: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", createdAt: "2026-12-17T10:00:00.000Z" }],
+    }] : []);
     if (path === "/teacher/analysis-jobs" && method === "GET") return json(route, 200, []);
     return json(route, 404, { error: `Unmocked browser-acceptance API request: ${method} ${path}` });
   });
@@ -170,6 +177,8 @@ try {
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
   await assertResponsiveAndKeyboard(page, "Student portal");
+  await page.getByRole("heading", { name: "Analysefeedback fra din lærer" }).waitFor();
+  await page.getByText("Prøv at holde pulsen jævnt gennem hele takten.", { exact: true }).waitFor();
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
   await page.locator("span.status-text").filter({ hasText: /Øvesessionen er startet/ }).waitFor();

@@ -179,6 +179,26 @@ export type TeacherAnalysisJob = {
   interpretations: TeacherAnalysisInterpretation[];
 };
 
+export type StudentApprovedAnalysis = {
+  id: string;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  createdAt: string;
+  audioAsset: {
+    id: string;
+    assignmentId: string | null;
+    format: string;
+    durationSec: number | null;
+    createdAt: string;
+    assignment: { id: string; title: string } | null;
+  };
+  interpretations: {
+    id: string;
+    content: string;
+    status: "ACCEPTED" | "ADJUSTED";
+    createdAt: string;
+  }[];
+};
+
 export type AnalysisJob = {
   id: string;
   audioAssetId: string;
@@ -608,6 +628,10 @@ export async function postFeedback(
     method: "POST",
     body: JSON.stringify({ content, ...input }),
   });
+}
+
+export async function fetchStudentApprovedAnalyses(): Promise<StudentApprovedAnalysis[]> {
+  return apiFetch<StudentApprovedAnalysis[]>("/student/analysis-jobs");
 }
 
 export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {

@@ -308,6 +308,77 @@ export function registerAudioRoutes(
     },
   );
 
+  // Student-facing projection: never expose unreviewed AI suggestions or raw observations.
+  // The authenticated student can see only their own recordings and interpretations
+  // explicitly accepted or adjusted by their active teacher.
+  app.get(
+    "/student/analysis-jobs",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const student = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { role: true },
+      });
+      if (student?.role !== "STUDENT") {
+        return reply.code(403).send({ error: "Kun elever kan hente deres godkendte analysefeedback." });
+      }
+      const jobs = await prisma.audioAnalysisJob.findMany({
+        where: {
+          audioAsset: {
+            uploaderId: request.user.sub,
+            kind: "STUDENT_RECORDING",
+          },
+        },
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          audioAsset: {
+            select: {
+              id: true,
+              assignmentId: true,
+              format: true,
+              durationSec: true,
+              createdAt: true,
+              assignment: { select: { id: true, title: true } },
+            },
+          },
+          interpretations: {
+            where: {
+              OR: [
+                { status: "ACCEPTED" },
+                { status: "ADJUSTED", adjustedSuggestion: { not: null } },
+              ],
+            },
+            select: {
+              id: true,
+              suggestion: true,
+              adjustedSuggestion: true,
+              status: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      return jobs.map((job) => ({
+        ...job,
+        interpretations: job.interpretations.flatMap((interpretation) => {
+          const content = interpretation.status === "ADJUSTED"
+            ? interpretation.adjustedSuggestion
+            : interpretation.suggestion;
+          return content ? [{
+            id: interpretation.id,
+            content,
+            status: interpretation.status,
+            createdAt: interpretation.createdAt,
+          }] : [];
+        }),
+      }));
+    },
+  );
+
   // Teacher-only queue: return analyses only for students with an active
   // teaching relationship to the authenticated teacher. Never expose storage keys.
   app.get(
