@@ -12,7 +12,7 @@
 | Retention | `retention-worker` kører `worker:retention`; standardinterval er 24 timer; lydstandard er 90 dage | Ingen dokumenteret kommunalt godkendt retention eller overvågning af fejlede kørsler |
 | E-mail | Separate invitations-workers; mailopsætning administreres i PIL; kø-/retry-konfiguration findes | Ingen valgt mailleverandør, dokumenteret leverings-SLA eller end-to-end leveringsaccept |
 | Objektlager | Lokal privat fillagring og S3-adapter; `apps/api/src/verify-s3.ts` tester PUT/GET/checksum/DELETE | Ingen valgt S3-udbyder eller gennemført verifikation mod den valgte konto |
-| Backup | `scripts/backup-compose.sh` stopper applikationens writers, tager PostgreSQL-dump og arkiverer `pil-filer`; genererer SHA-256-checksummer | Backup skrives til den angivne lokale mappe; kryptering, off-site-kopi, retention og restore fra et eksternt medie er ikke dokumenteret |
+| Backup | `scripts/backup-compose.sh` laver konsistent dump/filarkiv; `scripts/backup-encrypted-compose.sh` krypterer begge payloads med age og fjerner plaintext efter vellykket kryptering | Off-site-upload, backup-retention, fysisk sletning, nøglehåndtering i secrets vault og restore-øvelse på et konkret driftsmiljø mangler |
 | Restore | `scripts/test-compose-restore.sh` validerer checksums, PostgreSQL-arkiv, database-restore og filantal i isolerede containere | Filantal og tabelantal er ikke en fuld applikations-/dataintegritetskontrol |
 | CI | Workflowet har en backup/restore-job med syntetisk fixture | Det er ikke en backup/restore-test af en reel PIL-database eller et valgt produktionsmiljø |
 
@@ -36,7 +36,7 @@ Test en backup i isolerede containere:
 bash scripts/test-compose-restore.sh ./backups/<tidsstempel>
 ```
 
-**Vigtigt:** Lokal backupmappe er ikke i sig selv en sikker backupstrategi. Før pilot skal backup kopieres til et separat, adgangsbegrænset og godkendt lagermedie, beskyttes mod uautoriseret adgang og have en besluttet slette-/retentionpolitik. Brug ikke rigtige elevdata til at afprøve nye scripts uden en godkendt testprocedure.
+**Krypteret backup:** Installer `age`, og kør `PIL_BACKUP_AGE_RECIPIENTS="age1..." bash scripts/backup-encrypted-compose.sh ./backups`. Se `docs/operations/encrypted-backups-and-secrets.md` for nøglemodel og restore. Den private age-identitet skal opbevares separat fra backup. Off-site-upload, retention, secrets-vault integration og godkendt restore-procedure er stadig åbne. Brug ikke rigtige elevdata til at afprøve nye scripts uden en godkendt testprocedure.
 
 ## 3. P0-blokeringer før pilot
 

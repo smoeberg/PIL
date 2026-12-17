@@ -66,12 +66,14 @@ docker compose up -d --build
 
 ## Backup og restore
 
-Tag backup til en separat destination, ikke kun til serverens lokale disk:
+Tag en krypteret backup til en separat destination, ikke kun til serverens lokale disk. Installér først `age`, og konfigurer en eller flere offentlige recipients fra organisationens recovery-nøgler:
 
 ```bash
-sudo bash scripts/backup-compose.sh /var/backups/pil
-sudo bash scripts/test-compose-restore.sh /var/backups/pil/<tidsstempel>
+sudo apt-get update && sudo apt-get install -y age
+PIL_BACKUP_AGE_RECIPIENTS="age1..." bash scripts/backup-encrypted-compose.sh /var/backups/pil
 ```
+
+Brugeren, der kører scriptet, skal have adgang til Docker og skriveadgang til backupdestinationen. Den private age-identitet må ikke ligge på PIL-serveren eller sammen med backupfilerne. Se `docs/operations/encrypted-backups-and-secrets.md` for nøglemodel og secrets-recovery.
 
 En lokal restore-test er ikke en erstatning for en periodisk øvelse på en anden Ubuntu-server fra den eksterne, krypterede kopi. Følg organisationens godkendte retention- og slettepolitik, især før rigtige elevdata anvendes.
 
@@ -84,12 +86,12 @@ En lokal restore-test er ikke en erstatning for en periodisk øvelse på en ande
 5. Stop ikke PostgreSQL. Kør fra repositoryets rod:
 
 ```bash
-PIL_RESTORE_CONFIRM=RESTORE-PIL sudo --preserve-env=PIL_RESTORE_CONFIRM bash scripts/restore-compose.sh /sti/til/backup
+PIL_RESTORE_CONFIRM=RESTORE-PIL PIL_BACKUP_AGE_IDENTITY_FILE=/secure/recovery/pil-backup-identity.txt bash scripts/restore-encrypted-compose.sh /sti/til/krypteret-backup
 ```
 
 Restore erstatter destinationsdatabasen og hele `pil-filer`-volumenet. Brug kun på en frisk eller udtrykkeligt godkendt destination; eksisterende data på destinationen går tabt. Scriptet starter derefter alle ni services og venter på healthchecks.
 
-Den automatiserede cross-host-test dækker PostgreSQL-dump og lokal filvolumen. S3-objekter, krypteret off-site transport, overførsel af `.env`-hemmeligheder, reverse proxy/TLS og faktisk login-/rolle-/lydverifikation skal stadig testes og godkendes særskilt. Ved S3-konfiguration skal objektlageret have sin egen backup-/restore-procedure.
+Den automatiserede cross-host-test krypterer nu PostgreSQL-dump og filarkiv med en kortlivet age-identitet til syntetiske testdata, og gendanner på en separat Ubuntu-runner. Produktionsnøgler, off-site-upload, S3-objekter, `.env`-recovery, reverse proxy/TLS og faktisk login-/rolle-/lydverifikation skal stadig testes og godkendes særskilt. Ved S3-konfiguration skal objektlageret have sin egen backup-/restore-procedure.
 
 ## Sikkerhedsgrænser
 
