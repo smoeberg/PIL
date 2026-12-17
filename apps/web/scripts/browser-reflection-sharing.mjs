@@ -89,9 +89,26 @@ try {
   assert.equal(await mariaProfileAfterRevoke.getByText(reflection, { exact: false }).count(), 0);
   console.log("PASS revoking sharing removes the reflection from the current teacher's view");
 
-  await maria.page.locator("#relationer").getByRole("button", { name: "Afslut", exact: true }).click();
-  await maria.page.locator("#relationer").getByRole("button", { name: "Ja, afslut", exact: true }).click();
-  await maria.page.getByText("Relationen er afsluttet.", { exact: true }).waitFor();
+  const almaRelationshipRow = maria.page
+    .locator("#relationer .activity-item")
+    .filter({ hasText: "Alma Jensen" });
+  assert.equal(await almaRelationshipRow.count(), 1, "Maria must have exactly one active relationship row for Alma.");
+  await almaRelationshipRow.getByRole("button", { name: "Afslut", exact: true }).click();
+  const endRelationshipResponsePromise = maria.page.waitForResponse((response) =>
+    response.url().includes("/relationships/") &&
+    response.url().endsWith("/end") &&
+    response.request().method() === "POST",
+  );
+  await almaRelationshipRow.getByRole("button", { name: "Ja, afslut", exact: true }).click();
+  const endRelationshipResponse = await endRelationshipResponsePromise;
+  const endRelationshipBody = await endRelationshipResponse.json().catch(() => null);
+  assert.equal(
+    endRelationshipResponse.status(),
+    200,
+    `Ending Alma's teaching relationship must succeed; received HTTP ${endRelationshipResponse.status()}: ${JSON.stringify(endRelationshipBody)}`,
+  );
+  assert.equal(endRelationshipBody?.status, "ENDED", "The API must persist the relationship as ENDED.");
+  await almaRelationshipRow.waitFor({ state: "detached" });
   await maria.page.reload({ waitUntil: "networkidle" });
   assert.equal(await maria.page.locator("#elever").getByText("Alma Jensen", { exact: true }).count(), 0);
   const mariaSessions = await maria.context.request.get(`${apiUrl}/practice-sessions`);
