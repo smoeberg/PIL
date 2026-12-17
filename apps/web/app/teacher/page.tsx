@@ -137,6 +137,28 @@ export default function TeacherPage() {
     fetchRelationships().then(setRelationships).catch(()=>{});
   },[gate.me,refresh]);
 
+  // Invitation delivery is asynchronous. Refresh only while there are pending
+  // relationships so the teacher sees FAILED/SENT without reloading the portal.
+  useEffect(()=>{
+    if(!me||!relationships.some(r=>r.status==="PENDING"))return;
+    let cancelled=false;
+    let timeout:ReturnType<typeof setTimeout>|undefined;
+    const poll=async()=>{
+      try{
+        const latest=await fetchRelationships();
+        if(!cancelled)setRelationships(latest);
+      }catch{/* A transient refresh failure must not hide the existing invitation state. */}
+      finally{
+        if(!cancelled)timeout=setTimeout(()=>void poll(),5000);
+      }
+    };
+    timeout=setTimeout(()=>void poll(),5000);
+    return ()=>{
+      cancelled=true;
+      if(timeout)clearTimeout(timeout);
+    };
+  },[me,relationships]);
+
   async function decide(studentId:string,input:Parameters<typeof postTeacherDecision>[1]){
     try{
       await postTeacherDecision(studentId,input);
