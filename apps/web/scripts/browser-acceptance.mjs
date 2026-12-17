@@ -1,4 +1,4 @@
-/* global process, fetch, AbortSignal, console */
+/* global process, fetch, AbortSignal, console, window, document */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
