@@ -7,6 +7,7 @@ on:
       - "scripts/verify-compose-stack.sh"
       - "docker-compose.yml"
       - ".github/workflows/ubuntu-cross-host-restore.yml"
+      - ".github/workflows/docker-app-images.yml"
   push:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - "scripts/verify-compose-stack.sh"
       - "docker-compose.yml"
       - ".github/workflows/ubuntu-cross-host-restore.yml"
+      - ".github/workflows/docker-app-images.yml"
 
 jobs:
   create-source-backup:
@@ -89,4 +91,4 @@ jobs:
           echo "Independent-host database and file markers verified."
       - name: Stop destination stack
         if: always()
-        run: docker compose down -v || true
+        run: sudo docker compose down -v || true
