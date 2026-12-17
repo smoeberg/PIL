@@ -142,8 +142,16 @@ try {
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
   await page.locator("span.status-text").filter({ hasText: /Øvesessionen er startet/ }).waitFor();
-  const stepCheckbox = page.locator('input.task-check').first();
-  await stepCheckbox.check();
+  const stepCheckbox = page.locator('#mine-lektier input.task-check').first();
+  const progressResponsePromise = page.waitForResponse(response =>
+    response.url().includes(`/practice-sessions/${ids.session}/progress`) &&
+    response.request().method() === "PUT",
+  );
+  await stepCheckbox.click();
+  const progressResponse = await progressResponsePromise;
+  assert.equal(progressResponse.status(), 200, "Saving practice-step progress must return HTTP 200.");
+  await page.waitForFunction(() => document.querySelector('#mine-lektier input.task-check')?.checked === true);
+  assert.equal(session.progress.some(item => item.stepId === ids.step && item.completed), true);
   await page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill("Jeg kan spille skalaen mere jævnt nu.");
   await page.getByRole("button", { name: "Gem refleksion" }).click();
   await page.getByText("Din refleksion er gemt i databasen.").waitFor();
