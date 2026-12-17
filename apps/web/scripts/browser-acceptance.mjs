@@ -196,6 +196,7 @@ try {
   assert.equal(journalPostPayload.summary, "Arbejdede med frasering.");
   assert.equal(journalPostPayload.observations, "Tempoet var stabilt.");
   await teacherJournalPage.getByText("Følg op på frasering.").waitFor();
+  await teacherJournalPage.getByText("Undervisning · Arbejdede med frasering.").waitFor();
   console.log("PASS teacher records a structured lesson entry in the student profile");
 
   const adminPage = await browser.newPage();

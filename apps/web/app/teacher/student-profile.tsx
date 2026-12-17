@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
-import { buildTeacherStudentHistory } from "./teacher-student-history";
+import { buildTeacherStudentHistory, type TeacherJournalRecord } from "./teacher-student-history";
 import TeacherLessonJournal from "./teacher-lesson-journal";
 import type { Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
 
@@ -30,6 +30,7 @@ export default function TeacherStudentProfile(props: Props) {
     progressionEvents: progression?.history ?? [],
     feedback: data.feedback,
     assignmentTitles: new Map(data.assignments.map((item) => [item.id, item.title])),
+    journalEntries,
   });
   const name = student.displayName ?? "Elev";
   const [privateNotes, setPrivateNotes] = useState<TeacherNote[]>([]);
@@ -38,6 +39,8 @@ export default function TeacherStudentProfile(props: Props) {
   const [noteDraft, setNoteDraft] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
+  const [journalEntries, setJournalEntries] = useState<TeacherJournalRecord[]>([]);
+  const onJournalEntriesChange = useCallback((items: TeacherJournalRecord[]) => setJournalEntries(items), []);
 
   const notesUrl = `/teacher/students/${student.id}/notes`;
   useEffect(() => {
@@ -145,7 +148,7 @@ export default function TeacherStudentProfile(props: Props) {
         ? <div className="activity-list">{history.slice(0, 40).map((event) =>
             <div className="activity-item" key={event.id}>
               <div className="activity-mark" aria-hidden="true">
-                {event.kind === "practice" ? "♪" : event.kind === "progression" ? "✓" : event.title.startsWith("AI-") ? "AI" : "✎"}
+                {event.kind === "practice" ? "♪" : event.kind === "progression" ? "✓" : event.kind === "journal" ? "▤" : event.title.startsWith("AI-") ? "AI" : "✎"}
               </div>
               <div className="activity-copy">
                 <strong>{event.title}</strong>
@@ -156,7 +159,7 @@ export default function TeacherStudentProfile(props: Props) {
         : <p className="task-desc">Der er endnu ingen registrerede hændelser for eleven.</p>}
       {history.length > 40 && <p className="task-desc">Viser de 40 seneste hændelser.</p>}
 
-      <TeacherLessonJournal studentId={student.id} />
+      <TeacherLessonJournal studentId={student.id} onEntriesChange={onJournalEntriesChange} />
 
       <section aria-labelledby="private-teaching-notes-title" style={{ marginTop: 20 }}>
         <div className="panel-head">
