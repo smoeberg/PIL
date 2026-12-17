@@ -155,7 +155,7 @@ try {
   // Teacher shares feedback; the student can see only the shared feedback after reloading.
   role = "TEACHER";
   await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Lærerarbejdsplads" }).waitFor();
+  await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
   await page.locator("#progression").getByLabel("Lektie", { exact: true }).selectOption(ids.assignment);
   await page.getByLabel("Feedback til eleven").fill("Flot arbejde – fortsæt med et roligt tempo.");
   await page.getByRole("button", { name: "Del feedback", exact: true }).click();
