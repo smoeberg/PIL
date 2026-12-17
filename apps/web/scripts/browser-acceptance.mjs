@@ -137,13 +137,17 @@ try {
         name: "Musikskolen Test",
         kind: "MUSIC_SCHOOL",
         counts: { members: 2, teachers: currentMemberRole === "TEACHER" ? 1 : 0, students: currentMemberRole === "STUDENT" ? 1 : 0, activeTeachingRelationships: 0, pendingInvitations: 0 },
-        members: [{
+        members: memberWasRemoved ? [{
+          id: "membership-admin",
+          role: "ORGANIZATION_ADMIN",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          user: { id: "admin-user", displayName: "Org Admin", email: "admin@example.test", status: "ACTIVE" },
+        }] : [{
           id: "membership-teacher",
           role: currentMemberRole,
           createdAt: "2026-12-01T10:00:00.000Z",
           user: { id: "member-user", displayName: "Test Underviser", email: "teacher@example.test", status: "ACTIVE" },
-        }, {
-          id: "membership-admin",
+        }, {\n          id: "membership-admin",
           role: "ORGANIZATION_ADMIN",
           createdAt: "2026-12-01T10:00:00.000Z",
           user: { id: "admin-user", displayName: "Org Admin", email: "admin@example.test", status: "ACTIVE" },
