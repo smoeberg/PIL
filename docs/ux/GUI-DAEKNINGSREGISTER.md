@@ -36,8 +36,8 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | COM-01 | Offentlig forside og indgang | Findes | Bruger kan forstå PIL's formål og finde login. |
 | COM-02 | Magic-link-login | Findes | Login, udløb, genbrug, fejl og gensendt link er forståelige og sikre. |
-| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. API opretter atomisk invitation + outbox-opgave; lærersiden viser kø-/fejl-/SMTP-accepteret status. **Mangler før denne rettelse:** lærersiden genindlæste ikke status efter den asynkrone workerbehandling; læreren kunne derfor blive stående med “i kø”, selv efter afsendelse eller fejl. |
-| COM-04 | Rollebaseret landing og navigation | Delvist | Alle fire roller sendes til korrekt arbejdsområde; ukendt/ikke-tilladt rolle afvises sikkert. **Aktuel fejl:** klientens elev-gate bruger `!isTeacher`, så `ORGANIZATION_ADMIN` og `PIL_ADMIN` klassificeres som elev i stedet for at blive afvist. |
+| COM-03 | E-maillevering og invitation | Findes | Invitation og mailstatus vises særskilt; lærersiden opdaterer status efter workerbehandling (PR #175). `SENT` betyder accepteret af mailserveren, ikke dokumenteret levering til modtagerens indbakke. |
+| COM-04 | Rollebaseret landing og navigation | Findes | Lærer- og elev-gates bruger eksplicitte rollekrav; organisations- og platformadministratorer sendes ikke ind i elevportalen. Fortsat accepttest af alle fire roller på alle beskyttede ruter kræves. |
 | COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
 | COM-06 | Notifikationscenter | Mangler | Invitationer, feedback, nye lektier, analyseafslutning og vigtige systembeskeder kan ses og markeres læst. |
 | COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
@@ -67,9 +67,9 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-11 | Lektieoversigt | Findes | Eleven ser aktive og tidligere lektier med status. |
 | STU-12 | Lektiedetalje | Delvist | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin. |
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
-| STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
+| STU-14 | Lærerens annotationer på noder | Findes | Nodevisningen integrerer separate lærer- og elev-scorelag, revisioner, historik og lærerforslag. Browseraccept af hele forløbet mangler. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
-| STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
+| STU-16 | Pause/fortsæt/afslut session | Delvist | Start, trinstatus, refleksion og eksplicit afslutning er implementeret. Pause/fortsæt er ikke verificeret som særskilt funktion; browseraccepttest af hele sessionen mangler. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
 | STU-18 | Samlet læringshistorik | Delvist – PR #136; CI/browsertest afventer | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Historikken viser seneste 40 hændelser; browseraccepttest afventer. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
@@ -116,14 +116,14 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-21 | Komplet lektieeditor | Delvist | Kan angive passager, instruktion, hånd, tempo, fokus, reference-lyd og mål. |
 | TCH-22 | Redigere lektie | Delvist | Alle relevante felter kan redigeres med versions-/historikregler. |
 | TCH-23 | Slette/arkivere lektie | Delvist | Sletning og arkivering følger historik- og retentionregler. |
-| TCH-24 | Lærerens scorelag/annotationer | Delvist | API/datamodel understøtter versionsstyrede lærer-scorelag, men portalen har endnu ikke editor eller visning af laget. |
-| TCH-25 | Elevens scorelag og forslag | Delvist | API/datamodel understøtter elevens separate scorelag og lærerforslag, som eleven accepterer/afviser; portalernes redigerings- og beslutningsflow mangler. |
+| TCH-24 | Lærerens scorelag/annotationer | Findes | Lærerens nodevisning indeholder editor, annotationer, rettelser og revisionshistorik for lærerlaget. Browseraccepttest mangler. |
+| TCH-25 | Elevens scorelag og forslag | Findes | Elevens nodevisning indeholder separat elevlag; lærerforslag kan besluttes, og status/historik vises. Browseraccepttest mangler. |
 | TCH-26 | Reference-lyd | Findes | Kan uploades/tilknyttes med kilde og delingsscope. |
 | TCH-27 | Elevoptagelser | Findes | Lærer kan kun afspille optagelser, som eleven har delt og givet adgang til. |
 | TCH-28 | Feedback | Findes | Lærer kan skrive, tidsfæste, kladde og udgive feedback. |
 | TCH-29 | Progressionsvurdering | Findes | Lærer kan ændre målstatus og foretage eksplicit niveaubeslutning. |
-| TCH-30 | AI-forslag og evidensgennemgang | Mangler | Viser observationer, kilder, usikkerhed, model-/pipelineversion og forslag separat fra godkendt progression. |
-| TCH-31 | Acceptér/ret/afvis AI-forslag | Delvist | API-beslutninger findes; komplet, forståeligt GUI-flow mangler. |
+| TCH-30 | AI-forslag og evidensgennemgang | Delvist | Lærerens analyse-review viser analysejobs, observationer, konfidens og fortolkninger. Kilde-/pipelineproveniens og en samlet evidensvisning er ikke fuldt verificeret; musikalsk validitet afhænger af analysekomponenterne. |
+| TCH-31 | Acceptér/ret/afvis AI-forslag | Findes | Læreren kan godkende, justere eller afvise fortolkninger; AI-forslag ændrer ikke progression uden lærerens eksplicitte afgørelse. Browseraccepttest mangler. |
 | TCH-32 | Bed om mere evidens | Delvist | Lærer kan anmode om ny optagelse eller anden dokumentation og følge op. |
 | TCH-33 | Lærerens egne læringsmål/materialer | Mangler | Lærer kan oprette lokale mål/øvelser uden at ændre det fælles katalog. |
 | TCH-34 | Elevkommunikation og notifikationer | Delvist | Feedback findes; samlet indbakke og opfølgningsflow mangler. |
@@ -131,33 +131,33 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 6. Organisationsadministratorens GUI
 
-**Nuværende indgang:** `/admin/mail` – PIL-administratorens mailserver- og skabelonadministration. Der er endnu ikke et samlet platformdashboard.
+**Nuværende indgange:** `/admin/mail`, `/admin/operations` og `/admin/users`. PIL-administrationen har mail, driftsoverblik og brugeradministration, men er endnu ikke et fuldt samlet platformdashboard.
 
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
 | ORG-01 | Organisationsdashboard | Delvist – PR #121 | Første read-only oversigt viser kun egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Organisationsprofil og administrative handlinger mangler. |
-| ORG-02 | Organisationsprofil | Delvist – denne PR | Organisationsadministrator kan ændre organisationens navn; kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
-| ORG-03 | Invitere medlemmer | Findes – organisationsinvitationer implementeret | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Invitationen er afgrænset til egen organisation. |
-| ORG-04 | Medlemsoversigt | Delvist – PR #121; søgning/filtrering i PR under review | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Navn/e-mail-søgning samt filtre for medlemsrolle og kontostatus er implementeret i denne PR. Rolleændring hører under ORG-05. |
-| ORG-05 | Medlemsroller | Mangler | Tildeling/fjernelse af organisationsroller med auditspor. |
+| ORG-02 | Organisationsprofil | Delvist | Organisationsadministrator kan ændre organisationens navn; øvrige profiloplysninger og indstillinger er ikke fuldt dækket. Navneændringen er organisationsafgrænset og auditeret. |
+| ORG-03 | Invitere medlemmer | Findes | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Invitationen er afgrænset til egen organisation. |
+| ORG-04 | Medlemsoversigt | Findes | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation med navn/e-mail-søgning og filtre for medlemsrolle og kontostatus. |
+| ORG-05 | Medlemsroller | Findes | Organisationsadministrator kan ændre medlemsrolle med organisationsscope og auditspor; dette ændrer ikke brugerens globale portalrolle. Browseraccepttest af adgangsgrænser mangler. |
 | ORG-06 | Læreradministration | Mangler | Tilknyt/fraknyt lærere organisatorisk uden at ændre elevens læringshistorik. |
 | ORG-07 | Elevadministration | Mangler | Administrere organisatorisk tilhørsforhold uden automatisk at få privat dataadgang. |
 | ORG-08 | Undervisningsgrupper/hold | Afklarer | Skal kun bygges, hvis organisationsbehovet kræver hold-/klassefunktioner. |
 | ORG-09 | Organisationsrapporter | Afklarer | Aggregerede rapporter uden unødvendig adgang til personfølsomt indhold. |
 | ORG-10 | Fakturering/abonnement | Afklarer | Produkt- og betalingsmodel fastlægges før GUI. |
 | ORG-11 | Organisationens databeskyttelsesopsætning | Mangler | Kontaktpersoner, databehandlerinformation og relevante indstillinger. |
-| ORG-12 | Audit over administrative handlinger | Mangler | Administrator kan se egne organisatoriske handlinger og ændringer. |
+| ORG-12 | Audit over administrative handlinger | Delvist | Organisationsfladen viser relevante relationelle og administrative hændelser, herunder organisationsprofil- og rollehændelser. En komplet, søgbar organisationsauditlog er ikke verificeret. |
 
 **Sikkerhedsregel:** Organisationsmedlemskab må ikke i sig selv give adgang til elevens private noter, private lydoptagelser, ikke-delte refleksioner eller lærerens private undervisningsnoter.
 
 ## 7. PIL-administratorens GUI
 
-**Nuværende indgang:** Ingen verificeret administrationsside.
+**Nuværende indgange:** `/admin` viderestiller til mailadministrationen; `/admin/mail`, `/admin/operations` og `/admin/users` er implementeret.
 
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
 | ADM-01 | PIL-admin dashboard | Mangler | Systemstatus, fejl, køer og kritiske hændelser. |
-| ADM-02 | Brugeradministration | Mangler | Søg, se kontostatus, deaktivér/genaktivér og håndtér sletning efter politik. |
+| ADM-02 | Brugeradministration | Findes | PIL-administrator kan søge og filtrere brugere samt deaktivere/genaktivere konti med auditspor og beskyttelse mod deaktivering af egen eller sidste aktive PIL-admin-konto. Kontosletning er ikke dækket. |
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
 | ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
@@ -202,9 +202,9 @@ Disse punkter skal genkontrolleres mod den aktuelle kode, når de rettes:
 4. `docs/organisation/README.md` indeholder fortsat Uni-Login som en mulig senere integration og beskriver OIDC/ExternalIdentity som noget, der kan genoptages. Dette er i konflikt med den aktuelle produktbeslutning om at droppe Uni-Login og skal ryddes op i separat dokumentationsændring.
 5. API-/datamodelrollerne omfatter organisations- og PIL-administrator, men der er ikke fundet tilsvarende web-GUI. Rollen må ikke anses som leveret alene fordi den findes i databasen.
 6. Lærersiden er i høj grad én lang side. Funktionerne bør opdeles i tydelige arbejdsområder og individuelle elev-/lektiedetaljer frem for blot at tilføje flere paneler.
-7. Rolle-gates er siden rettet til eksakte rollekrav: kun `TEACHER` kan åbne lærerportalen, og kun `STUDENT` kan åbne elevportalen. `ORGANIZATION_ADMIN` og `PIL_ADMIN` sendes ikke ind i elevportalen. Der mangler fortsat en egentlig organisationsadministratorportal og en samlet PIL-administratorportal.
+7. Rolle-gates er rettet til eksakte rollekrav: kun `TEACHER` kan åbne lærerportalen, og kun `STUDENT` kan åbne elevportalen. Organisations- og platformadministratorerne har særskilte indgange, men browseraccept af alle rolle-/rutekombinationer mangler.
 8. Invitationer bruger nu en outbox-/købaseret leveringsstatus. GUI'en skal fortsat accepttestes mod kø, afsendelse, fejl og genforsøg, så oprettelse af invitation ikke forveksles med faktisk levering.
-9. PR #71 har tilføjet score-layer API og revisionsmodeller, men PR'en udelukker eksplicit editor/UI. De nye API-funktioner må derfor ikke tælles som leveret GUI.
+9. Score-layer API'et fra PR #71 er siden integreret i både lærerens og elevens nodevisning med redigering, forslag, beslutninger og revisionshistorik. Den fulde browserrejse er endnu ikke accepttestet.
 
 ## 10. Fælles acceptkrav for at lukke et registerpunkt
 
@@ -339,7 +339,34 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 
 ## 19. Organisationsmedlemsoversigt – søgning og filtrering
 
-- **PR under review:** Organisationsadministratorens medlemsliste kan søges på navn og e-mail og filtreres på organisationsrolle og kontostatus.
-- Filtreringen foregår på de allerede hentede medlemmer for den valgte organisation; den giver ikke adgang til andre organisationers data og ændrer ikke medlemsdata.
-- Rolleændring er fortsat en separat leverance under ORG-05 og ændrer aldrig brugerens globale portalrolle.
-- Søgning/filtrering er dækket af enhedstests. Browseraccepttest af den samlede organisationsadministratorrejse er fortsat nødvendig.
+- Organisationsadministratorens medlemsliste kan søges på navn og e-mail og filtreres på organisationsrolle og kontostatus.
+- Filtreringen foregår inden for den valgte organisation; den giver ikke adgang til andre organisationers data.
+- Rolleændring er implementeret separat under ORG-05 og ændrer aldrig brugerens globale portalrolle.
+- Browseraccepttest af den samlede organisationsadministratorrejse er fortsat nødvendig.
+
+
+## 20. Aktuel kodeverificeret status – 17. december 2026
+
+**Baseline:** `main` ved `1988a693467c1bad06bbd0e4633d40d80be7c172`. Dette afsnit er den gældende status for de områder, der er kontrolleret i den aktuelle kildegennemgang. Ældre statusafsnit ovenfor er historik og må ikke læses som aktuel implementeringsstatus.
+
+### Bekræftet i den aktuelle kode
+
+- **Rollegrænser:** `useRoleGate` afviser andre roller end den eksplicit tilladte portalrolle. Organisationsadmin kontrolleres gennem aktivt organisationsmedlemskab.
+- **Invitationer:** lærerfladen viser leveringsstatus, og PR #175 opdaterer visningen efter asynkron mailbehandling. Status `SENT` er SMTP-accept, ikke garanti for indbakkelevering.
+- **Elevens session:** elevfladen understøtter start, trinstatus, refleksion og eksplicit afslutning; historik hentes separat.
+- **Scorelag:** `ScoreLayersPanel` bruges i både lærer- og elevportal. Det understøtter separate lag, rettelser, annotationer, elevforslag, lærerbeslutninger og revisionshistorik. Nodegrundlaget forbliver uændret.
+- **AI-review:** lærerfladen viser analysejob, observationer, konfidens og fortolkninger samt handlingerne godkend, justér og afvis. Dette beviser ikke i sig selv, at analyseoutputtet er musikalsk valideret.
+- **Organisationsadmin:** oversigt, profilnavn, invitationer, medlemsoversigt, søgning/filtrering, rolleadministration og hændelsesvisning findes i GUI.
+- **PIL-admin:** mail, driftsoverblik og brugeradministration har særskilte sider. Brugeradministrationen understøtter søgning/filtre og aktivering/deaktivering.
+
+### Fortsat manglende eller ikke accepttestet
+
+- Elevens egen visning af musikalske analyseobservationer og elev-egnet feedback.
+- Komplet undervisningsjournal og kalender-/lektionsplanlægning.
+- Komplet nodeforankret, samlet læringsrejse fra elevoptagelse til lærerfeedback og elevens opfølgning.
+- Komplet platformadministration, herunder rolle-/adgangsadministration, organisationer, audit, retention og job-/lagerdrift.
+- Browseraccept af hele lærer→elev→analyse→feedback-rejsen, alle fire roller, mobil, tastatur og fejl-/netværkstilstande.
+
+### Teststatus må ikke overfortolkes
+
+Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den nuværende browsertest dækker offentlig forside/login, redirect for ikke-autentificeret lærer, organisationsadministratorens medlemsrolleændring/audit og fravær af ukontrollerede browserfejl. Den gennemfører **ikke** den fulde elev-/lærerrejse beskrevet i releasekriterierne. Derfor står den samlede kernebrugerrejse fortsat som ikke accepttestet.
