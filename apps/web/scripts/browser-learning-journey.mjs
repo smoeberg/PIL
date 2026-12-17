@@ -157,9 +157,15 @@ try {
   await page.locator("span.status-text").filter({ hasText: "Din refleksion er gemt i databasen." }).waitFor();
   assert.equal(session.reflection, "Jeg kan spille skalaen mere jævnt nu.");
   assert.equal(session.progress[0].completed, true);
+  const endSessionResponsePromise = page.waitForResponse(response =>
+    response.url().includes(`/practice-sessions/${ids.session}`) &&
+    response.request().method() === "PATCH",
+  );
   await page.getByRole("button", { name: "Afslut øvesession" }).click();
-  await page.getByText("Øvesessionen er afsluttet og gemt i din historik.").waitFor();
-  assert.ok(session.endedAt);
+  const endSessionResponse = await endSessionResponsePromise;
+  assert.equal(endSessionResponse.status(), 200, "Ending a practice session must return HTTP 200.");
+  assert.ok(session.endedAt, "The API fixture must persist endedAt when the session is ended.");
+  await page.locator("#mine-lektier").getByText("Øvesessionen er afsluttet og gemt i din historik.", { exact: true }).waitFor({ timeout: 10_000 });
   console.log("PASS student completes a practice step, saves a reflection and ends the session");
 
   // Teacher shares feedback; the student can see only the shared feedback after reloading.
