@@ -12,10 +12,20 @@ export default function StudentApprovedAnalysis() {
     let cancelled = false;
     fetchStudentApprovedAnalyses()
       .then((result) => { if (!cancelled) setItems(result); })
-      .catch(() => { if (!cancelled) setError("Analysefeedback kunne ikke hentes. Prøv igen."); })
+      .catch(() => { if (!cancelled) setError("Analysefeedback kunne ikke hentes."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, []);
+
+  const approvedCount = items.reduce((count, item) => count + item.interpretations.length, 0);
+  const retry = () => {
+    setLoading(true);
+    setError(null);
+    fetchStudentApprovedAnalyses()
+      .then(setItems)
+      .catch(() => setError("Analysefeedback kunne ikke hentes. Prøv igen."))
+      .finally(() => setLoading(false));
+  };
 
   return (
     <section className="panel" aria-labelledby="student-approved-analysis-title" style={{ marginTop: 16 }}>
@@ -27,11 +37,11 @@ export default function StudentApprovedAnalysis() {
         </div>
       </div>
       {loading && <p className="task-desc" role="status">Henter godkendt feedback…</p>}
-      {error && <p className="task-desc" role="alert">{error}</p>}
-      {!loading && !error && items.length === 0 && (
+      {error && <p className="task-desc" role="alert">{error} <button className="text-link" type="button" onClick={retry}>Prøv igen</button></p>}
+      {!loading && !error && approvedCount === 0 && (
         <p className="task-desc">Der er endnu ingen lærer-godkendt analysefeedback. Når din lærer har vurderet en analyse, vises den her.</p>
       )}
-      {!loading && !error && items.some((item) => item.interpretations.length > 0) && (
+      {!loading && !error && approvedCount > 0 && (
         <div className="goal-list">
           {items.flatMap((job) => job.interpretations.map((interpretation) => (
             <article className="goal-item" key={interpretation.id}>
