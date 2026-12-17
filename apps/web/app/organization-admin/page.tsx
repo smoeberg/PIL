@@ -253,7 +253,7 @@ export default function OrganizationAdminPage() {
                     <div className="student-avatar">{(member.user.displayName ?? member.user.email ?? "?").slice(0, 1).toUpperCase()}</div>
                     <div><div className="student-name">{member.user.displayName ?? "Navn ikke angivet"}</div><div className="student-meta">{member.user.email ?? "Ingen e-mail"}</div></div>
                   </div>
-                  <OrganizationMemberRoleControl organizationId={organization.id} member={member} onChanged={() => refreshOrganizationData(organization.id)} />
+                  <OrganizationMemberRoleControl key={member.user.id} organizationId={organization.id} member={member} onChanged={() => refreshOrganizationData(organization.id)} />
                   <span className="student-meta">Medlem siden {new Date(member.createdAt).toLocaleDateString("da-DK")}</span>
                   <span className="student-meta">{member.user.status === "ACTIVE" ? "Aktiv konto" : "Inaktiv konto"}</span>
                 </div>
