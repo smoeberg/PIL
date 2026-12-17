@@ -20,6 +20,9 @@ on:
       - "scripts/backup-encrypted-compose.sh"
       - "scripts/restore-compose.sh"
       - "scripts/restore-encrypted-compose.sh"
+      - "scripts/upload-encrypted-backup.sh"
+      - "scripts/backup-offsite-compose.sh"
+      - "scripts/install-offsite-backup-timer.sh"
       - "scripts/verify-compose-stack.sh"
       - "docker-compose.yml"
       - ".github/workflows/ubuntu-cross-host-restore.yml"
@@ -70,14 +73,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
-            find "$RUNNER_TEMP/pil-cross-host-backup" \\
-              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\\n'
+            find "$RUNNER_TEMP/pil-cross-host-backup" \
+              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
             echo "Expected exactly one encrypted backup directory for off-site verification." >&2
             exit 1
           fi
-          PIL_BACKUP_RCLONE_DESTINATION="$RUNNER_TEMP/pil-offsite-mirror" \\
+          PIL_BACKUP_RCLONE_DESTINATION="$RUNNER_TEMP/pil-offsite-mirror" \
             bash scripts/upload-encrypted-backup.sh "${backup_dirs[0]}"
       - name: Upload encrypted source-host backup
         uses: actions/upload-artifact@v4
