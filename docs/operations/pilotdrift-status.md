@@ -41,10 +41,11 @@ bash scripts/test-compose-restore.sh ./backups/<tidsstempel>
 ## 3. P0-blokeringer før pilot
 
 ### Hosting og dataplacering
-- [ ] Vælg hostingudbyder og konkret EU/EØS-region for web, API, workers og PostgreSQL.
-- [ ] Afklar om objektlager og backup ligger i samme region og under samme aftale.
+- [ ] Vælg det konkrete driftsmiljø (egen Ubuntu-server, kommunal IT eller ekstern hosting) og dokumentér fysisk dataplacering.
+- [ ] PIL har ikke krav om en bestemt hostingudbyder: standardinstallationen skal kunne køre på understøttede Ubuntu Server-versioner med Docker Engine og Compose.
+- [ ] Afklar om objektlager, mail og backup ligger i samme eller andre regioner, og dokumentér de faktiske databehandlere.
 - [ ] Dokumentér kryptering under transport og hvile, nøgleansvar, adgangsstyring og underleverandører.
-- [ ] Opdatér `docs/gdpr/underdatabehandlere.md` med verificerede leverandør- og lokalitetsoplysninger.
+- [ ] Opdatér `docs/gdpr/underdatabehandlere.md` med verificerede leverandør- og lokalitetsoplysninger for det valgte konkrete miljø.
 
 ### Backup og gendannelse
 - [ ] Beslut RPO (maksimalt accepteret datatab) og RTO (maksimal gendannelsestid).
@@ -74,8 +75,8 @@ bash scripts/test-compose-restore.sh ./backups/<tidsstempel>
 
 Følgende kan ikke afgøres sikkert af kodeændringer alene:
 
-1. Hostingudbyder og region.
-2. Objektlager- og backupudbyder.
+1. Det konkrete driftsmiljø og den faktiske dataplacering (ikke en bestemt hostingudbyder).
+2. Eventuel objektlager- og backupudbyder.
 3. Mailleverandør.
 4. RPO/RTO og godkendt backup-/slettepolitik.
 5. Kommunens krav til logning, dataplacering, kryptering og hændelsesvarsling.
@@ -96,3 +97,8 @@ Disse valg skal afspejles i `docs/gdpr/underdatabehandlere.md`, `docs/gdpr/dpia-
 - `docs/gdpr/dpia-input.md`
 - `docs/gdpr/risikovurdering.md`
 - `docs/gdpr/ai-act-forhandsvurdering.md`
+
+
+## 6. Leverandørneutral Ubuntu-installation
+
+PIL's tekniske installationsmål er en almindelig Ubuntu Server med Docker Engine og Docker Compose – ikke en bestemt cloud eller hostingudbyder. Den første automatiserede installationsprocedure og dens foreløbige supportmatrix er beskrevet i `docs/operations/ubuntu-server-installation.md`. De angivne Ubuntu-versioner er mål for accept og må først betegnes som verificeret support, når ren-server-testene er gennemført.
