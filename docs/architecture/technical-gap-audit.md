@@ -1,7 +1,8 @@
 # Teknisk GAP-audit – PIL
 
 **Auditdato:** 17. december 2026  
-**Auditgrundlag:** `main` ved `007c6185fda07e112d7281e107e9642520ad1ecb`  
+**Kodegennemgang:** `main` ved `007c6185fda07e112d7281e107e9642520ad1ecb`  
+**PR-base:** `main` ved `c9fda3cd058dd6a67882af446ae1a27ce3cd725b` efter merge af PR #177 (dokumentationsændringer; ingen applikationskode ændret).  
 **Afgrænsning:** Backend, analysepipeline, data/storage, drift, sikkerhed og compliance. GUI-filer og GUI-implementering er ikke ændret.
 
 ## Konklusion
