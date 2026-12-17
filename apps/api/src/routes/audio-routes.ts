@@ -308,6 +308,59 @@ export function registerAudioRoutes(
     },
   );
 
+  // Student-facing projection: never expose unreviewed AI suggestions or raw observations.
+  // The authenticated student can see only their own recordings and interpretations
+  // explicitly accepted or adjusted by their active teacher.
+  app.get(
+    "/student/analysis-jobs",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const student = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { role: true },
+      });
+      if (student?.role !== "STUDENT") {
+        return reply.code(403).send({ error: "Kun elever kan hente deres godkendte analysefeedback." });
+      }
+      return prisma.audioAnalysisJob.findMany({
+        where: {
+          audioAsset: {
+            uploaderId: request.user.sub,
+            kind: "STUDENT_RECORDING",
+          },
+        },
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          audioAsset: {
+            select: {
+              id: true,
+              assignmentId: true,
+              format: true,
+              durationSec: true,
+              createdAt: true,
+              assignment: { select: { id: true, title: true } },
+            },
+          },
+          interpretations: {
+            where: { status: { in: ["ACCEPTED", "ADJUSTED"] } },
+            select: {
+              id: true,
+              suggestion: true,
+              adjustedSuggestion: true,
+              status: true,
+              confidence: true,
+              createdAt: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    },
+  );
+
   // Teacher-only queue: return analyses only for students with an active
   // teaching relationship to the authenticated teacher. Never expose storage keys.
   app.get(
