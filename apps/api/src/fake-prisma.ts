@@ -615,7 +615,7 @@ export function createFakePrisma() {
           student: users[row.studentId] ?? null,
         };
       },
-      findFirst: async ({ where }: { where: { status?: string | { in: string[] }; teacherId?: string; studentId?: string; OR?: { teacherId?: string; studentId?: string }[] } }) => {
+      findFirst: async ({ where }: { where: { status?: string | { in: string[] }; teacherId?: string; studentId?: string; organizationId?: string | null; OR?: { teacherId?: string; studentId?: string }[] } }) => {
         const teacherFilter = where.teacherId ?? where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
         const studentFilter = where.studentId ?? where.OR?.find((clause) => "studentId" in clause)?.studentId;
         const statuses = typeof where.status === "string" ? [where.status] : (where.status?.in ?? []);
@@ -623,6 +623,7 @@ export function createFakePrisma() {
           Object.values(relationships).find(
             (link) =>
               (statuses.length === 0 || statuses.includes(link.status)) &&
+              (where.organizationId === undefined || link.organizationId === where.organizationId) &&
               (!teacherFilter || link.teacherId === teacherFilter) &&
               (!studentFilter || link.studentId === studentFilter),
           ) ?? null
