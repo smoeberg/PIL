@@ -300,7 +300,7 @@ try {
   await adminPage.getByRole("link", { name: "Auditlog", exact: true }).first().click();
   await adminPage.getByRole("heading", { name: "Platformens auditlog" }).waitFor();
   await adminPage.getByText("Undervisning registreret", { exact: true }).waitFor();
-  await adminPage.getByText("Test Lærer", { exact: true }).waitFor();
+  await adminPage.getByRole("row").filter({ hasText: "Test Lærer" }).waitFor();
   await adminPage.getByText("TeacherLessonRecord", { exact: true }).waitFor();
   assert.equal(await adminPage.getByText("privateContent", { exact: true }).count(), 0, "Audit view must not expose event metadata.");
   console.log("PASS PIL administrator can inspect the redacted platform audit log");
