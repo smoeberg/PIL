@@ -417,9 +417,6 @@ export function registerAssignmentRoutes(
           return reply.code(409).send({ error: "Homework can only be linked to a scheduled lesson." });
         }
       }
-      if (body.lessonId === null) {
-        // Explicit null removes the lesson link; omission leaves it unchanged.
-      }
       if (body.levelGoalId) {
         const goal = await prisma.levelGoal.findUnique({
           where: { id: body.levelGoalId },
