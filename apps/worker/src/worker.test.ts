@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createBridgeClient, type BridgeJob, type BridgeScoreSnapshot } from "./bridge-client.js";
 import { createMistralAdapter } from "./mistral.js";
 import { runOnce } from "./worker.js";
+import { createMusePipelineEngine } from "./muse-pipeline.js";
 
 type StubState = {
   jobs: (BridgeJob & { error?: string | null })[];
@@ -391,4 +392,146 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
   await new Promise((resolve) => server.close(resolve));
+});
+
+
+test("integrated worker flow calls both runtime HTTP endpoints and completes as abstention without Mistral", async () => {
+  const state: StubState = {
+    jobs: [{
+      id: jobId(6),
+      audioAssetId: assetId(6),
+      engineName: "muse",
+      engineVersion: "0.1",
+      status: "PENDING",
+      createdAt: new Date().toISOString(),
+    }],
+    audio: new Map([[assetId(6), Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00])]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(6),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 3,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [] },
+      measures: [{
+        id: "measure-1",
+        partId: "P1",
+        index: 1,
+        sourceNumber: "1",
+        duration: { numerator: 4, denominator: 1 },
+        staffIds: ["staff-1"],
+        voiceIds: ["voice-1"],
+        noteCount: 2,
+      }],
+      baseScoreEvents: [
+        {
+          id: "score-event-1",
+          partId: "P1",
+          measureId: "measure-1",
+          staffId: "staff-1",
+          voiceId: "voice-1",
+          onset: { numerator: 0, denominator: 1 },
+          duration: { numerator: 1, denominator: 1 },
+          pitch: { step: "C", alter: 0, octave: 4 },
+          effectivePitch: { step: "C", alter: 0, octave: 4 },
+          isRest: false,
+          isGrace: false,
+          isChordTone: false,
+          tieStart: false,
+          tieStop: false,
+        },
+        {
+          id: "score-event-2",
+          partId: "P1",
+          measureId: "measure-1",
+          staffId: "staff-1",
+          voiceId: "voice-1",
+          onset: { numerator: 1, denominator: 1 },
+          duration: { numerator: 1, denominator: 1 },
+          pitch: { step: "D", alter: 0, octave: 4 },
+          effectivePitch: { step: "D", alter: 0, octave: 4 },
+          isRest: false,
+          isGrace: false,
+          isChordTone: false,
+          tieStart: false,
+          tieStop: false,
+        },
+      ],
+    },
+  };
+  const bridgeServer = await stubBridge(state);
+  const runtimeCalls: string[] = [];
+  const transcription = {
+    schema: "pil.transkun-performance-midi",
+    version: 1,
+    timeUnit: "seconds",
+    pitchConvention: "midi-note-number",
+    confidence: null,
+    confidenceStatus: "not-provided-by-transkun-checkpoint",
+    events: [
+      { eventId: "transkun:0:0", instrumentIndex: 0, pitch: 60, velocity: 80, startSeconds: 0, endSeconds: 0.4 },
+      { eventId: "transkun:0:1", instrumentIndex: 0, pitch: 62, velocity: 80, startSeconds: 0.5, endSeconds: 0.9 },
+    ],
+    controlChanges: [],
+  };
+  const runtimeServer = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    runtimeCalls.push(request.url ?? "");
+    response.setHeader("content-type", "application/json");
+    if (request.url === "/v1/transcribe") {
+      response.writeHead(200);
+      response.end(JSON.stringify(transcription));
+      return;
+    }
+    if (request.url === "/v1/context") {
+      const body = JSON.parse(Buffer.concat(chunks).toString()) as { events: { eventId: string }[] };
+      response.writeHead(200);
+      response.end(JSON.stringify({
+        schema: "pil.pm2s-performance-context",
+        version: 1,
+        events: body.events.map((event) => ({ eventId: event.eventId, sequenceIndex: 0, beatProbability: 0.8 })),
+        beatGrid: {
+          status: "AVAILABLE",
+          reason: null,
+          beatTimesSeconds: [0, 0.5, 1],
+          beatAnchors: [],
+          downbeatTimesSeconds: [],
+          downbeatAnchors: [],
+        },
+      }));
+      return;
+    }
+    response.writeHead(404);
+    response.end(JSON.stringify({ error: "Not found" }));
+  });
+  await new Promise<void>((resolve) => runtimeServer.listen(0, "127.0.0.1", resolve));
+  const runtimeAddress = runtimeServer.address();
+  assert.ok(runtimeAddress && typeof runtimeAddress === "object");
+  const runtimeBase = `http://127.0.0.1:${runtimeAddress.port}`;
+  const bridge = createBridgeClient({ baseUrl: baseUrl(bridgeServer), apiKey: "test-key" });
+  const muse = createMusePipelineEngine({
+    transkunUrl: runtimeBase,
+    pm2sUrl: runtimeBase,
+    runtimeApiKey: "test-runtime-key",
+  });
+
+  try {
+    const result = await runOnce({ bridge, adapter: null, muse });
+    assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
+    assert.equal(state.jobs[0].status, "COMPLETED");
+    assert.equal(state.claimCount.get(jobId(6)), 1);
+    assert.deepEqual(runtimeCalls, ["/v1/transcribe", "/v1/context"]);
+    assert.equal(state.observations.size, 0);
+    assert.equal(state.interpretations.length, 0);
+  } finally {
+    await Promise.all([
+      new Promise<void>((resolve, reject) => bridgeServer.close((error) => error ? reject(error) : resolve())),
+      new Promise<void>((resolve, reject) => runtimeServer.close((error) => error ? reject(error) : resolve())),
+    ]);
+  }
 });
