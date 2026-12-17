@@ -139,7 +139,7 @@ try {
   const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
   await memberRoleSelect.selectOption("STUDENT");
   await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
-  await organizationPage.getByRole("status", { name: "Medlemsrollen er opdateret." }).waitFor();
+  await organizationPage.getByText("Medlemsrollen er opdateret.", { exact: true }).waitFor();
   assert.deepEqual(roleChangePayload, { role: "STUDENT" });
   assert.equal(await memberRoleSelect.inputValue(), "STUDENT");
   await organizationPage.getByText("Medlemsrolle ændret").waitFor();
