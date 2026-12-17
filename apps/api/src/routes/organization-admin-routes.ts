@@ -318,4 +318,36 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
     },
   );
 
+  app.delete<{ Params: { organizationId: string; membershipId: string } }>("/organization-admin/organizations/:organizationId/members/:membershipId", {
+    preHandler: [app.authenticate],
+    schema: { params: { type: "object", required: ["organizationId", "membershipId"], additionalProperties: false, properties: { organizationId: { type: "string", format: "uuid" }, membershipId: { type: "string", format: "uuid" } } } },
+  }, async (request, reply) => {
+    const admins = await requireOrganizationAdmin(request, reply);
+    if (!admins) return;
+    const org = admins.find((item) => item.organizationId === request.params.organizationId);
+    if (!org) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const currentAdmin = await tx.membership.findFirst({ where: { userId: request.user.sub, organizationId: org.organizationId, role: "ORGANIZATION_ADMIN", active: true } });
+        if (!currentAdmin) return reply.code(403).send({ error: "Organisationsadministratoradgangen er ikke længere aktiv." });
+        const member = await tx.membership.findFirst({ where: { id: request.params.membershipId, organizationId: org.organizationId, active: true } });
+        if (!member) return reply.code(404).send({ error: "Det aktive medlemskab blev ikke fundet." });
+        if (member.role === "ORGANIZATION_ADMIN") {
+          const count = await tx.membership.count({ where: { organizationId: org.organizationId, role: "ORGANIZATION_ADMIN", active: true } });
+          if (count <= 1) return reply.code(409).send({ error: "Organisationens sidste aktive administrator kan ikke fraknyttes." });
+        }
+        if (member.role === "TEACHER" || member.role === "STUDENT") {
+          const relation = await tx.teachingRelationship.findFirst({ where: { organizationId: org.organizationId, status: "ACTIVE", OR: member.role === "TEACHER" ? [{ teacherId: member.userId }] : [{ studentId: member.userId }] }, select: { id: true } });
+          if (relation) return reply.code(409).send({ error: "Medlemmet kan ikke fraknyttes, mens der findes en aktiv undervisningsrelation. Afslut relationen via det særskilte relationsflow først." });
+        }
+        const result = await tx.membership.updateMany({ where: { id: member.id, organizationId: org.organizationId, active: true, role: member.role }, data: { active: false } });
+        if (result.count !== 1) return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+        await tx.auditEvent.create({ data: { actorId: request.user.sub, action: "organization.member_removed", resource: "Membership", resourceId: member.id, metadata: { organizationId: org.organizationId, userId: member.userId, previousRole: member.role } } });
+        return { membership: { id: member.id, active: false } };
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+      throw error;
+    }
+  });
 }
