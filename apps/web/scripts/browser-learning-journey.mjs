@@ -138,7 +138,7 @@ try {
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
-  await page.getByText("Øv G-dur skala", { exact: true }).waitFor();
+  await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
   await page.getByText(/Øvesessionen er startet/).waitFor();
   const stepCheckbox = page.locator('input.task-check').first();
