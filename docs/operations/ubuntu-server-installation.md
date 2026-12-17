@@ -111,3 +111,20 @@ Den automatiserede cross-host-test krypterer nu PostgreSQL-dump og filarkiv med 
 | Andre Ubuntu-udgaver | Ikke verificeret |
 
 Denne matrix beskriver den tilsigtede acceptgrænse. En grøn GitHub-build på `ubuntu-latest` alene beviser ikke, at installationen er gennemført på begge LTS-versioner.
+
+
+## Automatisk krypteret off-site-backup
+
+Efter at have konfigureret en offentlig age recipient og en root-only rclone remote kan den daglige backup installeres fra PIL-repositoryets rod:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y age rclone
+sudo install -d -m 700 /etc/pil /etc/rclone
+sudo rclone config --config /etc/rclone/rclone.conf
+sudoedit /etc/pil/backup.env
+sudo chmod 600 /etc/pil/backup.env /etc/rclone/rclone.conf
+sudo bash scripts/install-offsite-backup-timer.sh
+```
+
+Backupmiljøfilen skal indeholde `PIL_BACKUP_AGE_RECIPIENTS`, `PIL_BACKUP_RCLONE_DESTINATION` og eventuelt `PIL_BACKUP_LOCAL_ROOT`. Den private age identity må ikke ligge på serveren. Se `docs/operations/automated-offsite-backups.md` for komplet opsætning, kontrol og fejlsøgning. Timeren kører dagligt omkring 02:15 serverens lokale tid. Jobbet uploader kun krypterede filer og byte-verificerer destinationen; det sletter ikke ældre kopier.
