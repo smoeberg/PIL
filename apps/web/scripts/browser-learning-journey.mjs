@@ -94,7 +94,7 @@ try {
       session = { id: ids.session, assignmentId: ids.assignment, studentId: ids.student, startedAt: new Date().toISOString(), endedAt: null, reflection: null, reflectionShared: false, progress: [] };
       return json(route, 201, session);
     }
-    if (path === `/practice-sessions/${ids.session}/progress` && method === "POST") {
+    if (path === `/practice-sessions/${ids.session}/progress` && method === "PUT") {
       const body = request.postDataJSON();
       session.progress = [{ stepId: body.stepId, completed: body.completed ?? true }];
       return json(route, 200, { progress: session.progress });
@@ -122,7 +122,7 @@ try {
 
   // Teacher creates the assignment through the actual teacher GUI.
   await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Lærerarbejdsplads" }).waitFor();
+  await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
   await page.getByLabel("Elev", { exact: true }).selectOption(ids.relationship);
   await page.getByLabel("Stykke", { exact: true }).selectOption(ids.version);
   await page.getByLabel("Opgavetitel").fill("Øv G-dur skala");
@@ -156,7 +156,7 @@ try {
   role = "TEACHER";
   await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Lærerarbejdsplads" }).waitFor();
-  await page.getByLabel("Lektie", { exact: true }).selectOption(ids.assignment);
+  await page.locator("#progression").getByLabel("Lektie", { exact: true }).selectOption(ids.assignment);
   await page.getByLabel("Feedback til eleven").fill("Flot arbejde – fortsæt med et roligt tempo.");
   await page.getByRole("button", { name: "Del feedback", exact: true }).click();
   await page.getByText("Feedbacken er delt med eleven.").waitFor();
