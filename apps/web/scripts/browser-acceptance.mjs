@@ -18,6 +18,35 @@ const server = spawn(
   { cwd: process.cwd(), stdio: "inherit", env: process.env },
 );
 
+async function assertResponsiveAndKeyboard(page, label) {
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+    }));
+    assert.ok(
+      dimensions.document <= dimensions.viewport + 2 && dimensions.body <= dimensions.viewport + 2,
+      `${label} has horizontal overflow at ${width}px: ${JSON.stringify(dimensions)}`,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.keyboard.press("Tab");
+  const focus = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return null;
+    const style = window.getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      tag: element.tagName,
+      visible: style.visibility !== "hidden" && style.display !== "none" && rect.width > 0 && rect.height > 0,
+    };
+  });
+  assert.ok(focus?.visible, `${label} must expose a visible first keyboard focus target.`);
+  console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
+}
+
 let browser;
 try {
   let ready = false;
@@ -136,6 +165,7 @@ try {
   });
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
+  await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal");
   const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
   await memberRoleSelect.selectOption("STUDENT");
   await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
@@ -185,6 +215,7 @@ try {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(journalEntries) });
   });
   await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
   await teacherJournalPage.getByLabel("Opsummering").fill("Arbejdede med frasering.");
@@ -231,6 +262,7 @@ try {
   });
   await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
+  await assertResponsiveAndKeyboard(adminPage, "PIL administrator portal");
   assert.equal(await adminPage.getByRole("link", { name: "Overblik" }).getAttribute("aria-current"), "page");
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
   await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
