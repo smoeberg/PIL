@@ -4080,6 +4080,16 @@ test("organization administrators can change member roles without changing globa
   assert.equal(demoteSecondAdmin.statusCode, 200);
   assert.equal(state.memberships.find((item) => item.id === secondAdminMembershipId)?.active, false);
 
+  const removedMember = await app.inject({
+    method: "DELETE",
+    url: `/organization-admin/organizations/${ids.organization}/members/${existingStudentMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(removedMember.statusCode, 200);
+  assert.deepEqual(removedMember.json().membership, { id: existingStudentMembershipId, active: false });
+  assert.equal(state.memberships.find((item) => item.id === existingStudentMembershipId)?.active, false);
+  assert.equal(state.auditEvents.at(-1)?.action, "organization.member_removed");
+  assert.deepEqual(state.auditEvents.at(-1)?.metadata, { organizationId: ids.organization, userId: ids.teacher, previousRole: "STUDENT" });
   const lastAdmin = await app.inject({
     method: "PATCH",
     url: `/organization-admin/organizations/${ids.organization}/members/${adminMembershipId}`,
