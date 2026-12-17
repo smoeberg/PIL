@@ -3819,7 +3819,9 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   assert.equal(approvedForStudent.json().length, 1);
   assert.equal(approvedForStudent.json()[0].interpretations.length, 1);
   assert.equal(approvedForStudent.json()[0].interpretations[0].status, "ADJUSTED");
-  assert.equal(approvedForStudent.json()[0].interpretations[0].adjustedSuggestion, "Prøv at holde pulsen jævnt gennem hele takten.");
+  assert.equal(approvedForStudent.json()[0].interpretations[0].content, "Prøv at holde pulsen jævnt gennem hele takten.");
+  assert.equal(approvedForStudent.json()[0].interpretations[0].suggestion, undefined);
+  assert.equal(approvedForStudent.json()[0].interpretations[0].adjustedSuggestion, undefined);
   assert.equal(approvedForStudent.json()[0].audioAsset.storageKey, undefined);
   assert.equal(approvedForStudent.json()[0].observations, undefined);
   assert.equal(studentQuery?.where?.audioAsset?.uploaderId, ids.student);
