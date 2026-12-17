@@ -4324,9 +4324,28 @@ test("scheduled lessons are restricted to the active teacher and the related stu
   assert.equal(cancelled.statusCode, 200);
   assert.equal(cancelled.json().status, "CANCELLED");
 
-  state.relationships[ids.relationship].status = "ENDED";
+  const futureLesson = await app.inject({
+    method: "POST",
+    url: "/lessons",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      startsAt: "2027-02-10T09:00:00.000Z",
+      endsAt: "2027-02-10T09:45:00.000Z",
+      timeZone: "Europe/Copenhagen",
+    },
+  });
+  assert.equal(futureLesson.statusCode, 201);
+  const futureLessonId = futureLesson.json().id as string;
+  const ended = await app.inject({
+    method: "POST", url: `/relationships/${ids.relationship}/end`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+  assert.equal(state.scheduledLessons.find((item) => item.id === futureLessonId)?.status, "CANCELLED");
+
   const formerTeacherEdit = await app.inject({
-    method: "PATCH", url: `/lessons/${lessonId}`,
+    method: "PATCH", url: `/lessons/${futureLessonId}`,
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: { title: "Forsøg på ændring" },
   });
