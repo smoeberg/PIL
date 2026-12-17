@@ -5,12 +5,14 @@ import { runRetentionLoop } from "./retention-worker.js";
 function journalTransaction(calls: string[], rows = [{ id: "journal-1", relationshipId: "relationship-1" }]) {
   return async (callback: (tx: unknown) => Promise<unknown>) => callback({
     teacherLessonRecord: {
-      findMany: async (args: unknown) => {
+      findMany: async (args: {
+        where: { relationship: { status: { not: "ACTIVE" }; endsAt: { lte: Date } } };
+        select: { id: true; relationshipId: true };
+      }) => {
         calls.push("journal.findMany");
-        assert.deepEqual(args, {
-          where: { relationship: { status: { not: "ACTIVE" }, endsAt: { lte: (args as any).where.relationship.endsAt.lte } } },
-          select: { id: true, relationshipId: true },
-        });
+        assert.equal(args.where.relationship.status.not, "ACTIVE");
+        assert.ok(args.where.relationship.endsAt.lte instanceof Date);
+        assert.deepEqual(args.select, { id: true, relationshipId: true });
         return rows;
       },
       deleteMany: async () => { calls.push("journal.deleteMany"); return { count: rows.length }; },
