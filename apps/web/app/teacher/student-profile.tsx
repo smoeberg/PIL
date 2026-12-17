@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
 import { buildTeacherStudentHistory } from "./teacher-student-history";
+import TeacherLessonJournal from "./teacher-lesson-journal";
 import type { Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
 
 type TeacherNote = { id: string; content: string; createdAt: string; updatedAt: string };
@@ -155,6 +156,7 @@ export default function TeacherStudentProfile(props: Props) {
         : <p className="task-desc">Der er endnu ingen registrerede hændelser for eleven.</p>}
       {history.length > 40 && <p className="task-desc">Viser de 40 seneste hændelser.</p>}
 
+      <TeacherLessonJournal studentId={student.id} />
 
       <section aria-labelledby="private-teaching-notes-title" style={{ marginTop: 20 }}>
         <div className="panel-head">

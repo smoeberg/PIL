@@ -429,6 +429,65 @@ test("private teacher notes are limited to the author and active teaching relati
   await app.close();
 });
 
+test("teacher lesson journal is scoped to the active teacher relationship and audited", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      lessonDate: "2026-12-17",
+      summary: "Arbejdede med frasering i Menuet.",
+      observations: "Eleven holder tempoet stabilt.",
+      agreements: "Øv langsomt med metronom.",
+      nextSteps: "Følg op på frasering næste lektion.",
+    },
+  });
+  assert.equal(created.statusCode, 201);
+  const entry = created.json() as { id: string; relationshipId: string; summary: string };
+  assert.equal(entry.relationshipId, ids.relationship);
+  assert.equal(entry.summary, "Arbejdede med frasering i Menuet.");
+
+  const listed = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(listed.statusCode, 200);
+  assert.equal(listed.json().length, 1);
+
+  const studentRead = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentRead.statusCode, 403);
+
+  state.users[ids.outsider].role = "TEACHER";
+  const outsiderToken = await login(app, emails.outsider);
+  const outsiderRead = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderRead.statusCode, 404);
+
+  const emptySummary = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { lessonDate: "2026-12-17", summary: "   " },
+  });
+  assert.equal(emptySummary.statusCode, 400);
+  assert.equal(state.teacherLessonRecords.length, 1);
+  assert.equal(state.auditEvents.filter((event) => event.action === "teacher_lesson_record.created").length, 1);
+  await app.close();
+});
+
 test("dev-login er rate limited", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   let last: Awaited<ReturnType<typeof app.inject>> | undefined;

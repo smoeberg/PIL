@@ -105,7 +105,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
 | TCH-11 | Elevens refleksioner | Delvist – implementeret i kode, CI/browseraccepttest afventer | Refleksioner er private som standard; eleven kan dele en refleksion med sin aktuelle undervisningsrelation og tilbagekalde delingen. Delte historiske refleksioner vises uden at åbne adgang til resten af den gamle session. |
 | TCH-12 | Lærerens private undervisningsnoter | Delvist – PR under review | Læreren kan oprette, læse, redigere og slette egne noter på den aktive elevprofil. API kontrollerer lærerrolle, aktiv relation og noteophav; noter er adskilt fra elevens noter og historik. Browseraccepttest, retentionpolitik og audit-review mangler. |
-| TCH-13 | Undervisningsjournal | Mangler | Lærer kan dokumentere lektioner, observationer, aftaler og næste skridt. |
+| TCH-13 | Undervisningsjournal | Delvist – denne PR | Strukturerede, private registreringer med dato, opsummering, faglige observationer, aftaler og næste skridt. Append-only; adskilt fra private kladdenoter og elevens refleksioner. Retention og samlet browseraccept på tværs af enheder mangler fortsat. |
 | TCH-14 | Kalender og planlægning | Mangler | Lærer kan planlægge lektioner, se kommende aftaler og håndtere ændringer. |
 | TCH-15 | Repertoireoversigt | Findes | Lærer kan oprette og se egne stykker. |
 | TCH-16 | Redigere repertoire og nodeversioner | Delvist | Metadata og versioner kan vedligeholdes uden at ændre historisk anvendt nodegrundlag. |

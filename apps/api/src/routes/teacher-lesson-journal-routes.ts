@@ -1,0 +1,92 @@
+import type { FastifyInstance } from "fastify";
+import type { PrismaClient } from "@pil/database";
+
+const paramsSchema = {
+  type: "object",
+  required: ["studentId"],
+  additionalProperties: false,
+  properties: { studentId: { type: "string", format: "uuid" } },
+} as const;
+
+const bodySchema = {
+  body: {
+    type: "object",
+    required: ["lessonDate", "summary"],
+    additionalProperties: false,
+    properties: {
+      lessonDate: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+      summary: { type: "string", minLength: 1, maxLength: 4000 },
+      observations: { type: "string", maxLength: 4000 },
+      agreements: { type: "string", maxLength: 4000 },
+      nextSteps: { type: "string", maxLength: 4000 },
+    },
+  },
+} as const;
+
+export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
+  const { prisma } = deps;
+
+  const activeRelationship = async (teacherId: string, studentId: string) => {
+    const teacher = await prisma.user.findUnique({
+      where: { id: teacherId },
+      select: { role: true, status: true },
+    });
+    if (teacher?.role !== "TEACHER" || teacher.status !== "ACTIVE") return null;
+    return prisma.teachingRelationship.findFirst({
+      where: { teacherId, studentId, status: "ACTIVE" },
+      select: { id: true },
+    });
+  };
+
+  app.get<{ Params: { studentId: string } }>(
+    "/teacher/students/:studentId/journal",
+    { preHandler: [app.authenticate], schema: { params: paramsSchema } },
+    async (request, reply) => {
+      const relationship = await activeRelationship(request.user.sub, request.params.studentId);
+      if (!relationship) {
+        const teacher = await prisma.user.findUnique({ where: { id: request.user.sub }, select: { role: true } });
+        return teacher?.role === "TEACHER"
+          ? reply.code(404).send({ error: "Ingen aktiv undervisningsrelation fundet." })
+          : reply.code(403).send({ error: "Kun aktive lærere kan se undervisningsjournalen." });
+      }
+      return prisma.teacherLessonRecord.findMany({
+        where: { relationshipId: relationship.id },
+        orderBy: [{ lessonDate: "desc" }, { createdAt: "desc" }],
+      });
+    },
+  );
+
+  app.post<{ Params: { studentId: string }; Body: { lessonDate: string; summary: string; observations?: string; agreements?: string; nextSteps?: string } }>(
+    "/teacher/students/:studentId/journal",
+    { preHandler: [app.authenticate], schema: { params: paramsSchema, ...bodySchema } },
+    async (request, reply) => {
+      const relationship = await activeRelationship(request.user.sub, request.params.studentId);
+      if (!relationship) {
+        const teacher = await prisma.user.findUnique({ where: { id: request.user.sub }, select: { role: true } });
+        return teacher?.role === "TEACHER"
+          ? reply.code(404).send({ error: "Ingen aktiv undervisningsrelation fundet." })
+          : reply.code(403).send({ error: "Kun aktive lærere kan skrive i undervisningsjournalen." });
+      }
+      const summary = request.body.summary.trim();
+      if (!summary) return reply.code(400).send({ error: "Opsummeringen må ikke være tom." });
+      const lessonDate = new Date(`${request.body.lessonDate}T12:00:00.000Z`);
+      if (Number.isNaN(lessonDate.getTime()) || lessonDate.toISOString().slice(0, 10) !== request.body.lessonDate) {
+        return reply.code(400).send({ error: "Undervisningsdatoen er ugyldig." });
+      }
+      const entry = await prisma.teacherLessonRecord.create({
+        data: {
+          relationshipId: relationship.id,
+          lessonDate,
+          summary,
+          observations: request.body.observations?.trim() ?? "",
+          agreements: request.body.agreements?.trim() ?? "",
+          nextSteps: request.body.nextSteps?.trim() ?? "",
+        },
+      });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "teacher_lesson_record.created", resource: "TeacherLessonRecord", resourceId: entry.id },
+      });
+      return reply.code(201).send(entry);
+    },
+  );
+}
