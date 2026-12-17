@@ -71,7 +71,7 @@ jobs:
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
             find "$RUNNER_TEMP/pil-cross-host-backup" \
-              -mindepth 2 -maxdepth 2 -type f -name pil-db.dump -printf '%h\\n'
+              -mindepth 2 -maxdepth 2 -type f -name pil-db.dump -printf '%h\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
             echo "Expected exactly one timestamped backup directory in the downloaded artifact." >&2
