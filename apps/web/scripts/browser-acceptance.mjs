@@ -181,9 +181,9 @@ try {
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
   await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
   await adminPage.getByText("Fejlede job og mails").waitFor();
-  await adminPage.getByRole("link", { name: /Brugere/ }).waitFor();
-  await adminPage.getByRole("link", { name: /E-mail/ }).waitFor();
-  await adminPage.getByRole("link", { name: /Driftsstatus/ }).waitFor();
+  await adminPage.getByRole("link", { name: "Brugere" }).waitFor();
+  await adminPage.getByRole("link", { name: "E-mail" }).waitFor();
+  await adminPage.getByRole("link", { name: "Driftsstatus" }).waitFor();
   await adminPage.getByRole("button", { name: "Opdatér status" }).click();
   await adminPage.waitForFunction(() => document.body.innerText.includes("Senest opdateret"));
   assert.equal(operationsCalls, 2, "The dashboard refresh button must reload the operations snapshot.");
