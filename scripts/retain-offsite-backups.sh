@@ -84,9 +84,15 @@ for name in "${backups[@]}"; do
   fi
 done
 
-for name in "${newest_daily[@]}" "${newest_monthly[@]}" "$latest"; do
-  [[ -n "$name" ]] && keep["$name"]=1
+for day in "${!newest_daily[@]}"; do
+  name="${newest_daily[$day]}"
+  keep["$name"]=1
 done
+for month in "${!newest_monthly[@]}"; do
+  name="${newest_monthly[$month]}"
+  keep["$name"]=1
+done
+keep["$latest"]=1
 
 declare -a retained=()
 declare -a prune=()
