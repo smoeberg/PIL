@@ -112,8 +112,12 @@ jobs:
       - name: Clean up disposable backup fixture
         if: always()
         run: |
-          docker rm -f "$PIL_BACKUP_FIXTURE_CONTAINER" >/dev/null 2>&1 || true
-          rm -rf "$PIL_BACKUP_FIXTURE_DIR"
+          if [[ -n "${PIL_BACKUP_FIXTURE_CONTAINER:-}" ]]; then
+            docker rm -f "$PIL_BACKUP_FIXTURE_CONTAINER" >/dev/null 2>&1 || true
+          fi
+          if [[ -n "${PIL_BACKUP_FIXTURE_DIR:-}" ]]; then
+            rm -rf "$PIL_BACKUP_FIXTURE_DIR"
+          fi
   browser-reflection-sharing:
     runs-on: ubuntu-24.04
     services:
