@@ -1,0 +1,31 @@
+services:
+  muse-e2e-transkun:
+    build:
+      context: .
+      dockerfile: Dockerfile.compose-runtime-fixture
+    environment:
+      PIL_RUNTIME_API_KEY: ${PIL_RUNTIME_API_KEY:?Set PIL_RUNTIME_API_KEY}
+    command: ["node", "server.mjs", "transkun"]
+    restart: "no"
+
+  muse-e2e-pm2s:
+    build:
+      context: .
+      dockerfile: Dockerfile.compose-runtime-fixture
+    environment:
+      PIL_RUNTIME_API_KEY: ${PIL_RUNTIME_API_KEY:?Set PIL_RUNTIME_API_KEY}
+    command: ["node", "server.mjs", "pm2s"]
+    restart: "no"
+
+  worker:
+    environment:
+      TRANSKUN_RUNTIME_URL: http://muse-e2e-transkun:8000
+      PM2S_RUNTIME_URL: http://muse-e2e-pm2s:8000
+      MUSE_WORKER_INTERVAL_MS: "1000"
+      MUSE_RUNTIME_TIMEOUT_MS: "30000"
+      MISTRAL_API_KEY: ""
+    depends_on:
+      muse-e2e-transkun:
+        condition: service_healthy
+      muse-e2e-pm2s:
+        condition: service_healthy

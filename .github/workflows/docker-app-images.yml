@@ -70,6 +70,8 @@ jobs:
           '
       - name: Start and verify the complete Compose stack
         run: bash scripts/verify-compose-stack.sh
+      - name: Run database-backed Muse worker abstention journey
+        run: bash scripts/test-compose-muse-e2e.sh
       - name: Verify non-root identities and writable file storage
         shell: bash
         run: |
