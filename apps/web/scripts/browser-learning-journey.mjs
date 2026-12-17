@@ -123,10 +123,11 @@ try {
   // Teacher creates the assignment through the actual teacher GUI.
   await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
-  await page.getByLabel("Elev", { exact: true }).selectOption(ids.relationship);
-  await page.getByLabel("Stykke", { exact: true }).selectOption(ids.version);
-  await page.getByLabel("Opgavetitel").fill("Øv G-dur skala");
-  await page.getByLabel("Øvetrin (ét pr. linje)").fill("Spil skalaen opad\nSpil skalaen nedad");
+  const assignmentForm = page.locator("#lektier-api form.composer-form").first();
+  await assignmentForm.locator("select").nth(0).selectOption(ids.relationship);
+  await assignmentForm.locator("select").nth(1).selectOption(ids.version);
+  await assignmentForm.locator('input[placeholder="Fx G-dur skala og lille etude"]').fill("Øv G-dur skala");
+  await assignmentForm.locator("textarea").fill("Spil skalaen opad\nSpil skalaen nedad");
   await page.getByRole("button", { name: "Opret lektie i databasen" }).click();
   await page.getByText("Lektien er gemt i databasen.", { exact: true }).waitFor();
   assert.equal(assignment.title, "Øv G-dur skala");
