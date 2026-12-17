@@ -129,7 +129,7 @@ try {
   await assignmentForm.locator('input[placeholder="Fx G-dur skala og lille etude"]').fill("Øv G-dur skala");
   await assignmentForm.locator("textarea").fill("Spil skalaen opad\nSpil skalaen nedad");
   await page.getByRole("button", { name: "Opret lektie i databasen" }).click();
-  await page.getByText("Lektien er gemt i databasen.", { exact: true }).waitFor();
+  await page.locator("#lektier-api").getByText("Lektien er gemt i databasen.", { exact: true }).waitFor();
   assert.equal(assignment.title, "Øv G-dur skala");
   assert.equal(assignment.steps.length, 2);
   console.log("PASS teacher creates a lesson with two practice steps");
