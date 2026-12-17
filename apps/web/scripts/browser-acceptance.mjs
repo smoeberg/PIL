@@ -168,6 +168,7 @@ try {
   await teacherJournalPage.route("**/pieces", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/relationships", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/audio-assets", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
     if (route.request().method() === "POST") {
