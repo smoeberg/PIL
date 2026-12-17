@@ -5,7 +5,12 @@ on:
     branches: [main]
 jobs:
   compose-and-app-images:
-    runs-on: ubuntu-latest
+    name: compose-and-app-images (Ubuntu ${{ matrix.ubuntu }})
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['22.04', '24.04']
     env:
       # Non-production values used only to validate Compose interpolation in CI.
       POSTGRES_PASSWORD: ci-only-postgres-password
@@ -20,8 +25,6 @@ jobs:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Ubuntu installer shell syntax
-        run: bash -n scripts/install-ubuntu.sh
       - name: Authenticate to Docker Hub
         if: ${{ env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' }}
         uses: docker/login-action@v3
@@ -31,12 +34,10 @@ jobs:
       - name: Warn when Docker Hub credentials are not configured
         if: ${{ env.DOCKERHUB_USERNAME == '' || env.DOCKERHUB_TOKEN == '' }}
         run: echo "::warning::Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets to avoid anonymous Docker Hub rate limits."
-      - name: Validate Docker Compose configuration
+      - name: Run the provider-neutral installer on a clean Ubuntu runner
+        run: sudo bash scripts/install-ubuntu.sh
+      - name: Validate the generated Compose configuration
         run: docker compose config --quiet
-      - name: Build every Compose service image
-        run: docker compose build
-      - name: Start core production services
-        run: docker compose up -d postgres api web
       - name: Verify API, database readiness, web and standalone static assets
         shell: bash
         run: |
