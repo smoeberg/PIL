@@ -126,7 +126,7 @@ try {
   await alma.page.reload({ waitUntil: "networkidle" });
   await alma.page.getByText(/Kaj Møller har inviteret dig som elev/).waitFor();
   await alma.page.getByRole("button", { name: "Accepter invitation", exact: true }).click();
-  await alma.page.getByText("Velkommen – din lærer kan nu følge din progression.", { exact: true }).waitFor();
+  await alma.page.locator("#mine-lektier").getByText("Velkommen – din lærer kan nu følge din progression.", { exact: true }).waitFor();
 
   await kaj.page.reload({ waitUntil: "networkidle" });
   const kajProfileBeforeShare = await openStudentProfile(kaj.page);
