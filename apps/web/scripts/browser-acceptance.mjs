@@ -241,21 +241,25 @@ try {
       memberships: [], teacherOf: [], studentOf: [],
     }),
   }));
-  await adminPage.route("**/admin/audit*", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({
-      generatedAt: "2026-12-17T12:05:00.000Z",
-      events: [{
-        id: "audit-event-1",
-        action: "teacher_lesson_record.created",
-        resource: "TeacherLessonRecord",
-        resourceId: "journal-record-1",
-        occurredAt: "2026-12-17T12:00:00.000Z",
-        actor: { displayName: "Test Lærer", email: "laerer@example.test" },
-      }],
-    }),
-  }));
+  await adminPage.route("**/admin/audit*", (route) => {
+    // Match only the API request; the same path is also the Next.js page URL.
+    if (!new URL(route.request().url()).searchParams.has("limit")) return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        generatedAt: "2026-12-17T12:05:00.000Z",
+        events: [{
+          id: "audit-event-1",
+          action: "teacher_lesson_record.created",
+          resource: "TeacherLessonRecord",
+          resourceId: "journal-record-1",
+          occurredAt: "2026-12-17T12:00:00.000Z",
+          actor: { displayName: "Test Lærer", email: "laerer@example.test" },
+        }],
+      }),
+    });
+  });
   await adminPage.route("**/admin/operations", (route) => {
     operationsCalls += 1;
     return route.fulfill({
