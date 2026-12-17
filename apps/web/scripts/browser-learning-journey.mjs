@@ -42,6 +42,35 @@ function json(route, status, body) {
   return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
 
+async function assertResponsiveAndKeyboard(page, label) {
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+    }));
+    assert.ok(
+      dimensions.document <= dimensions.viewport + 2 && dimensions.body <= dimensions.viewport + 2,
+      `${label} has horizontal overflow at ${width}px: ${JSON.stringify(dimensions)}`,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.keyboard.press("Tab");
+  const focus = await page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element || element === document.body) return null;
+    const style = window.getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      tag: element.tagName,
+      visible: style.visibility !== "hidden" && style.display !== "none" && rect.width > 0 && rect.height > 0,
+    };
+  });
+  assert.ok(focus?.visible, `${label} must expose a visible first keyboard focus target.`);
+  console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
+}
+
 try {
   let ready = false;
   for (let attempt = 0; attempt < 60; attempt += 1) {
@@ -124,6 +153,7 @@ try {
   // Teacher creates the assignment through the actual teacher GUI.
   await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
+  await assertResponsiveAndKeyboard(page, "Teacher portal in learning journey");
   const assignmentForm = page.locator("#lektier-api form.composer-form").first();
   await assignmentForm.locator("select").nth(0).selectOption(ids.relationship);
   await assignmentForm.locator("select").nth(1).selectOption(ids.version);
@@ -139,6 +169,7 @@ try {
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
+  await assertResponsiveAndKeyboard(page, "Student portal");
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
   await page.locator("span.status-text").filter({ hasText: /Øvesessionen er startet/ }).waitFor();
