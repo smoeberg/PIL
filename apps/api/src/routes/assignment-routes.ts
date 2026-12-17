@@ -404,6 +404,22 @@ export function registerAssignmentRoutes(
       if (assignment.relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
+      if (body.lessonId) {
+        const lesson = await prisma.scheduledLesson.findUnique({
+          where: { id: body.lessonId },
+          select: { id: true, relationshipId: true, status: true },
+        });
+        if (!lesson) return reply.code(404).send({ error: "Lesson not found." });
+        if (lesson.relationshipId !== assignment.relationshipId) {
+          return reply.code(400).send({ error: "Homework must belong to a lesson in the same teaching relationship." });
+        }
+        if (lesson.status !== "SCHEDULED") {
+          return reply.code(409).send({ error: "Homework can only be linked to a scheduled lesson." });
+        }
+      }
+      if (body.lessonId === null) {
+        // Explicit null removes the lesson link; omission leaves it unchanged.
+      }
       if (body.levelGoalId) {
         const goal = await prisma.levelGoal.findUnique({
           where: { id: body.levelGoalId },
