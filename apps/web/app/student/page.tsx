@@ -318,8 +318,9 @@ export default function StudentPage(){
   const session=activeSessionFor(assignmentId);
   if(!session)return;
   try{
-   await endPracticeSession(session.id);
-   await refreshSessions();
+   const endedAt=new Date().toISOString();
+   await endPracticeSession(session.id,endedAt);
+   setSessions(current=>current.map(item=>item.id===session.id?{...item,endedAt}:item));
    setApiNote("Øvesessionen er afsluttet og gemt i din historik.");
   }catch{setApiNote("Kunne ikke afslutte øvesessionen. Prøv igen.");}
  }

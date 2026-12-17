@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node scripts/browser-acceptance.mjs"
+    "test:browser": "node scripts/browser-acceptance.mjs && node scripts/browser-learning-journey.mjs"
   },
   "dependencies": {
     "next": "^15.2.0",
