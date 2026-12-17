@@ -240,7 +240,7 @@ describe("useRoleGate", () => {
     expect(screen.queryByText("Klar: Maria")).toBeNull();
   });
 
-  it("afviser en ukendt runtime-rolle til neutral indgang på begge portaler", async () => {
+  it("sender en ukendt runtime-rolle til neutral indgang på begge portaler", async () => {
     for (const portal of ["teacher", "student"] as const) {
       routerMock.replace.mockClear();
       stubFetch(async () =>
