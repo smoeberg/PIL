@@ -1197,7 +1197,14 @@ export function createFakePrisma() {
       },
       create: async ({ data, include }: { data: Omit<ScheduledLessonRow, "id" | "createdAt" | "updatedAt">; include?: any }) => {
         const now = new Date();
-        const row: ScheduledLessonRow = { id: crypto.randomUUID(), ...data, createdAt: now, updatedAt: now };
+        const row: ScheduledLessonRow = {
+          id: crypto.randomUUID(),
+          ...data,
+          status: data.status ?? "SCHEDULED",
+          title: data.title ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
         scheduledLessons.push(row);
         const relationship = relationships[row.relationshipId];
         return { ...row, ...(include?.relationship ? { relationship: relationship ? { id: relationship.id, teacherId: relationship.teacherId, studentId: relationship.studentId } : null } : {}), ...(include?.assignments ? { assignments: [] } : {}) };
