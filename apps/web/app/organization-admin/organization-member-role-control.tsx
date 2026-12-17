@@ -67,7 +67,7 @@ export default function OrganizationMemberRoleControl({
       }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
-        setError("Ændringen blev afvist. Medlemmet kan være organisationens sidste aktive administrator, eller medlemskabet kan være ændret samtidig. Opdater siden.");
+        setError("Ændringen blev afvist. Afslut aktive undervisningsrelationer først, eller kontrollér om dette er organisationens sidste aktive administrator. Opdater siden.");
       } else if (cause instanceof ApiError && cause.status === 403) {
         setError("Din administratoradgang er ikke længere aktiv. Genindlæs siden.");
       } else if (cause instanceof ApiError && cause.status === 404) {
