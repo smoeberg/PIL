@@ -175,7 +175,7 @@ try {
   await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
   const feedbackAssignmentSelect = page.locator("#progression .composer-form select").last();
   await feedbackAssignmentSelect.waitFor({ state: "visible" });
-  await feedbackAssignmentSelect.locator(`option[value="${ids.assignment}"]`).waitFor();
+  await feedbackAssignmentSelect.locator(`option[value="${ids.assignment}"]`).waitFor({ state: "attached" });
   await feedbackAssignmentSelect.selectOption(ids.assignment);
   await page.getByLabel("Feedback til eleven").fill("Flot arbejde – fortsæt med et roligt tempo.");
   await page.getByRole("button", { name: "Del feedback", exact: true }).click();
