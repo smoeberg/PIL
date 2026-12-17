@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession, declineRelationship } from "../lib/auth";
+import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession, declineRelationship, destinationForMe } from "../lib/auth";
 
 type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>;
 
@@ -252,5 +252,34 @@ describe("useRoleGate", () => {
       await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/"));
       view.unmount();
     }
+  });
+});
+
+describe("destinationForMe", () => {
+  const makeMe = (
+    role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN",
+    memberships: { organizationId: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN"; active: boolean }[] = [],
+  ) => ({
+    user: { id: "u1", displayName: "Test", email: "test@example.test", role },
+    memberships,
+    teacherOf: [],
+    studentOf: [],
+  });
+
+  it.each([
+    ["TEACHER", [], "/teacher"],
+    ["STUDENT", [], "/student"],
+    ["ORGANIZATION_ADMIN", [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], "/organization-admin"],
+    ["ORGANIZATION_ADMIN", [], "/"],
+    ["PIL_ADMIN", [], "/admin"],
+    ["PIL_ADMIN", [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], "/admin"],
+  ] as const)("routes %s to the correct workspace", (role, memberships, expected) => {
+    expect(destinationForMe(makeMe(role, memberships))).toBe(expected);
+  });
+
+  it("does not use an inactive organization-admin membership", () => {
+    expect(destinationForMe(makeMe("TEACHER", [
+      { organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: false },
+    ]))).toBe("/teacher");
   });
 });
