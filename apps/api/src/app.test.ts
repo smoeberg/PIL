@@ -3976,3 +3976,71 @@ test("organization administrators can change member roles without changing globa
   assert.equal(invalidRole.statusCode, 400);
   await app.close();
 });
+
+test("platform user administration is PIL-admin-only, searchable and audited", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.pilAdmin);
+  const teacherToken = await login(app, emails.teacher);
+
+  const unauthenticated = await app.inject({ method: "GET", url: "/admin/users" });
+  assert.equal(unauthenticated.statusCode, 401);
+  const forbidden = await app.inject({
+    method: "GET", url: "/admin/users",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  const search = await app.inject({
+    method: "GET", url: "/admin/users?q=maria&status=ACTIVE",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(search.statusCode, 200);
+  assert.equal(search.json().total, 1);
+  assert.equal(search.json().users[0].email, emails.teacher);
+
+  state.users[ids.unassignedAdmin].role = "PIL_ADMIN";
+  const lastAdminGuard = await app.inject({
+    method: "PATCH", url: `/admin/users/${ids.unassignedAdmin}/status`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { status: "DISABLED" },
+  });
+  assert.equal(lastAdminGuard.statusCode, 409);
+
+  const thirdAdminId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  state.users[thirdAdminId] = {
+    id: thirdAdminId, displayName: "Ekstra platformadmin", email: "extra-admin@example.test",
+    role: "PIL_ADMIN", status: "ACTIVE",
+  };
+  const disabled = await app.inject({
+    method: "PATCH", url: `/admin/users/${ids.unassignedAdmin}/status`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { status: "DISABLED" },
+  });
+  assert.equal(disabled.statusCode, 200);
+  assert.equal(disabled.json().user.status, "DISABLED");
+  assert.equal(state.auditEvents.some((event) =>
+    event.action === "admin.user.disabled" && event.resourceId === ids.unassignedAdmin &&
+    (event.metadata as { newStatus?: string }).newStatus === "DISABLED",
+  ), true);
+
+  const selfDisable = await app.inject({
+    method: "PATCH", url: `/admin/users/${ids.pilAdmin}/status`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { status: "DISABLED" },
+  });
+  assert.equal(selfDisable.statusCode, 409);
+
+  const enabled = await app.inject({
+    method: "PATCH", url: `/admin/users/${ids.unassignedAdmin}/status`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { status: "ACTIVE" },
+  });
+  assert.equal(enabled.statusCode, 200);
+  assert.equal(enabled.json().user.status, "ACTIVE");
+  assert.equal(state.auditEvents.some((event) =>
+    event.action === "admin.user.enabled" && event.resourceId === ids.unassignedAdmin,
+  ), true);
+
+  await app.close();
+});
