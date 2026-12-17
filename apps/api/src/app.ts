@@ -20,6 +20,7 @@ import { registerAssignmentRoutes } from "./routes/assignment-routes.js";
 import { registerSessionRoutes } from "./routes/session-routes.js";
 import { registerNoteRoutes } from "./routes/note-routes.js";
 import { registerTeacherNoteRoutes } from "./routes/teacher-note-routes.js";
+import { registerTeacherLessonJournalRoutes } from "./routes/teacher-lesson-journal-routes.js";
 import { registerAudioRoutes } from "./routes/audio-routes.js";
 import { registerAccessGrantRoutes } from "./routes/access-grant-routes.js";
 import { registerScoreLayerRoutes } from "./routes/score-layer-routes.js";
@@ -169,6 +170,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerSessionRoutes(app, { prisma });
   registerNoteRoutes(app, { prisma });
   registerTeacherNoteRoutes(app, { prisma });
+  registerTeacherLessonJournalRoutes(app, { prisma });
   registerAudioRoutes(app, { prisma, audioStorage, audioRetentionDays });
   registerAccessGrantRoutes(app, { prisma });
   registerScoreLayerRoutes(app, { prisma });
