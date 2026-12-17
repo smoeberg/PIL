@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
-backup_root="\${PIL_BACKUP_LOCAL_ROOT:-/var/backups/pil}"
-destination="\${PIL_BACKUP_RCLONE_DESTINATION:-}"
-recipients="\${PIL_BACKUP_AGE_RECIPIENTS:-}"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+backup_root="${PIL_BACKUP_LOCAL_ROOT:-/var/backups/pil}"
+destination="${PIL_BACKUP_RCLONE_DESTINATION:-}"
+recipients="${PIL_BACKUP_AGE_RECIPIENTS:-}"
 
 if [[ -z "$recipients" ]]; then
   echo "PIL_BACKUP_AGE_RECIPIENTS is required." >&2
