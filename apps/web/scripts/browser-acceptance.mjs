@@ -198,7 +198,7 @@ try {
   console.log("PASS organization administrator changes a membership role and sees the audit event");
   organizationPage.on("dialog", (dialog) => dialog.accept());
   await organizationPage.getByRole("button", { name: "Fraknyt medlem" }).click();
-  await organizationPage.getByText("Medlemmet er fraknyttet organisationen.", { exact: true }).waitFor();
+  await organizationPage.getByText("Test Underviser", { exact: true }).waitFor({ state: "detached" });
   assert.equal(memberWasRemoved, true);
   console.log("PASS organization administrator can detach a member through the audited DELETE flow");
 
