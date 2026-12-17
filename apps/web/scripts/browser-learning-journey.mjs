@@ -173,7 +173,8 @@ try {
   role = "TEACHER";
   await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
-  const feedbackAssignmentSelect = page.locator("#progression .composer-form select").last();
+  const feedbackForm = page.locator("#progression .composer-form").last();
+  const feedbackAssignmentSelect = feedbackForm.locator("select").first();
   await feedbackAssignmentSelect.waitFor({ state: "visible" });
   await feedbackAssignmentSelect.locator(`option[value="${ids.assignment}"]`).waitFor({ state: "attached" });
   await feedbackAssignmentSelect.selectOption(ids.assignment);
