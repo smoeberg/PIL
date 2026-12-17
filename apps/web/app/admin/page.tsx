@@ -110,6 +110,7 @@ export default function AdminHome() {
           <Link href="/admin/users" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Brugere</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Søg brugere, se globale roller og administrér kontostatus.</p></Link>
           <Link href="/admin/mail" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>E-mail</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Konfigurér mailserver, test forbindelse og vedligehold skabeloner.</p></Link>
           <Link href="/admin/operations" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Driftsstatus</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Undersøg jobkøer, invitationer, retries og workerstatus.</p></Link>
+          <Link href="/admin/audit" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Auditlog</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Se seneste administrative hændelser og systemhandlinger.</p></Link>
         </div>
       </section>
       <p style={{ color: "#718075", fontSize: 12, marginTop: 18 }}>Overblikket viser aggregerede driftsdata. Det giver ikke adgang til private elevoptagelser, noter eller undervisningsindhold.</p>
