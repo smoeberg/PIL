@@ -151,7 +151,7 @@ try {
       status: "COMPLETED",
       createdAt: "2026-12-17T10:00:00.000Z",
       audioAsset: { id: "recording-1", assignmentId: ids.assignment, format: "audio/webm", durationSec: 42, createdAt: "2026-12-17T09:00:00.000Z", assignment: { id: ids.assignment, title: assignment?.title ?? "Øv G-dur skala" } },
-      interpretations: [{ id: "interpretation-1", suggestion: "Hold pulsen.", adjustedSuggestion: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", confidence: 0.82, createdAt: "2026-12-17T10:00:00.000Z" }],
+      interpretations: [{ id: "interpretation-1", content: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", createdAt: "2026-12-17T10:00:00.000Z" }],
     }] : []);
     if (path === "/teacher/analysis-jobs" && method === "GET") return json(route, 200, []);
     return json(route, 404, { error: `Unmocked browser-acceptance API request: ${method} ${path}` });
