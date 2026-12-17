@@ -25,13 +25,6 @@ const statusLabel = (status: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED") =>
 export default function TeacherStudentProfile(props: Props) {
   const { student, progression, onClose } = props;
   const data = getTeacherStudentProfileData({ ...props, studentId: student.id });
-  const history = buildTeacherStudentHistory({
-    sessions: data.sessions,
-    progressionEvents: progression?.history ?? [],
-    feedback: data.feedback,
-    assignmentTitles: new Map(data.assignments.map((item) => [item.id, item.title])),
-    journalEntries,
-  });
   const name = student.displayName ?? "Elev";
   const [privateNotes, setPrivateNotes] = useState<TeacherNote[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
@@ -41,6 +34,14 @@ export default function TeacherStudentProfile(props: Props) {
   const [savingNote, setSavingNote] = useState(false);
   const [journalEntries, setJournalEntries] = useState<TeacherJournalRecord[]>([]);
   const onJournalEntriesChange = useCallback((items: TeacherJournalRecord[]) => setJournalEntries(items), []);
+
+  const history = buildTeacherStudentHistory({
+    sessions: data.sessions,
+    progressionEvents: progression?.history ?? [],
+    feedback: data.feedback,
+    assignmentTitles: new Map(data.assignments.map((item) => [item.id, item.title])),
+    journalEntries,
+  });
 
   const notesUrl = `/teacher/students/${student.id}/notes`;
   useEffect(() => {
