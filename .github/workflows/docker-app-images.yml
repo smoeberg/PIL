@@ -12,15 +12,8 @@ jobs:
       matrix:
         ubuntu: ['22.04', '24.04']
     env:
-      # Non-production values used only to validate Compose interpolation in CI.
-      POSTGRES_PASSWORD: ci-only-postgres-password
-      JWT_SECRET: ci-only-jwt-secret-not-for-deployment
-      MUSE_BRIDGE_API_KEY: ci-only-muse-bridge-key
-      PIL_RUNTIME_API_KEY: ci-only-runtime-key
-      SMTP_CREDENTIALS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      WEB_ORIGIN: http://localhost:3000
-      NEXT_PUBLIC_API_URL: http://localhost:4000
+      # Keep CI credentials out of Compose: the installer creates the single
+      # authoritative .env used by every docker compose invocation in this job.
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
