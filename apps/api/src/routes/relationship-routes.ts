@@ -386,14 +386,23 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
       } else {
         return reply.code(409).send({ error: "This relationship is already finished." });
       }
+      const endedAt = new Date();
       const updated = await prisma.teachingRelationship.update({
         where: { id: link.id },
-        data: { status, endsAt: new Date() },
+        data: { status, endsAt: endedAt },
         include: {
           teacher: { select: { id: true, displayName: true, email: true } },
           student: { select: { id: true, displayName: true, email: true } },
         },
       });
+      // Fremtidige aftaler aflyses, men slettes ikke. Lektier og historik
+      // forbliver knyttet til den oprindelige lærer-elev-relation.
+      if (status === "ENDED") {
+        await prisma.scheduledLesson.updateMany({
+          where: { relationshipId: link.id, status: "SCHEDULED", startsAt: { gt: endedAt } },
+          data: { status: "CANCELLED" },
+        });
+      }
       await prisma.auditEvent.create({
         data: {
           actorId: request.user.sub,
