@@ -1,0 +1,152 @@
+/* global process, console */
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
+if (!modulePath) throw new Error("PLAYWRIGHT_MODULE_PATH must point to the installed Playwright package.");
+const require = createRequire(import.meta.url);
+const { chromium } = require(modulePath);
+const baseUrl = process.env.PIL_BROWSER_BASE_URL ?? "http://localhost:3100";
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const artifactDir = process.env.PIL_BROWSER_ARTIFACT_DIR ?? "playwright-artifacts";
+const reflection = "Jeg holder bedre styr på dynamikken nu.";
+const browser = await chromium.launch({ headless: true });
+const contexts = [];
+const pages = [];
+const pageErrors = [];
+
+await mkdir(artifactDir, { recursive: true });
+
+async function signIn(email, label) {
+  const context = await browser.newContext();
+  contexts.push({ context, label });
+  await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+  const response = await context.request.post(`${apiUrl}/auth/dev-login`, {
+    data: { email },
+  });
+  assert.equal(response.status(), 200, `Dev-login must succeed for ${email}.`);
+  const cookies = await context.cookies(apiUrl);
+  const sessionCookie = cookies.find((cookie) => cookie.name === "pil.token");
+  assert.ok(sessionCookie?.httpOnly, "The browser must authenticate through the HttpOnly session cookie.");
+  const page = await context.newPage();
+  page.on("pageerror", (error) => pageErrors.push(`${label}: ${error.message}`));
+  pages.push({ page, label });
+  return { context, page };
+}
+
+async function openStudentProfile(page) {
+  await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: /Hej,/ }).waitFor();
+  await page.locator("#elever").getByRole("button", { name: "Vis profil", exact: true }).click();
+  const profile = page.getByRole("region", { name: "Elevprofil: Alma Jensen" });
+  await profile.waitFor({ state: "visible" });
+  return profile;
+}
+
+try {
+  const alma = await signIn("alma@example.test", "Alma");
+  await alma.page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await alma.page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
+  const sharingPanel = alma.page.locator("#refleksionsdeling");
+  await sharingPanel.waitFor({ state: "visible" });
+  assert.equal(await sharingPanel.getByRole("button", { name: "Del med min lærer" }).count(), 0);
+  assert.equal(await sharingPanel.getByText(reflection, { exact: true }).count(), 0);
+  console.log("PASS student reflections are private by default and no old reflection is shared");
+
+  await alma.page.locator("#mine-lektier").getByRole("button", { name: "Start øvesession" }).first().click();
+  await alma.page.locator("#mine-lektier").getByText(/Session i gang/).waitFor();
+  const firstStep = alma.page.locator("#mine-lektier input.task-check").first();
+  const progressResponsePromise = alma.page.waitForResponse((response) =>
+    response.url().includes("/practice-sessions/") &&
+    response.url().endsWith("/progress") &&
+    response.request().method() === "PUT",
+  );
+  await firstStep.click();
+  assert.equal((await progressResponsePromise).status(), 200);
+  await alma.page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill(reflection);
+  await alma.page.getByRole("button", { name: "Gem refleksion", exact: true }).click();
+  await alma.page.locator("#mine-lektier").getByText("Din refleksion er gemt i databasen.", { exact: true }).waitFor();
+  await sharingPanel.getByText(reflection, { exact: true }).waitFor();
+  await sharingPanel.getByText("Privat – kun synlig for dig", { exact: true }).waitFor();
+  assert.equal(await sharingPanel.getByRole("button", { name: "Del med min lærer" }).count(), 1);
+  const endSession = alma.page.locator("#mine-lektier").getByRole("button", { name: "Afslut øvesession", exact: true });
+  if (await endSession.count()) await endSession.click();
+  console.log("PASS student creates a reflection through the GUI and it remains private");
+
+  const maria = await signIn("maria@example.test", "Maria");
+  await sharingPanel.getByRole("button", { name: "Del med min lærer", exact: true }).click();
+  await sharingPanel.getByText("Delt med din nuværende lærer", { exact: true }).waitFor();
+  const mariaProfile = await openStudentProfile(maria.page);
+  await mariaProfile.getByText(reflection, { exact: false }).waitFor();
+  console.log("PASS explicit sharing lets the current teacher see the reflection");
+
+  await sharingPanel.getByRole("button", { name: "Tilbagekald deling", exact: true }).click();
+  await sharingPanel.getByText("Privat – kun synlig for dig", { exact: true }).waitFor();
+  await maria.page.reload({ waitUntil: "networkidle" });
+  const mariaProfileAfterRevoke = await openStudentProfile(maria.page);
+  assert.equal(await mariaProfileAfterRevoke.getByText(reflection, { exact: false }).count(), 0);
+  console.log("PASS revoking sharing removes the reflection from the current teacher's view");
+
+  await maria.page.locator("#relationer").getByRole("button", { name: "Afslut", exact: true }).click();
+  await maria.page.locator("#relationer").getByRole("button", { name: "Ja, afslut", exact: true }).click();
+  await maria.page.getByText("Relationen er afsluttet.", { exact: true }).waitFor();
+  await maria.page.reload({ waitUntil: "networkidle" });
+  assert.equal(await maria.page.locator("#elever").getByText("Alma Jensen", { exact: true }).count(), 0);
+  const mariaSessions = await maria.context.request.get(`${apiUrl}/practice-sessions`);
+  assert.equal(mariaSessions.status(), 200);
+  assert.equal(JSON.stringify(await mariaSessions.json()).includes(reflection), false);
+  console.log("PASS former teacher loses access after the teaching relationship ends");
+
+  const kaj = await signIn("kaj@example.test", "Kaj");
+  await kaj.page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await kaj.page.getByLabel("Elevens e-mail").fill("alma@example.test");
+  await kaj.page.getByLabel("Navn (valgfri)").fill("Alma Jensen");
+  await kaj.page.getByRole("button", { name: "Send invitation", exact: true }).click();
+  await kaj.page.getByText("Invitationen er oprettet, og e-mailen ligger i afsendelseskøen.", { exact: true }).waitFor();
+
+  await alma.page.reload({ waitUntil: "networkidle" });
+  await alma.page.getByText(/Kaj Møller har inviteret dig som elev/).waitFor();
+  await alma.page.getByRole("button", { name: "Accepter invitation", exact: true }).click();
+  await alma.page.getByText("Velkommen – din lærer kan nu følge din progression.", { exact: true }).waitFor();
+
+  await kaj.page.reload({ waitUntil: "networkidle" });
+  const kajProfileBeforeShare = await openStudentProfile(kaj.page);
+  assert.equal(await kajProfileBeforeShare.getByText(reflection, { exact: false }).count(), 0);
+  const kajSessionsBeforeShare = await kaj.context.request.get(`${apiUrl}/practice-sessions`);
+  assert.equal(kajSessionsBeforeShare.status(), 200);
+  assert.equal(JSON.stringify(await kajSessionsBeforeShare.json()).includes(reflection), false);
+  console.log("PASS new teacher cannot see a historical reflection before the student shares it");
+
+  await sharingPanel.getByRole("button", { name: "Del med min lærer", exact: true }).click();
+  await sharingPanel.getByText("Delt med din nuværende lærer", { exact: true }).waitFor();
+  await kaj.page.reload({ waitUntil: "networkidle" });
+  const kajProfileAfterShare = await openStudentProfile(kaj.page);
+  await kajProfileAfterShare.getByText(reflection, { exact: false }).waitFor();
+
+  const kajSessionsAfterShare = await kaj.context.request.get(`${apiUrl}/practice-sessions`);
+  assert.equal(kajSessionsAfterShare.status(), 200);
+  const visibleSessions = await kajSessionsAfterShare.json();
+  const sharedHistoricalSession = visibleSessions.find((session) => session.reflection === reflection);
+  assert.ok(sharedHistoricalSession, "The new teacher must receive the explicitly shared historical reflection.");
+  assert.equal(sharedHistoricalSession.reflectionShared, true);
+  assert.deepEqual(sharedHistoricalSession.progress, [], "Historical reflection sharing must not reveal old session progress.");
+  assert.deepEqual(sharedHistoricalSession.assignment.steps, [], "Historical reflection sharing must not reveal old assignment steps.");
+  assert.equal(await kajProfileAfterShare.getByText("G-dur skala", { exact: false }).count(), 0);
+  console.log("PASS new teacher sees only the explicitly shared historical reflection, not old progress or assignment steps");
+
+  assert.deepEqual(pageErrors, [], "The reflection-sharing journey must not produce uncaught browser errors.");
+  console.log("PASS no uncaught browser JavaScript errors during reflection sharing");
+} catch (error) {
+  await Promise.all(pages.map(async ({ page, label }) => {
+    await page.screenshot({ path: join(artifactDir, `failure-${label.toLowerCase()}.png`), fullPage: true }).catch(() => undefined);
+  }));
+  throw error;
+} finally {
+  await Promise.all(contexts.map(async ({ context, label }) => {
+    await context.tracing.stop({ path: join(artifactDir, `trace-${label.toLowerCase()}.zip`) }).catch(() => undefined);
+    await context.close().catch(() => undefined);
+  }));
+  await browser.close();
+}
