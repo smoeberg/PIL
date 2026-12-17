@@ -36,6 +36,8 @@ jobs:
         run: echo "::warning::Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets to avoid anonymous Docker Hub rate limits."
       - name: Run the provider-neutral installer on a clean Ubuntu runner
         run: sudo bash scripts/install-ubuntu.sh
+      - name: Give the CI operator access to the generated test environment
+        run: sudo chown "$(id -u):$(id -g)" .env
       - name: Validate the generated Compose configuration
         run: docker compose config --quiet
       - name: Verify API, database readiness, web and standalone static assets
