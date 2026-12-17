@@ -67,7 +67,18 @@ jobs:
       - name: Restore source backup onto the independent destination
         env:
           PIL_RESTORE_CONFIRM: RESTORE-PIL
-        run: bash scripts/restore-compose.sh "$RUNNER_TEMP/pil-cross-host-backup"
+        run: |
+          set -Eeuo pipefail
+          mapfile -t backup_dirs < <(
+            find "$RUNNER_TEMP/pil-cross-host-backup" \
+              -mindepth 2 -maxdepth 2 -type f -name pil-db.dump -printf '%h\\n'
+          )
+          if (("${#backup_dirs[@]}" != 1)); then
+            echo "Expected exactly one timestamped backup directory in the downloaded artifact." >&2
+            find "$RUNNER_TEMP/pil-cross-host-backup" -maxdepth 3 -type f -print >&2
+            exit 1
+          fi
+          bash scripts/restore-compose.sh "${backup_dirs[0]}"
       - name: Verify database and file markers survived the host transfer
         run: |
           set -Eeuo pipefail
