@@ -3,7 +3,9 @@ on:
   pull_request:
     paths:
       - "scripts/backup-compose.sh"
+      - "scripts/backup-encrypted-compose.sh"
       - "scripts/restore-compose.sh"
+      - "scripts/restore-encrypted-compose.sh"
       - "scripts/verify-compose-stack.sh"
       - "docker-compose.yml"
       - ".github/workflows/ubuntu-cross-host-restore.yml"
@@ -12,7 +14,9 @@ on:
     branches: [main]
     paths:
       - "scripts/backup-compose.sh"
+      - "scripts/backup-encrypted-compose.sh"
       - "scripts/restore-compose.sh"
+      - "scripts/restore-encrypted-compose.sh"
       - "scripts/verify-compose-stack.sh"
       - "docker-compose.yml"
       - ".github/workflows/ubuntu-cross-host-restore.yml"
@@ -23,6 +27,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Install age
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Create an ephemeral test identity
+        id: age-key
+        run: |
+          set -Eeuo pipefail
+          age-keygen -o "$RUNNER_TEMP/pil-test-identity.txt"
+          chmod 600 "$RUNNER_TEMP/pil-test-identity.txt"
+          echo "recipient=$(age-keygen -y "$RUNNER_TEMP/pil-test-identity.txt")" >> "$GITHUB_OUTPUT"
       - name: Install PIL on source host
         run: sudo bash scripts/install-ubuntu.sh
       - name: Give the CI operator access to the generated test environment
@@ -42,13 +55,22 @@ jobs:
             mkdir -p /data/cross-host-restore
             printf "%s" "restored-file-from-independent-source-host" > /data/cross-host-restore/probe.txt
           '
-      - name: Create a real Compose backup
-        run: bash scripts/backup-compose.sh "$RUNNER_TEMP/pil-cross-host-backup"
-      - name: Upload source-host backup
+      - name: Create and encrypt a real Compose backup
+        env:
+          PIL_BACKUP_AGE_RECIPIENTS: ${{ steps.age-key.outputs.recipient }}
+        run: bash scripts/backup-encrypted-compose.sh "$RUNNER_TEMP/pil-cross-host-backup"
+      - name: Upload encrypted source-host backup
         uses: actions/upload-artifact@v4
         with:
           name: pil-cross-host-backup
           path: ${{ runner.temp }}/pil-cross-host-backup/*/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload ephemeral test identity (synthetic data only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pil-cross-host-test-identity
+          path: ${{ runner.temp }}/pil-test-identity.txt
           if-no-files-found: error
           retention-days: 1
 
@@ -57,38 +79,46 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Download source-host backup
+      - name: Install age
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Download encrypted source-host backup
         uses: actions/download-artifact@v4
         with:
           name: pil-cross-host-backup
           path: ${{ runner.temp }}/pil-cross-host-backup
+      - name: Download ephemeral test identity
+        uses: actions/download-artifact@v4
+        with:
+          name: pil-cross-host-test-identity
+          path: ${{ runner.temp }}/pil-test-identity
       - name: Install a separate fresh PIL destination
         run: sudo bash scripts/install-ubuntu.sh
       - name: Give the CI operator access to the generated test environment
         run: sudo chown "$(id -u):$(id -g)" .env
-      - name: Restore source backup onto the independent destination
+      - name: Restore encrypted source backup onto the independent destination
         env:
           PIL_RESTORE_CONFIRM: RESTORE-PIL
+          PIL_BACKUP_AGE_IDENTITY_FILE: ${{ runner.temp }}/pil-test-identity/pil-test-identity.txt
         run: |
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
             find "$RUNNER_TEMP/pil-cross-host-backup" \
-              -mindepth 2 -maxdepth 2 -type f -name pil-db.dump -printf '%h\n'
+              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
-            echo "Expected exactly one timestamped backup directory in the downloaded artifact." >&2
+            echo "Expected exactly one timestamped encrypted backup directory." >&2
             find "$RUNNER_TEMP/pil-cross-host-backup" -maxdepth 3 -type f -print >&2
             exit 1
           fi
-          bash scripts/restore-compose.sh "${backup_dirs[0]}"
-      - name: Verify database and file markers survived the host transfer
+          bash scripts/restore-encrypted-compose.sh "${backup_dirs[0]}"
+      - name: Verify database and file markers survived encrypted host transfer
         run: |
           set -Eeuo pipefail
           payload="$(docker compose exec -T postgres psql -U pil -d pil -Atc "SELECT payload FROM pil_cross_host_restore_probe WHERE id = 'cross-host-restore'")"
           [[ "$payload" == "restored-from-independent-source-host" ]]
           file_payload="$(docker compose run --rm --no-deps -T --entrypoint sh api -ec 'cat /data/cross-host-restore/probe.txt')"
           [[ "$file_payload" == "restored-file-from-independent-source-host" ]]
-          echo "Independent-host database and file markers verified."
+          echo "Encrypted independent-host database and file markers verified."
       - name: Stop destination stack
         if: always()
         run: sudo docker compose down -v || true
