@@ -97,7 +97,7 @@ try {
         kind: "MUSIC_SCHOOL",
         counts: { members: 2, teachers: currentMemberRole === "TEACHER" ? 1 : 0, students: currentMemberRole === "STUDENT" ? 1 : 0, activeTeachingRelationships: 0, pendingInvitations: 0 },
         members: [{
-          id: currentMemberRole === "TEACHER" ? "membership-teacher" : "membership-student",
+          id: "membership-teacher",
           role: currentMemberRole,
           createdAt: "2026-12-01T10:00:00.000Z",
           user: { id: "member-user", displayName: "Test Underviser", email: "teacher@example.test", status: "ACTIVE" },
@@ -110,7 +110,7 @@ try {
       }],
     }),
   }));
-  await organizationPage.route("**/organization-admin/audit?**", (route) => route.fulfill({
+  await organizationPage.route("**/organization-admin/audit*", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({
