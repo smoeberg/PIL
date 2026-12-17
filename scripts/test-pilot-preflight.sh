@@ -4,13 +4,16 @@ set -Eeuo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 had_env=0
+original_mode=""
 if [[ -e "$repo_root/.env" ]]; then
   had_env=1
+  original_mode="$(stat -c '%a' "$repo_root/.env")"
   cp "$repo_root/.env" "$tmp/original.env"
 fi
 cleanup() {
   if (( had_env == 1 )); then
     cp "$tmp/original.env" "$repo_root/.env"
+    chmod "$original_mode" "$repo_root/.env"
   else
     rm -f "$repo_root/.env"
   fi
