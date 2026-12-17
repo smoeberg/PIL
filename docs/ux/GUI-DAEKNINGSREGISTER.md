@@ -343,3 +343,29 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 - Filtreringen foregår på de allerede hentede medlemmer for den valgte organisation; den giver ikke adgang til andre organisationers data og ændrer ikke medlemsdata.
 - Rolleændring er fortsat en separat leverance under ORG-05 og ændrer aldrig brugerens globale portalrolle.
 - Søgning/filtrering er dækket af enhedstests. Browseraccepttest af den samlede organisationsadministratorrejse er fortsat nødvendig.
+
+## 20. Aktuel kodeverificeret status – 17. december 2026
+
+**Baseline:** `main` ved `007c6185fda07e112d7281e107e9642520ad1ecb`. Dette afsnit er den gældende status for de områder, der er kontrolleret i den aktuelle kildegennemgang. Ældre statusafsnit ovenfor er historik og må ikke læses som aktuel implementeringsstatus.
+
+### Bekræftet i den aktuelle kode
+
+- **Rollegrænser:** `useRoleGate` afviser andre roller end den eksplicit tilladte portalrolle. Organisationsadmin kontrolleres gennem aktivt organisationsmedlemskab.
+- **Invitationer:** lærerfladen viser leveringsstatus, og PR #175 opdaterer visningen efter asynkron mailbehandling. Status `SENT` er SMTP-accept, ikke garanti for indbakkelevering.
+- **Elevens session:** elevfladen understøtter start, trinstatus, refleksion og eksplicit afslutning; historik hentes separat.
+- **Scorelag:** `ScoreLayersPanel` bruges i både lærer- og elevportal. Det understøtter separate lag, rettelser, annotationer, elevforslag, lærerbeslutninger og revisionshistorik. Nodegrundlaget forbliver uændret.
+- **AI-review:** lærerfladen viser analysejob, observationer, konfidens og fortolkninger samt handlingerne godkend, justér og afvis. Dette beviser ikke i sig selv, at analyseoutputtet er musikalsk valideret.
+- **Organisationsadmin:** oversigt, profilnavn, invitationer, medlemsoversigt, søgning/filtrering, rolleadministration og hændelsesvisning findes i GUI.
+- **PIL-admin:** mail, driftsoverblik og brugeradministration har særskilte sider. Brugeradministrationen understøtter søgning/filtre og aktivering/deaktivering.
+
+### Fortsat manglende eller ikke accepttestet
+
+- Elevens egen visning af musikalske analyseobservationer og elev-egnet feedback.
+- Komplet undervisningsjournal og kalender-/lektionsplanlægning.
+- Komplet nodeforankret, samlet læringsrejse fra elevoptagelse til lærerfeedback og elevens opfølgning.
+- Komplet platformadministration, herunder rolle-/adgangsadministration, organisationer, audit, retention og job-/lagerdrift.
+- Browseraccept af hele lærer→elev→analyse→feedback-rejsen, alle fire roller, mobil, tastatur og fejl-/netværkstilstande.
+
+### Teststatus må ikke overfortolkes
+
+Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den nuværende browsertest dækker offentlig forside/login, redirect for ikke-autentificeret lærer, organisationsadministratorens medlemsrolleændring/audit og fravær af ukontrollerede browserfejl. Den gennemfører **ikke** den fulde elev-/lærerrejse beskrevet i releasekriterierne. Derfor står den samlede kernebrugerrejse fortsat som ikke accepttestet.
