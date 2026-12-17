@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
       - name: Validate deployment scripts
-        run: bash -n scripts/backup-compose.sh scripts/restore-compose.sh scripts/test-compose-restore.sh scripts/verify-compose-stack.sh
+        run: bash -n scripts/backup-compose.sh scripts/backup-encrypted-compose.sh scripts/restore-compose.sh scripts/restore-encrypted-compose.sh scripts/upload-encrypted-backup.sh scripts/backup-offsite-compose.sh scripts/install-offsite-backup-timer.sh scripts/test-compose-restore.sh scripts/verify-compose-stack.sh
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:generate
       - run: pnpm lint
