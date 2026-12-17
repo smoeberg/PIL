@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./design-system/tokens.css";
 
 export const metadata: Metadata = {
   title: "Pil – Piano Learning",

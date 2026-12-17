@@ -1,0 +1,34 @@
+# PIL Design System
+
+## Formål
+PIL skal opleves som ét sammenhængende produkt på tværs af elev-, lærer-, organisationsadministrator- og PIL-administratorportalerne. Dette dokument er den fælles designkontrakt for web-GUI'en.
+
+## Visuel retning
+Første version bevarer den eksisterende PIL-identitet: skovgrøn navigation, lys varm-neutral arbejdsflade, afdæmpet grøn accent og tydelig typografisk hierarki. Der introduceres ikke et nyt visuelt brand i denne fase.
+
+## Designprincipper
+1. **Læring først:** Indhold og næste handling skal være tydeligere end dekoration.
+2. **Rolig konsistens:** Samme komponent betyder samme udseende og adfærd i alle portaler.
+3. **Privatliv er synligt:** Delingsstatus, ejerskab og adgangsgrænser skal kunne forstås i brugerfladen.
+4. **Tilgængelighed som standard:** Semantisk HTML, labels, tastaturbetjening, synligt fokus og reduceret bevægelse.
+5. **Responsivt uden skjult funktionalitet:** Mobil må omarrangere indhold, men ikke fjerne nødvendige handlinger.
+6. **Tilstande er designet:** Loading, tom, fejl, succes og deaktiveret er en del af hver relevant komponent.
+
+## Tokens
+Kanoniske tokens ligger i apps/web/app/design-system/tokens.css og bruger --pil-* navnerummet. Eksisterende CSS-variabler bevares som kompatibilitetsaliaser, så indførelsen ikke ændrer eksisterende sider utilsigtet.
+
+Kategorier: farver (brand, accent, tekst, overflade, kant, status); typografi (display, body, monospace); afstand (4-pixel baseret skala); form (radius og skygger); layout (indholdsbredde og navigation); interaktion (fokusindikator).
+
+## Komponenter
+Første fundament indeholder Button (primary, secondary, quiet), Badge (success, warning, danger, neutral), Card samt referencekataloget på /design-system. Komponenterne skal være semantiske og tilgængelige. Nye varianter skal begrundes i et konkret brugerbehov, ikke i en enkelt sides lokale styling.
+
+## Arbejdsgang
+1. Udvid tokens og komponenter her – undgå nye ad hoc-farver og afstande.
+2. Brug komponenterne i en afgrænset portalslice.
+3. Test komponentens normal-, loading-, tom-, fejl- og disabled-tilstande, hvor relevant.
+4. Kontroller mobil, tablet, desktop, tastatur og fokus.
+5. Kør lint, typecheck, unit/integration, build og browseraccepttests.
+6. Merge først efter alle relevante checks er grønne på den præcise PR-head SHA.
+
+## Status
+Dette er fundamentet og den første visuelle reference, ikke en påstand om at alle eksisterende sider allerede er migreret. Migrering sker gradvist, og eksisterende funktionalitet og adgangskontrol skal bevares.
