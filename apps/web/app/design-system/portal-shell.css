@@ -1,0 +1,136 @@
+/* PIL Design System v1 — shared shell adoption across all four portals. */
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: var(--pil-sidebar-width) minmax(0, 1fr);
+  background: var(--pil-color-paper);
+}
+.sidebar {
+  min-width: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: var(--pil-space-6) var(--pil-space-4);
+  color: #eaf0e9;
+  background: var(--pil-color-brand-950);
+}
+.side-brand {
+  padding: 0 var(--pil-space-3) var(--pil-space-8);
+  color: #eaf0e9;
+  font: 800 29px var(--pil-font-display);
+  letter-spacing: -2px;
+}
+.side-brand span { color: var(--pil-color-accent-500); }
+.side-label {
+  padding: var(--pil-space-3);
+  color: #aab9ae;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+.side-nav { display: grid; gap: var(--pil-space-1); }
+.side-nav a {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: var(--pil-space-3);
+  padding: 10px var(--pil-space-3);
+  border-radius: var(--pil-radius-md);
+  color: #c4d0c7;
+  font-size: 13px;
+  transition: background-color .16s ease, color .16s ease;
+}
+.side-nav a:hover,
+.side-nav a.active,
+.side-nav a[aria-current="page"] {
+  color: #fff;
+  background: #30483b;
+}
+.side-nav a:focus-visible,
+.side-brand:focus-visible {
+  outline: 3px solid var(--pil-color-accent-500);
+  outline-offset: 3px;
+}
+.nav-icon { width: 18px; flex: none; text-align: center; color: #b5c8a4; }
+.side-bottom {
+  margin-top: auto;
+  padding: var(--pil-space-5) var(--pil-space-3) 0;
+  border-top: 1px solid #3b5145;
+  color: #b6c2b9;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.main-area {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--pil-content-width);
+  margin: 0 auto;
+  padding: var(--pil-space-8) clamp(22px, 4vw, 58px) 55px;
+}
+.page-head { gap: var(--pil-space-5); margin-bottom: var(--pil-space-8); }
+.page-head h1 {
+  margin: var(--pil-space-2) 0 7px;
+  color: var(--pil-color-ink);
+  font-family: var(--pil-font-display);
+  font-size: 38px;
+  letter-spacing: -.06em;
+}
+.page-sub { color: var(--pil-color-muted); font-size: 13px; }
+.stat-card, .panel, .student-card, .task-card {
+  min-width: 0;
+  border: 1px solid var(--pil-color-border);
+  border-radius: var(--pil-radius-lg);
+  background: var(--pil-color-surface);
+  box-shadow: var(--pil-shadow-card);
+}
+.stat-card { padding: var(--pil-space-4); }
+.panel { padding: var(--pil-space-5); }
+.panel-title { color: var(--pil-color-ink); font-family: var(--pil-font-display); }
+.panel-hint, .stat-label, .stat-foot { color: var(--pil-color-muted); }
+.text-link { color: var(--pil-color-brand-800); }
+button:focus-visible, a:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--pil-color-accent-500);
+  outline-offset: 3px;
+}
+button:disabled { cursor: not-allowed; opacity: .55; }
+@media (max-width: 900px) {
+  .app-shell { grid-template-columns: 70px minmax(0, 1fr); }
+  .sidebar { padding: 22px 9px; }
+  .side-brand { padding: 0 9px var(--pil-space-8); font-size: 24px; }
+  .side-label, .side-nav .nav-text, .side-bottom { display: none; }
+  .side-nav a { justify-content: center; padding: 13px 5px; }
+}
+@media (max-width: 580px) {
+  .app-shell { display: block; }
+  .sidebar {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    display: flex;
+    min-height: auto;
+    height: 60px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 12px;
+  }
+  .side-brand { margin-right: auto; padding: 0; }
+  .side-nav { display: flex; gap: 2px; }
+  .side-nav a {
+    width: auto;
+    min-width: 66px;
+    height: 50px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 6px;
+    font-size: 9px;
+  }
+  .side-nav .nav-text { display: block; font-size: 9px; line-height: 1.1; }
+  .side-nav .nav-icon { font-size: 16px; line-height: 1; }
+  .main-area { padding: 25px 15px 40px; }
+  .page-head h1 { font-size: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-nav a { transition: none; }
+}
