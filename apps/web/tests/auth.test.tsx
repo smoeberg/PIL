@@ -198,16 +198,19 @@ describe("useRoleGate", () => {
     { role: "TEACHER", portal: "student", destination: "/teacher" },
     { role: "STUDENT", portal: "teacher", destination: "/student" },
     { role: "STUDENT", portal: "student", destination: "ready" },
-    { role: "ORGANIZATION_ADMIN", portal: "teacher", destination: "/" },
-    { role: "ORGANIZATION_ADMIN", portal: "student", destination: "/" },
-    { role: "PIL_ADMIN", portal: "teacher", destination: "/" },
-    { role: "PIL_ADMIN", portal: "student", destination: "/" },
+    { role: "ORGANIZATION_ADMIN", portal: "teacher", destination: "/organization-admin" },
+    { role: "ORGANIZATION_ADMIN", portal: "student", destination: "/organization-admin" },
+    { role: "PIL_ADMIN", portal: "teacher", destination: "/admin" },
+    { role: "PIL_ADMIN", portal: "student", destination: "/admin" },
   ] as const;
 
   it.each(roleCases)("$role på $portal-portalen håndteres eksplicit", async ({ role, portal, destination }) => {
     stubFetch(async () =>
       jsonResponse(200, {
         user: { id: "u1", displayName: "Testbruger", email: "test@example.test", role },
+        memberships: role === "ORGANIZATION_ADMIN"
+          ? [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }]
+          : [],
         teacherOf: [],
         studentOf: [],
       }),
@@ -243,6 +246,7 @@ describe("useRoleGate", () => {
       stubFetch(async () =>
         jsonResponse(200, {
           user: { id: "u1", displayName: "Testbruger", email: "test@example.test", role: "UNKNOWN_ROLE" },
+          memberships: [],
           teacherOf: [],
           studentOf: [],
         }),
