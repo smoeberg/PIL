@@ -98,3 +98,96 @@ jobs:
           )
 
           bash scripts/test-compose-restore.sh "$work/backup"
+
+  browser-reflection-sharing:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pil
+          POSTGRES_PASSWORD: pil_reflection_e2e
+          POSTGRES_DB: pil
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pil -d pil"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://pil:pil_reflection_e2e@127.0.0.1:5432/pil?schema=public
+      JWT_SECRET: pil-reflection-e2e-jwt-secret-only
+      MUSE_BRIDGE_API_KEY: pil-reflection-e2e-bridge-key
+      WEB_ORIGIN: http://localhost:3100
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      API_PORT: "4000"
+      AUDIO_STORAGE_DIR: ${{ runner.temp }}/pil-reflection-audio
+      SOURCE_STORAGE_DIR: ${{ runner.temp }}/pil-reflection-sources
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm db:migrate:deploy
+      - run: pnpm db:seed
+      - name: Build API and web app for the real-browser test
+        run: pnpm build
+      - name: Install Playwright Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pil-playwright" --no-save --no-audit --no-fund playwright@1.58.2
+          sudo grep -rlZ 'packages.microsoft.com/ubuntu/24.04/prod' /etc/apt/sources.list.d /etc/apt/sources.list 2>/dev/null | xargs -0r sudo rm -f
+          "$RUNNER_TEMP/pil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run real-browser reflection-sharing acceptance
+        env:
+          DEV_LOGIN_ENABLED: "true"
+          PLAYWRIGHT_MODULE_PATH: ${{ runner.temp }}/pil-playwright/node_modules/playwright
+          PIL_BROWSER_BASE_URL: http://localhost:3100
+          PIL_BROWSER_ARTIFACT_DIR: ${{ runner.temp }}/pil-reflection-artifacts
+        run: |
+          set -Eeuo pipefail
+          api_pid=""
+          web_pid=""
+          cleanup() {
+            if [[ -n "$web_pid" ]]; then kill "$web_pid" >/dev/null 2>&1 || true; fi
+            if [[ -n "$api_pid" ]]; then kill "$api_pid" >/dev/null 2>&1 || true; fi
+            if [[ -n "$web_pid" ]]; then wait "$web_pid" 2>/dev/null || true; fi
+            if [[ -n "$api_pid" ]]; then wait "$api_pid" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+
+          NODE_ENV=test pnpm --filter @pil/api start > "$RUNNER_TEMP/pil-api.log" 2>&1 &
+          api_pid=$!
+          pnpm --filter @pil/web exec next start --hostname 0.0.0.0 --port 3100 > "$RUNNER_TEMP/pil-web.log" 2>&1 &
+          web_pid=$!
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://localhost:4000/ready >/dev/null && curl --fail --silent http://localhost:3100/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != "1" ]]; then
+            cat "$RUNNER_TEMP/pil-api.log" "$RUNNER_TEMP/pil-web.log"
+            echo "API and web app did not become ready." >&2
+            exit 1
+          fi
+
+          pnpm --filter @pil/web test:browser:real
+      - name: Upload real-browser traces and server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pil-real-browser-reflection-sharing
+          path: |
+            ${{ runner.temp }}/pil-reflection-artifacts/
+            ${{ runner.temp }}/pil-api.log
+            ${{ runner.temp }}/pil-web.log
+          if-no-files-found: ignore
