@@ -27,6 +27,7 @@ import { registerScoreLayerRoutes } from "./routes/score-layer-routes.js";
 import type { Mailer } from "./mailer.js";
 import { createDatabaseMailer } from "./email-service.js";
 import { registerAdminMailRoutes } from "./routes/admin-mail-routes.js";
+import { registerAdminAuditRoutes } from "./routes/admin-audit-routes.js";
 import { registerAdminOperationsRoutes } from "./routes/admin-operations-routes.js";
 import { registerAdminUserRoutes } from "./routes/admin-user-routes.js";
 import { registerOrganizationAdminRoutes } from "./routes/organization-admin-routes.js";
@@ -159,6 +160,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerMeRoutes(app, { prisma, audioStorage });
   registerAuthRoutes(app, { prisma, mailer });
   registerAdminMailRoutes(app, { prisma, mailer });
+  registerAdminAuditRoutes(app, { prisma });
   registerAdminOperationsRoutes(app, { prisma });
   registerAdminUserRoutes(app, { prisma });
   registerOrganizationAdminRoutes(app, { prisma });
