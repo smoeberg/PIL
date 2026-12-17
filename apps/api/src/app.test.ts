@@ -4024,9 +4024,23 @@ test("organization administrators can change member roles without changing globa
     { id: existingStudentMembershipId, userId: ids.teacher, organizationId: ids.organization, role: "STUDENT", active: false, createdAt },
   );
   state.users[ids.outsider].role = "ORGANIZATION_ADMIN";
+  state.relationships[ids.relationship].organizationId = ids.organization;
 
   const app = await buildServer({ prisma });
   const adminToken = await login(app, emails.organizationAdmin);
+  const blockedByActiveRelationship = await app.inject({
+    method: "PATCH",
+    url: `/organization-admin/organizations/${ids.organization}/members/${teacherMembershipId}`,
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: { role: "STUDENT" },
+  });
+  assert.equal(blockedByActiveRelationship.statusCode, 409);
+  assert.match(blockedByActiveRelationship.json().error, /aktiv undervisningsrelation/i);
+  assert.equal(state.memberships.find((item) => item.id === teacherMembershipId)?.active, true);
+
+  // The role change becomes available only after the teaching relationship has
+  // been ended through its separate, explicit workflow.
+  state.relationships[ids.relationship].status = "ENDED";
   const changed = await app.inject({
     method: "PATCH",
     url: `/organization-admin/organizations/${ids.organization}/members/${teacherMembershipId}`,
