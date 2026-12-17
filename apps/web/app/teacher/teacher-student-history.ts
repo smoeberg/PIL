@@ -1,6 +1,16 @@
 import type { Feedback, PracticeSession, StudentProgressionEvent } from "../../lib/auth";
 
-export type TeacherHistoryKind = "practice" | "progression" | "feedback";
+export type TeacherHistoryKind = "practice" | "progression" | "feedback" | "journal";
+
+export type TeacherJournalRecord = {
+  id: string;
+  lessonDate: string;
+  summary: string;
+  observations: string;
+  agreements: string;
+  nextSteps: string;
+  createdAt: string;
+};
 
 export type TeacherHistoryEvent = {
   id: string;
@@ -16,6 +26,7 @@ type Input = {
   progressionEvents: StudentProgressionEvent[];
   feedback: Feedback[];
   assignmentTitles: Map<string, string>;
+  journalEntries?: TeacherJournalRecord[];
 };
 
 const statusLabels: Record<NonNullable<StudentProgressionEvent["approvedStatus"]>, string> = {
@@ -76,6 +87,23 @@ export function buildTeacherStudentHistory(input: Input): TeacherHistoryEvent[] 
       title: item.source === "AI_SUGGESTION" ? "AI-forslag delt af lærer" : "Lærerfeedback",
       description: [item.assignment?.title, item.content].filter(Boolean).join(" · "),
       status: item.status === "DRAFT" ? "Kladde – ikke delt" : item.status === "ACKNOWLEDGED" ? "Set af eleven" : "Delt med eleven",
+    });
+  }
+
+  for (const entry of input.journalEntries ?? []) {
+    const date = entry.lessonDate.slice(0, 10);
+    const occurredAt = new Date(`${date}T12:00:00.000Z`).toISOString();
+    events.push({
+      id: `journal:${entry.id}`,
+      kind: "journal",
+      occurredAt,
+      title: `Undervisning · ${entry.summary.trim().slice(0, 90)}`,
+      description: [
+        entry.observations ? `Observationer: ${entry.observations}` : null,
+        entry.agreements ? `Aftaler: ${entry.agreements}` : null,
+        entry.nextSteps ? `Næste skridt: ${entry.nextSteps}` : null,
+      ].filter(Boolean).join(" · ") || "Undervisning registreret i lærerens private journal",
+      status: "Privat journal",
     });
   }
 

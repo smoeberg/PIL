@@ -65,3 +65,25 @@ test("teacher history clearly labels drafts and active sessions and excludes inv
   assert.equal(history[1].status, "I gang");
   assert.match(history[1].description, /Sessionen er stadig i gang/);
 });
+
+
+test("teacher history includes private journal entries on their lesson date", () => {
+  const history = buildTeacherStudentHistory({
+    sessions: [],
+    progressionEvents: [],
+    feedback: [],
+    assignmentTitles: new Map(),
+    journalEntries: [{
+      id: "journal-1", lessonDate: "2026-12-16T12:00:00.000Z",
+      summary: "Arbejdede med frasering", observations: "Tempoet var stabilt",
+      agreements: "Øv langsomt", nextSteps: "Følg op næste gang", createdAt: "2026-12-16T13:00:00.000Z",
+    }],
+  });
+  assert.equal(history.length, 1);
+  assert.equal(history[0].kind, "journal");
+  assert.equal(history[0].occurredAt, "2026-12-16T12:00:00.000Z");
+  assert.match(history[0].title, /Arbejdede med frasering/);
+  assert.match(history[0].description, /Tempoet var stabilt/);
+  assert.match(history[0].description, /Følg op næste gang/);
+  assert.equal(history[0].status, "Privat journal");
+});

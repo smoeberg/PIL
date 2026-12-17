@@ -2,18 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../lib/auth";
+import type { TeacherJournalRecord } from "./teacher-student-history";
 
-type JournalEntry = {
-  id: string;
-  lessonDate: string;
-  summary: string;
-  observations: string;
-  agreements: string;
-  nextSteps: string;
-  createdAt: string;
-};
+type JournalEntry = TeacherJournalRecord;
 
-type Props = { studentId: string };
+type Props = { studentId: string; onEntriesChange?: (entries: JournalEntry[]) => void };
 
 function localDateValue() {
   const now = new Date();
@@ -21,7 +14,7 @@ function localDateValue() {
   return local.toISOString().slice(0, 10);
 }
 
-export default function TeacherLessonJournal({ studentId }: Props) {
+export default function TeacherLessonJournal({ studentId, onEntriesChange }: Props) {
   const url = `/teacher/students/${studentId}/journal`;
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [lessonDate, setLessonDate] = useState(localDateValue);
@@ -39,11 +32,11 @@ export default function TeacherLessonJournal({ studentId }: Props) {
     setLoading(true);
     setError(null);
     apiFetch<JournalEntry[]>(url)
-      .then((items) => { if (!cancelled) setEntries(items); })
+      .then((items) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); } })
       .catch(() => { if (!cancelled) setError("Undervisningsjournalen kunne ikke hentes."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [url]);
+  }, [url, onEntriesChange]);
 
   async function saveEntry() {
     if (!summary.trim() || saving) return;
@@ -61,8 +54,10 @@ export default function TeacherLessonJournal({ studentId }: Props) {
           nextSteps: nextSteps.trim(),
         }),
       });
-      setEntries((items) => [created, ...items].sort((a, b) =>
-        Date.parse(b.lessonDate) - Date.parse(a.lessonDate) || Date.parse(b.createdAt) - Date.parse(a.createdAt)));
+      const nextEntries = [created, ...entries].sort((a, b) =>
+        Date.parse(b.lessonDate) - Date.parse(a.lessonDate) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+      setEntries(nextEntries);
+      onEntriesChange?.(nextEntries);
       setSummary("");
       setObservations("");
       setAgreements("");
