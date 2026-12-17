@@ -9,7 +9,7 @@ repo_root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="/etc/pil/backup.env"
 rclone_config="\${PIL_RCLONE_CONFIG:-/etc/rclone/rclone.conf}"
 
-[[ -x "$repo_root/scripts/backup-offsite-compose.sh" ]] || { echo "Run from a complete PIL checkout." >&2; exit 1; }
+[[ -f "$repo_root/scripts/backup-offsite-compose.sh" ]] || { echo "Run from a complete PIL checkout." >&2; exit 1; }
 command -v age >/dev/null 2>&1 || { echo "Install age first." >&2; exit 1; }
 command -v rclone >/dev/null 2>&1 || { echo "Install rclone first." >&2; exit 1; }
 [[ -s "$env_file" ]] || { echo "Create $env_file with PIL_BACKUP_AGE_RECIPIENTS and PIL_BACKUP_RCLONE_DESTINATION first." >&2; exit 1; }
@@ -57,6 +57,6 @@ UNIT
 
 systemctl daemon-reload
 systemctl enable --now pil-backup.timer
-echo "Enabled daily PIL encrypted off-site backup timer (02:15 UTC host time)."
+echo "Enabled daily PIL encrypted off-site backup timer (02:15 server local time)."
 echo "Check status with: systemctl list-timers pil-backup.timer"
 echo "Inspect a run with: journalctl -u pil-backup.service"
