@@ -140,7 +140,7 @@ try {
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
-  await page.getByText(/Øvesessionen er startet/).waitFor();
+  await page.locator("span.status-text").filter({ hasText: /Øvesessionen er startet/ }).waitFor();
   const stepCheckbox = page.locator('input.task-check').first();
   await stepCheckbox.check();
   await page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill("Jeg kan spille skalaen mere jævnt nu.");
