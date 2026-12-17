@@ -36,7 +36,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | COM-01 | Offentlig forside og indgang | Findes | Bruger kan forstå PIL's formål og finde login. |
 | COM-02 | Magic-link-login | Findes | Login, udløb, genbrug, fejl og gensendt link er forståelige og sikre. |
-| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. **Aktuel fejl:** invitationsruten logger SMTP-fejl, men returnerer stadig 201; lærersiden viser derefter “Invitationen er sendt”. |
+| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. API opretter atomisk invitation + outbox-opgave; lærersiden viser kø-/fejl-/SMTP-accepteret status. **Mangler før denne rettelse:** lærersiden genindlæste ikke status efter den asynkrone workerbehandling; læreren kunne derfor blive stående med “i kø”, selv efter afsendelse eller fejl. |
 | COM-04 | Rollebaseret landing og navigation | Delvist | Alle fire roller sendes til korrekt arbejdsområde; ukendt/ikke-tilladt rolle afvises sikkert. **Aktuel fejl:** klientens elev-gate bruger `!isTeacher`, så `ORGANIZATION_ADMIN` og `PIL_ADMIN` klassificeres som elev i stedet for at blive afvist. |
 | COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
 | COM-06 | Notifikationscenter | Mangler | Invitationer, feedback, nye lektier, analyseafslutning og vigtige systembeskeder kan ses og markeres læst. |
