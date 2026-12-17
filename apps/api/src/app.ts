@@ -27,6 +27,7 @@ import type { Mailer } from "./mailer.js";
 import { createDatabaseMailer } from "./email-service.js";
 import { registerAdminMailRoutes } from "./routes/admin-mail-routes.js";
 import { registerAdminOperationsRoutes } from "./routes/admin-operations-routes.js";
+import { registerAdminUserRoutes } from "./routes/admin-user-routes.js";
 import { registerOrganizationAdminRoutes } from "./routes/organization-admin-routes.js";
 import { registerOrganizationInvitationRoutes } from "./routes/organization-invitation-routes.js";
 
@@ -173,6 +174,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerAuthRoutes(app, { prisma, mailer });
   registerAdminMailRoutes(app, { prisma, mailer });
   registerAdminOperationsRoutes(app, { prisma });
+  registerAdminUserRoutes(app, { prisma });
   registerOrganizationAdminRoutes(app, { prisma });
   registerOrganizationInvitationRoutes(app, { prisma });
   registerLevelRoutes(app, { prisma });

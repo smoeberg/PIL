@@ -361,6 +361,44 @@ export function createFakePrisma() {
         const row = where.id ? users[where.id] : Object.values(users).find((user) => user.email === where.email);
         return row ? { ...row, status: row.status ?? "ACTIVE", role: row.role ?? "STUDENT" } : null;
       },
+      findMany: async ({ where = {}, skip = 0, take }: {
+        where?: {
+          role?: string; status?: string;
+          OR?: { displayName?: { contains: string; mode?: string }; email?: { contains: string; mode?: string } }[];
+        };
+        skip?: number; take?: number;
+      } = {}) => {
+        const contains = (value: string | null | undefined, needle: string) =>
+          value?.toLocaleLowerCase().includes(needle.toLocaleLowerCase()) ?? false;
+        const rows = Object.values(users).filter((user) =>
+          (!where.role || user.role === where.role) &&
+          (!where.status || (user.status ?? "ACTIVE") === where.status) &&
+          (!where.OR || where.OR.some((condition) =>
+            condition.displayName ? contains(user.displayName, condition.displayName.contains)
+              : condition.email ? contains(user.email, condition.email.contains) : false,
+          )),
+        ).sort((a, b) => (a.displayName ?? "").localeCompare(b.displayName ?? "") ||
+          (a.email ?? "").localeCompare(b.email ?? ""));
+        return rows.slice(skip, take === undefined ? undefined : skip + take)
+          .map((user) => ({ ...user, status: user.status ?? "ACTIVE", role: user.role ?? "STUDENT" }));
+      },
+      count: async ({ where = {} }: {
+        where?: {
+          role?: string; status?: string;
+          OR?: { displayName?: { contains: string; mode?: string }; email?: { contains: string; mode?: string } }[];
+        };
+      } = {}) => {
+        const contains = (value: string | null | undefined, needle: string) =>
+          value?.toLocaleLowerCase().includes(needle.toLocaleLowerCase()) ?? false;
+        return Object.values(users).filter((user) =>
+          (!where.role || user.role === where.role) &&
+          (!where.status || (user.status ?? "ACTIVE") === where.status) &&
+          (!where.OR || where.OR.some((condition) =>
+            condition.displayName ? contains(user.displayName, condition.displayName.contains)
+              : condition.email ? contains(user.email, condition.email.contains) : false,
+          )),
+        ).length;
+      },
       update: async ({ where, data }: { where: { id: string }; data: { status?: string; displayName?: string | null; email?: string | null } }) => {
         const row = users[where.id];
         if (!row) return null;
