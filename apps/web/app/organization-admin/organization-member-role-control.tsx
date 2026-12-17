@@ -41,8 +41,6 @@ export default function OrganizationMemberRoleControl({
 
   useEffect(() => {
     setSelectedRole(member.role);
-    setError(null);
-    setNotice(null);
   }, [member.id, member.role]);
 
   if (member.role === "PIL_ADMIN") {
