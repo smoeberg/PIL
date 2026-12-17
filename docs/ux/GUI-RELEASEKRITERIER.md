@@ -101,3 +101,35 @@ PR #131 etablerer et fælles navigationsfundament for elev, lærer, organisation
 5. Gennemføre browser-/mobilaccepttest af alle ovenstående rejser.
 
 Funktioner som fakturering, avanceret kalender, skoleintegration og avanceret rapportering er ikke en del af minimumskravet til første installation, medmindre produktbeslutningen ændres. De må ikke bruges som undskyldning for at lade de centrale elev-, lærer- og adminflows være ufærdige.
+
+
+## Aktuel status og næste accepttest – 17. december 2026
+
+Den nuværende browseraccepttest dækker forside/login, redirect for ikke-autentificeret lærer samt organisationsadministratorens medlemsrolleændring og auditvisning. Den dækker endnu ikke en komplet autentificeret elev-/lærerrejse. Eksisterende komponenter og API-tests må ikke tælles som erstatning for denne browseraccept.
+
+### Sammenhængende undervisnings- og øveforløb
+
+Følgende scenarie skal automatiseres med kontrollerede testkonti og testdata, uden at anvende produktionsdata:
+
+1. Lærer logger ind og åbner en aktiv elevrelation.
+2. Lærer vælger et repertoirestykke/nodeversion og opretter en lektie med mål, instruktion, passager og øvetrin.
+3. Eleven logger ind og ser den samme tildelte lektie og korrekte nodeversion.
+4. Eleven åbner noden, ser lærerens scorelag og kan oprette en privat annotation i sit eget lag.
+5. Eleven starter en øvesession, markerer trin, gemmer refleksion og afslutter sessionen.
+6. Eleven optager eller uploader en testoptagelse og deler den efter en eksplicit handling.
+7. Læreren kan kun se den delte optagelse, afspille den og se det tilhørende analysejob.
+8. Læreren gennemgår observationer og fortolkninger og godkender, justerer eller afviser et forslag. Et AI-forslag må ikke i sig selv ændre elevens godkendte progression.
+9. Læreren opretter node-/tidsforankret feedback, deler den, og eleven kan finde feedbacken på den relevante lektie.
+10. Eleven kan genfinde session, refleksion, feedback og progression i sin historik. Private noter og ikke-delte optagelser forbliver private.
+
+### Fejl- og rettighedsvarianter
+
+- SMTP-fejl og forsinket mailstatus må ikke vises som afsendt.
+- Elevens afvisning af invitation må ikke aktivere relationen.
+- Uautoriseret lærer, elev eller organisationsadministrator må ikke kunne hente andre brugeres data via API eller GUI.
+- En optagelse med privat delingsscope må ikke blive synlig for læreren.
+- En forældet scorelagrevision skal give en forståelig konflikt og må ikke overskrive nyere revision.
+- Netværksfejl under upload, sessionafslutning eller feedback skal give mulighed for sikker genforsøg uden dobbeltoprettelse.
+- AI-/analysefejl og manglende konfidens skal vises som usikkerhed eller fejl – aldrig som musikalsk konklusion.
+
+**Releasebeslutning:** PIL's eksisterende GUI-funktioner er et betydeligt fundament, men produktets centrale lærer→elev→analyse→feedback-forløb må først erklæres færdigt, når scenariet ovenfor er gennemført i rigtig browser og rettighedsvarianterne er automatiseret. Mobil-, tastatur- og tilgængelighedstest er separate acceptkrav.

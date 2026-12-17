@@ -3,7 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { apiFetch, destinationForMe, devLogin, registerTeacher, requestMagicLink, type Me } from "../../lib/auth";
+import { apiFetch, devLogin, registerTeacher, requestMagicLink, type Me } from "../../lib/auth";
+
+function destinationForMe(me: Me) {
+  if (me.memberships.some((membership) => membership.active && membership.role === "ORGANIZATION_ADMIN")) {
+    return "/organization-admin";
+  }
+  if (me.user.role === "TEACHER") return "/teacher";
+  if (me.user.role === "STUDENT") return "/student";
+  if (me.user.role === "ORGANIZATION_ADMIN") return "/organization-admin";
+  return "/admin/mail";
+}
 
 const quickUsers = [
   { label: "Lærer · Maria", email: "maria@example.test" },
