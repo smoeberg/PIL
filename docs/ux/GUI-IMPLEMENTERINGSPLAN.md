@@ -130,3 +130,26 @@ Der skal være separate route guards, navigationer og API-policyer. De to roller
 7. Historik, ophav, elevens delingsvalg og én aktiv underviser pr. elev skal bevares.
 
 **Anbefalet næste kodeleverance:** Fase 0 – luk rolle-gaten og tilføj tests for alle fire roller. Det er den nødvendige sikkerhedsforudsætning, før administrationsfladerne bygges.
+
+
+## 7. Statusrevision – 17. december 2026
+
+Dette afsnit supersederer ældre statuspåstande i planen, som beskriver forhold før de seneste merges. Kodebasen er siden udbygget betydeligt:
+
+- Rolle-gates er nu eksplicitte; adminroller falder ikke igennem til elevportalen.
+- Invitationens mailstatus kan opdateres i lærerfladen efter workerbehandling (PR #175).
+- Elevens invitationsafvisning og eksplicitte afslutning af øvesession er implementeret.
+- Scorelag er ikke længere kun API: lærer- og elevportalerne bruger `ScoreLayersPanel` med separate lag, revisioner, annotationer, elevforslag og lærerbeslutninger.
+- Lærerens AI-review viser observationer, konfidens og fortolkninger og understøtter godkendelse, justering og afvisning. Dette er ikke dokumentation for musikalsk validitet af analyseoutput.
+- Organisationsadministratorens GUI indeholder organisationsoversigt, profilnavn, invitationer, medlemsliste, søgning/filtrering, rolleadministration og hændelsesvisning.
+- PIL-administrationen indeholder mail-, drifts- og brugeradministrationssider.
+
+### Næste tekniske leverance
+
+Den primære åbne leverance er nu ikke rolle-gates eller grundlæggende portaloprettelse. Det er en automatiseret, browserbaseret accepttest af den sammenhængende brugerrejse:
+
+`Lærer opretter lektie → elev åbner node → elev øver og optager → lærer ser delt optagelse og analyse → lærer vurderer → lærer deler feedback → elev følger op.`
+
+Testen skal anvende isolerede testkonti og testdata, kontrollere API-rettigheder uafhængigt af GUI'en og verificere, at private noter/optagelser ikke lækkes, AI-forslag ikke ændrer progression uden lærerbeslutning, og versionskonflikter i scorelag ikke overskriver nyere revisioner.
+
+Den eksisterende `apps/web/scripts/browser-acceptance.mjs` dækker endnu ikke dette scenarie. Den aktuelle test dækker forside/login, redirect for ikke-autentificeret lærer samt organisationsadministratorens medlemsrolleændring og auditvisning. Først når det udvidede scenarie er gennemført i browser, kan kerneflowet markeres som accepttestet.
