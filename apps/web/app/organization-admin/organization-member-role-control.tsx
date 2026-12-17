@@ -80,6 +80,21 @@ export default function OrganizationMemberRoleControl({
     }
   }
 
+  async function removeMember() {
+    if (!window.confirm('Fraknyt ' + memberName + ' fra organisationen? Historiske data slettes ikke.')) return;
+    setSaving(true); setError(null); setNotice(null);
+    try {
+      await apiFetch('/organization-admin/organizations/' + encodeURIComponent(organizationId) + '/members/' + encodeURIComponent(member.id), { method: 'DELETE' });
+      setNotice('Medlemmet er fraknyttet organisationen.');
+      try { await onChanged(); } catch { setError('Medlemmet er fraknyttet, men oversigten kunne ikke opdateres. Genindlæs siden.'); }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) setError('Medlemmet kan ikke fraknyttes, før aktive undervisningsrelationer er afsluttet. Organisationens sidste administrator kan heller ikke fjernes.');
+      else if (cause instanceof ApiError && cause.status === 403) setError('Din administratoradgang er ikke længere aktiv. Genindlæs siden.');
+      else if (cause instanceof ApiError && cause.status === 404) setError('Medlemskabet findes ikke længere i denne organisation. Opdater siden.');
+      else setError('Medlemmet kunne ikke fraknyttes. Prøv igen senere.');
+    } finally { setSaving(false); }
+  }
+
   return (
     <div style={{ display: "grid", gap: 5, justifyItems: "start" }}>
       <label style={{ display: "grid", gap: 4 }}>
@@ -100,7 +115,8 @@ export default function OrganizationMemberRoleControl({
       <button type="button" className="secondary-button" disabled={saving || selectedRole === member.role} onClick={() => void saveRole()}>
         {saving ? "Gemmer rolle…" : "Gem rolle"}
       </button>
-      {error && <span role="alert" className="task-desc">{error}</span>}
+      <button type="button" className="secondary-button" disabled={saving} onClick={() => void removeMember()}>Fraknyt medlem</button>
+      {error && <span role="alert" className="task-desc">{error}</span>
       {notice && <span role="status" className="student-meta">{notice}</span>}
     </div>
   );
