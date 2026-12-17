@@ -50,29 +50,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create a disposable database and file backup
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - name: Create a disposable PostgreSQL database
         shell: bash
         run: |
           set -Eeuo pipefail
-          work="$(mktemp -d)"
           container="pil-backup-fixture-${GITHUB_RUN_ID}"
-          cleanup() {
-            docker rm -f "$container" >/dev/null 2>&1 || true
-            rm -rf "$work"
-          }
-          trap cleanup EXIT
-
+          echo "PIL_BACKUP_FIXTURE_CONTAINER=$container" >> "$GITHUB_ENV"
           docker run -d --name "$container" \
             -e POSTGRES_USER=pil \
             -e POSTGRES_PASSWORD=fixture-only \
             -e POSTGRES_DB=pil \
+            -p 5432:5432 \
             postgres:17-alpine >/dev/null
 
           ready=0
           for attempt in $(seq 1 60); do
-            # Ignore the temporary PostgreSQL server used by the image initializer.
             if docker logs "$container" 2>&1 | grep -q "PostgreSQL init process complete; ready for start up."; then
-              if docker exec "$container" psql -U pil -d pil -v ON_ERROR_STOP=1 -Atc "SELECT 1" >/dev/null 2>&1; then
+              if docker exec "$container" pg_isready -U pil -d pil >/dev/null 2>&1; then
                 ready=1
                 break
               fi
@@ -80,15 +82,24 @@ jobs:
             sleep 1
           done
           if ((ready == 0)); then
+            docker logs "$container"
             echo "Fixture PostgreSQL did not become ready." >&2
             exit 1
           fi
-
-          docker exec "$container" psql -U pil -d pil -v ON_ERROR_STOP=1 \
-            -c 'CREATE TABLE backup_fixture (id integer PRIMARY KEY, value text NOT NULL);' \
-            -c "INSERT INTO backup_fixture VALUES (1, 'restore-ok');"
+      - name: Apply the real Prisma migrations and seed PIL data
+        env:
+          DATABASE_URL: postgresql://pil:fixture-only@127.0.0.1:5432/pil?schema=public
+        run: |
+          pnpm db:migrate:deploy
+          pnpm db:seed
+      - name: Create database and file backup from the migrated PIL schema
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          work="$(mktemp -d)"
+          echo "PIL_BACKUP_FIXTURE_DIR=$work" >> "$GITHUB_ENV"
           mkdir -p "$work/backup" "$work/files/recordings"
-          docker exec "$container" pg_dump -U pil -d pil -Fc --no-owner --no-acl \
+          docker exec "$PIL_BACKUP_FIXTURE_CONTAINER" pg_dump -U pil -d pil -Fc --no-owner --no-acl \
             > "$work/backup/pil-db.dump"
           printf 'fixture-audio' > "$work/files/recordings/fixture.wav"
           tar -czf "$work/backup/pil-files.tar.gz" -C "$work/files" .
@@ -96,9 +107,13 @@ jobs:
             cd "$work/backup"
             sha256sum pil-db.dump pil-files.tar.gz > SHA256SUMS
           )
-
-          bash scripts/test-compose-restore.sh "$work/backup"
-
+      - name: Restore and verify the actual PIL schema and files
+        run: bash scripts/test-compose-restore.sh "$PIL_BACKUP_FIXTURE_DIR/backup"
+      - name: Clean up disposable backup fixture
+        if: always()
+        run: |
+          docker rm -f "$PIL_BACKUP_FIXTURE_CONTAINER" >/dev/null 2>&1 || true
+          rm -rf "$PIL_BACKUP_FIXTURE_DIR"
   browser-reflection-sharing:
     runs-on: ubuntu-24.04
     services:
