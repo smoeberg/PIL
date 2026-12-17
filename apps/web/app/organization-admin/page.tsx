@@ -262,7 +262,7 @@ export default function OrganizationAdminPage() {
           ) : <div className="empty-state">{organization.members.length ? "Ingen medlemmer matcher søgningen og filtrene." : "Ingen aktive medlemmer."}</div>}
           <OrganizationInvitations organizationId={organization.id} />
           <div className="panel-head" style={{ marginTop: 26 }}>
-            <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Medlemsroller, invitationer og undervisningsrelationer. Maks. 50 hændelser.</p></div>
+            <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Medlemsroller, invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
           </div>
           {(auditByOrganization[organization.id] ?? []).length ? (
             <div className="activity-list">
