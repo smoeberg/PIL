@@ -145,6 +145,58 @@ try {
   await organizationPage.getByText("Medlemsrolle ændret").waitFor();
   console.log("PASS organization administrator changes a membership role and sees the audit event");
 
+  const teacherJournalPage = await browser.newPage();
+  teacherJournalPage.on("pageerror", (error) => pageErrors.push(error.message));
+  const studentId = "00000000-0000-4000-8000-000000000022";
+  const journalEntries = [];
+  let journalPostPayload = null;
+  await teacherJournalPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+      memberships: [],
+      teacherOf: [{ relationshipId: "00000000-0000-4000-8000-000000000011", student: { id: studentId, displayName: "Test Elev" } }],
+      studentOf: [],
+    }),
+  }));
+  await teacherJournalPage.route("**/teacher/students/*/progression", (route) => route.fulfill({
+    status: 404, contentType: "application/json", body: JSON.stringify({ error: "No progression" }),
+  }));
+  await teacherJournalPage.route("**/assignments", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/practice-sessions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/pieces", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/relationships", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
+    if (route.request().method() === "POST") {
+      journalPostPayload = route.request().postDataJSON();
+      const entry = {
+        id: "journal-entry-1",
+        ...journalPostPayload,
+        createdAt: "2026-12-17T12:00:00.000Z",
+      };
+      journalEntries.unshift(entry);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(entry) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(journalEntries) });
+  });
+  await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
+  await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  await teacherJournalPage.getByLabel("Opsummering").fill("Arbejdede med frasering.");
+  await teacherJournalPage.getByLabel("Faglige observationer").fill("Tempoet var stabilt.");
+  await teacherJournalPage.getByLabel("Aftaler").fill("Øv langsomt med metronom.");
+  await teacherJournalPage.getByLabel("Næste skridt").fill("Følg op på frasering.");
+  await teacherJournalPage.getByRole("button", { name: "Registrér undervisning" }).click();
+  await teacherJournalPage.getByText("Undervisningen er registreret i journalen.").waitFor();
+  assert.equal(journalPostPayload.summary, "Arbejdede med frasering.");
+  assert.equal(journalPostPayload.observations, "Tempoet var stabilt.");
+  await teacherJournalPage.getByText("Følg op på frasering.").waitFor();
+  console.log("PASS teacher records a structured lesson entry in the student profile");
+
   const adminPage = await browser.newPage();
   adminPage.on("pageerror", (error) => pageErrors.push(error.message));
   let operationsCalls = 0;
