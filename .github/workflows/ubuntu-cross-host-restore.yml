@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install PIL on source host
         run: sudo bash scripts/install-ubuntu.sh
+      - name: Give the CI operator access to the generated test environment
+        run: sudo chown "$(id -u):$(id -g)" .env
       - name: Create synthetic database and file markers
         run: |
           set -Eeuo pipefail
@@ -44,7 +46,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pil-cross-host-backup
-          path: ${{ runner.temp }}/pil-cross-host-backup/*
+          path: ${{ runner.temp }}/pil-cross-host-backup/*/*
           if-no-files-found: error
           retention-days: 1
 
@@ -60,6 +62,8 @@ jobs:
           path: ${{ runner.temp }}/pil-cross-host-backup
       - name: Install a separate fresh PIL destination
         run: sudo bash scripts/install-ubuntu.sh
+      - name: Give the CI operator access to the generated test environment
+        run: sudo chown "$(id -u):$(id -g)" .env
       - name: Restore source backup onto the independent destination
         env:
           PIL_RESTORE_CONFIRM: RESTORE-PIL
