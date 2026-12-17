@@ -57,9 +57,11 @@ export default function OrganizationMemberRoleControl({
         `/organization-admin/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(member.id)}`,
         { method: "PATCH", body: JSON.stringify({ role: selectedRole }) },
       );
+      // The PATCH is the authoritative save result. Show success immediately;
+      // refreshing the overview/audit feed is a separate best-effort operation.
+      setNotice("Medlemsrollen er opdateret.");
       try {
         await onChanged();
-        setNotice("Medlemsrollen er opdateret.");
       } catch {
         setError("Rollen er gemt, men medlemsoversigten kunne ikke opdateres. Genindlæs siden.");
       }
