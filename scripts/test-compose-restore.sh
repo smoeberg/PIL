@@ -100,6 +100,7 @@ if [[ "$expected_files" != "$restored_files" ]]; then
 fi
 
 echo "Restore test passed in isolated containers."
-echo "Restored public database tables: $table_count (including all six required PIL tables)"echo "Restored successful Prisma migrations: $migration_count"
+echo "Restored public database tables: $table_count (including all six required PIL tables)"
+echo "Restored successful Prisma migrations: $migration_count"
 echo "Restored files: $restored_files"
 echo "No production volumes or databases were modified."
