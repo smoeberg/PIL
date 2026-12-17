@@ -322,7 +322,7 @@ export function registerAudioRoutes(
       if (student?.role !== "STUDENT") {
         return reply.code(403).send({ error: "Kun elever kan hente deres godkendte analysefeedback." });
       }
-      return prisma.audioAnalysisJob.findMany({
+      const jobs = await prisma.audioAnalysisJob.findMany({
         where: {
           audioAsset: {
             uploaderId: request.user.sub,
@@ -344,13 +344,17 @@ export function registerAudioRoutes(
             },
           },
           interpretations: {
-            where: { status: { in: ["ACCEPTED", "ADJUSTED"] } },
+            where: {
+              OR: [
+                { status: "ACCEPTED" },
+                { status: "ADJUSTED", adjustedSuggestion: { not: null } },
+              ],
+            },
             select: {
               id: true,
               suggestion: true,
               adjustedSuggestion: true,
               status: true,
-              confidence: true,
               createdAt: true,
             },
             orderBy: { createdAt: "asc" },
@@ -358,6 +362,20 @@ export function registerAudioRoutes(
         },
         orderBy: { createdAt: "desc" },
       });
+      return jobs.map((job) => ({
+        ...job,
+        interpretations: job.interpretations.flatMap((interpretation) => {
+          const content = interpretation.status === "ADJUSTED"
+            ? interpretation.adjustedSuggestion
+            : interpretation.suggestion;
+          return content ? [{
+            id: interpretation.id,
+            content,
+            status: interpretation.status,
+            createdAt: interpretation.createdAt,
+          }] : [];
+        }),
+      }));
     },
   );
 
