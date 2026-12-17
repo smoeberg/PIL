@@ -145,6 +145,49 @@ try {
   await organizationPage.getByText("Medlemsrolle ændret").waitFor();
   console.log("PASS organization administrator changes a membership role and sees the audit event");
 
+  const adminPage = await browser.newPage();
+  adminPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let operationsCalls = 0;
+  await adminPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+      memberships: [], teacherOf: [], studentOf: [],
+    }),
+  }));
+  await adminPage.route("**/admin/operations", (route) => {
+    operationsCalls += 1;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        generatedAt: "2026-12-17T12:00:00.000Z",
+        workers: [
+          { service: "muse-worker", status: "healthy" },
+          { service: "retention-worker", status: "not-configured" },
+          { service: "invitation-mailer", status: "healthy" },
+          { service: "organization-invitation-mailer", status: "unhealthy" },
+        ],
+        analysis: { pending: 3, running: 1, completed: 8, failed: 1, expiredLeases: 0 },
+        invitationMail: { pending: 2, processing: 0, sent: 7, failed: 0, deadLetters: 0, expiredLeases: 0 },
+        organizationInvitationMail: { pending: 1, processing: 1, sent: 4, failed: 2, deadLetters: 1, expiredLeases: 0 },
+      }),
+    });
+  });
+  await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
+  await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
+  await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
+  await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
+  await adminPage.getByText("Fejlede job og mails").waitFor();
+  await adminPage.getByRole("link", { name: /Brugere/ }).waitFor();
+  await adminPage.getByRole("link", { name: /E-mail/ }).waitFor();
+  await adminPage.getByRole("link", { name: /Driftsstatus/ }).waitFor();
+  await adminPage.getByRole("button", { name: "Opdatér status" }).click();
+  await adminPage.waitForFunction(() => document.body.innerText.includes("Senest opdateret"));
+  assert.equal(operationsCalls, 2, "The dashboard refresh button must reload the operations snapshot.");
+  console.log("PASS PIL administrator landing page shows operational status and links to all admin areas");
+
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");
 } finally {
