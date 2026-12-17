@@ -193,10 +193,8 @@ export type StudentApprovedAnalysis = {
   };
   interpretations: {
     id: string;
-    suggestion: string;
-    adjustedSuggestion: string | null;
+    content: string;
     status: "ACCEPTED" | "ADJUSTED";
-    confidence: number | null;
     createdAt: string;
   }[];
 };
