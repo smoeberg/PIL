@@ -383,7 +383,7 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 
 ## 22. Opdateret kode- og mergeverificeret status – 17. december 2026
 
-**Baseline:** `main` ved `2b39a0933be93b8cd83eb067acaa7ec5b36c200e` (PR #203). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
+**Baseline:** `main` ved `d65ac5825db60c895dbf46f8ee289444363f027f` (PR #211). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
 
 ### Verificerede leverancer siden afsnit 20
 
@@ -397,10 +397,11 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 | PIL-admin – platformaudit | PR #199 | `/admin/audit` viser seneste platformshændelser uden audit-metadata; serveren kræver aktiv PIL_ADMIN. |
 | Design System | PR #201 | Tokens, fælles grundkomponenter og referencekatalog på `/design-system`. |
 | Design System i portaler | PR #203 | Fælles shell-styling med design tokens anvendes på elev-, lærer-, organisations- og PIL-adminportalerne. |
+| Elev – kontekst til godkendt analysefeedback | PR #211 | Elevens godkendte feedback viser lektietitel, optagelsesdato, varighed og lærerens endelige feedback. Det tilføjer ikke en elevvisning af rå eller strukturerede analyseobservationer. |
 
 ### Aktuel vurdering pr. rolle
 
-- **Elev:** Elevens øveflow, session/refleksion, egne noter, lydoptagelser, scorelag og progression er implementeret. Refleksionsdeling er browseraccepttestet. Fortsat væsentligt hul: eleven har ikke en særskilt, valideret visning af musikalske analyseobservationer; rå AI-output må ikke vises som godkendt faglig feedback.
+- **Elev:** Elevens øveflow, session/refleksion, egne noter, lydoptagelser, scorelag og progression er implementeret. Refleksionsdeling er browseraccepttestet. PR #211 giver kontekst til lærer-godkendt analysefeedback. Eleven har fortsat ikke en særskilt visning af musikalske analyseobservationer. Denne visning er blokeret af den faglige/evidensmæssige P0-afklaring i [issue #57](https://github.com/smoeberg/PIL/issues/57): Muse-pipelinen afstår aktuelt fra observationer, når note-confidence ikke er valideret. UI må ikke fremstille rå payloads, modelkonfidens eller uvaliderede ankre som musikalske fund.
 - **Lærer:** Elevprofil, læringstidslinje, delte refleksioner, private noter, struktureret undervisningsjournal, scorelag, analyse-review og feedback findes. Kalender/lektionsplanlægning, samlet indbakke/notifikationer og komplet eksport mangler fortsat. Historikadgang ved lærerskift skal fortsat testes mod elevens konkrete adgangsgodkendelse.
 - **Organisation:** Organisationsafgrænset overblik, profilnavn, invitationer, medlemsliste, søgning/filtrering, rolleadministration og relationel hændelsesvisning findes. Fortsat mangler bl.a. fuld organisatorisk tilknytning/fraknytning af lærere og elever, databeskyttelsesopsætning og rapportering. Organisationsrolle må ikke give adgang til privat elev- eller lærerindhold.
 - **PIL-admin:** Dashboard, brugeradministration, mailkonfiguration, driftsoversigt og platformauditlog findes. Rolle-/privilegieadministration, organisationers fulde livscyklus og dybere job-/lager-/backupstyring i GUI er ikke komplet.
@@ -412,13 +413,14 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 - PR #196 dækker responsive mål og tastaturfokus på de omfattede portalsider.
 - PR #199 dækker platformauditvisning i browseren.
 - PR #203 dækker designkatalog og fælles portal-shells.
+- PR #211 dækker elevens visning af lærer-godkendt feedback med optagelseskontekst; den dækker ikke musikalske observationer eller nodeforankret feedback.
 - Disse tests udgør ikke en komplet E2E-godkendelse af alle funktioner, alle fejltilstande, skærmlæser, alle mobilbrowsere eller samtlige fire rolles fulde arbejdsrejser.
 
 ### Prioriteret næste GUI-slice
 
-1. **Elevens sikre analysevisning:** kortlæg præcis hvilke analyseobservationer der er valideret og hvilke lærerbeslutninger der er registreret; vis kun elev-egnet, lærer-godkendt indhold med tydelig kilde/usikkerhed og korrekt node-/passageforankring. Rå forslag, modelpayloads og ikke-godkendte fortolkninger forbliver skjult.
+1. **Elevens sikre analysevisning – afhænger af issue #57:** implementér først en observation-/nodevisning, når note-usikkerhed, event-mapping og observationstyper er valideret, og lærerens beslutningsmodel giver et tilstrækkeligt evidensgrundlag. Indtil da vises kun den lærer-godkendte feedbacktekst fra PR #211 med optagelseskontekst. Rå forslag, modelpayloads, modelkonfidens og ikke-godkendte fortolkninger forbliver skjult.
 2. **Lærerens kalender og lektionsplanlægning:** først efter afklaring af datamodel, tidszone, gentagelser og relationens ophør.
 3. **Organisationsadministration:** komplet tilknytning/fraknytning og databeskyttelsesopsætning.
 4. **PIL-admin:** udbyg driftskontrol for backup, lager, analysejob og retention uden at eksponere hemmeligheder.
 
-**Første anbefalede implementeringsopgave:** elevens sikre analysevisning. Før kodning skal API-kontrakten verificeres for ejerskab, delingsscope, lærerbeslutningsstatus og ankerdata; hvis der ikke findes en sikker, elevrettet datakilde, bygges den som en afgrænset API/UI-leverance med tests – ikke ved at eksponere lærerens analyse-review-endpoint.
+**Næste anbefalede handling:** følg issue #57 som en ekstern faglig/teknisk forudsætning. GUI-arbejdet kan fortsætte med forbedring af den eksisterende godkendte feedbackvisning, men en ny observationsvisning må først bygges, når pipeline og datakontrakt kan levere validerede observationer, sikre nodeankre og lærer-godkendt evidens. Elev-API'et skal fortsat være en særskilt, minimal projektion – aldrig en direkte eksponering af lærerens analyse-review-endpoint.
