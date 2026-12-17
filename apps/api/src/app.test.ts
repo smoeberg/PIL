@@ -4265,6 +4265,20 @@ test("scheduled lessons are restricted to the active teacher and the related stu
   const lessonId = created.json().id as string;
   assert.equal(created.json().timeZone, "Europe/Copenhagen");
 
+  const homework = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Øv til næste gang",
+      lessonId,
+    },
+  });
+  assert.equal(homework.statusCode, 201);
+  assert.equal(state.assignments.find((item) => item.id === homework.json().id)?.lessonId, lessonId);
+
   const studentLessons = await app.inject({
     method: "GET", url: "/lessons",
     headers: { authorization: `Bearer ${studentToken}` },
