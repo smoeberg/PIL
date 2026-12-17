@@ -1,0 +1,107 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ApiError, apiFetch } from "../../lib/auth";
+
+type MembershipRole = "ORGANIZATION_ADMIN" | "TEACHER" | "STUDENT" | "PIL_ADMIN";
+
+type Member = {
+  id: string;
+  role: MembershipRole;
+  user: { displayName: string | null; email: string | null };
+};
+
+const editableRoles: Exclude<MembershipRole, "PIL_ADMIN">[] = [
+  "ORGANIZATION_ADMIN",
+  "TEACHER",
+  "STUDENT",
+];
+
+const roleLabels: Record<MembershipRole, string> = {
+  ORGANIZATION_ADMIN: "Organisationsadministrator",
+  TEACHER: "Underviser",
+  STUDENT: "Elev",
+  PIL_ADMIN: "PIL-administrator",
+};
+
+export default function OrganizationMemberRoleControl({
+  organizationId,
+  member,
+  onChanged,
+}: {
+  organizationId: string;
+  member: Member;
+  onChanged: () => Promise<void>;
+}) {
+  const [selectedRole, setSelectedRole] = useState<Exclude<MembershipRole, "PIL_ADMIN"> | "PIL_ADMIN">(member.role);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const memberName = member.user.displayName ?? member.user.email ?? "medlem";
+
+  useEffect(() => {
+    setSelectedRole(member.role);
+    setError(null);
+    setNotice(null);
+  }, [member.id, member.role]);
+
+  if (member.role === "PIL_ADMIN") {
+    return <span className="mini-tag">{roleLabels.PIL_ADMIN}</span>;
+  }
+
+  async function saveRole() {
+    if (selectedRole === member.role || selectedRole === "PIL_ADMIN") return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiFetch(
+        `/organization-admin/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(member.id)}`,
+        { method: "PATCH", body: JSON.stringify({ role: selectedRole }) },
+      );
+      setNotice("Medlemsrollen er opdateret.");
+      try {
+        await onChanged();
+      } catch {
+        setError("Rollen er gemt, men medlemsoversigten kunne ikke opdateres. Genindlæs siden.");
+      }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        setError("Ændringen blev afvist. Medlemmet kan være organisationens sidste aktive administrator, eller medlemskabet kan være ændret samtidig. Opdater siden.");
+      } else if (cause instanceof ApiError && cause.status === 403) {
+        setError("Din administratoradgang er ikke længere aktiv. Genindlæs siden.");
+      } else if (cause instanceof ApiError && cause.status === 404) {
+        setError("Medlemskabet findes ikke længere i denne organisation. Opdater siden.");
+      } else {
+        setError("Rollen kunne ikke ændres. Prøv igen senere.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{ display: "grid", gap: 5, justifyItems: "start" }}>
+      <label style={{ display: "grid", gap: 4 }}>
+        <span className="stat-label">Organisationsrolle</span>
+        <select
+          aria-label={`Rolle for ${memberName}`}
+          value={selectedRole}
+          disabled={saving}
+          onChange={(event) => {
+            setSelectedRole(event.target.value as Exclude<MembershipRole, "PIL_ADMIN">);
+            setError(null);
+            setNotice(null);
+          }}
+        >
+          {editableRoles.map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
+        </select>
+      </label>
+      <button type="button" className="secondary-button" disabled={saving || selectedRole === member.role} onClick={() => void saveRole()}>
+        {saving ? "Gemmer rolle…" : "Gem rolle"}
+      </button>
+      {error && <span role="alert" className="task-desc">{error}</span>}
+      {notice && <span role="status" className="student-meta">{notice}</span>}
+    </div>
+  );
+}
