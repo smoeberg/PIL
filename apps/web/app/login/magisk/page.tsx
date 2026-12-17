@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiFetch, verifyMagicLink, type Me } from "../../../lib/auth";
+import { apiFetch, destinationForMe, verifyMagicLink, type Me } from "../../../lib/auth";
 
 export default function MagicLoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +16,7 @@ export default function MagicLoginPage() {
     verifyMagicLink(token)
       .then(() => apiFetch<Me>("/me"))
       .then((me) => {
-        window.location.assign(me.teacherOf.length > 0 ? "/teacher" : "/student");
+        window.location.assign(destinationForMe(me));
       })
       .catch(() => {
         setError("Login-linket er ugyldigt eller udløbet. Bed om et nyt link.");

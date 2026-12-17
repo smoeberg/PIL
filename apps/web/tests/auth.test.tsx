@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession, declineRelationship } from "../lib/auth";
+import { apiFetch, ApiError, devLogin, requestMagicLink, useRoleGate, verifyMagicLink, endPracticeSession, declineRelationship, destinationForMe } from "../lib/auth";
 
 type FetchHandler = (input: RequestInfo | URL, init?: RequestInit) => Response | Promise<Response>;
 
@@ -198,16 +198,19 @@ describe("useRoleGate", () => {
     { role: "TEACHER", portal: "student", destination: "/teacher" },
     { role: "STUDENT", portal: "teacher", destination: "/student" },
     { role: "STUDENT", portal: "student", destination: "ready" },
-    { role: "ORGANIZATION_ADMIN", portal: "teacher", destination: "/" },
-    { role: "ORGANIZATION_ADMIN", portal: "student", destination: "/" },
-    { role: "PIL_ADMIN", portal: "teacher", destination: "/" },
-    { role: "PIL_ADMIN", portal: "student", destination: "/" },
+    { role: "ORGANIZATION_ADMIN", portal: "teacher", destination: "/organization-admin" },
+    { role: "ORGANIZATION_ADMIN", portal: "student", destination: "/organization-admin" },
+    { role: "PIL_ADMIN", portal: "teacher", destination: "/admin" },
+    { role: "PIL_ADMIN", portal: "student", destination: "/admin" },
   ] as const;
 
   it.each(roleCases)("$role på $portal-portalen håndteres eksplicit", async ({ role, portal, destination }) => {
     stubFetch(async () =>
       jsonResponse(200, {
         user: { id: "u1", displayName: "Testbruger", email: "test@example.test", role },
+        memberships: role === "ORGANIZATION_ADMIN"
+          ? [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }]
+          : [],
         teacherOf: [],
         studentOf: [],
       }),
@@ -237,12 +240,13 @@ describe("useRoleGate", () => {
     expect(screen.queryByText("Klar: Maria")).toBeNull();
   });
 
-  it("afviser en ukendt runtime-rolle til neutral indgang på begge portaler", async () => {
+  it("sender en ukendt runtime-rolle til neutral indgang på begge portaler", async () => {
     for (const portal of ["teacher", "student"] as const) {
       routerMock.replace.mockClear();
       stubFetch(async () =>
         jsonResponse(200, {
           user: { id: "u1", displayName: "Testbruger", email: "test@example.test", role: "UNKNOWN_ROLE" },
+          memberships: [],
           teacherOf: [],
           studentOf: [],
         }),
@@ -252,5 +256,40 @@ describe("useRoleGate", () => {
       await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/"));
       view.unmount();
     }
+  });
+});
+
+describe("destinationForMe", () => {
+  const makeMe = (
+    role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN",
+    memberships: { organizationId: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN"; active: boolean }[] = [],
+  ) => ({
+    user: { id: "u1", displayName: "Test", email: "test@example.test", role },
+    memberships,
+    teacherOf: [],
+    studentOf: [],
+  });
+
+  const landingCases: {
+    role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN";
+    memberships: { organizationId: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN"; active: boolean }[];
+    expected: string;
+  }[] = [
+    { role: "TEACHER", memberships: [], expected: "/teacher" },
+    { role: "STUDENT", memberships: [], expected: "/student" },
+    { role: "ORGANIZATION_ADMIN", memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], expected: "/organization-admin" },
+    { role: "ORGANIZATION_ADMIN", memberships: [], expected: "/" },
+    { role: "PIL_ADMIN", memberships: [], expected: "/admin" },
+    { role: "PIL_ADMIN", memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], expected: "/admin" },
+  ];
+
+  it.each(landingCases)("routes $role to the correct workspace", ({ role, memberships, expected }) => {
+    expect(destinationForMe(makeMe(role, memberships))).toBe(expected);
+  });
+
+  it("does not use an inactive organization-admin membership", () => {
+    expect(destinationForMe(makeMe("TEACHER", [
+      { organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: false },
+    ]))).toBe("/teacher");
   });
 });
