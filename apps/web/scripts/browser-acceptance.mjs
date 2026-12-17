@@ -293,7 +293,7 @@ try {
   assert.equal(operationsCalls, 2, "The dashboard refresh button must reload the operations snapshot.");
   console.log("PASS PIL administrator landing page shows operational status and links to all admin areas");
 
-  await adminPage.getByRole("link", { name: "Auditlog", exact: true }).click();
+  await adminPage.getByRole("link", { name: "Auditlog", exact: true }).first().click();
   await adminPage.getByRole("heading", { name: "Platformens auditlog" }).waitFor();
   await adminPage.getByText("Undervisning registreret", { exact: true }).waitFor();
   await adminPage.getByText("Test Lærer", { exact: true }).waitFor();
