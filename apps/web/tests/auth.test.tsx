@@ -266,14 +266,20 @@ describe("destinationForMe", () => {
     studentOf: [],
   });
 
-  it.each([
-    ["TEACHER", [], "/teacher"],
-    ["STUDENT", [], "/student"],
-    ["ORGANIZATION_ADMIN", [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], "/organization-admin"],
-    ["ORGANIZATION_ADMIN", [], "/"],
-    ["PIL_ADMIN", [], "/admin"],
-    ["PIL_ADMIN", [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], "/admin"],
-  ] as const)("routes %s to the correct workspace", (role, memberships, expected) => {
+  const landingCases: {
+    role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN";
+    memberships: { organizationId: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN"; active: boolean }[];
+    expected: string;
+  }[] = [
+    { role: "TEACHER", memberships: [], expected: "/teacher" },
+    { role: "STUDENT", memberships: [], expected: "/student" },
+    { role: "ORGANIZATION_ADMIN", memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], expected: "/organization-admin" },
+    { role: "ORGANIZATION_ADMIN", memberships: [], expected: "/" },
+    { role: "PIL_ADMIN", memberships: [], expected: "/admin" },
+    { role: "PIL_ADMIN", memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }], expected: "/admin" },
+  ];
+
+  it.each(landingCases)("routes $role to the correct workspace", ({ role, memberships, expected }) => {
     expect(destinationForMe(makeMe(role, memberships))).toBe(expected);
   });
 
