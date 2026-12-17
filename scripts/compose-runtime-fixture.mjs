@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { log } from "node:console";
+import process from "node:process";
 
 const mode = process.argv[2];
 if (mode !== "transkun" && mode !== "pm2s") throw new Error("mode must be transkun or pm2s");
@@ -17,7 +19,7 @@ const server = createServer(async (request, response) => {
   if (mode === "transkun" && request.url === "/v1/transcribe" && request.method === "POST") {
     for await (const _chunk of request) { /* consume multipart audio */ }
     requests += 1;
-    console.log("compose-e2e transkun request accepted");
+    log("compose-e2e transkun request accepted");
     return send(200, {
       schema: "pil.transkun-performance-midi",
       version: 1,
@@ -33,7 +35,7 @@ const server = createServer(async (request, response) => {
     for await (const chunk of request) body += chunk;
     const input = JSON.parse(body);
     requests += 1;
-    console.log("compose-e2e pm2s request accepted");
+    log("compose-e2e pm2s request accepted");
     return send(200, {
       schema: "pil.pm2s-performance-context",
       version: 1,
@@ -44,4 +46,4 @@ const server = createServer(async (request, response) => {
   return send(404, { error: "not found" });
 });
 
-server.listen(8000, "0.0.0.0", () => console.log(`compose-e2e ${mode} fixture listening on 8000`));
+server.listen(8000, "0.0.0.0", () => log(`compose-e2e ${mode} fixture listening on 8000`));
