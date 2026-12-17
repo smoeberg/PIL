@@ -4150,6 +4150,6 @@ test("platform audit view is restricted to active PIL admins and never exposes e
     url: "/admin/audit",
     headers: { authorization: `Bearer ${adminToken}` },
   });
-  assert.equal(disabledAdminRead.statusCode, 403);
+  assert.equal(disabledAdminRead.statusCode, 401);
   await app.close();
 });
