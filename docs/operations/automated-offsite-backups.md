@@ -93,6 +93,26 @@ systemctl list-timers pil-backup.timer
 
 En vellykket kørsel skal slutte med `Encrypted PIL backup uploaded and byte-verified`. Fejler backup eller upload, fejler systemd-servicen; der oprettes ikke et falsk succesresultat.
 
+## Overvågning af off-site-backup
+
+Kør den nye kontrol fra PIL-repositoryets rod med samme root-only konfiguration som backupjobbet:
+
+```bash
+sudo bash -c 'set -a; source /etc/pil/backup.env; set +a; RCLONE_CONFIG=/etc/rclone/rclone.conf bash scripts/check-offsite-backup.sh'
+```
+
+Kontrollen:
+
+- finder den nyeste timestampede backupmappe på den konfigurerede remote;
+- fejler, hvis backup er ældre end 36 timer (standard);
+- henter de tre forventede krypterede artefakter;
+- kontrollerer at alle artefakter findes og er ikke-tomme;
+- verificerer `SHA256SUMS.age` mod de hentede krypterede filer.
+
+Exit code 0 betyder, at den seneste off-site-kopi er til stede, frisk og checksum-verificeret. En non-zero exit code betyder, at kontrollen skal behandles som en driftsfejl. Den kan køres af organisationens eksisterende overvågning eller som et planlagt eksternt check. Timeout-grænsen kan ændres med `PIL_BACKUP_MAX_AGE_SECONDS`; `PIL_BACKUP_CLOCK_SKEW_SECONDS` styrer accepteret forskel på serverens ur og backup-timestamp.
+
+Kontrollen beviser ikke, at backup kan dekrypteres eller gendannes. Det kræver fortsat en separat restore-øvelse med recovery-identiteten på en anden host.
+
 ## Sikkerhedsgrænser
 
 - Kun krypterede .age-filer og `SHA256SUMS.age` kopieres off-site. .env, private age-identiteter og rclone-konfiguration uploades ikke.
