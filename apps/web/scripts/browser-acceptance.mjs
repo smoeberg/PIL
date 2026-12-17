@@ -72,6 +72,79 @@ try {
   await protectedPage.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
   console.log("PASS protected teacher portal redirects unauthenticated users to login");
 
+  const organizationPage = await browser.newPage();
+  organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let currentMemberRole = "TEACHER";
+  let roleChangePayload = null;
+  let auditContainsRoleChange = false;
+  await organizationPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "admin-user", displayName: "Org Admin", email: "admin@example.test", role: "TEACHER" },
+      memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }],
+      teacherOf: [],
+      studentOf: [],
+    }),
+  }));
+  await organizationPage.route("**/organization-admin/overview", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      organizations: [{
+        id: "org-1",
+        name: "Musikskolen Test",
+        kind: "MUSIC_SCHOOL",
+        counts: { members: 2, teachers: currentMemberRole === "TEACHER" ? 1 : 0, students: currentMemberRole === "STUDENT" ? 1 : 0, activeTeachingRelationships: 0, pendingInvitations: 0 },
+        members: [{
+          id: "membership-teacher",
+          role: currentMemberRole,
+          createdAt: "2026-12-01T10:00:00.000Z",
+          user: { id: "member-user", displayName: "Test Underviser", email: "teacher@example.test", status: "ACTIVE" },
+        }, {
+          id: "membership-admin",
+          role: "ORGANIZATION_ADMIN",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          user: { id: "admin-user", displayName: "Org Admin", email: "admin@example.test", status: "ACTIVE" },
+        }],
+      }],
+    }),
+  }));
+  await organizationPage.route("**/organization-admin/audit*", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      events: auditContainsRoleChange ? [{
+        id: "audit-role-1",
+        action: "organization.member_role_changed",
+        occurredAt: "2026-12-17T07:00:00.000Z",
+        resourceId: "membership-teacher",
+        actor: { displayName: "Org Admin", email: "admin@example.test" },
+      }] : [],
+    }),
+  }));
+  await organizationPage.route("**/organization-admin/organizations/org-1/members/**", async (route) => {
+    roleChangePayload = route.request().postDataJSON();
+    assert.equal(route.request().method(), "PATCH");
+    currentMemberRole = roleChangePayload.role;
+    auditContainsRoleChange = true;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ membership: { id: "membership-student", userId: "member-user", role: "STUDENT", active: true } }),
+    });
+  });
+  await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
+  await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
+  const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
+  await memberRoleSelect.selectOption("STUDENT");
+  await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
+  await organizationPage.getByText("Medlemsrollen er opdateret.", { exact: true }).waitFor();
+  assert.deepEqual(roleChangePayload, { role: "STUDENT" });
+  assert.equal(await memberRoleSelect.inputValue(), "STUDENT");
+  await organizationPage.getByText("Medlemsrolle ændret").waitFor();
+  console.log("PASS organization administrator changes a membership role and sees the audit event");
+
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");
 } finally {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../lib/auth";
 import OrganizationInvitations from "./organization-invitations";
+import OrganizationMemberRoleControl from "./organization-member-role-control";
 import { filterOrganizationMembers } from "../../lib/organization-members";
 
 type OrganizationMember = {
@@ -46,13 +47,7 @@ const auditActionLabels: Record<string, string> = {
   "organization.invitation.email_sent": "Invitationsmail sendt",
   "organization.invitation.revoked": "Organisationsinvitation tilbagekaldt",
   "organization.updated": "Organisationsprofil opdateret",
-};
-
-const roleLabels: Record<OrganizationMember["role"], string> = {
-  ORGANIZATION_ADMIN: "Organisationsadministrator",
-  TEACHER: "Underviser",
-  STUDENT: "Elev",
-  PIL_ADMIN: "PIL-administrator",
+  "organization.member_role_changed": "Medlemsrolle ændret",
 };
 
 export default function OrganizationAdminPage() {
@@ -107,6 +102,19 @@ export default function OrganizationAdminPage() {
     void load();
     return () => { cancelled = true; };
   }, [router]);
+
+  async function refreshOrganizationData(organizationId: string) {
+    const result = await apiFetch<{ organizations: OrganizationOverview[] }>("/organization-admin/overview");
+    setOrganizations(result.organizations);
+    setNameDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(result.organizations.map((organization) => [organization.id, organization.name])),
+    }));
+    const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(
+      `/organization-admin/audit?organizationId=${encodeURIComponent(organizationId)}`,
+    );
+    setAuditByOrganization((current) => ({ ...current, [organizationId]: audit.events }));
+  }
 
   async function saveOrganizationName(organizationId: string) {
     const name = (nameDrafts[organizationId] ?? "").trim();
@@ -245,7 +253,7 @@ export default function OrganizationAdminPage() {
                     <div className="student-avatar">{(member.user.displayName ?? member.user.email ?? "?").slice(0, 1).toUpperCase()}</div>
                     <div><div className="student-name">{member.user.displayName ?? "Navn ikke angivet"}</div><div className="student-meta">{member.user.email ?? "Ingen e-mail"}</div></div>
                   </div>
-                  <span className="mini-tag">{roleLabels[member.role]}</span>
+                  <OrganizationMemberRoleControl key={member.user.id} organizationId={organization.id} member={member} onChanged={() => refreshOrganizationData(organization.id)} />
                   <span className="student-meta">Medlem siden {new Date(member.createdAt).toLocaleDateString("da-DK")}</span>
                   <span className="student-meta">{member.user.status === "ACTIVE" ? "Aktiv konto" : "Inaktiv konto"}</span>
                 </div>
@@ -254,7 +262,7 @@ export default function OrganizationAdminPage() {
           ) : <div className="empty-state">{organization.members.length ? "Ingen medlemmer matcher søgningen og filtrene." : "Ingen aktive medlemmer."}</div>}
           <OrganizationInvitations organizationId={organization.id} />
           <div className="panel-head" style={{ marginTop: 26 }}>
-            <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
+            <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Medlemsroller, invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
           </div>
           {(auditByOrganization[organization.id] ?? []).length ? (
             <div className="activity-list">
