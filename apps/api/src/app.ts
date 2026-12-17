@@ -8,8 +8,8 @@ import { PrismaClient } from "@pil/database";
 import { registerProgressionRoutes } from "./progression-routes.js";
 import { createPrismaProgressionRepository } from "./prisma-progression-repository.js";
 import { registerMuseBridgeRoutes } from "./muse-bridge.js";
-import { createLocalSourceStorage, type SourceStorage } from "./source-storage.js";
-import { createS3SourceStorage } from "./s3-storage.js";
+import type { SourceStorage } from "./source-storage.js";
+import { createConfiguredSourceStorage } from "./storage-factory.js";
 import { SESSION_COOKIE } from "./routes/session-cookie.js";
 import { registerAuthRoutes } from "./routes/auth-routes.js";
 import { registerMeRoutes } from "./routes/me-routes.js";
@@ -31,21 +31,6 @@ import { registerAdminUserRoutes } from "./routes/admin-user-routes.js";
 import { registerOrganizationAdminRoutes } from "./routes/organization-admin-routes.js";
 import { registerOrganizationInvitationRoutes } from "./routes/organization-invitation-routes.js";
 
-function createDefaultStorage(directoryEnv: string, fallbackDirectory: string): SourceStorage {
-  const bucket = process.env.S3_BUCKET;
-  const accessKeyId = process.env.S3_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY;
-  if (bucket && accessKeyId && secretAccessKey) {
-    return createS3SourceStorage({
-      endpoint: process.env.S3_ENDPOINT ?? `https://s3.${process.env.S3_REGION ?? "eu-central-1"}.amazonaws.com`,
-      region: process.env.S3_REGION ?? "eu-central-1",
-      bucket,
-      accessKeyId,
-      secretAccessKey,
-    });
-  }
-  return createLocalSourceStorage(process.env[directoryEnv] ?? fallbackDirectory);
-}
 
 export type BuildServerOptions = {
   prisma?: PrismaClient;
@@ -77,8 +62,8 @@ export async function buildServer(options: BuildServerOptions = {}) {
     throw new Error("JWT_SECRET er påkrævet. Sæt den i .env eller giv den som option.");
   }
   const museBridgeApiKey = options.museBridgeApiKey ?? process.env.MUSE_BRIDGE_API_KEY;
-  const audioStorage = options.audioStorage ?? createDefaultStorage("AUDIO_STORAGE_DIR", ".pil-audio");
-  const sourceStorage = options.sourceStorage ?? createDefaultStorage("SOURCE_STORAGE_DIR", ".pil-sources");
+  const audioStorage = options.audioStorage ?? createConfiguredSourceStorage("AUDIO_STORAGE_DIR", ".pil-audio");
+  const sourceStorage = options.sourceStorage ?? createConfiguredSourceStorage("SOURCE_STORAGE_DIR", ".pil-sources");
   const audioRetentionDays = Math.max(1, Number(process.env.AUDIO_RETENTION_DAYS ?? 90));
   // Uden SCORE_LAYER_RETENTION_DAYS bevares elevlagets historik (ADR 0007, princip 1);
   // sættes variablen, sletter purge-jobbet udløbne elevlag.

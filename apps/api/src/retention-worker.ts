@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { PrismaClient } from "@pil/database";
 import { startWorkerHealthServer } from "./worker-health.js";
-import { createLocalSourceStorage } from "./source-storage.js";
+import { createConfiguredSourceStorage } from "./storage-factory.js";
 import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers } from "./retention.js";
 
 type RetentionPrisma =
@@ -72,7 +72,7 @@ export async function runRetentionLoop(options: {
 
 async function main(): Promise<void> {
   const prisma = new PrismaClient();
-  const storage = createLocalSourceStorage(process.env.AUDIO_STORAGE_DIR ?? ".pil-audio");
+  const storage = createConfiguredSourceStorage("AUDIO_STORAGE_DIR", ".pil-audio");
   const intervalMs = Number(process.env.RETENTION_INTERVAL_MS ?? 86_400_000);
   const controller = new AbortController();
   const startedAt = Date.now();
