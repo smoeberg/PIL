@@ -147,7 +147,8 @@ try {
           role: currentMemberRole,
           createdAt: "2026-12-01T10:00:00.000Z",
           user: { id: "member-user", displayName: "Test Underviser", email: "teacher@example.test", status: "ACTIVE" },
-        }, {\n          id: "membership-admin",
+        }, {
+          id: "membership-admin",
           role: "ORGANIZATION_ADMIN",
           createdAt: "2026-12-01T10:00:00.000Z",
           user: { id: "admin-user", displayName: "Org Admin", email: "admin@example.test", status: "ACTIVE" },
