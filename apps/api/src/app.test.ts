@@ -3780,7 +3780,7 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   });
   assert.equal(deniedStudentView.statusCode, 403);
 
-  let studentQuery: { where?: { audioAsset?: { uploaderId?: string } }; select?: { interpretations?: { where?: { status?: { in?: string[] } }; select?: Record<string, boolean> } } } | undefined;
+  let studentQuery: { where?: { audioAsset?: { uploaderId?: string } }; select?: { interpretations?: { where?: { OR?: { status?: string; adjustedSuggestion?: { not: null } }[] }; select?: Record<string, boolean> } } } | undefined;
   const originalAnalysisFindMany = prisma.audioAnalysisJob.findMany.bind(prisma.audioAnalysisJob);
   Object.assign(prisma.audioAnalysisJob, {
     findMany: async (args: NonNullable<typeof studentQuery>) => {
@@ -3825,7 +3825,10 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   assert.equal(approvedForStudent.json()[0].audioAsset.storageKey, undefined);
   assert.equal(approvedForStudent.json()[0].observations, undefined);
   assert.equal(studentQuery?.where?.audioAsset?.uploaderId, ids.student);
-  assert.deepEqual(studentQuery?.select?.interpretations?.where?.status?.in, ["ACCEPTED", "ADJUSTED"]);
+  assert.deepEqual(studentQuery?.select?.interpretations?.where?.OR, [
+    { status: "ACCEPTED" },
+    { status: "ADJUSTED", adjustedSuggestion: { not: null } },
+  ]);
   assert.equal(studentQuery?.select?.interpretations?.select?.modelVersion, undefined);
 
   const teacher = await app.inject({
