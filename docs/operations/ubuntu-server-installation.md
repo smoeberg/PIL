@@ -30,7 +30,19 @@ Installationsscriptet afviser OS-versioner og CPU-arkitekturer uden for supportm
 
 Scriptet ændrer ikke firewallregler, DNS, TLS, reverse proxy, SMTP eller eksterne backupdestinationer.
 
-## Efter installation
+## Efter installation: ikke-destruktiv pilot-preflight
+
+Kør først den samlede forhåndskontrol:
+
+```bash
+bash scripts/pilot-preflight.sh
+```
+
+Kontrollen er read-only. Den kontrollerer Ubuntu-version/arkitektur, nødvendige værktøjer, Docker-daemon/Compose, `.env`-rettigheder, de seks påkrævede secrets og Compose-konfigurationen. Den viser også RAM- og diskplads som information; den godkender ikke hardwarekapacitet eller kommunens driftskrav.
+
+Preflight starter eller stopper ikke containere, ændrer ikke volumes, firewall, systemd eller eksterne tjenester. Den kræver, at `.env` allerede er oprettet og konfigureret. Ret alle `FAIL`-punkter før fortsættelse.
+
+Når preflight er bestået, kontrollér den faktiske stack:
 
 ```bash
 sudo bash scripts/verify-compose-stack.sh
