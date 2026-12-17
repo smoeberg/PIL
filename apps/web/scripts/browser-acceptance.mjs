@@ -117,6 +117,7 @@ try {
   let currentMemberRole = "TEACHER";
   let roleChangePayload = null;
   let auditContainsRoleChange = false;
+  let memberWasRemoved = false;
   await organizationPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -164,6 +165,11 @@ try {
     }),
   }));
   await organizationPage.route("**/organization-admin/organizations/org-1/members/**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      memberWasRemoved = true;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ membership: { id: "membership-teacher", active: false } }) });
+      return;
+    }
     roleChangePayload = route.request().postDataJSON();
     assert.equal(route.request().method(), "PATCH");
     currentMemberRole = roleChangePayload.role;
@@ -185,6 +191,11 @@ try {
   assert.equal(await memberRoleSelect.inputValue(), "STUDENT");
   await organizationPage.getByText("Medlemsrolle ændret").waitFor();
   console.log("PASS organization administrator changes a membership role and sees the audit event");
+  organizationPage.on("dialog", (dialog) => dialog.accept());
+  await organizationPage.getByRole("button", { name: "Fraknyt medlem" }).click();
+  await organizationPage.getByText("Medlemmet er fraknyttet organisationen.", { exact: true }).waitFor();
+  assert.equal(memberWasRemoved, true);
+  console.log("PASS organization administrator can detach a member through the audited DELETE flow");
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => pageErrors.push(error.message));
