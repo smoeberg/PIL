@@ -346,7 +346,7 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 
 ## 20. Aktuel kodeverificeret status – 17. december 2026
 
-**Baseline:** `main` ved `007c6185fda07e112d7281e107e9642520ad1ecb`. Dette afsnit er den gældende status for de områder, der er kontrolleret i den aktuelle kildegennemgang. Ældre statusafsnit ovenfor er historik og må ikke læses som aktuel implementeringsstatus.
+**Historisk baseline:** `main` ved `007c6185fda07e112d7281e107e9642520ad1ecb`. Se afsnit 22 for seneste verificerede baseline. Dette afsnit er den gældende status for de områder, der er kontrolleret i den aktuelle kildegennemgang. Ældre statusafsnit ovenfor er historik og må ikke læses som aktuel implementeringsstatus.
 
 ### Bekræftet i den aktuelle kode
 
@@ -361,9 +361,9 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 ### Fortsat manglende eller ikke accepttestet
 
 - Elevens egen visning af musikalske analyseobservationer og elev-egnet feedback.
-- Komplet undervisningsjournal og kalender-/lektionsplanlægning.
+- Kalender-/lektionsplanlægning. Undervisningsjournalen er implementeret i lærerens elevtidslinje via PR #191 og #193; retention er implementeret via PR #195.
 - Komplet nodeforankret, samlet læringsrejse fra elevoptagelse til lærerfeedback og elevens opfølgning.
-- Komplet platformadministration, herunder rolle-/adgangsadministration, organisationer, audit, retention og job-/lagerdrift.
+- Komplet platformadministration, herunder rolle-/adgangsadministration, organisationer og fuld job-/lagerdrift. Platformauditlog er implementeret via PR #199; retention- og backupfunktioner findes, men den samlede driftsflade er ikke komplet.
 - Browseraccept af hele lærer→elev→analyse→feedback-rejsen, alle fire roller, mobil, tastatur og fejl-/netværkstilstande.
 
 ### Teststatus må ikke overfortolkes
@@ -373,45 +373,52 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 
 ## 21. PIL-administratorens platformauditlog
 
-- **Feature branch: `feat/pil-admin-audit-view` (PR under review):** Tilføjer `/admin/audit` som skrivebeskyttet oversigt over de seneste 100 platformshændelser.
+- **PR #199 (merged):** `/admin/audit` er en skrivebeskyttet oversigt over de seneste 100 platformshændelser.
 - API'et kræver en aktiv `PIL_ADMIN`-konto og kontrollerer rollen på serversiden ved hvert opslag.
 - Visningen indeholder tidspunkt, hændelsestype, aktør og ressource. Audit-metadata returneres ikke til browseren, så private noter, journaltekst, tokens og øvrige metadata ikke eksponeres via denne flade.
 - Organisationsafgrænsede auditvisninger forbliver adskilt; platformauditloggen giver ikke adgang til underliggende undervisningsindhold.
 - API-test dækker rolle-/kontostatuskontrol, begrænsning af antal hændelser og fravær af metadata. Produktionens browseraccepttest dækker navigation og visning.
-- Status ændres først til **Findes – verificeret**, når PR er merged og CI er grøn.
+- PR #199 er merged. Funktionen er dækket af API- og browseraccepttest; se også den samlede status i afsnit 22.
 
 
-## 22. Statusrevision efter PR #180–#203 – 17. december 2026
+## 22. Opdateret kode- og mergeverificeret status – 17. december 2026
 
-Dette afsnit supersederer tidligere statuspåstande i registeret, hvor funktioner fortsat står som draft, under review eller ikke implementeret. Baseline er `main` på merge-commit `2b39a0933be93b8cd83eb067acaa7ec5b36c200e`. Status er baseret på de merge-beskrivelser og kontroller, der er gennemført for de nævnte PR'er. En merged funktion tæller ikke automatisk som fuldt releasegodkendt; den samlede brugerrejse skal fortsat bestå relevante browser- og adgangstests.
+**Baseline:** `main` ved `2b39a0933be93b8cd83eb067acaa7ec5b36c200e` (PR #203). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
 
-### Bekræftede leverancer
+### Verificerede leverancer siden afsnit 20
 
-| Område | Aktuel status efter merge | Afgrænsning |
+| Område | Leverance | Aktuel vurdering |
 |---|---|---|
-| Elevens session- og læringsrejse | Browserbaseret lærer→elev-rejse er dækket af PR #180: lærer tildeler lektie, elev gennemfører øvesession og refleksion, lærer deler feedback, og eleven ser feedbacken. | Det er ikke en fuld accepttest af lydoptagelse, analyse, scorelagskonflikter og alle fejlvarianter. |
-| Refleksionsdeling | PR #186 verificerer privat refleksion som standard, eksplicit deling, tilbagekaldelse, relationer og historisk adgang. | Deling af en refleksion giver ikke adgang til resten af en privat session. |
-| Lærerens private undervisningsnoter | PR #142 er merged. Noter er lærer-ejede og knyttet til lærer-elev-relationen; de indgår ikke i elevens historik eller elevnoter. | Skal holdes adskilt fra den strukturerede undervisningsjournal. |
-| Struktureret undervisningsjournal | PR #191 tilføjer privat, append-only journal på elevprofilen med lektionsdato, opsummering, observationer, aftaler og næste skridt. PR #193 viser journalposter i lærerens samlede tidslinje. | Journalen er fortsat privat for læreren; private scratch notes vises ikke i tidslinjen. |
-| Journal-retention | PR #195 bruger den eksisterende daglige retention-worker. Standard er 365 dage efter afsluttet relation og kan konfigureres med `TEACHER_JOURNAL_RETENTION_DAYS`. | 365 dage er en teknisk standardværdi, ikke en endeligt godkendt juridisk retentionpolitik. Den skal afstemmes før produktionsdrift. |
-| Responsivitet og tastatur | PR #196 tilføjer browserkontrol af overflow ved 390, 768 og 1280 px samt synligt første tastaturfokus på tværs af portalrejser. | Dette er automatiserede grundkontroller, ikke en fuld WCAG-/skærmlæseraudit. |
-| PIL-admin landing | PR #189 leverer platformadministratorens dashboard med links til brugeradministration, mail og driftsoverblik. | Dashboardet er ikke det samme som fuld platform-/organisationsadministration. |
-| PIL-admin auditlog | PR #199 leverer skrivebeskyttet `/admin/audit`, server-side PIL_ADMIN-kontrol og redaktion af audit-metadata. | Loggen viser seneste hændelser; den giver ikke adgang til private undervisningsdata. |
-| Design System | PR #201 etablerer tokens, fælles Button/Badge/Card-primitiver, referencekatalog og dokumentation. PR #203 anvender fælles shell-styling på elev-, lærer-, organisations- og PIL-adminportalerne. | Eksisterende sider er ikke alle migreret til de fælles komponenter. Shell-adoption er ikke fuld visuel komponentmigration. |
+| Elev/lærer – deling af refleksioner | PR #186 | Browseraccepttest dækker privat standard, eksplicit deling, tilbagekaldelse og lærerens adgangsgrænse. |
+| PIL-admin – driftsindgang | PR #189 | `/admin` viser driftsstatus og indgange til bruger-, mail- og driftsadministration. |
+| Lærer – undervisningsjournal | PR #191 og #193 | Struktureret privat journal vises i lærerens elevtidslinje sammen med øvrige relevante læringshændelser. |
+| Journal-retention | PR #195 | Daglig retention-worker sletter journalposter efter relationens ophør og konfigureret frist. Standard er 365 dage; skal afstemmes med godkendt privatlivs-/retentionpolitik før produktion. |
+| Responsivitet og tastatur | PR #196 | Automatiseret kontrol af horisontalt overflow ved 390/768/1280 px og synligt første tastaturfokus på de testede portaler. Dette er ikke en fuld skærmlæser-/WCAG-audit. |
+| PIL-admin – platformaudit | PR #199 | `/admin/audit` viser seneste platformshændelser uden audit-metadata; serveren kræver aktiv PIL_ADMIN. |
+| Design System | PR #201 | Tokens, fælles grundkomponenter og referencekatalog på `/design-system`. |
+| Design System i portaler | PR #203 | Fælles shell-styling med design tokens anvendes på elev-, lærer-, organisations- og PIL-adminportalerne. |
 
-### Aktuel kvalitetssikring
+### Aktuel vurdering pr. rolle
 
-På merge-commit `2b39a0933be93b8cd83eb067acaa7ec5b36c200e` er både CI og Docker app images afsluttet med succes. PR #196's responsive-/keyboard-kontroller og PR #180/#186's browserrejser er konkrete automatiserede kontroller, men de opfylder ikke alene alle releasekriterierne i afsnit 10.
+- **Elev:** Elevens øveflow, session/refleksion, egne noter, lydoptagelser, scorelag og progression er implementeret. Refleksionsdeling er browseraccepttestet. Fortsat væsentligt hul: eleven har ikke en særskilt, valideret visning af musikalske analyseobservationer; rå AI-output må ikke vises som godkendt faglig feedback.
+- **Lærer:** Elevprofil, læringstidslinje, delte refleksioner, private noter, struktureret undervisningsjournal, scorelag, analyse-review og feedback findes. Kalender/lektionsplanlægning, samlet indbakke/notifikationer og komplet eksport mangler fortsat. Historikadgang ved lærerskift skal fortsat testes mod elevens konkrete adgangsgodkendelse.
+- **Organisation:** Organisationsafgrænset overblik, profilnavn, invitationer, medlemsliste, søgning/filtrering, rolleadministration og relationel hændelsesvisning findes. Fortsat mangler bl.a. fuld organisatorisk tilknytning/fraknytning af lærere og elever, databeskyttelsesopsætning og rapportering. Organisationsrolle må ikke give adgang til privat elev- eller lærerindhold.
+- **PIL-admin:** Dashboard, brugeradministration, mailkonfiguration, driftsoversigt og platformauditlog findes. Rolle-/privilegieadministration, organisationers fulde livscyklus og dybere job-/lager-/backupstyring i GUI er ikke komplet.
 
-### Resterende prioriterede GUI-mangler
+### Accepttest – præcis afgrænsning
 
-1. **Elev:** visning af musikalske analyseobservationer og elev-egnet feedback mangler fortsat. Kalender, personlige mål/præferencer, konto-/privatlivsindstillinger og notifikationscenter mangler eller er kun delvist dækket.
-2. **Lærer:** kalender og planlægning mangler. Lektieeditor, repertoire-/nodeversionering og den samlede optagelse→analyse→evidens→feedback-rejse kræver fortsat end-to-end-verifikation.
-3. **Organisation:** organisationsprofil, invitationer, medlemsliste, søgning/filtrering, rolleadministration og hændelsesvisning er implementeret i GUI. Yderligere databeskyttelsesopsætning, rapportering og fuld browseraccept af hele medlemslivscyklussen mangler.
-4. **PIL-admin:** landing, brugeradministration, mail, driftsoverblik og platformauditlog findes. Organisationer, privilegeret rolle-/adgangsadministration, analysejobstyring og mere komplet lager-/retentionsovervågning mangler fortsat.
-5. **Tværgående:** fuld skærmlæser-/WCAG-audit, notifikationer, onboarding, konto-/dataportabilitet samt systematisk test af loading-, empty-, error- og netværksfejltilstande på alle fire roller.
+- PR #180 dækker en browserbaseret lærer→elev-rejse med lektie, øvesession, refleksion og feedback.
+- PR #186 dækker browserbaseret refleksionsdeling og tilbagekaldelse.
+- PR #196 dækker responsive mål og tastaturfokus på de omfattede portalsider.
+- PR #199 dækker platformauditvisning i browseren.
+- PR #203 dækker designkatalog og fælles portal-shells.
+- Disse tests udgør ikke en komplet E2E-godkendelse af alle funktioner, alle fejltilstande, skærmlæser, alle mobilbrowsere eller samtlige fire rolles fulde arbejdsrejser.
 
-### Næste tekniske leverance
+### Prioriteret næste GUI-slice
 
-Den næste funktionelle GUI-slice bør være **elevens analyse- og feedbackvisning**, men kun for data, som systemet faktisk kan dokumentere og validere. Før implementation skal API-/modelkontrakten for analyseobservationer kontrolleres; UI må ikke opfinde musikalske konklusioner eller præsentere filmetadata som analyse. Hvis datagrundlaget ikke er tilstrækkeligt, skal næste slice i stedet lukke et konkret hul i lærerens lektie-/planlægningsflow uden at foregribe Muse-validitet.
+1. **Elevens sikre analysevisning:** kortlæg præcis hvilke analyseobservationer der er valideret og hvilke lærerbeslutninger der er registreret; vis kun elev-egnet, lærer-godkendt indhold med tydelig kilde/usikkerhed og korrekt node-/passageforankring. Rå forslag, modelpayloads og ikke-godkendte fortolkninger forbliver skjult.
+2. **Lærerens kalender og lektionsplanlægning:** først efter afklaring af datamodel, tidszone, gentagelser og relationens ophør.
+3. **Organisationsadministration:** komplet tilknytning/fraknytning og databeskyttelsesopsætning.
+4. **PIL-admin:** udbyg driftskontrol for backup, lager, analysejob og retention uden at eksponere hemmeligheder.
 
+**Første anbefalede implementeringsopgave:** elevens sikre analysevisning. Før kodning skal API-kontrakten verificeres for ejerskab, delingsscope, lærerbeslutningsstatus og ankerdata; hvis der ikke findes en sikker, elevrettet datakilde, bygges den som en afgrænset API/UI-leverance med tests – ikke ved at eksponere lærerens analyse-review-endpoint.
