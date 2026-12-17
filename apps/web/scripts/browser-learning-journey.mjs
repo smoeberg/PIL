@@ -180,7 +180,7 @@ try {
   await feedbackAssignmentSelect.selectOption(ids.assignment);
   await page.getByLabel("Feedback til eleven").fill("Flot arbejde – fortsæt med et roligt tempo.");
   await page.getByRole("button", { name: "Del feedback", exact: true }).click();
-  await page.getByText("Feedbacken er delt med eleven.").waitFor();
+  await page.locator("#progression").getByText("Feedbacken er delt med eleven.", { exact: true }).waitFor();
   assert.equal(feedback[0].status, "SHARED");
   console.log("PASS teacher shares feedback for the lesson");
 
