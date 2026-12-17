@@ -50,13 +50,6 @@ const auditActionLabels: Record<string, string> = {
   "organization.member_role_changed": "Medlemsrolle ændret",
 };
 
-const roleLabels: Record<OrganizationMember["role"], string> = {
-  ORGANIZATION_ADMIN: "Organisationsadministrator",
-  TEACHER: "Underviser",
-  STUDENT: "Elev",
-  PIL_ADMIN: "PIL-administrator",
-};
-
 export default function OrganizationAdminPage() {
   const router = useRouter();
   const [organizations, setOrganizations] = useState<OrganizationOverview[]>([]);
