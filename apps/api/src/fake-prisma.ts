@@ -72,6 +72,7 @@ type SessionRow = {
   reflectionSharedWithRelationshipId: string | null;
 };
 type TeacherNoteRow = { id: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
+type TeacherLessonRecordRow = { id: string; relationshipId: string; lessonDate: Date; summary: string; observations: string; agreements: string; nextSteps: string; createdAt: Date };
 type NoteRow = {
   id: string;
   studentId: string;
@@ -204,6 +205,7 @@ export function createFakePrisma() {
   const auditEvents: { id: string; actorId: string | null; action: string; resource: string; resourceId: string | null; occurredAt: Date; metadata: unknown }[] = [];
   const notes: NoteRow[] = [];
   const teacherNotes: TeacherNoteRow[] = [];
+  const teacherLessonRecords: TeacherLessonRecordRow[] = [];
   const audioAssets: AudioAssetRow[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
   const observations: ObservationRow[] = [];
@@ -1144,6 +1146,19 @@ export function createFakePrisma() {
       },
     },
 
+    teacherLessonRecord: {
+      create: async ({ data }: { data: Omit<TeacherLessonRecordRow, "id" | "createdAt"> }) => {
+        const row: TeacherLessonRecordRow = { id: crypto.randomUUID(), ...data, createdAt: new Date() };
+        teacherLessonRecords.push(row);
+        return { ...row };
+      },
+      findMany: async ({ where, orderBy }: { where: { relationshipId: string }; orderBy?: { lessonDate: "desc" | "asc" }[] }) =>
+        teacherLessonRecords.filter((entry) => entry.relationshipId === where.relationshipId)
+          .sort((a, b) => {
+            const dateOrder = orderBy?.[0]?.lessonDate === "asc" ? 1 : -1;
+            return dateOrder * (a.lessonDate.getTime() - b.lessonDate.getTime()) || b.createdAt.getTime() - a.createdAt.getTime();
+          }).map((entry) => ({ ...entry })),
+    },
     teacherNote: {
       create: async ({ data }: { data: { relationshipId: string; content: string } }) => {
         const row: TeacherNoteRow = { id: crypto.randomUUID(), ...data, createdAt: new Date(), updatedAt: new Date() };
@@ -1832,6 +1847,7 @@ export function createFakePrisma() {
       organizationInvitationEmailOutbox,
       notes,
       teacherNotes,
+      teacherLessonRecords,
       audioAssets,
       analysisJobs,
       observations,
