@@ -4037,6 +4037,9 @@ test("organization administrators can change member roles without changing globa
   assert.equal(blockedByActiveRelationship.statusCode, 409);
   assert.match(blockedByActiveRelationship.json().error, /aktiv undervisningsrelation/i);
   assert.equal(state.memberships.find((item) => item.id === teacherMembershipId)?.active, true);
+  const blockedRemoval = await app.inject({ method: "DELETE", url: `/organization-admin/organizations/${ids.organization}/members/${teacherMembershipId}`, headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(blockedRemoval.statusCode, 409);
+  assert.match(blockedRemoval.json().error, /aktiv undervisningsrelation/i);
 
   // The role change becomes available only after the teaching relationship has
   // been ended through its separate, explicit workflow.
@@ -4097,6 +4100,9 @@ test("organization administrators can change member roles without changing globa
     payload: { role: "TEACHER" },
   });
   assert.equal(lastAdmin.statusCode, 409);
+  assert.equal(state.memberships.find((item) => item.id === adminMembershipId)?.active, true);
+  const removeLastAdmin = await app.inject({ method: "DELETE", url: `/organization-admin/organizations/${ids.organization}/members/${adminMembershipId}`, headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(removeLastAdmin.statusCode, 409);
   assert.equal(state.memberships.find((item) => item.id === adminMembershipId)?.active, true);
 
   const outsideOrganization = await app.inject({
