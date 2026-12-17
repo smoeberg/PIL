@@ -369,3 +369,13 @@ Den nye elevfunktion til afvisning af en lærerinvitation tilføjer en særskilt
 ### Teststatus må ikke overfortolkes
 
 Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den nuværende browsertest dækker offentlig forside/login, redirect for ikke-autentificeret lærer, organisationsadministratorens medlemsrolleændring/audit og fravær af ukontrollerede browserfejl. Den gennemfører **ikke** den fulde elev-/lærerrejse beskrevet i releasekriterierne. Derfor står den samlede kernebrugerrejse fortsat som ikke accepttestet.
+
+
+## 21. PIL-administratorens platformauditlog
+
+- **Feature branch: `feat/pil-admin-audit-view` (PR under review):** Tilføjer `/admin/audit` som skrivebeskyttet oversigt over de seneste 100 platformshændelser.
+- API'et kræver en aktiv `PIL_ADMIN`-konto og kontrollerer rollen på serversiden ved hvert opslag.
+- Visningen indeholder tidspunkt, hændelsestype, aktør og ressource. Audit-metadata returneres ikke til browseren, så private noter, journaltekst, tokens og øvrige metadata ikke eksponeres via denne flade.
+- Organisationsafgrænsede auditvisninger forbliver adskilt; platformauditloggen giver ikke adgang til underliggende undervisningsindhold.
+- API-test dækker rolle-/kontostatuskontrol, begrænsning af antal hændelser og fravær af metadata. Produktionens browseraccepttest dækker navigation og visning.
+- Status ændres først til **Findes – verificeret**, når PR er merged og CI er grøn.

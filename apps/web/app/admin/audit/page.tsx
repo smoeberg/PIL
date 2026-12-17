@@ -1,0 +1,128 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { apiFetch, type Me } from "../../../lib/auth";
+
+type AuditEvent = {
+  id: string;
+  action: string;
+  resource: string;
+  resourceId: string | null;
+  occurredAt: string;
+  actor: { displayName: string | null; email: string | null } | null;
+};
+type AuditResult = { generatedAt: string; events: AuditEvent[] };
+
+const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 18 };
+const actionLabels: Record<string, string> = {
+  "admin.user.disabled": "Brugerkonto deaktiveret",
+  "admin.user.enabled": "Brugerkonto genaktiveret",
+  "organization.member_role_changed": "Organisationsrolle ændret",
+  "relationship.invited": "Undervisningsrelation inviteret",
+  "relationship.accepted": "Undervisningsrelation accepteret",
+  "relationship.declined": "Undervisningsinvitation afvist",
+  "relationship.revoked": "Undervisningsrelation tilbagekaldt",
+  "relationship.ended": "Undervisningsrelation afsluttet",
+  "teacher_lesson_record.created": "Undervisning registreret",
+  "teacher_lesson_record.retention_purged": "Journalpost slettet efter retention",
+};
+
+export default function AdminAuditPage() {
+  const router = useRouter();
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const result = await apiFetch<AuditResult>("/admin/audit?limit=100");
+      setEvents(result.events);
+      setGeneratedAt(result.generatedAt);
+    } catch {
+      setError("Auditloggen kunne ikke hentes. Kontrollér administratoradgangen og API-forbindelsen.");
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<Me>("/me").then((me) => {
+      if (cancelled) return;
+      if (me.user.role !== "PIL_ADMIN") { router.replace("/"); return; }
+      void load().finally(() => { if (!cancelled) setLoading(false); });
+    }).catch(() => { if (!cancelled) router.replace("/login"); });
+    return () => { cancelled = true; };
+  }, [router, load]);
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  if (loading) return <main className="main-area"><p>Henter platformens auditlog…</p></main>;
+
+  return (
+    <main className="main-area" style={{ maxWidth: 1120 }}>
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">PIL PLATFORM</p>
+          <h1>Platformens auditlog</h1>
+          <p className="page-sub">Seneste administrative og brugerrelaterede hændelser på tværs af PIL.</p>
+        </div>
+        <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{
+          border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c",
+          color: "#fff", fontWeight: 600, cursor: "pointer",
+        }}>{refreshing ? "Opdaterer…" : "Opdatér log"}</button>
+      </header>
+
+      {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
+      <section style={panel} aria-labelledby="audit-events-heading">
+        <div className="panel-head">
+          <div>
+            <h2 id="audit-events-heading" className="panel-title">Hændelser</h2>
+            <p className="panel-hint">Viser op til 100 seneste hændelser. Følsomme audit-metadata og privat indhold vises ikke.</p>
+          </div>
+          <span className="mini-tag">{events.length} hændelser</span>
+        </div>
+        {generatedAt && <p className="panel-hint">Opdateret {new Date(generatedAt).toLocaleString("da-DK")}.</p>}
+        {events.length === 0 && !error ? <p className="task-desc">Der er endnu ingen registrerede audit-hændelser.</p> : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
+              <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
+                <th scope="col" style={{ padding: "10px 8px" }}>Tidspunkt</th>
+                <th scope="col" style={{ padding: "10px 8px" }}>Hændelse</th>
+                <th scope="col" style={{ padding: "10px 8px" }}>Aktør</th>
+                <th scope="col" style={{ padding: "10px 8px" }}>Ressource</th>
+              </tr></thead>
+              <tbody>
+                {events.map((event) => (
+                  <tr key={event.id} style={{ borderBottom: "1px solid #edf0eb" }}>
+                    <td style={{ padding: "12px 8px", whiteSpace: "nowrap", color: "#526258" }}>
+                      <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString("da-DK")}</time>
+                    </td>
+                    <td style={{ padding: "12px 8px", color: "#20382c", fontWeight: 600 }}>
+                      {actionLabels[event.action] ?? event.action}
+                    </td>
+                    <td style={{ padding: "12px 8px", color: "#34463b" }}>
+                      {event.actor?.displayName || event.actor?.email || "System"}
+                      {event.actor?.displayName && event.actor.email && <small style={{ display: "block", color: "#718075" }}>{event.actor.email}</small>}
+                    </td>
+                    <td style={{ padding: "12px 8px", color: "#526258" }}>
+                      <span>{event.resource}</span>
+                      {event.resourceId && <small style={{ display: "block", color: "#718075", fontFamily: "monospace" }}>{event.resourceId}</small>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <p className="panel-hint" style={{ marginTop: 14 }}>Auditloggen er skrivebeskyttet. Den giver ikke adgang til private noter, elevrefleksioner, optagelser eller journalindhold.</p>
+    </main>
+  );
+}

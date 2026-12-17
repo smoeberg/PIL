@@ -1,4 +1,4 @@
-/* global process, fetch, AbortSignal, console, window, document */
+/* global process, fetch, AbortSignal, console, window, document, URL */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -241,6 +241,25 @@ try {
       memberships: [], teacherOf: [], studentOf: [],
     }),
   }));
+  await adminPage.route("**/admin/audit*", (route) => {
+    // Match only the API request; the same path is also the Next.js page URL.
+    if (!new URL(route.request().url()).searchParams.has("limit")) return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        generatedAt: "2026-12-17T12:05:00.000Z",
+        events: [{
+          id: "audit-event-1",
+          action: "teacher_lesson_record.created",
+          resource: "TeacherLessonRecord",
+          resourceId: "journal-record-1",
+          occurredAt: "2026-12-17T12:00:00.000Z",
+          actor: { displayName: "Test Lærer", email: "laerer@example.test" },
+        }],
+      }),
+    });
+  });
   await adminPage.route("**/admin/operations", (route) => {
     operationsCalls += 1;
     return route.fulfill({
@@ -277,6 +296,14 @@ try {
   await refreshResponse;
   assert.equal(operationsCalls, 2, "The dashboard refresh button must reload the operations snapshot.");
   console.log("PASS PIL administrator landing page shows operational status and links to all admin areas");
+
+  await adminPage.getByRole("link", { name: "Auditlog", exact: true }).first().click();
+  await adminPage.getByRole("heading", { name: "Platformens auditlog" }).waitFor();
+  await adminPage.getByText("Undervisning registreret", { exact: true }).waitFor();
+  await adminPage.getByRole("row").filter({ hasText: "Test Lærer" }).waitFor();
+  await adminPage.getByText("TeacherLessonRecord", { exact: true }).waitFor();
+  assert.equal(await adminPage.getByText("privateContent", { exact: true }).count(), 0, "Audit view must not expose event metadata.");
+  console.log("PASS PIL administrator can inspect the redacted platform audit log");
 
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");

@@ -1013,11 +1013,19 @@ export function createFakePrisma() {
         auditEvents.push(row);
         return row;
       },
-      findMany: async ({ where, orderBy, take }: { where: { resource: string; resourceId: { in: string[] } }; orderBy?: { occurredAt: "desc" | "asc" }; take?: number }) =>
+      findMany: async ({ where = {}, orderBy, take, skip = 0 }: {
+        where?: { resource?: string; resourceId?: { in?: string[] } };
+        orderBy?: { occurredAt: "desc" | "asc" };
+        take?: number;
+        skip?: number;
+      } = {}) =>
         auditEvents
-          .filter((event) => event.resource === where.resource && where.resourceId.in.includes(event.resourceId ?? ""))
+          .filter((event) =>
+            (!where.resource || event.resource === where.resource) &&
+            (!where.resourceId?.in || where.resourceId.in.includes(event.resourceId ?? "")),
+          )
           .sort((a, b) => orderBy?.occurredAt === "desc" ? b.occurredAt.getTime() - a.occurredAt.getTime() : a.occurredAt.getTime() - b.occurredAt.getTime())
-          .slice(0, take ?? auditEvents.length)
+          .slice(skip, skip + (take ?? auditEvents.length))
           .map((event) => ({ ...event })),
     },
 

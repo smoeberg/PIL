@@ -4096,3 +4096,60 @@ test("platform user administration is PIL-admin-only, searchable and audited", a
 
   await app.close();
 });
+
+
+test("platform audit view is restricted to active PIL admins and never exposes event metadata", async () => {
+  const { prisma, state } = setupFake();
+  state.auditEvents.push(
+    {
+      id: "f3333333-3333-4333-8333-333333333333",
+      actorId: ids.teacher,
+      action: "teacher_lesson_record.created",
+      resource: "TeacherLessonRecord",
+      resourceId: "f4444444-4444-4444-8444-444444444444",
+      occurredAt: new Date("2026-12-17T10:00:00.000Z"),
+      metadata: { privateContent: "must never be exposed" },
+    },
+    {
+      id: "f5555555-5555-4555-8555-555555555555",
+      actorId: null,
+      action: "teacher_lesson_record.retention_purged",
+      resource: "TeacherLessonRecord",
+      resourceId: "f6666666-6666-4666-8666-666666666666",
+      occurredAt: new Date("2026-12-17T11:00:00.000Z"),
+      metadata: { relationshipId: ids.relationship },
+    },
+  );
+
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.pilAdmin);
+  const adminRead = await app.inject({
+    method: "GET",
+    url: "/admin/audit?limit=1",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(adminRead.statusCode, 200);
+  const payload = adminRead.json();
+  assert.equal(payload.events.length, 1);
+  assert.equal(payload.events[0].action, "teacher_lesson_record.retention_purged");
+  assert.equal(payload.events[0].actor, null);
+  assert.equal(JSON.stringify(payload).includes("privateContent"), false);
+  assert.equal(JSON.stringify(payload).includes("relationshipId"), false);
+
+  const teacherToken = await login(app, emails.teacher);
+  const teacherRead = await app.inject({
+    method: "GET",
+    url: "/admin/audit",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherRead.statusCode, 403);
+
+  state.users[ids.pilAdmin].status = "DISABLED";
+  const disabledAdminRead = await app.inject({
+    method: "GET",
+    url: "/admin/audit",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(disabledAdminRead.statusCode, 401);
+  await app.close();
+});
