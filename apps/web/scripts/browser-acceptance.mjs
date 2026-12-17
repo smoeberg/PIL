@@ -181,9 +181,9 @@ try {
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
   await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
   await adminPage.getByText("Fejlede job og mails").waitFor();
-  await adminPage.getByRole("link", { name: "Brugere" }).waitFor();
-  await adminPage.getByRole("link", { name: "E-mail" }).waitFor();
-  await adminPage.getByRole("link", { name: "Driftsstatus" }).waitFor();
+  await adminPage.getByRole("link", { name: "Brugere", exact: true }).waitFor();
+  await adminPage.getByRole("link", { name: "E-mail", exact: true }).waitFor();
+  await adminPage.getByRole("link", { name: "Driftsstatus", exact: true }).waitFor();
   const refreshResponse = adminPage.waitForResponse((response) =>
     response.url().includes("/admin/operations") && response.request().method() === "GET",
   );
