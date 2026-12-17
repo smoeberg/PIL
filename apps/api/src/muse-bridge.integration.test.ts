@@ -32,8 +32,16 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
   let storedKey: string | undefined;
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
 
-  try {
+  const cleanup = async () => {
+    await prisma.audioAsset.deleteMany({ where: { uploaderId: ids.student } });
+    await prisma.assignment.deleteMany({ where: { id: ids.assignment } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: ids.relationship } });
+    await prisma.piece.deleteMany({ where: { id: ids.piece } });
     await prisma.user.deleteMany({ where: { id: { in: [ids.teacher, ids.student] } } });
+  };
+
+  try {
+    await cleanup();
     await prisma.user.create({ data: { id: ids.teacher, displayName: "Bridge test teacher", email: "bridge-teacher@integration.test", role: "TEACHER" } });
     await prisma.user.create({ data: { id: ids.student, displayName: "Bridge test student", email: "bridge-student@integration.test", role: "STUDENT" } });
     await prisma.teachingRelationship.create({
@@ -176,7 +184,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
   } finally {
     if (app) await app.close();
     else await prisma.$disconnect();
-    await prisma.user.deleteMany({ where: { id: { in: [ids.teacher, ids.student] } } });
+    await cleanup();
     if (storedKey) await storage.remove(storedKey).catch(() => undefined);
     await rm(storageDir, { recursive: true, force: true });
   }
