@@ -2,7 +2,39 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runRetentionLoop } from "./retention-worker.js";
 
-test("retention loop runs both existing cleanup operations immediately", async () => {
+function journalTransaction(calls: string[], rows = [{ id: "journal-1", relationshipId: "relationship-1" }]) {
+  return async (callback: (tx: unknown) => Promise<unknown>) => callback({
+    teacherLessonRecord: {
+      findMany: async (args: unknown) => {
+        calls.push("journal.findMany");
+        assert.deepEqual(args, {
+          where: { relationship: { status: { not: "ACTIVE" }, endsAt: { lte: (args as any).where.relationship.endsAt.lte } } },
+          select: { id: true, relationshipId: true },
+        });
+        return rows;
+      },
+      deleteMany: async () => { calls.push("journal.deleteMany"); return { count: rows.length }; },
+    },
+    auditEvent: {
+      createMany: async ({ data }: { data: { resourceId: string; metadata: { relationshipId: string } }[] }) => {
+        calls.push("journal.audit");
+        assert.deepEqual(data.map((entry) => entry.resourceId), rows.map((entry) => entry.id));
+        assert.deepEqual(data[0]?.metadata, { relationshipId: rows[0]?.relationshipId });
+        return { count: data.length };
+      },
+    },
+  });
+}
+
+function storage() {
+  return {
+    put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
+    get: async () => Buffer.alloc(0),
+    remove: async () => undefined,
+  };
+}
+
+test("retention loop runs all cleanup operations immediately", async () => {
   const calls: string[] = [];
   const controller = new AbortController();
   const prisma = {
@@ -13,30 +45,35 @@ test("retention loop runs both existing cleanup operations immediately", async (
     scoreLayer: {
       deleteMany: async () => { calls.push("scoreLayer.deleteMany"); return { count: 3 }; },
     },
-  };
-  const storage = {
-    put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
-    get: async () => Buffer.alloc(0),
-    remove: async () => undefined,
+    $transaction: journalTransaction(calls),
   };
 
   await runRetentionLoop({
-    prisma,
-    storage,
+    prisma: prisma as never,
+    storage: storage(),
+    teacherJournalRetentionDays: 365,
     intervalMs: 60_000,
     signal: controller.signal,
     onCycleStart: () => calls.push("cycle.start"),
     onCycle: (result) => {
-      assert.deepEqual(result, { purgedAudioAssets: 2, purgedStudentScoreLayers: 3 });
+      assert.deepEqual(result, {
+        purgedAudioAssets: 2,
+        purgedStudentScoreLayers: 3,
+        purgedTeacherJournalEntries: 1,
+      });
       controller.abort();
     },
   });
 
-  assert.deepEqual(calls, ["cycle.start", "audio.findMany", "audio.deleteMany", "scoreLayer.deleteMany"]);
+  assert.deepEqual(calls, [
+    "cycle.start", "audio.findMany", "audio.deleteMany",
+    "scoreLayer.deleteMany", "journal.findMany", "journal.deleteMany", "journal.audit",
+  ]);
 });
 
-test("audio cleanup failure does not prevent student score-layer retention", async () => {
+test("audio cleanup failure does not prevent other retention operations", async () => {
   const errors: string[] = [];
+  const calls: string[] = [];
   const controller = new AbortController();
   const prisma = {
     audioAsset: {
@@ -46,43 +83,43 @@ test("audio cleanup failure does not prevent student score-layer retention", asy
     scoreLayer: {
       deleteMany: async () => ({ count: 4 }),
     },
+    $transaction: journalTransaction(calls, []),
   };
 
   await runRetentionLoop({
-    prisma,
-    storage: {
-      put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
-      get: async () => Buffer.alloc(0),
-      remove: async () => undefined,
-    },
+    prisma: prisma as never,
+    storage: storage(),
+    teacherJournalRetentionDays: 365,
     intervalMs: 60_000,
     signal: controller.signal,
     onError: (scope) => errors.push(scope),
     onCycle: (result) => {
-      assert.deepEqual(result, { purgedAudioAssets: null, purgedStudentScoreLayers: 4 });
+      assert.deepEqual(result, {
+        purgedAudioAssets: null,
+        purgedStudentScoreLayers: 4,
+        purgedTeacherJournalEntries: 0,
+      });
       controller.abort();
     },
   });
 
   assert.deepEqual(errors, ["audio"]);
+  assert.deepEqual(calls, ["journal.findMany"]);
 });
 
-test("retention loop rejects invalid polling intervals", async () => {
+test("retention loop rejects invalid polling intervals and journal retention periods", async () => {
   const controller = new AbortController();
-  await assert.rejects(
-    runRetentionLoop({
-      prisma: {
-        audioAsset: { findMany: async () => [], deleteMany: async () => ({ count: 0 }) },
-        scoreLayer: { deleteMany: async () => ({ count: 0 }) },
-      },
-      storage: {
-        put: async () => ({ key: "00000000-0000-4000-8000-000000000000", checksum: "", byteSize: 0 }),
-        get: async () => Buffer.alloc(0),
-        remove: async () => undefined,
-      },
-      intervalMs: 0,
-      signal: controller.signal,
-    }),
-    /RETENTION_INTERVAL_MS/,
-  );
+  const prisma = {
+    audioAsset: { findMany: async () => [], deleteMany: async () => ({ count: 0 }) },
+    scoreLayer: { deleteMany: async () => ({ count: 0 }) },
+    $transaction: journalTransaction([]),
+  };
+  const common = {
+    prisma: prisma as never,
+    storage: storage(),
+    teacherJournalRetentionDays: 365,
+    signal: controller.signal,
+  };
+  await assert.rejects(runRetentionLoop({ ...common, intervalMs: 0 }), /RETENTION_INTERVAL_MS/);
+  await assert.rejects(runRetentionLoop({ ...common, intervalMs: 60_000, teacherJournalRetentionDays: 0 }), /TEACHER_JOURNAL_RETENTION_DAYS/);
 });
