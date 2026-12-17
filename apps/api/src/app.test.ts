@@ -3781,8 +3781,12 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   assert.equal(deniedStudentView.statusCode, 403);
 
   let studentQuery: { where?: { audioAsset?: { uploaderId?: string } }; select?: { interpretations?: { where?: { status?: { in?: string[] } }; select?: Record<string, boolean> } } } | undefined;
+  const originalAnalysisFindMany = prisma.audioAnalysisJob.findMany.bind(prisma.audioAnalysisJob);
   Object.assign(prisma.audioAnalysisJob, {
-    findMany: async (args: typeof studentQuery) => {
+    findMany: async (args: NonNullable<typeof studentQuery>) => {
+      if (args.where?.audioAsset?.uploaderId !== ids.student) {
+        return originalAnalysisFindMany(args as Parameters<typeof prisma.audioAnalysisJob.findMany>[0]);
+      }
       studentQuery = args;
       return [{
         id: jobId,
