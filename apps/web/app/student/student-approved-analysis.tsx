@@ -47,7 +47,7 @@ export default function StudentApprovedAnalysis() {
             <article className="goal-item" key={interpretation.id}>
               <div>
                 <strong>{job.audioAsset.assignment?.title ?? "Din øveoptagelse"}</strong>
-                <p className="task-desc">{interpretation.adjustedSuggestion ?? interpretation.suggestion}</p>
+                <p className="task-desc">{interpretation.content}</p>
               </div>
               <span className="mini-tag">{interpretation.status === "ADJUSTED" ? "Justeret af din lærer" : "Godkendt af din lærer"}</span>
             </article>
