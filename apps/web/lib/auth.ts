@@ -21,6 +21,21 @@ export type Me = {
   studentOf: { relationshipId: string; teacher: { id: string; displayName: string | null } }[];
 };
 
+/**
+ * Resolve the authenticated user's first workspace from the authoritative
+ * global role and active organization memberships.
+ * Platform administration takes precedence over organization membership.
+ */
+export function destinationForMe(me: Me): string {
+  if (me.user.role === "PIL_ADMIN") return "/admin";
+  if (me.memberships.some((membership) => membership.active && membership.role === "ORGANIZATION_ADMIN")) {
+    return "/organization-admin";
+  }
+  if (me.user.role === "TEACHER") return "/teacher";
+  if (me.user.role === "STUDENT") return "/student";
+  return "/";
+}
+
 export type Assignment = {
   id: string;
   title: string;
@@ -729,15 +744,7 @@ export function useRoleGate(allowed: "teacher" | "student") {
         // Tillad kun den præcise rolle til den tilsvarende portal.
         const expectedRole = allowed === "teacher" ? "TEACHER" : "STUDENT";
         if (data.user.role !== expectedRole) {
-          if (data.user.role === "TEACHER") {
-            router.replace("/teacher");
-          } else if (data.user.role === "STUDENT") {
-            router.replace("/student");
-          } else {
-            // Administratorroller og ukendte roller må aldrig falde igennem
-            // til elevportalen. Der findes endnu ingen admin-GUI.
-            router.replace("/");
-          }
+          router.replace(destinationForMe(data));
           return;
         }
         setMe(data);
