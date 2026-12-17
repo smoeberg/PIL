@@ -117,6 +117,7 @@ try {
   let currentMemberRole = "TEACHER";
   let roleChangePayload = null;
   let auditContainsRoleChange = false;
+  let memberWasRemoved = false;
   await organizationPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -136,7 +137,12 @@ try {
         name: "Musikskolen Test",
         kind: "MUSIC_SCHOOL",
         counts: { members: 2, teachers: currentMemberRole === "TEACHER" ? 1 : 0, students: currentMemberRole === "STUDENT" ? 1 : 0, activeTeachingRelationships: 0, pendingInvitations: 0 },
-        members: [{
+        members: memberWasRemoved ? [{
+          id: "membership-admin",
+          role: "ORGANIZATION_ADMIN",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          user: { id: "admin-user", displayName: "Org Admin", email: "admin@example.test", status: "ACTIVE" },
+        }] : [{
           id: "membership-teacher",
           role: currentMemberRole,
           createdAt: "2026-12-01T10:00:00.000Z",
@@ -164,6 +170,11 @@ try {
     }),
   }));
   await organizationPage.route("**/organization-admin/organizations/org-1/members/**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      memberWasRemoved = true;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ membership: { id: "membership-teacher", active: false } }) });
+      return;
+    }
     roleChangePayload = route.request().postDataJSON();
     assert.equal(route.request().method(), "PATCH");
     currentMemberRole = roleChangePayload.role;
@@ -185,6 +196,12 @@ try {
   assert.equal(await memberRoleSelect.inputValue(), "STUDENT");
   await organizationPage.getByText("Medlemsrolle ændret").waitFor();
   console.log("PASS organization administrator changes a membership role and sees the audit event");
+  organizationPage.on("dialog", (dialog) => dialog.accept());
+  const teacherMemberRow = organizationPage.locator(".student-row").filter({ hasText: "Test Underviser" });
+  await teacherMemberRow.getByRole("button", { name: "Fraknyt medlem" }).click();
+  await organizationPage.getByText("Test Underviser", { exact: true }).waitFor({ state: "detached" });
+  assert.equal(memberWasRemoved, true);
+  console.log("PASS organization administrator can detach a member through the audited DELETE flow");
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => pageErrors.push(error.message));

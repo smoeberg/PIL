@@ -48,6 +48,7 @@ const auditActionLabels: Record<string, string> = {
   "organization.invitation.revoked": "Organisationsinvitation tilbagekaldt",
   "organization.updated": "Organisationsprofil opdateret",
   "organization.member_role_changed": "Medlemsrolle ændret",
+  "organization.member_removed": "Medlem fraknyttet organisation",
 };
 
 export default function OrganizationAdminPage() {
