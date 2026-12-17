@@ -116,7 +116,7 @@ export default function OrganizationMemberRoleControl({
         {saving ? "Gemmer rolle…" : "Gem rolle"}
       </button>
       <button type="button" className="secondary-button" disabled={saving} onClick={() => void removeMember()}>Fraknyt medlem</button>
-      {error && <span role="alert" className="task-desc">{error}</span>
+      {error && <span role="alert" className="task-desc">{error}</span>}
       {notice && <span role="status" className="student-meta">{notice}</span>}
     </div>
   );
