@@ -240,6 +240,27 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
             return { membership: { id: membership.id, userId: membership.userId, role: membership.role, active: true } };
           }
 
+          // A membership role change must not silently detach a teacher or student
+          // from an active teaching relationship. Ending that relationship is a
+          // separate, explicit workflow with its own audit and student safeguards.
+          if (membership.role === "TEACHER" || membership.role === "STUDENT") {
+            const activeRelationship = await tx.teachingRelationship.findFirst({
+              where: {
+                organizationId: organizationMembership.organizationId,
+                status: "ACTIVE",
+                OR: membership.role === "TEACHER"
+                  ? [{ teacherId: membership.userId }]
+                  : [{ studentId: membership.userId }],
+              },
+              select: { id: true },
+            });
+            if (activeRelationship) {
+              return reply.code(409).send({
+                error: "Medlemsrollen kan ikke ændres, mens medlemmet har en aktiv undervisningsrelation. Afslut relationen via det særskilte relationsflow først.",
+              });
+            }
+          }
+
           if (membership.role === "ORGANIZATION_ADMIN" && request.body.role !== "ORGANIZATION_ADMIN") {
             const activeAdmins = await tx.membership.count({
               where: { organizationId: organizationMembership.organizationId, role: "ORGANIZATION_ADMIN", active: true },
