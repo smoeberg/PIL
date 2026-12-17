@@ -184,8 +184,11 @@ try {
   await adminPage.getByRole("link", { name: "Brugere" }).waitFor();
   await adminPage.getByRole("link", { name: "E-mail" }).waitFor();
   await adminPage.getByRole("link", { name: "Driftsstatus" }).waitFor();
+  const refreshResponse = adminPage.waitForResponse((response) =>
+    response.url().includes("/admin/operations") && response.request().method() === "GET",
+  );
   await adminPage.getByRole("button", { name: "Opdatér status" }).click();
-  await adminPage.waitForFunction(() => document.body.innerText.includes("Senest opdateret"));
+  await refreshResponse;
   assert.equal(operationsCalls, 2, "The dashboard refresh button must reload the operations snapshot.");
   console.log("PASS PIL administrator landing page shows operational status and links to all admin areas");
 
