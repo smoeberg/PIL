@@ -1,0 +1,94 @@
+name: Ubuntu cross-host restore
+on:
+  pull_request:
+    paths:
+      - "scripts/backup-compose.sh"
+      - "scripts/restore-compose.sh"
+      - "scripts/verify-compose-stack.sh"
+      - "docker-compose.yml"
+      - ".github/workflows/ubuntu-cross-host-restore.yml"
+      - ".github/workflows/docker-app-images.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backup-compose.sh"
+      - "scripts/restore-compose.sh"
+      - "scripts/verify-compose-stack.sh"
+      - "docker-compose.yml"
+      - ".github/workflows/ubuntu-cross-host-restore.yml"
+      - ".github/workflows/docker-app-images.yml"
+
+jobs:
+  create-source-backup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PIL on source host
+        run: sudo bash scripts/install-ubuntu.sh
+      - name: Give the CI operator access to the generated test environment
+        run: sudo chown "$(id -u):$(id -g)" .env
+      - name: Create synthetic database and file markers
+        run: |
+          set -Eeuo pipefail
+          docker compose exec -T postgres psql -U pil -d pil -v ON_ERROR_STOP=1 -c "
+            CREATE TABLE pil_cross_host_restore_probe (
+              id text PRIMARY KEY,
+              payload text NOT NULL
+            );
+            INSERT INTO pil_cross_host_restore_probe (id, payload)
+            VALUES ('cross-host-restore', 'restored-from-independent-source-host');
+          "
+          docker compose run --rm --no-deps -T --entrypoint sh api -ec '
+            mkdir -p /data/cross-host-restore
+            printf "%s" "restored-file-from-independent-source-host" > /data/cross-host-restore/probe.txt
+          '
+      - name: Create a real Compose backup
+        run: bash scripts/backup-compose.sh "$RUNNER_TEMP/pil-cross-host-backup"
+      - name: Upload source-host backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: pil-cross-host-backup
+          path: ${{ runner.temp }}/pil-cross-host-backup/*/*
+          if-no-files-found: error
+          retention-days: 1
+
+  restore-on-independent-host:
+    needs: create-source-backup
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download source-host backup
+        uses: actions/download-artifact@v4
+        with:
+          name: pil-cross-host-backup
+          path: ${{ runner.temp }}/pil-cross-host-backup
+      - name: Install a separate fresh PIL destination
+        run: sudo bash scripts/install-ubuntu.sh
+      - name: Give the CI operator access to the generated test environment
+        run: sudo chown "$(id -u):$(id -g)" .env
+      - name: Restore source backup onto the independent destination
+        env:
+          PIL_RESTORE_CONFIRM: RESTORE-PIL
+        run: |
+          set -Eeuo pipefail
+          mapfile -t backup_dirs < <(
+            find "$RUNNER_TEMP/pil-cross-host-backup" \
+              -mindepth 2 -maxdepth 2 -type f -name pil-db.dump -printf '%h\n'
+          )
+          if (("${#backup_dirs[@]}" != 1)); then
+            echo "Expected exactly one timestamped backup directory in the downloaded artifact." >&2
+            find "$RUNNER_TEMP/pil-cross-host-backup" -maxdepth 3 -type f -print >&2
+            exit 1
+          fi
+          bash scripts/restore-compose.sh "${backup_dirs[0]}"
+      - name: Verify database and file markers survived the host transfer
+        run: |
+          set -Eeuo pipefail
+          payload="$(docker compose exec -T postgres psql -U pil -d pil -Atc "SELECT payload FROM pil_cross_host_restore_probe WHERE id = 'cross-host-restore'")"
+          [[ "$payload" == "restored-from-independent-source-host" ]]
+          file_payload="$(docker compose run --rm --no-deps -T --entrypoint sh api -ec 'cat /data/cross-host-restore/probe.txt')"
+          [[ "$file_payload" == "restored-file-from-independent-source-host" ]]
+          echo "Independent-host database and file markers verified."
+      - name: Stop destination stack
+        if: always()
+        run: sudo docker compose down -v || true

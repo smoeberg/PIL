@@ -75,6 +75,22 @@ sudo bash scripts/test-compose-restore.sh /var/backups/pil/<tidsstempel>
 
 En lokal restore-test er ikke en erstatning for en periodisk øvelse på en anden Ubuntu-server fra den eksterne, krypterede kopi. Følg organisationens godkendte retention- og slettepolitik, især før rigtige elevdata anvendes.
 
+### Gendannelse på en anden Ubuntu-server
+
+1. Installér samme PIL-version på destinationsserveren, og kontrollér at den nye installation er sund.
+2. Overfør backupmappen via en separat, adgangsbegrænset og krypteret kanal. Overfør aldrig backup eller hemmeligheder via offentlige links.
+3. Bevar destinationsserverens `POSTGRES_PASSWORD`, så den matcher dens allerede initialiserede PostgreSQL-volume.
+4. Overfør sikkert de nødvendige kildehemmeligheder til destinationskonfigurationen. Især `SMTP_CREDENTIALS_ENCRYPTION_KEY` og `ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY` skal matche kildeinstallationen, hvis gemte værdier skal kunne dekrypteres. Gennemgå også JWT-, S3- og mailindstillinger. En ændring af `JWT_SECRET` gør eksisterende login-sessioner ugyldige.
+5. Stop ikke PostgreSQL. Kør fra repositoryets rod:
+
+```bash
+PIL_RESTORE_CONFIRM=RESTORE-PIL sudo --preserve-env=PIL_RESTORE_CONFIRM bash scripts/restore-compose.sh /sti/til/backup
+```
+
+Restore erstatter destinationsdatabasen og hele `pil-filer`-volumenet. Brug kun på en frisk eller udtrykkeligt godkendt destination; eksisterende data på destinationen går tabt. Scriptet starter derefter alle ni services og venter på healthchecks.
+
+Den automatiserede cross-host-test dækker PostgreSQL-dump og lokal filvolumen. S3-objekter, krypteret off-site transport, overførsel af `.env`-hemmeligheder, reverse proxy/TLS og faktisk login-/rolle-/lydverifikation skal stadig testes og godkendes særskilt. Ved S3-konfiguration skal objektlageret have sin egen backup-/restore-procedure.
+
 ## Sikkerhedsgrænser
 
 - Eksponér ikke PostgreSQL eller API direkte mod internettet.
