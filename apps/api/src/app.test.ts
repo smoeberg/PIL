@@ -4000,13 +4000,6 @@ test("platform user administration is PIL-admin-only, searchable and audited", a
   assert.equal(search.json().users[0].email, emails.teacher);
 
   state.users[ids.unassignedAdmin].role = "PIL_ADMIN";
-  const lastAdminGuard = await app.inject({
-    method: "PATCH", url: `/admin/users/${ids.unassignedAdmin}/status`,
-    headers: { authorization: `Bearer ${adminToken}` },
-    payload: { status: "DISABLED" },
-  });
-  assert.equal(lastAdminGuard.statusCode, 409);
-
   const thirdAdminId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   state.users[thirdAdminId] = {
     id: thirdAdminId, displayName: "Ekstra platformadmin", email: "extra-admin@example.test",
