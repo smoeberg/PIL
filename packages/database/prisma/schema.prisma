@@ -143,6 +143,12 @@ enum FeedbackStatus {
   ACKNOWLEDGED
 }
 
+enum ScheduledLessonStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id                    String                    @id @default(uuid()) @db.Uuid
   displayName           String?
@@ -253,6 +259,7 @@ model TeachingRelationship {
   student                  User                   @relation("Student", fields: [studentId], references: [id])
   organization             Organization?          @relation(fields: [organizationId], references: [id])
   assignments              Assignment[]
+  scheduledLessons         ScheduledLesson[]
   privateTeachingNotes     TeacherNote[]
   lessonJournalEntries     TeacherLessonRecord[]
   sharedPracticeReflections PracticeSession[] @relation("ReflectionShareRelationship")
@@ -361,8 +368,10 @@ model Assignment {
   title          String
   instructions   String?
   dueAt          DateTime?
+  lessonId       String?              @db.Uuid
   createdAt      DateTime             @default(now())
   relationship   TeachingRelationship @relation(fields: [relationshipId], references: [id])
+  lesson         ScheduledLesson?     @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   pieceVersion   PieceVersion         @relation(fields: [pieceVersionId], references: [id])
   createdBy      User                 @relation("AssignmentCreator", fields: [createdById], references: [id])
   levelGoalId    String?              @db.Uuid
@@ -376,6 +385,24 @@ model Assignment {
   scoreLayers    ScoreLayer[]
 
   @@index([levelGoalId])
+  @@index([lessonId])
+}
+
+model ScheduledLesson {
+  id             String                 @id @default(uuid()) @db.Uuid
+  relationshipId String                 @db.Uuid
+  startsAt       DateTime
+  endsAt         DateTime
+  timeZone       String
+  status         ScheduledLessonStatus  @default(SCHEDULED)
+  title          String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  relationship   TeachingRelationship   @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  assignments    Assignment[]
+
+  @@index([relationshipId, startsAt])
+  @@index([status, startsAt])
 }
 
 model AssignmentPassage {
