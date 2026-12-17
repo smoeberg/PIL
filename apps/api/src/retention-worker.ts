@@ -2,33 +2,38 @@ import "dotenv/config";
 import { PrismaClient } from "@pil/database";
 import { startWorkerHealthServer } from "./worker-health.js";
 import { createConfiguredSourceStorage } from "./storage-factory.js";
-import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers } from "./retention.js";
+import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTeacherLessonRecords } from "./retention.js";
 
 type RetentionPrisma =
   Parameters<typeof purgeExpiredAudioAssets>[0] &
-  Parameters<typeof purgeExpiredStudentScoreLayers>[0];
+  Parameters<typeof purgeExpiredStudentScoreLayers>[0] &
+  Parameters<typeof purgeExpiredTeacherLessonRecords>[0];
 
 export type RetentionCycleResult = {
   purgedAudioAssets: number | null;
   purgedStudentScoreLayers: number | null;
+  purgedTeacherJournalEntries: number | null;
 };
 
 /**
- * Runs the existing retention operations immediately and then on a fixed
- * interval. Audio and score-layer cleanup are isolated so a failure in one
- * does not prevent the other from running.
+ * Runs all retention operations immediately and then on a fixed interval.
+ * Each operation is isolated so one failure does not block the others.
  */
 export async function runRetentionLoop(options: {
   prisma: RetentionPrisma;
   storage: Parameters<typeof purgeExpiredAudioAssets>[1];
+  teacherJournalRetentionDays: number;
   intervalMs: number;
   signal: AbortSignal;
   onCycleStart?: () => void;
   onCycle?: (result: RetentionCycleResult) => void;
-  onError?: (scope: "audio" | "student-score-layers", error: unknown) => void;
+  onError?: (scope: "audio" | "student-score-layers" | "teacher-journal", error: unknown) => void;
 }): Promise<void> {
   if (!Number.isSafeInteger(options.intervalMs) || options.intervalMs < 1_000) {
     throw new Error("RETENTION_INTERVAL_MS skal være et heltal på mindst 1000 ms.");
+  }
+  if (!Number.isSafeInteger(options.teacherJournalRetentionDays) || options.teacherJournalRetentionDays < 1) {
+    throw new Error("TEACHER_JOURNAL_RETENTION_DAYS skal være et positivt heltal.");
   }
 
   while (!options.signal.aborted) {
@@ -36,6 +41,7 @@ export async function runRetentionLoop(options: {
     const result: RetentionCycleResult = {
       purgedAudioAssets: null,
       purgedStudentScoreLayers: null,
+      purgedTeacherJournalEntries: null,
     };
 
     try {
@@ -48,6 +54,15 @@ export async function runRetentionLoop(options: {
       result.purgedStudentScoreLayers = await purgeExpiredStudentScoreLayers(options.prisma);
     } catch (error) {
       options.onError?.("student-score-layers", error);
+    }
+
+    try {
+      result.purgedTeacherJournalEntries = await purgeExpiredTeacherLessonRecords(
+        options.prisma,
+        options.teacherJournalRetentionDays,
+      );
+    } catch (error) {
+      options.onError?.("teacher-journal", error);
     }
 
     options.onCycle?.(result);
@@ -74,6 +89,7 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient();
   const storage = createConfiguredSourceStorage("AUDIO_STORAGE_DIR", ".pil-audio");
   const intervalMs = Number(process.env.RETENTION_INTERVAL_MS ?? 86_400_000);
+  const teacherJournalRetentionDays = Number(process.env.TEACHER_JOURNAL_RETENTION_DAYS ?? 365);
   const controller = new AbortController();
   const startedAt = Date.now();
   const healthTimeoutMs = Math.max(60_000, Math.min(intervalMs * 2, 15 * 60_000));
@@ -99,12 +115,15 @@ async function main(): Promise<void> {
     await runRetentionLoop({
       prisma,
       storage,
+      teacherJournalRetentionDays,
       intervalMs,
       signal: controller.signal,
       onCycleStart: () => { cycleStartedAt = Date.now(); },
       onCycle: (result) => {
         cycleStartedAt = null;
-        if (result.purgedAudioAssets !== null && result.purgedStudentScoreLayers !== null) {
+        if (result.purgedAudioAssets !== null &&
+            result.purgedStudentScoreLayers !== null &&
+            result.purgedTeacherJournalEntries !== null) {
           lastSuccessfulCycleAt = Date.now();
         }
         console.info("Retention-cycle afsluttet.", result);
