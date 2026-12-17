@@ -182,10 +182,13 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     });
     assert.equal(duplicateCompletion.statusCode, 409);
   } finally {
-    if (app) await app.close();
-    else await prisma.$disconnect();
-    await cleanup();
-    if (storedKey) await storage.remove(storedKey).catch(() => undefined);
-    await rm(storageDir, { recursive: true, force: true });
+    try {
+      await cleanup();
+    } finally {
+      if (app) await app.close();
+      else await prisma.$disconnect();
+      if (storedKey) await storage.remove(storedKey).catch(() => undefined);
+      await rm(storageDir, { recursive: true, force: true });
+    }
   }
 });
