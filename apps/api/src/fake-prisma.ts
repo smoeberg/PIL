@@ -618,13 +618,14 @@ export function createFakePrisma() {
           student: users[row.studentId] ?? null,
         };
       },
-      findFirst: async ({ where }: { where: { status?: string | { in: string[] }; teacherId?: string; studentId?: string; organizationId?: string | null; OR?: { teacherId?: string; studentId?: string }[] } }) => {
+      findFirst: async ({ where }: { where: { id?: string; status?: string | { in: string[] }; teacherId?: string; studentId?: string; organizationId?: string | null; OR?: { teacherId?: string; studentId?: string }[] } }) => {
         const teacherFilter = where.teacherId ?? where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
         const studentFilter = where.studentId ?? where.OR?.find((clause) => "studentId" in clause)?.studentId;
         const statuses = typeof where.status === "string" ? [where.status] : (where.status?.in ?? []);
         return (
           Object.values(relationships).find(
             (link) =>
+              (where.id === undefined || link.id === where.id) &&
               (statuses.length === 0 || statuses.includes(link.status)) &&
               (where.organizationId === undefined || link.organizationId === where.organizationId) &&
               (!teacherFilter || link.teacherId === teacherFilter) &&
@@ -877,13 +878,14 @@ export function createFakePrisma() {
         const row = assignments.find((item) => item.id === where.id);
         return row ? assignmentIncludes(row) : null;
       },
-      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null; levelGoalId?: string | null } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null; levelGoalId?: string | null; lessonId?: string | null } }) => {
         const row = assignments.find((item) => item.id === where.id);
         if (!row) return null;
         if (data.title !== undefined) row.title = data.title;
         if (data.instructions !== undefined) row.instructions = data.instructions;
         if (data.dueAt !== undefined) row.dueAt = data.dueAt;
         if (data.levelGoalId !== undefined) row.levelGoalId = data.levelGoalId;
+        if (data.lessonId !== undefined) row.lessonId = data.lessonId;
         return assignmentIncludes(row);
       },
       delete: async ({ where }: { where: { id: string } }) => {
