@@ -6,7 +6,7 @@ if (($# != 1)); then
   exit 2
 fi
 backup_dir="$(cd "$1" && pwd)"
-destination="\${PIL_BACKUP_RCLONE_DESTINATION:-}"
+destination="${PIL_BACKUP_RCLONE_DESTINATION:-}"
 if [[ -z "$destination" ]]; then
   echo "Set PIL_BACKUP_RCLONE_DESTINATION to a configured rclone destination (for example: s3remote:pil-backups)." >&2
   exit 2
@@ -22,7 +22,7 @@ done
 (cd "$backup_dir" && sha256sum --check SHA256SUMS.age)
 
 backup_name="$(basename "$backup_dir")"
-target="\${destination%/}/$backup_name"
+target="${destination%/}/$backup_name"
 rclone copy "$backup_dir" "$target" \
   --include "pil-db.dump.age" \
   --include "pil-files.tar.gz.age" \
