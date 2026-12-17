@@ -92,7 +92,7 @@ try {
     if (path === "/practice-sessions" && method === "GET") return json(route, 200, session ? [session] : []);
     if (path === "/practice-sessions" && method === "POST") {
       assert.equal(request.postDataJSON().assignmentId, ids.assignment);
-      session = { id: ids.session, assignmentId: ids.assignment, studentId: ids.student, startedAt: new Date().toISOString(), endedAt: null, reflection: null, reflectionShared: false, progress: [] };
+      session = { id: ids.session, assignmentId: ids.assignment, studentId: ids.student, startedAt: new Date().toISOString(), endedAt: null, reflection: null, reflectionShared: false, progress: [], assignment: { steps: assignment.steps } };
       return json(route, 201, session);
     }
     if (path === `/practice-sessions/${ids.session}/progress` && method === "PUT") {
@@ -165,7 +165,8 @@ try {
   const endSessionResponse = await endSessionResponsePromise;
   assert.equal(endSessionResponse.status(), 200, "Ending a practice session must return HTTP 200.");
   assert.ok(session.endedAt, "The API fixture must persist endedAt when the session is ended.");
-  await page.locator("#mine-lektier").getByText("Øvesessionen er afsluttet og gemt i din historik.", { exact: true }).waitFor({ timeout: 10_000 });
+  await page.locator("#historik").getByText("Du afsluttede: Øv G-dur skala", { exact: true }).waitFor({ timeout: 10_000 });
+  await page.locator("#historik").getByText(/1 af 2 trin gennemført/).waitFor();
   console.log("PASS student completes a practice step, saves a reflection and ends the session");
 
   // Teacher shares feedback; the student can see only the shared feedback after reloading.
