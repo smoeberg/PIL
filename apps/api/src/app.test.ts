@@ -3774,6 +3774,54 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   assert.equal(student.statusCode, 403);
 
   const teacherToken = await login(app, emails.teacher);
+  const deniedStudentView = await app.inject({
+    method: "GET", url: "/student/analysis-jobs",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(deniedStudentView.statusCode, 403);
+
+  let studentQuery: { where?: { audioAsset?: { uploaderId?: string } }; select?: { interpretations?: { where?: { status?: { in?: string[] } }; select?: Record<string, boolean> } } } | undefined;
+  Object.assign(prisma.audioAnalysisJob, {
+    findMany: async (args: typeof studentQuery) => {
+      studentQuery = args;
+      return [{
+        id: jobId,
+        status: "COMPLETED",
+        createdAt,
+        audioAsset: {
+          id: assetId,
+          assignmentId,
+          format: "audio/webm",
+          durationSec: 42,
+          createdAt,
+          assignment: { id: assignmentId, title: "Menuet – højre hånd" },
+        },
+        interpretations: [{
+          id: interpretationId,
+          suggestion: "Hold pulsen gennem takten.",
+          adjustedSuggestion: "Prøv at holde pulsen jævnt gennem hele takten.",
+          status: "ADJUSTED",
+          confidence: 0.8,
+          createdAt,
+        }],
+      }];
+    },
+  });
+  const approvedForStudent = await app.inject({
+    method: "GET", url: "/student/analysis-jobs",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(approvedForStudent.statusCode, 200);
+  assert.equal(approvedForStudent.json().length, 1);
+  assert.equal(approvedForStudent.json()[0].interpretations.length, 1);
+  assert.equal(approvedForStudent.json()[0].interpretations[0].status, "ADJUSTED");
+  assert.equal(approvedForStudent.json()[0].interpretations[0].adjustedSuggestion, "Prøv at holde pulsen jævnt gennem hele takten.");
+  assert.equal(approvedForStudent.json()[0].audioAsset.storageKey, undefined);
+  assert.equal(approvedForStudent.json()[0].observations, undefined);
+  assert.equal(studentQuery?.where?.audioAsset?.uploaderId, ids.student);
+  assert.deepEqual(studentQuery?.select?.interpretations?.where?.status?.in, ["ACCEPTED", "ADJUSTED"]);
+  assert.equal(studentQuery?.select?.interpretations?.select?.modelVersion, undefined);
+
   const teacher = await app.inject({
     method: "GET", url: "/teacher/analysis-jobs",
     headers: { authorization: `Bearer ${teacherToken}` },
