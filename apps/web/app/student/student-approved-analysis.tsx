@@ -3,6 +3,20 @@
 import { useEffect, useState } from "react";
 import { fetchStudentApprovedAnalyses, type StudentApprovedAnalysis } from "../../lib/auth";
 
+function formatDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Dato ikke registreret"
+    : date.toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return "Varighed ikke registreret";
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return minutes > 0 ? `${minutes} min. ${remainingSeconds.toString().padStart(2, "0")} sek.` : `${remainingSeconds} sek.`;
+}
+
 export default function StudentApprovedAnalysis() {
   const [items, setItems] = useState<StudentApprovedAnalysis[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +61,11 @@ export default function StudentApprovedAnalysis() {
             <article className="goal-item" key={interpretation.id}>
               <div>
                 <strong>{job.audioAsset.assignment?.title ?? "Din øveoptagelse"}</strong>
+                <p className="task-desc" style={{ margin: "4px 0 8px" }}>
+                  Optaget {formatDate(job.audioAsset.createdAt)} · {formatDuration(job.audioAsset.durationSec)}
+                </p>
                 <p className="task-desc">{interpretation.content}</p>
+                <small className="task-desc">Lærerens vurdering · {formatDate(interpretation.createdAt)}</small>
               </div>
               <span className="mini-tag">{interpretation.status === "ADJUSTED" ? "Justeret af din lærer" : "Godkendt af din lærer"}</span>
             </article>
