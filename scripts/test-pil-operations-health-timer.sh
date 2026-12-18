@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'sudo rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/units" "$tmp/state" "$tmp/etc/pil"
 cat > "$tmp/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
