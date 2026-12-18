@@ -15,6 +15,7 @@ const bodySchema = {
     additionalProperties: false,
     properties: {
       lessonDate: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+      scheduledLessonId: { type: "string", format: "uuid" },
       summary: { type: "string", minLength: 1, maxLength: 4000 },
       observations: { type: "string", maxLength: 4000 },
       agreements: { type: "string", maxLength: 4000 },
