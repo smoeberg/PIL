@@ -28,10 +28,6 @@ type Assignment = {
   lessonId?: string | null;
 };
 
-function localDateTime(date: Date) {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 function formatDate(value: string, timeZone: string) {
   return new Intl.DateTimeFormat("da-DK", {
     weekday: "long", day: "numeric", month: "long",
