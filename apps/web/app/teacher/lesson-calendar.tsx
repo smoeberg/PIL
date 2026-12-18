@@ -173,7 +173,6 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
       {note && <p className="task-desc" role="status" style={{ marginTop: 12 }}>{note}</p>}
       <div className="activity-list" style={{ marginTop: 20 }}>
         {sortedLessons.map((lesson) => {
-          const linkedIds = new Set(lesson.assignments.map((assignment) => assignment.id));
           const available = assignments.filter((assignment) =>
             assignment.relationship.id === lesson.relationshipId &&
             !assignment.lessonId &&
