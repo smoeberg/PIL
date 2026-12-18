@@ -95,7 +95,7 @@ describe("TeacherLessonCalendar", () => {
     fireEvent.change(screen.getByLabelText("Lektietitel"), { target: { value: "Øv takt 1–8" } });
     fireEvent.change(screen.getByLabelText("Instruktioner (valgfri)"), { target: { value: "Spil langsomt og jævnt." } });
     fireEvent.change(screen.getByLabelText("Øvetrin (ét pr. linje, valgfrit)"), { target: { value: "Højre hånd\nBegge hænder" } });
-    fireEvent.click(screen.getByRole("button", { name: "Opret lektie til lektionen" }));
+    fireEvent.click(screen.getByRole("button", { name: /Opret lektie til lektionen/ }));
 
     await waitFor(() => {
       expect(fetchApi).toHaveBeenCalledWith("/assignments", expect.objectContaining({ method: "POST" }));
