@@ -5,6 +5,7 @@ import { apiFetch } from "../../lib/auth";
 import type { TeacherJournalRecord } from "./teacher-student-history";
 
 type JournalEntry = TeacherJournalRecord;
+type LessonChoice = { id: string; relationshipId: string; startsAt: string; timeZone: string; status: "SCHEDULED" | "COMPLETED" | "CANCELLED"; title: string | null };
 
 type Props = { studentId: string; onEntriesChange?: (entries: JournalEntry[]) => void };
 
@@ -17,6 +18,8 @@ function localDateValue() {
 export default function TeacherLessonJournal({ studentId, onEntriesChange }: Props) {
   const url = `/teacher/students/${studentId}/journal`;
   const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [completedLessons, setCompletedLessons] = useState<LessonChoice[]>([]);
+  const [scheduledLessonId, setScheduledLessonId] = useState("");
   const [lessonDate, setLessonDate] = useState(localDateValue);
   const [summary, setSummary] = useState("");
   const [observations, setObservations] = useState("");
@@ -31,15 +34,15 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
     let cancelled = false;
     setLoading(true);
     setError(null);
-    apiFetch<JournalEntry[]>(url)
-      .then((items) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); } })
+    Promise.all([apiFetch<JournalEntry[]>(url), apiFetch<LessonChoice[]>("/lessons")])
+      .then(([items, lessons]) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); setCompletedLessons(lessons.filter((lesson) => lesson.relationshipId && lesson.status === "COMPLETED")); } })
       .catch(() => { if (!cancelled) setError("Undervisningsjournalen kunne ikke hentes."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [url, onEntriesChange]);
 
   async function saveEntry() {
-    if (!summary.trim() || saving) return;
+    if (!summary.trim() || !scheduledLessonId || saving) return;
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -48,6 +51,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
         method: "POST",
         body: JSON.stringify({
           lessonDate,
+          scheduledLessonId,
           summary: summary.trim(),
           observations: observations.trim(),
           agreements: agreements.trim(),
@@ -59,6 +63,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       setEntries(nextEntries);
       onEntriesChange?.(nextEntries);
       setSummary("");
+      setScheduledLessonId("");
       setObservations("");
       setAgreements("");
       setNextSteps("");
@@ -75,7 +80,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       <div className="panel-head">
         <div>
           <h3 className="panel-title" id="teacher-lesson-journal-title">Undervisningsjournal</h3>
-          <p className="panel-hint">Struktureret dokumentation af lektioner, faglige observationer, aftaler og næste skridt.</p>
+          <p className="panel-hint">Struktureret dokumentation af gennemførte undervisningstider, faglige observationer, aftaler og næste skridt.</p>
           <p className="panel-hint">Journalen er kun tilgængelig for dig i denne aktive undervisningsrelation. Den deles ikke med eleven eller organisationen.</p>
         </div>
         <span className="mini-tag">Privat</span>
@@ -83,9 +88,15 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
 
       <div className="goal-list" style={{ gap: 12 }}>
         <label className="task-desc">
-          Undervisningsdato
-          <input type="date" value={lessonDate} onChange={(event) => setLessonDate(event.target.value)}
-            style={{ display: "block", width: "100%", marginTop: 6 }} />
+          Gennemført undervisningstid <span aria-hidden="true">*</span>
+          <select required value={scheduledLessonId} onChange={(event) => {
+            const selected = completedLessons.find((lesson) => lesson.id === event.target.value);
+            setScheduledLessonId(event.target.value);
+            if (selected) setLessonDate(new Intl.DateTimeFormat("en-CA", { timeZone: selected.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(selected.startsAt)));
+          }} style={{ display: "block", width: "100%", marginTop: 6 }}>
+            <option value="">Vælg gennemført lektion…</option>
+            {completedLessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{new Date(lesson.startsAt).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short", timeZone: lesson.timeZone })} · {lesson.title || "Undervisning"}</option>)}
+          </select>
         </label>
         <label className="task-desc">
           Opsummering <span aria-hidden="true">*</span>
@@ -112,7 +123,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
             style={{ display: "block", width: "100%", marginTop: 6 }} />
         </label>
         <div>
-          <button className="primary-small" type="button" disabled={!summary.trim() || !lessonDate || saving}
+          <button className="primary-small" type="button" disabled={!summary.trim() || !scheduledLessonId || !lessonDate || saving}
             onClick={() => void saveEntry()}>
             {saving ? "Gemmer…" : "Registrér undervisning"}
           </button>
