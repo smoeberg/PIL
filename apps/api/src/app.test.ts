@@ -430,8 +430,8 @@ test("private teacher notes are limited to the author and active teaching relati
 });
 
 test("teacher lesson journal is scoped to the active teacher relationship and audited", async () => {
-  state.scheduledLessons.push({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", relationshipId: ids.relationship, startsAt: new Date("2026-12-17T10:00:00.000Z"), endsAt: new Date("2026-12-17T11:00:00.000Z"), timeZone: "Europe/Copenhagen", status: "COMPLETED", title: "Klaverlektion", createdAt: new Date(), updatedAt: new Date() });
   const { prisma, state } = setupFake();
+  state.scheduledLessons.push({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", relationshipId: ids.relationship, startsAt: new Date("2026-12-17T10:00:00.000Z"), endsAt: new Date("2026-12-17T11:00:00.000Z"), timeZone: "Europe/Copenhagen", status: "COMPLETED", title: "Klaverlektion", createdAt: new Date(), updatedAt: new Date() });
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
