@@ -76,4 +76,39 @@ describe("TeacherLessonCalendar", () => {
       });
     });
   });
+  it("creates new homework directly on its scheduled lesson", async () => {
+    fetchApi.mockImplementation(async (path, init) => {
+      if (path === "/lessons") return [lesson] as never;
+      if (path === "/assignments") {
+        if (init?.method === "POST") return { id: "assignment-new" } as never;
+        return [] as never;
+      }
+      if (path === "/pieces") return [{
+        id: "piece-1", title: "Lille vals", composer: "Dansk komponist",
+        versions: [{ id: "piece-version-1", version: 2 }],
+      }] as never;
+      throw new Error("Unexpected API request");
+    });
+    render(<TeacherLessonCalendar teacherOf={teacherOf} />);
+
+    fireEvent.change(await screen.findByLabelText("Stykke til lektie for Alma"), { target: { value: "piece-version-1" } });
+    fireEvent.change(screen.getByLabelText("Lektietitel"), { target: { value: "Øv takt 1–8" } });
+    fireEvent.change(screen.getByLabelText("Instruktioner (valgfri)"), { target: { value: "Spil langsomt og jævnt." } });
+    fireEvent.change(screen.getByLabelText("Øvetrin (ét pr. linje, valgfrit)"), { target: { value: "Højre hånd\\nBegge hænder" } });
+    fireEvent.click(screen.getByRole("button", { name: "Opret lektie til lektionen" }));
+
+    await waitFor(() => {
+      expect(fetchApi).toHaveBeenCalledWith("/assignments", expect.objectContaining({ method: "POST" }));
+    });
+    const createCall = fetchApi.mock.calls.find(([path, init]) => path === "/assignments" && init?.method === "POST");
+    expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
+      relationshipId: "relationship-1",
+      lessonId: "lesson-1",
+      pieceVersionId: "piece-version-1",
+      title: "Øv takt 1–8",
+      instructions: "Spil langsomt og jævnt.",
+      steps: [{ title: "Højre hånd" }, { title: "Begge hænder" }],
+    });
+  });
+
 });
