@@ -56,7 +56,7 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
     },
   );
 
-  app.post<{ Params: { studentId: string }; Body: { lessonDate: string; summary: string; observations?: string; agreements?: string; nextSteps?: string } }>(
+  app.post<{ Params: { studentId: string }; Body: { lessonDate: string; scheduledLessonId?: string; summary: string; observations?: string; agreements?: string; nextSteps?: string } }>(
     "/teacher/students/:studentId/journal",
     { preHandler: [app.authenticate], schema: { params: paramsSchema, ...bodySchema } },
     async (request, reply) => {
@@ -73,10 +73,22 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
       if (Number.isNaN(lessonDate.getTime()) || lessonDate.toISOString().slice(0, 10) !== request.body.lessonDate) {
         return reply.code(400).send({ error: "Undervisningsdatoen er ugyldig." });
       }
+      let scheduledLessonId: string | undefined;
+      if (request.body.scheduledLessonId) {
+        const lesson = await prisma.scheduledLesson.findUnique({ where: { id: request.body.scheduledLessonId } });
+        if (!lesson || lesson.relationshipId !== relationship.id) {
+          return reply.code(404).send({ error: "Undervisningstiden findes ikke i denne relation." });
+        }
+        if (lesson.status !== "COMPLETED") {
+          return reply.code(409).send({ error: "Journalen kan kun knyttes til en gennemført undervisningstid." });
+        }
+        scheduledLessonId = lesson.id;
+      }
       const entry = await prisma.teacherLessonRecord.create({
         data: {
           relationshipId: relationship.id,
           lessonDate,
+          ...(scheduledLessonId ? { scheduledLessonId } : {}),
           summary,
           observations: request.body.observations?.trim() ?? "",
           agreements: request.body.agreements?.trim() ?? "",
