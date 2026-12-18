@@ -5,7 +5,7 @@ import { apiFetch } from "../../lib/auth";
 import type { TeacherJournalRecord } from "./teacher-student-history";
 
 type JournalEntry = TeacherJournalRecord;
-type LessonChoice = { id: string; relationshipId: string; startsAt: string; timeZone: string; status: "SCHEDULED" | "COMPLETED" | "CANCELLED"; title: string | null };
+type LessonChoice = { id: string; relationshipId: string; startsAt: string; timeZone: string; status: "SCHEDULED" | "COMPLETED" | "CANCELLED"; title: string | null; relationship: { studentId: string } };
 
 type Props = { studentId: string; onEntriesChange?: (entries: JournalEntry[]) => void };
 
@@ -35,7 +35,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
     setLoading(true);
     setError(null);
     Promise.all([apiFetch<JournalEntry[]>(url), apiFetch<LessonChoice[]>("/lessons")])
-      .then(([items, lessons]) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); setCompletedLessons(lessons.filter((lesson) => lesson.relationshipId && lesson.status === "COMPLETED")); } })
+      .then(([items, lessons]) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); setCompletedLessons(lessons.filter((lesson) => lesson.relationship.studentId === studentId && lesson.status === "COMPLETED")); } })
       .catch(() => { if (!cancelled) setError("Undervisningsjournalen kunne ikke hentes."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
