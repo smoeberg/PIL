@@ -12,6 +12,7 @@ type CreateAssignmentBody = {
   title: string;
   instructions?: string;
   dueAt?: string;
+  lessonId?: string;
   passages?: {
     anchor: unknown;
     hand?: string;
@@ -46,6 +47,7 @@ const createAssignmentSchema = {
       title: { type: "string", minLength: 1, maxLength: 200 },
       instructions: { type: "string", maxLength: 2000 },
       dueAt: { type: "string", format: "date-time" },
+      lessonId: uuid,
       passages: {
         type: "array",
         maxItems: 50,
@@ -105,6 +107,7 @@ const updateAssignmentSchema = {
       instructions: { type: ["string", "null"], maxLength: 2000 },
       dueAt: { type: ["string", "null"], format: "date-time" },
       levelGoalId: { type: ["string", "null"], format: "uuid" },
+      lessonId: { type: ["string", "null"], format: "uuid" },
     },
   },
 } as const;
@@ -145,6 +148,20 @@ export function registerAssignmentRoutes(
       }
       if (relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+
+      if (body.lessonId) {
+        const lesson = await prisma.scheduledLesson.findUnique({
+          where: { id: body.lessonId },
+          select: { id: true, relationshipId: true, status: true },
+        });
+        if (!lesson) return reply.code(404).send({ error: "Lesson not found." });
+        if (lesson.relationshipId !== relationship.id) {
+          return reply.code(400).send({ error: "Homework must belong to a lesson in the same teaching relationship." });
+        }
+        if (lesson.status !== "SCHEDULED") {
+          return reply.code(409).send({ error: "Homework can only be linked to a scheduled lesson." });
+        }
       }
 
       const pieceVersion = await prisma.pieceVersion.findUnique({
@@ -248,6 +265,7 @@ export function registerAssignmentRoutes(
           title: body.title,
           instructions: body.instructions,
           dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
+          lessonId: body.lessonId,
           passages: {
             create: (body.passages ?? []).map((passage) => ({
               anchor: passage.anchor as Prisma.InputJsonValue,
@@ -372,7 +390,7 @@ export function registerAssignmentRoutes(
     "/assignments/:id",
     { preHandler: [app.authenticate], schema: { ...updateAssignmentSchema, params: idParams } },
     async (request, reply) => {
-      const body = request.body as { title?: string; instructions?: string | null; dueAt?: string | null; levelGoalId?: string | null };
+      const body = request.body as { title?: string; instructions?: string | null; dueAt?: string | null; levelGoalId?: string | null; lessonId?: string | null };
       const assignment = await prisma.assignment.findUnique({
         where: { id: request.params.id },
         include: { relationship: true },
@@ -385,6 +403,19 @@ export function registerAssignmentRoutes(
       }
       if (assignment.relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      if (body.lessonId) {
+        const lesson = await prisma.scheduledLesson.findUnique({
+          where: { id: body.lessonId },
+          select: { id: true, relationshipId: true, status: true },
+        });
+        if (!lesson) return reply.code(404).send({ error: "Lesson not found." });
+        if (lesson.relationshipId !== assignment.relationshipId) {
+          return reply.code(400).send({ error: "Homework must belong to a lesson in the same teaching relationship." });
+        }
+        if (lesson.status !== "SCHEDULED") {
+          return reply.code(409).send({ error: "Homework can only be linked to a scheduled lesson." });
+        }
       }
       if (body.levelGoalId) {
         const goal = await prisma.levelGoal.findUnique({
@@ -411,6 +442,7 @@ export function registerAssignmentRoutes(
           instructions: body.instructions,
           dueAt: body.dueAt === undefined ? undefined : body.dueAt === null ? null : new Date(body.dueAt),
           levelGoalId: body.levelGoalId,
+          lessonId: body.lessonId,
         },
         include: {
           relationship: true,

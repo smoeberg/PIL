@@ -57,9 +57,9 @@ const emails = {
 
 function setupFake() {
   const { prisma, state } = createFakePrisma();
-  state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher, role: "TEACHER" };
-  state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student, role: "STUDENT" };
-  state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider, role: "STUDENT" };
+  state.users[ids.teacher] = { id: ids.teacher, displayName: "Maria Lorenzen", email: emails.teacher, role: "TEACHER", status: "ACTIVE" };
+  state.users[ids.student] = { id: ids.student, displayName: "Alma Jensen", email: emails.student, role: "STUDENT", status: "ACTIVE" };
+  state.users[ids.outsider] = { id: ids.outsider, displayName: "Udefra", email: emails.outsider, role: "STUDENT", status: "ACTIVE" };
   state.users[ids.organizationAdmin] = { id: ids.organizationAdmin, displayName: "Organisationsadmin", email: emails.organizationAdmin, role: "ORGANIZATION_ADMIN" };
   state.users[ids.invitedStudent] = { id: ids.invitedStudent, displayName: "Inviteret elev", email: "invited@example.test", role: "STUDENT" };
   state.users[ids.unassignedAdmin] = { id: ids.unassignedAdmin, displayName: "Uden organisation", email: emails.unassignedAdmin, role: "ORGANIZATION_ADMIN" };
@@ -4238,5 +4238,132 @@ test("platform audit view is restricted to active PIL admins and never exposes e
     headers: { authorization: `Bearer ${adminToken}` },
   });
   assert.equal(disabledAdminRead.statusCode, 401);
+  await app.close();
+});
+
+
+test("scheduled lessons are restricted to the active teacher and the related student", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/lessons",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      startsAt: "2027-01-10T09:00:00.000Z",
+      endsAt: "2027-01-10T09:45:00.000Z",
+      timeZone: "Europe/Copenhagen",
+      title: "Klaverundervisning",
+    },
+  });
+  assert.equal(created.statusCode, 201);
+  const lessonId = created.json().id as string;
+  assert.equal(created.json().timeZone, "Europe/Copenhagen");
+
+  const homework = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      pieceVersionId: ids.pieceVersion,
+      title: "Øv til næste gang",
+      lessonId,
+    },
+  });
+  assert.equal(homework.statusCode, 201);
+  assert.equal(state.assignments.find((item) => item.id === homework.json().id)?.lessonId, lessonId);
+
+  const studentLessons = await app.inject({
+    method: "GET", url: "/lessons",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentLessons.statusCode, 200);
+  assert.equal(studentLessons.json().length, 1);
+  assert.equal(studentLessons.json()[0].id, lessonId);
+
+  const outsiderLessons = await app.inject({
+    method: "GET", url: "/lessons",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderLessons.statusCode, 200);
+  assert.equal(outsiderLessons.json().length, 0);
+
+  const studentCreate = await app.inject({
+    method: "POST", url: "/lessons",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      startsAt: "2027-01-11T09:00:00.000Z",
+      endsAt: "2027-01-11T09:45:00.000Z",
+      timeZone: "Europe/Copenhagen",
+    },
+  });
+  assert.equal(studentCreate.statusCode, 403);
+
+  const invalidInterval = await app.inject({
+    method: "POST", url: "/lessons",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      startsAt: "2027-01-11T10:00:00.000Z",
+      endsAt: "2027-01-11T09:00:00.000Z",
+      timeZone: "Europe/Copenhagen",
+    },
+  });
+  assert.equal(invalidInterval.statusCode, 400);
+
+  const invalidZone = await app.inject({
+    method: "POST", url: "/lessons",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      startsAt: "2027-01-11T09:00:00.000Z",
+      endsAt: "2027-01-11T09:45:00.000Z",
+      timeZone: "Not/A_Zone",
+    },
+  });
+  assert.equal(invalidZone.statusCode, 400);
+
+  const cancelled = await app.inject({
+    method: "PATCH", url: `/lessons/${lessonId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "CANCELLED" },
+  });
+  assert.equal(cancelled.statusCode, 200);
+  assert.equal(cancelled.json().status, "CANCELLED");
+
+  const futureLesson = await app.inject({
+    method: "POST",
+    url: "/lessons",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      relationshipId: ids.relationship,
+      startsAt: "2027-02-10T09:00:00.000Z",
+      endsAt: "2027-02-10T09:45:00.000Z",
+      timeZone: "Europe/Copenhagen",
+    },
+  });
+  assert.equal(futureLesson.statusCode, 201);
+  const futureLessonId = futureLesson.json().id as string;
+  const ended = await app.inject({
+    method: "POST", url: `/relationships/${ids.relationship}/end`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(ended.statusCode, 200);
+  assert.equal(state.scheduledLessons.find((item) => item.id === futureLessonId)?.status, "CANCELLED");
+
+  const formerTeacherEdit = await app.inject({
+    method: "PATCH", url: `/lessons/${futureLessonId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { title: "Forsøg på ændring" },
+  });
+  assert.equal(formerTeacherEdit.statusCode, 403);
+
   await app.close();
 });

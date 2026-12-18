@@ -58,6 +58,7 @@ type AssignmentRow = {
   title: string;
   instructions: string | null;
   dueAt: Date | null;
+  lessonId?: string | null;
   createdAt: Date;
   passages: { id: string; assignmentId: string; anchor: unknown; hand: string | null; tempoBpm: number | null; instruction: string | null }[];
   steps: { id: string; assignmentId: string; position: number; title: string; instruction: string | null; anchor: unknown }[];
@@ -72,6 +73,7 @@ type SessionRow = {
   reflectionSharedWithRelationshipId: string | null;
 };
 type TeacherNoteRow = { id: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
+type ScheduledLessonRow = { id: string; relationshipId: string; startsAt: Date; endsAt: Date; timeZone: string; status: string; title: string | null; createdAt: Date; updatedAt: Date };
 type TeacherLessonRecordRow = { id: string; relationshipId: string; lessonDate: Date; summary: string; observations: string; agreements: string; nextSteps: string; createdAt: Date };
 type NoteRow = {
   id: string;
@@ -206,6 +208,7 @@ export function createFakePrisma() {
   const notes: NoteRow[] = [];
   const teacherNotes: TeacherNoteRow[] = [];
   const teacherLessonRecords: TeacherLessonRecordRow[] = [];
+  const scheduledLessons: ScheduledLessonRow[] = [];
   const audioAssets: AudioAssetRow[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
   const observations: ObservationRow[] = [];
@@ -615,13 +618,14 @@ export function createFakePrisma() {
           student: users[row.studentId] ?? null,
         };
       },
-      findFirst: async ({ where }: { where: { status?: string | { in: string[] }; teacherId?: string; studentId?: string; organizationId?: string | null; OR?: { teacherId?: string; studentId?: string }[] } }) => {
+      findFirst: async ({ where }: { where: { id?: string; status?: string | { in: string[] }; teacherId?: string; studentId?: string; organizationId?: string | null; OR?: { teacherId?: string; studentId?: string }[] } }) => {
         const teacherFilter = where.teacherId ?? where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
         const studentFilter = where.studentId ?? where.OR?.find((clause) => "studentId" in clause)?.studentId;
         const statuses = typeof where.status === "string" ? [where.status] : (where.status?.in ?? []);
         return (
           Object.values(relationships).find(
             (link) =>
+              (where.id === undefined || link.id === where.id) &&
               (statuses.length === 0 || statuses.includes(link.status)) &&
               (where.organizationId === undefined || link.organizationId === where.organizationId) &&
               (!teacherFilter || link.teacherId === teacherFilter) &&
@@ -810,6 +814,7 @@ export function createFakePrisma() {
           title: data.title,
           instructions: data.instructions ?? null,
           dueAt: data.dueAt ?? null,
+          lessonId: data.lessonId ?? null,
           createdAt: new Date(),
           passages: (data.passages?.create ?? []).map((passage: any) => ({
             id: crypto.randomUUID(),
@@ -873,13 +878,14 @@ export function createFakePrisma() {
         const row = assignments.find((item) => item.id === where.id);
         return row ? assignmentIncludes(row) : null;
       },
-      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null; levelGoalId?: string | null } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { title?: string; instructions?: string | null; dueAt?: Date | null; levelGoalId?: string | null; lessonId?: string | null } }) => {
         const row = assignments.find((item) => item.id === where.id);
         if (!row) return null;
         if (data.title !== undefined) row.title = data.title;
         if (data.instructions !== undefined) row.instructions = data.instructions;
         if (data.dueAt !== undefined) row.dueAt = data.dueAt;
         if (data.levelGoalId !== undefined) row.levelGoalId = data.levelGoalId;
+        if (data.lessonId !== undefined) row.lessonId = data.lessonId;
         return assignmentIncludes(row);
       },
       delete: async ({ where }: { where: { id: string } }) => {
@@ -1152,6 +1158,73 @@ export function createFakePrisma() {
           }
         }
         return { count: removed };
+      },
+    },
+
+    scheduledLesson: {
+      findUnique: async ({ where, include }: { where: { id: string }; include?: { relationship?: unknown; assignments?: unknown } }) => {
+        const row = scheduledLessons.find((lesson) => lesson.id === where.id);
+        if (!row) return null;
+        const relationship = relationships[row.relationshipId];
+        const linkedAssignments = assignments.filter((assignment) => assignment.lessonId === row.id);
+        return {
+          ...row,
+          ...(include?.relationship ? { relationship: relationship ? { ...relationship, teacher: users[relationship.teacherId] ?? null, student: users[relationship.studentId] ?? null } : null } : {}),
+          ...(include?.assignments ? { assignments: linkedAssignments.map((assignment) => ({ id: assignment.id, title: assignment.title, instructions: assignment.instructions, dueAt: assignment.dueAt })) } : {}),
+        };
+      },
+      findMany: async ({ where, include, orderBy }: { where?: any; include?: any; orderBy?: any }) => {
+        const rows = scheduledLessons.filter((lesson) => {
+          const relationship = relationships[lesson.relationshipId];
+          if (!relationship) return false;
+          if (where?.relationship?.teacherId && relationship.teacherId !== where.relationship.teacherId) return false;
+          if (where?.relationship?.studentId && relationship.studentId !== where.relationship.studentId) return false;
+          if (where?.relationship?.status && relationship.status !== where.relationship.status) return false;
+          return true;
+        }).sort((a, b) => orderBy?.startsAt === "desc" ? b.startsAt.getTime() - a.startsAt.getTime() : a.startsAt.getTime() - b.startsAt.getTime());
+        return rows.map((row) => {
+          const relationship = relationships[row.relationshipId];
+          return {
+            ...row,
+            ...(include?.relationship ? { relationship: relationship ? {
+              id: relationship.id, teacherId: relationship.teacherId, studentId: relationship.studentId,
+              teacher: { id: relationship.teacherId, displayName: users[relationship.teacherId]?.displayName ?? null },
+              student: { id: relationship.studentId, displayName: users[relationship.studentId]?.displayName ?? null },
+            } : null } : {}),
+            ...(include?.assignments ? { assignments: assignments.filter((a) => a.lessonId === row.id).map((a) => ({ id: a.id, title: a.title, instructions: a.instructions, dueAt: a.dueAt })) } : {}),
+          };
+        });
+      },
+      create: async ({ data, include }: { data: Omit<ScheduledLessonRow, "id" | "createdAt" | "updatedAt">; include?: any }) => {
+        const now = new Date();
+        const row: ScheduledLessonRow = {
+          id: crypto.randomUUID(),
+          ...data,
+          status: data.status ?? "SCHEDULED",
+          title: data.title ?? null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        scheduledLessons.push(row);
+        const relationship = relationships[row.relationshipId];
+        return { ...row, ...(include?.relationship ? { relationship: relationship ? { id: relationship.id, teacherId: relationship.teacherId, studentId: relationship.studentId } : null } : {}), ...(include?.assignments ? { assignments: [] } : {}) };
+      },
+      update: async ({ where, data, include }: { where: { id: string }; data: Partial<ScheduledLessonRow>; include?: any }) => {
+        const row = scheduledLessons.find((lesson) => lesson.id === where.id);
+        if (!row) throw new Error("Record not found");
+        Object.assign(row, data, { updatedAt: new Date() });
+        const relationship = relationships[row.relationshipId];
+        return { ...row, ...(include?.relationship ? { relationship: relationship ? { id: relationship.id, teacherId: relationship.teacherId, studentId: relationship.studentId } : null } : {}), ...(include?.assignments ? { assignments: assignments.filter((a) => a.lessonId === row.id).map((a) => ({ id: a.id, title: a.title, instructions: a.instructions, dueAt: a.dueAt })) } : {}) };
+      },
+      updateMany: async ({ where, data }: { where: any; data: Partial<ScheduledLessonRow> }) => {
+        let count = 0;
+        for (const row of scheduledLessons) {
+          if (row.relationshipId !== where.relationshipId || row.status !== where.status) continue;
+          if (where.startsAt?.gt && row.startsAt <= where.startsAt.gt) continue;
+          Object.assign(row, data, { updatedAt: new Date() });
+          count += 1;
+        }
+        return { count };
       },
     },
 
@@ -1857,6 +1930,7 @@ export function createFakePrisma() {
       notes,
       teacherNotes,
       teacherLessonRecords,
+      scheduledLessons,
       audioAssets,
       analysisJobs,
       observations,
