@@ -27,6 +27,13 @@ type Assignment = {
   relationship: { id: string };
   lessonId?: string | null;
 };
+type Piece = {
+  id: string;
+  title: string;
+  composer: string | null;
+  versions: { id: string; version: number }[];
+};
+type HomeworkDraft = { pieceVersionId: string; title: string; instructions: string; steps: string };
 
 function formatDate(value: string, timeZone: string) {
   return new Intl.DateTimeFormat("da-DK", {
@@ -41,6 +48,8 @@ function formatTime(value: string, timeZone: string) {
 export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: TeacherLink[] }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [pieces, setPieces] = useState<Piece[]>([]);
+  const [homeworkDrafts, setHomeworkDrafts] = useState<Record<string, HomeworkDraft>>({});
   const [relationshipId, setRelationshipId] = useState(teacherOf[0]?.relationshipId ?? "");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
@@ -51,12 +60,14 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
   const [linkChoices, setLinkChoices] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
-    const [lessonRows, assignmentRows] = await Promise.all([
+    const [lessonRows, assignmentRows, pieceRows] = await Promise.all([
       apiFetch<Lesson[]>("/lessons"),
       apiFetch<Assignment[]>("/assignments"),
+      apiFetch<Piece[]>("/pieces"),
     ]);
     setLessons(lessonRows);
     setAssignments(assignmentRows);
+    setPieces(pieceRows);
   }, []);
 
   useEffect(() => {
@@ -114,6 +125,49 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
       await refresh();
     } catch {
       setNote("Lektionen kunne ikke opdateres.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateHomeworkDraft(lessonId: string, patch: Partial<HomeworkDraft>) {
+    setHomeworkDrafts((current) => {
+      const existing = current[lessonId];
+      return {
+        ...current,
+        [lessonId]: {
+          pieceVersionId: patch.pieceVersionId ?? existing?.pieceVersionId ?? "",
+          title: patch.title ?? existing?.title ?? "",
+          instructions: patch.instructions ?? existing?.instructions ?? "",
+          steps: patch.steps ?? existing?.steps ?? "",
+        },
+      };
+    });
+  }
+
+  async function createHomework(event: FormEvent<HTMLFormElement>, lesson: Lesson) {
+    event.preventDefault();
+    const draft = homeworkDrafts[lesson.id];
+    if (!draft?.pieceVersionId || !draft.title.trim()) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      await apiFetch("/assignments", {
+        method: "POST",
+        body: JSON.stringify({
+          relationshipId: lesson.relationshipId,
+          lessonId: lesson.id,
+          pieceVersionId: draft.pieceVersionId,
+          title: draft.title.trim(),
+          instructions: draft.instructions.trim() || undefined,
+          steps: draft.steps.split("\n").map((step) => step.trim()).filter(Boolean).map((step) => ({ title: step })),
+        }),
+      });
+      setHomeworkDrafts((current) => ({ ...current, [lesson.id]: { pieceVersionId: "", title: "", instructions: "", steps: "" } }));
+      setNote("Lektien er oprettet og knyttet til undervisningstiden.");
+      await refresh();
+    } catch {
+      setNote("Lektien kunne ikke oprettes. Kontrollér repertoiret og lektionens status.");
     } finally {
       setBusy(false);
     }
@@ -191,6 +245,27 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
                       </select>
                       <button type="button" className="text-link" disabled={busy || !linkChoices[lesson.id]} onClick={() => void linkAssignment(lesson)}>Knyt lektie</button>
                     </>}
+                    <form className="composer-form" onSubmit={(event) => void createHomework(event, lesson)} style={{ flexBasis: "100%", marginTop: 8 }}>
+                      <strong>Opret lektie til denne undervisningstid</strong>
+                      <label>Stykke
+                        <select required aria-label={`Stykke til lektie for ${studentName}`} value={homeworkDrafts[lesson.id]?.pieceVersionId ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { pieceVersionId: event.target.value })}>
+                          <option value="">Vælg stykke fra repertoire…</option>
+                          {pieces.flatMap((piece) => piece.versions.map((version) => (
+                            <option key={version.id} value={version.id}>{piece.title}{piece.composer ? ` – ${piece.composer}` : ""} · v{version.version}</option>
+                          )))}
+                        </select>
+                      </label>
+                      <label>Lektietitel
+                        <input required maxLength={200} value={homeworkDrafts[lesson.id]?.title ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { title: event.target.value })} placeholder="Fx Øv takt 1–8" />
+                      </label>
+                      <label style={{ gridColumn: "1 / -1" }}>Instruktioner (valgfri)
+                        <textarea maxLength={2000} value={homeworkDrafts[lesson.id]?.instructions ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { instructions: event.target.value })} placeholder="Hvad skal eleven arbejde med inden næste undervisning?" />
+                      </label>
+                      <label style={{ gridColumn: "1 / -1" }}>Øvetrin (ét pr. linje, valgfrit)
+                        <textarea value={homeworkDrafts[lesson.id]?.steps ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { steps: event.target.value })} placeholder={"Fx\nSpil langsomt med højre hånd\nSæt hænderne sammen"} />
+                      </label>
+                      <button className="primary-small" type="submit" disabled={busy || !pieces.some((piece) => piece.versions.some((version) => version.id === homeworkDrafts[lesson.id]?.pieceVersionId))}>＋ Opret lektie til lektionen</button>
+                    </form>
                     <button type="button" className="text-link" disabled={busy} onClick={() => void changeStatus(lesson, "COMPLETED")}>Markér gennemført</button>
                     <button type="button" className="text-link" disabled={busy} onClick={() => void changeStatus(lesson, "CANCELLED")}>Aflys</button>
                   </div>
