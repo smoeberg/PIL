@@ -152,7 +152,7 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
           pieceVersionId: draft.pieceVersionId,
           title: draft.title.trim(),
           instructions: draft.instructions.trim() || undefined,
-          steps: draft.steps.split("\\n").map((step) => step.trim()).filter(Boolean).map((step) => ({ title: step })),
+          steps: draft.steps.split("\n").map((step) => step.trim()).filter(Boolean).map((step) => ({ title: step })),
         }),
       });
       setHomeworkDrafts((current) => ({ ...current, [lesson.id]: { pieceVersionId: "", title: "", instructions: "", steps: "" } }));
