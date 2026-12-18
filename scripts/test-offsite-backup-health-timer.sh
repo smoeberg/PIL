@@ -27,6 +27,8 @@ sudo --preserve-env=PIL_SYSTEMD_UNIT_DIR,PIL_SYSTEMCTL_BIN,PIL_BACKUP_ENV_FILE,P
 grep -Fq "ExecStart=/usr/bin/bash $repo_root/scripts/check-offsite-backup.sh" "$tmp/units/pil-backup-health.service"
 grep -Fq "EnvironmentFile=$tmp/etc/pil/backup.env" "$tmp/units/pil-backup-health.service"
 grep -Fq "Environment=RCLONE_CONFIG=$tmp/etc/rclone/rclone.conf" "$tmp/units/pil-backup-health.service"
+grep -Fq 'OnFailure=pil-backup-alert@%n.service' "$tmp/units/pil-backup-health.service"
+grep -Fq 'ExecStart=/usr/bin/python3 ' "$tmp/units/pil-backup-alert@.service"
 grep -Fq "OnCalendar=*-*-* 00,06,12,18:15:00" "$tmp/units/pil-backup-health.timer"
 grep -Fq "RandomizedDelaySec=5m" "$tmp/units/pil-backup-health.timer"
 grep -Fq "daemon-reload" "$tmp/systemctl.log"
