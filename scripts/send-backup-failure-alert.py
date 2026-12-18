@@ -41,7 +41,7 @@ def main() -> int:
             if not 200 <= response.status < 300:
                 raise RuntimeError(f"Webhook returned HTTP {response.status}")
     except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
-        print(f"Could not deliver PIL backup failure alert: {error}", file=sys.stderr)
+        print("Could not deliver PIL backup failure alert (network or HTTP error).", file=sys.stderr)
         return 1
 
     print(f"Delivered PIL backup failure alert for {sys.argv[1]}.")
