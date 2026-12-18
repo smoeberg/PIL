@@ -1,6 +1,7 @@
 "use client";
 import PortalShell from "../../components/portal-shell";
 import StudentApprovedAnalysis from "./student-approved-analysis";
+import StudentLessonSchedule from "./lesson-schedule";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -380,6 +381,7 @@ export default function StudentPage(){
  const studentHistory=useMemo(()=>buildStudentHistory({sessions,progressionEvents:progression?.history??[],feedback:feedbackList,notes,assignments:myAssignments??[]}),[sessions,progression,feedbackList,notes,myAssignments]);
  return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
+    { href: "#undervisning", label: "Undervisning", icon: "◷" },
     { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
     { href: "#progression", label: "Min progression", icon: "↗" },
      { href: "#historik", label: "Min historik", icon: "◷" },
