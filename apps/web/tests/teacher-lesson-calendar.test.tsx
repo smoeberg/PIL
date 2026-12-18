@@ -94,7 +94,7 @@ describe("TeacherLessonCalendar", () => {
     fireEvent.change(await screen.findByLabelText("Stykke til lektie for Alma"), { target: { value: "piece-version-1" } });
     fireEvent.change(screen.getByLabelText("Lektietitel"), { target: { value: "Øv takt 1–8" } });
     fireEvent.change(screen.getByLabelText("Instruktioner (valgfri)"), { target: { value: "Spil langsomt og jævnt." } });
-    fireEvent.change(screen.getByLabelText("Øvetrin (ét pr. linje, valgfrit)"), { target: { value: "Højre hånd\\nBegge hænder" } });
+    fireEvent.change(screen.getByLabelText("Øvetrin (ét pr. linje, valgfrit)"), { target: { value: "Højre hånd\nBegge hænder" } });
     fireEvent.click(screen.getByRole("button", { name: "Opret lektie til lektionen" }));
 
     await waitFor(() => {
