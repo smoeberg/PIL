@@ -30,6 +30,7 @@ describe("TeacherLessonCalendar", () => {
       if (path === "/lessons" && init?.method === "POST") return lesson as never;
       if (path === "/lessons") return [] as never;
       if (path === "/assignments") return [] as never;
+      if (path === "/pieces") return [] as never;
       throw new Error("Unexpected API request");
     });
     render(<TeacherLessonCalendar teacherOf={teacherOf} />);
@@ -55,6 +56,7 @@ describe("TeacherLessonCalendar", () => {
   it("links an existing assignment to its scheduled lesson", async () => {
     fetchApi.mockImplementation(async (path, init) => {
       if (path === "/lessons") return [lesson] as never;
+      if (path === "/pieces") return [] as never;
       if (path === "/assignments") return [{
         id: "assignment-1", title: "Skalaøvelse", relationship: { id: "relationship-1" }, lessonId: null,
       }] as never;
