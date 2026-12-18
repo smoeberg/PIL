@@ -383,7 +383,7 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 
 ## 22. Opdateret kode- og mergeverificeret status – 17. december 2026
 
-**Baseline:** `main` ved `d65ac5825db60c895dbf46f8ee289444363f027f` (PR #211). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
+**Baseline:** `main` ved `e09df0ae4d467786660d314b2e078fb09d135d41` (PR #215). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
 
 ### Verificerede leverancer siden afsnit 20
 
@@ -402,7 +402,7 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 ### Aktuel vurdering pr. rolle
 
 - **Elev:** Elevens øveflow, session/refleksion, egne noter, lydoptagelser, scorelag og progression er implementeret. Refleksionsdeling er browseraccepttestet. PR #211 giver kontekst til lærer-godkendt analysefeedback. Eleven har fortsat ikke en særskilt visning af musikalske analyseobservationer. Denne visning er blokeret af den faglige/evidensmæssige P0-afklaring i [issue #57](https://github.com/smoeberg/PIL/issues/57): Muse-pipelinen afstår aktuelt fra observationer, når note-confidence ikke er valideret. UI må ikke fremstille rå payloads, modelkonfidens eller uvaliderede ankre som musikalske fund.
-- **Lærer:** Elevprofil, læringstidslinje, delte refleksioner, private noter, struktureret undervisningsjournal, scorelag, analyse-review og feedback findes. Lektionsdatamodel og API er under første implementering; kalenderflade og elevens kommende lektions-/lektievisning mangler fortsat. Samlet indbakke/notifikationer og komplet eksport mangler også. Historikadgang ved lærerskift skal fortsat testes mod elevens konkrete adgangsgodkendelse.
+- **Lærer:** Elevprofil, læringstidslinje, delte refleksioner, private noter, struktureret undervisningsjournal, scorelag, analyse-review, feedback samt lektionsmodel/API findes. Lærerens kalender-GUI er under review i PR #216; elevens kommende lektions-/lektievisning mangler fortsat. Samlet indbakke/notifikationer og komplet eksport mangler også. Historikadgang ved lærerskift skal fortsat testes mod elevens konkrete adgangsgodkendelse.
 - **Organisation:** Organisationsafgrænset overblik, profilnavn, invitationer, medlemsliste, søgning/filtrering, rolleadministration og relationel hændelsesvisning findes. Fortsat mangler bl.a. fuld organisatorisk tilknytning/fraknytning af lærere og elever, databeskyttelsesopsætning og rapportering. Organisationsrolle må ikke give adgang til privat elev- eller lærerindhold.
 - **PIL-admin:** Dashboard, brugeradministration, mailkonfiguration, driftsoversigt og platformauditlog findes. Rolle-/privilegieadministration, organisationers fulde livscyklus og dybere job-/lager-/backupstyring i GUI er ikke komplet.
 
@@ -419,7 +419,7 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 ### Prioriteret næste GUI-slice
 
 1. **Elevens sikre analysevisning – afhænger af issue #57:** implementér først en observation-/nodevisning, når note-usikkerhed, event-mapping og observationstyper er valideret, og lærerens beslutningsmodel giver et tilstrækkeligt evidensgrundlag. Indtil da vises kun den lærer-godkendte feedbacktekst fra PR #211 med optagelseskontekst. Rå forslag, modelpayloads, modelkonfidens og ikke-godkendte fortolkninger forbliver skjult.
-2. **Lærerens kalender og elevens lektionsvisning:** byg oven på den nye lektionsmodel/API. V1 er enkeltstående lektioner med UTC-tidspunkter og IANA-tidszone; lektier knyttes til en konkret lektion. Gentagelser er udskudt. Ved afslutning af relationen aflyses fremtidige lektioner, mens historikken bevares.
+2. **Elevens lektionsvisning:** byg elevens kommende undervisningstider og tilhørende lektier oven på den nye lektionsmodel/API. Lærerens kalender-GUI er under review i PR #216. V1 er enkeltstående lektioner med UTC-tidspunkter og IANA-tidszone; lektier knyttes til en konkret lektion. Gentagelser er udskudt. Ved afslutning af relationen aflyses fremtidige lektioner, mens historikken bevares.
 3. **Organisationsadministration:** komplet tilknytning/fraknytning og databeskyttelsesopsætning.
 4. **PIL-admin:** udbyg driftskontrol for backup, lager, analysejob og retention uden at eksponere hemmeligheder.
 

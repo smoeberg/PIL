@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LevelsOverview from "../levels-overview";
 import TeacherAnalysisReview from "./analysis-review";
 import TeacherStudentProfile from "./student-profile";
+import TeacherLessonCalendar from "./lesson-calendar";
 import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
 import { anchorLabel, type AnchorLike } from "../musical-anchors";
 import { formatRecordedSeconds } from "../media-recorder";
@@ -392,6 +393,7 @@ export default function TeacherPage() {
   return <PortalShell sectionLabel="UNDERVISNING" userLabel={me?.user.email ?? "Lærerarbejdsplads"} navigation={[
     { href: "/teacher", label: "Overblik", icon: "⌂", active: true },
     { href: "#elever", label: "Mine elever", icon: "♙" },
+    { href: "#kalender", label: "Kalender", icon: "◷" },
     { href: "#lektier-api", label: "Lektier", icon: "▤" },
     { href: "#niveauer", label: "Niveauer", icon: "↗" },
   ]}>
@@ -457,6 +459,7 @@ export default function TeacherPage() {
         </div>}
         {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} afsluttede/tilbagekaldte relationer i historikken – dokumentation bevares jf. ADR 0007.</p>}
       </section>}
+      {me&&<TeacherLessonCalendar teacherOf={me.teacherOf}/>}
       <section className="panel" id="lektier-api">
         <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
