@@ -383,7 +383,7 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 
 ## 22. Opdateret kode- og mergeverificeret status – 17. december 2026
 
-**Baseline:** `main` ved `0db44b0eb00931aa162f23bf29c6569a0fd7ffad` (PR #216). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
+**Baseline:** `main` ved `a3a0a18f945330a39ae52e24f36eb6bcea56ee9e` (PR #217; efter PR #218). Denne status er afstemt mod de seneste merges og den aktuelle webapp-rutestruktur. Den erstatter ældre PR-/draft-statusser ovenfor, hvor de er i konflikt.
 
 ### Verificerede leverancer siden afsnit 20
 
@@ -397,12 +397,12 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 | PIL-admin – platformaudit | PR #199 | `/admin/audit` viser seneste platformshændelser uden audit-metadata; serveren kræver aktiv PIL_ADMIN. |
 | Design System | PR #201 | Tokens, fælles grundkomponenter og referencekatalog på `/design-system`. |
 | Design System i portaler | PR #203 | Fælles shell-styling med design tokens anvendes på elev-, lærer-, organisations- og PIL-adminportalerne. |
-| Elev – kontekst til godkendt analysefeedback | PR #211 | Elevens godkendte feedback viser lektietitel, optagelsesdato, varighed og lærerens endelige feedback. Det tilføjer ikke en elevvisning af rå eller strukturerede analyseobservationer. |
+| Elev – kontekst til godkendt analysefeedback | PR #211 | Elevens godkendte feedback viser lektietitel, optagelsesdato, varighed og lærerens endelige feedback. Det tilføjer ikke en elevvisning af rå eller strukturerede analyseobservationer. |\n| Lærer/elev – undervisningskalender | PR #215, #216 og #218 | Planlagte lektioner, lærerens kalender og elevens kommende lektioner med lektionstilknyttede lektier er implementeret. CI og Docker-build var grønne på PR #218-mergecommittet. |
 
 ### Aktuel vurdering pr. rolle
 
 - **Elev:** Elevens øveflow, session/refleksion, egne noter, lydoptagelser, scorelag og progression er implementeret. Refleksionsdeling er browseraccepttestet. PR #211 giver kontekst til lærer-godkendt analysefeedback. Eleven har fortsat ikke en særskilt visning af musikalske analyseobservationer. Denne visning er blokeret af den faglige/evidensmæssige P0-afklaring i [issue #57](https://github.com/smoeberg/PIL/issues/57): Muse-pipelinen afstår aktuelt fra observationer, når note-confidence ikke er valideret. UI må ikke fremstille rå payloads, modelkonfidens eller uvaliderede ankre som musikalske fund.
-- **Lærer:** Elevprofil, læringstidslinje, delte refleksioner, private noter, struktureret undervisningsjournal, scorelag, analyse-review, feedback samt lektionsmodel/API findes. Lærerens kalender-GUI er implementeret via PR #216. Elevens kommende lektions-/lektievisning er implementeret i PR #218 og afventer grøn CI. Samlet indbakke/notifikationer og komplet eksport mangler også. Historikadgang ved lærerskift skal fortsat testes mod elevens konkrete adgangsgodkendelse.
+- **Lærer:** Elevprofil, læringstidslinje, delte refleksioner, private noter, struktureret undervisningsjournal, scorelag, analyse-review, feedback samt lektionsmodel/API findes. Lærerens kalender-GUI er implementeret via PR #216. Elevens kommende lektions-/lektievisning er implementeret via PR #218. Samlet indbakke/notifikationer og komplet eksport mangler også. Historikadgang ved lærerskift skal fortsat testes mod elevens konkrete adgangsgodkendelse.
 - **Organisation:** Organisationsafgrænset overblik, profilnavn, invitationer, medlemsliste, søgning/filtrering, rolleadministration og relationel hændelsesvisning findes. Fortsat mangler bl.a. fuld organisatorisk tilknytning/fraknytning af lærere og elever, databeskyttelsesopsætning og rapportering. Organisationsrolle må ikke give adgang til privat elev- eller lærerindhold.
 - **PIL-admin:** Dashboard, brugeradministration, mailkonfiguration, driftsoversigt og platformauditlog findes. Rolle-/privilegieadministration, organisationers fulde livscyklus og dybere job-/lager-/backupstyring i GUI er ikke komplet.
 
@@ -419,8 +419,19 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 ### Prioriteret næste GUI-slice
 
 1. **Elevens sikre analysevisning – afhænger af issue #57:** implementér først en observation-/nodevisning, når note-usikkerhed, event-mapping og observationstyper er valideret, og lærerens beslutningsmodel giver et tilstrækkeligt evidensgrundlag. Indtil da vises kun den lærer-godkendte feedbacktekst fra PR #211 med optagelseskontekst. Rå forslag, modelpayloads, modelkonfidens og ikke-godkendte fortolkninger forbliver skjult.
-2. **Elevens lektionsvisning:** elevens kommende undervisningstider og tilhørende lektier implementeres i PR #218 oven på den nye lektionsmodel/API. Lærerens kalender-GUI er merged i PR #216. V1 er enkeltstående lektioner med UTC-tidspunkter og IANA-tidszone; lektier knyttes til en konkret lektion. Gentagelser er udskudt. Ved afslutning af relationen aflyses fremtidige lektioner, mens historikken bevares.
+2. **Lærerens lektieoprettelse fra lektion:** kalenderen skal kunne oprette en ny lektie direkte på den valgte planlagte lektion. Lektien skal have stykke/version, titel og valgfri instruktioner/øvetrin; den må ikke oprettes som en uafhængig deadline. Eksisterende lektier kan fortsat knyttes til lektionen.
 3. **Organisationsadministration:** komplet tilknytning/fraknytning og databeskyttelsesopsætning.
 4. **PIL-admin:** udbyg driftskontrol for backup, lager, analysejob og retention uden at eksponere hemmeligheder.
 
 **Næste anbefalede handling:** færdiggør og verificér elevens lektionsvisning og dens adgangs-/browseraccepttests. Lærerens kalender er merged i PR #216. Issue #57 er fortsat en separat faglig/teknisk forudsætning for en musikalsk observationsvisning. Elev-API'et skal fortsat være en særskilt, minimal projektion – aldrig en direkte eksponering af lærerens analyse-review-endpoint.
+
+
+## 23. Lektier oprettes direkte fra undervisningstiden
+
+**Baseline:** `main` ved `a3a0a18f945330a39ae52e24f36eb6bcea56ee9e`, før implementeringen af dette slice.
+
+- Lærerkalenderen kan allerede oprette enkeltstående undervisningstider og knytte eksisterende lektier til en planlagt lektion.
+- Assignment-API'et understøtter allerede `lessonId` ved oprettelse og kontrollerer, at lektionen tilhører samme aktive lærer-elev-relation og stadig er planlagt.
+- Den manglende GUI-handling er oprettelse af en ny lektie fra den konkrete lektion. Den nye formular skal vælge et stykke og en version fra lærerens repertoire og sende `relationshipId` og `lessonId` fra den aktuelle lektion sammen med titel, instruktioner og øvetrin.
+- Der tilføjes ingen separat deadline eller selvstændig lektiekalender. Elevens lektie vises under den undervisningstid, den er oprettet til.
+- Private journalnoter er fortsat en separat funktion og må ikke indgå i elevens lektievisning.
