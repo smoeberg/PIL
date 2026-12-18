@@ -225,6 +225,20 @@ try {
   await teacherJournalPage.route("**/practice-sessions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/pieces", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/relationships", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/lessons", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify([{
+      id: "00000000-0000-4000-8000-000000000077",
+      relationshipId: "00000000-0000-4000-8000-000000000011",
+      startsAt: "2026-12-17T10:00:00.000Z",
+      endsAt: "2026-12-17T11:00:00.000Z",
+      timeZone: "Europe/Copenhagen",
+      status: "COMPLETED",
+      title: "Klaverlektion",
+      relationship: { id: "00000000-0000-4000-8000-000000000011", studentId },
+    }]),
+  }));
   await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/audio-assets", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
@@ -246,12 +260,14 @@ try {
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  await teacherJournalPage.getByLabel("Gennemført undervisningstid").selectOption("00000000-0000-4000-8000-000000000077");
   await teacherJournalPage.getByLabel("Opsummering").fill("Arbejdede med frasering.");
   await teacherJournalPage.getByLabel("Faglige observationer").fill("Tempoet var stabilt.");
   await teacherJournalPage.getByLabel("Aftaler").fill("Øv langsomt med metronom.");
   await teacherJournalPage.getByLabel("Næste skridt").fill("Følg op på frasering.");
   await teacherJournalPage.getByRole("button", { name: "Registrér undervisning" }).click();
   await teacherJournalPage.getByText("Undervisningen er registreret i journalen.").waitFor();
+  assert.equal(journalPostPayload.scheduledLessonId, "00000000-0000-4000-8000-000000000077");
   assert.equal(journalPostPayload.summary, "Arbejdede med frasering.");
   assert.equal(journalPostPayload.observations, "Tempoet var stabilt.");
   await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).waitFor();
