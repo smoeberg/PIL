@@ -12,9 +12,9 @@ WORKDIR /app
 COPY apps/pm2s-runtime/requirements.txt ./requirements.txt
 RUN pip install -r requirements.txt
 
-COPY apps/pm2s-runtime/download_models.py apps/pm2s-runtime/main.py apps/pm2s-runtime/beat_grid.py apps/pm2s-runtime/test_runtime.py apps/pm2s-runtime/smoke_test.py ./
+COPY apps/pm2s-runtime/download_models.py apps/pm2s-runtime/main.py apps/pm2s-runtime/beat_grid.py apps/pm2s-runtime/test_runtime.py apps/pm2s-runtime/test_download_models.py apps/pm2s-runtime/smoke_test.py ./
 RUN python download_models.py \
-    && python -m unittest -v test_runtime \
+    && python -m unittest -v test_download_models test_runtime \
     && python smoke_test.py \
     && rm test_runtime.py smoke_test.py
 
