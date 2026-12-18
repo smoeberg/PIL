@@ -103,7 +103,7 @@ sudo bash -c 'set -a; source /etc/pil/backup.env; set +a; RCLONE_CONFIG=/etc/rcl
 
 Kontrollen finder nyeste timestampede backup, fejler hvis den er ældre end 36 timer (standard), henter de tre forventede krypterede artefakter og kontrollerer checksum-manifestet. Exit code 0 betyder frisk og checksum-verificeret kopi; non-zero betyder driftsfejl. Den beviser ikke, at backup kan dekrypteres eller gendannes.
 
-Se `docs/operations/offsite-backup-monitoring.md` for alarmering via organisationens eksisterende overvågning.
+Se `docs/operations/offsite-backup-monitoring.md` for webhook-alarm ved fejl i backup, health-check og retention. Webhook konfigureres som `PIL_BACKUP_ALERT_WEBHOOK_URL` i `/etc/pil/backup.env`; uden denne værdi logges det, at ekstern alarm ikke er konfigureret.
 
 ## Retention
 

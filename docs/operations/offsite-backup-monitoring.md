@@ -24,7 +24,25 @@ sudo bash scripts/install-offsite-backup-health-timer.sh
 
 Timeren kører fire gange i døgnet omkring 00:15, 06:15, 12:15 og 18:15 i serverens lokale tidszone med op til fem minutters tilfældig forskydning. Standardfriskhedsgrænsen er 36 timer og kan ændres med `PIL_BACKUP_MAX_AGE_SECONDS` i `/etc/pil/backup.env`.
 
-Installationsscriptet opretter og aktiverer systemd service og timer. Det installerer ikke en alarmmodtager eller en ekstern overvågningsplatform.
+Installationsscriptet opretter og aktiverer systemd service og timer samt en fælles `OnFailure`-handler. Ved fejl i backup, health-check eller retention forsøger systemd at sende en webhook-alarm. Der installeres ikke en ekstern overvågningsplatform.
+
+## Konfigurer webhook-alarm
+
+Tilføj en HTTPS-webhook til den root-beskyttede `/etc/pil/backup.env`:
+
+```ini
+PIL_BACKUP_ALERT_WEBHOOK_URL="https://example.invalid/your-incoming-webhook"
+```
+
+Brug en webhook-modtager, der accepterer JSON med et `text`-felt. Beskyt filen med `root:root` og mode `0600`; webhook-URL'en er en hemmelighed. Geninstaller de tre relevante timere, så deres systemd-units og fælles alarm-handler bliver oprettet/opdateret:
+
+```bash
+sudo bash scripts/install-offsite-backup-timer.sh
+sudo bash scripts/install-offsite-backup-health-timer.sh
+sudo bash scripts/install-offsite-backup-retention-timer.sh
+```
+
+Ved fejl sendes kun navnet på den fejlede systemd-service – ikke logs, backupindhold eller credentials. Webhook-kaldet bruger HTTPS, JSON og en timeout på 10 sekunder. Hvis URL ikke er konfigureret, skrives en tydelig besked i journalen, men der sendes ingen ekstern alarm. Fejl i selve webhook-leveringen ses i journalen for den tilhørende `pil-backup-alert@...`-service.
 
 ## Kontrol og fejlhåndtering
 
@@ -44,7 +62,7 @@ systemctl is-failed --quiet pil-backup-health.service
 systemctl is-active --quiet pil-backup-health.timer
 ```
 
-Alarmér ved fejlet service eller inaktiv timer. Poll hyppigere end timerens seks-timers interval, så fejl opdages mellem kørsler. Alarmmodtager, vagtplan og eskalation konfigureres i organisationens eksisterende overvågning.
+Alarmér også på inaktiv timer: `OnFailure` reagerer på fejlede servicekørsler, men opdager ikke, hvis en timer deaktiveres eller aldrig starter. Webhook-modtagerens vagtplan og eskalation skal stadig konfigureres hos organisationen.
 
 Retention-servicen skal overvåges tilsvarende:
 

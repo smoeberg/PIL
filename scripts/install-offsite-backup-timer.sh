@@ -10,6 +10,7 @@ env_file="/etc/pil/backup.env"
 rclone_config="${PIL_RCLONE_CONFIG:-/etc/rclone/rclone.conf}"
 
 [[ -f "$repo_root/scripts/backup-offsite-compose.sh" ]] || { echo "Run from a complete PIL checkout." >&2; exit 1; }
+[[ -f "$repo_root/scripts/send-backup-failure-alert.py" ]] || { echo "Missing backup alert sender." >&2; exit 1; }
 command -v age >/dev/null 2>&1 || { echo "Install age first." >&2; exit 1; }
 command -v rclone >/dev/null 2>&1 || { echo "Install rclone first." >&2; exit 1; }
 [[ -s "$env_file" ]] || { echo "Create $env_file with PIL_BACKUP_AGE_RECIPIENTS and PIL_BACKUP_RCLONE_DESTINATION first." >&2; exit 1; }
@@ -24,12 +25,25 @@ chmod 600 "$env_file"
 chown root:root "$rclone_config"
 chmod 600 "$rclone_config"
 
+cat > /etc/systemd/system/pil-backup-alert@.service <<UNIT
+[Unit]
+Description=Send a PIL backup failure alert for %i
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-$env_file
+UMask=0077
+ExecStart=/usr/bin/python3 $repo_root/scripts/send-backup-failure-alert.py %i
+UNIT
+
 cat > /etc/systemd/system/pil-backup.service <<UNIT
 [Unit]
 Description=PIL encrypted off-site backup
 Wants=network-online.target
 After=network-online.target docker.service
 Requires=docker.service
+OnFailure=pil-backup-alert@%n.service
 
 [Service]
 Type=oneshot
@@ -60,3 +74,4 @@ systemctl enable --now pil-backup.timer
 echo "Enabled daily PIL encrypted off-site backup timer (02:15 server local time)."
 echo "Check status with: systemctl list-timers pil-backup.timer"
 echo "Inspect a run with: journalctl -u pil-backup.service"
+echo "Configure PIL_BACKUP_ALERT_WEBHOOK_URL in $env_file to receive HTTPS failure alerts."
