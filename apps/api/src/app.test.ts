@@ -430,6 +430,7 @@ test("private teacher notes are limited to the author and active teaching relati
 });
 
 test("teacher lesson journal is scoped to the active teacher relationship and audited", async () => {
+  state.scheduledLessons.push({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", relationshipId: ids.relationship, startsAt: new Date("2026-12-17T10:00:00.000Z"), endsAt: new Date("2026-12-17T11:00:00.000Z"), timeZone: "Europe/Copenhagen", status: "COMPLETED", title: "Klaverlektion", createdAt: new Date(), updatedAt: new Date() });
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
@@ -441,6 +442,7 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: {
       lessonDate: "2026-12-17",
+      scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       summary: "Arbejdede med frasering i Menuet.",
       observations: "Eleven holder tempoet stabilt.",
       agreements: "Øv langsomt med metronom.",
@@ -448,9 +450,10 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
     },
   });
   assert.equal(created.statusCode, 201);
-  const entry = created.json() as { id: string; relationshipId: string; summary: string };
+  const entry = created.json() as { id: string; relationshipId: string; summary: string; scheduledLessonId?: string };
   assert.equal(entry.relationshipId, ids.relationship);
   assert.equal(entry.summary, "Arbejdede med frasering i Menuet.");
+  assert.equal(entry.scheduledLessonId, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
 
   const listed = await app.inject({
     method: "GET",
