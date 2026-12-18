@@ -131,10 +131,18 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
   }
 
   function updateHomeworkDraft(lessonId: string, patch: Partial<HomeworkDraft>) {
-    setHomeworkDrafts((current) => ({
-      ...current,
-      [lessonId]: { pieceVersionId: "", title: "", instructions: "", steps: "", ...current[lessonId], ...patch },
-    }));
+    setHomeworkDrafts((current) => {
+      const existing = current[lessonId];
+      return {
+        ...current,
+        [lessonId]: {
+          pieceVersionId: patch.pieceVersionId ?? existing?.pieceVersionId ?? "",
+          title: patch.title ?? existing?.title ?? "",
+          instructions: patch.instructions ?? existing?.instructions ?? "",
+          steps: patch.steps ?? existing?.steps ?? "",
+        },
+      };
+    });
   }
 
   async function createHomework(event: FormEvent<HTMLFormElement>, lesson: Lesson) {
