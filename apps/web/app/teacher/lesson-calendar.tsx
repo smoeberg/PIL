@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { apiFetch } from "../../lib/auth";
 
 type TeacherLink = {
@@ -80,7 +80,7 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
     [lessons],
   );
 
-  async function createLesson(event: React.FormEvent<HTMLFormElement>) {
+  async function createLesson(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!relationshipId || !startsAt || !endsAt) return;
     setBusy(true);
