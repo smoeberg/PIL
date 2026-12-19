@@ -89,9 +89,19 @@ docker compose ps
 
 invoking_user="${SUDO_USER:-}"
 if [[ -n "$invoking_user" && "$invoking_user" != "root" ]]; then
-  usermod -aG docker "$invoking_user"
-  echo
-  echo "Added $invoking_user to the docker group. Log out and back in before running Docker without sudo."
+  if [[ "${PIL_ADD_SUDO_USER_TO_DOCKER_GROUP:-false}" == "true" ]]; then
+    usermod -aG docker "$invoking_user"
+    echo
+    echo "Added $invoking_user to the docker group."
+    echo "WARNING: Docker group membership grants root-equivalent access to this server."
+    echo "Log out and back in before running Docker without sudo."
+  else
+    echo
+    echo "Did not add $invoking_user to the docker group."
+    echo "Use 'sudo docker compose ...' for Docker commands."
+    echo "Docker group membership grants root-equivalent access."
+    echo "To opt in during installation, run: sudo env PIL_ADD_SUDO_USER_TO_DOCKER_GROUP=true bash scripts/install-ubuntu.sh"
+  fi
 fi
 
 echo
