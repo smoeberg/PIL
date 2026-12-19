@@ -91,13 +91,15 @@ export function buildTeacherStudentHistory(input: Input): TeacherHistoryEvent[] 
   }
 
   for (const entry of input.journalEntries ?? []) {
-    const date = entry.lessonDate.slice(0, 10);
-    const occurredAt = new Date(`${date}T12:00:00.000Z`).toISOString();
+    const date = (entry.lessonDate ?? "").slice(0, 10);
+    const occurredAt = date
+      ? new Date(`${date}T12:00:00.000Z`).toISOString()
+      : entry.createdAt;
     events.push({
       id: `journal:${entry.id}`,
       kind: "journal",
       occurredAt,
-      title: `Undervisning · ${entry.summary.trim().slice(0, 90)}`,
+      title: `Undervisning · ${(entry.summary ?? "").trim().slice(0, 90)}`,
       description: [
         entry.observations ? `Observationer: ${entry.observations}` : null,
         entry.agreements ? `Aftaler: ${entry.agreements}` : null,

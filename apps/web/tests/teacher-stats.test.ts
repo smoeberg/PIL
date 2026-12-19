@@ -108,4 +108,11 @@ describe("sessionsOfStudents og recentPracticeSessions", () => {
   it("udleverer aktive elev-id'er", () => {
     expect(activeStudentIds([link("rel-1", "elev-1")])).toEqual(["elev-1"]);
   });
+
+  it("håndterer undefined sessions uden at fejle", () => {
+    const result = sessionsOfStudents(undefined, ["elev-1", "elev-2"]);
+    expect(result).toEqual([]);
+    const recent = recentPracticeSessions(null, ["elev-1"], 3);
+    expect(recent).toEqual([]);
+  });
 });

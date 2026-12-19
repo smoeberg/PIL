@@ -9,9 +9,13 @@ type JournalEntry = TeacherJournalRecord;
 type Props = { studentId: string; onEntriesChange?: (entries: JournalEntry[]) => void };
 
 function localDateValue() {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+  try {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+    return local.toISOString().slice(0, 10);
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 export default function TeacherLessonJournal({ studentId, onEntriesChange }: Props) {
@@ -47,7 +51,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       const created = await apiFetch<JournalEntry>(url, {
         method: "POST",
         body: JSON.stringify({
-          lessonDate,
+          lessonDate: lessonDate || localDateValue(),
           summary: summary.trim(),
           observations: observations.trim(),
           agreements: agreements.trim(),
