@@ -114,16 +114,16 @@ function decodeXmlText(value: string): string {
 }
 
 function xmlTag(xml: string, tag: string): string | undefined {
-  const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml);
+  const match = new RegExp(`<${tag}>([\s\S]*?)</${tag}>`).exec(xml);
   return match ? decodeXmlText(match[1]) : undefined;
 }
 
 function parseListBucketResult(xml: string): { keys: string[]; truncated: boolean; nextToken?: string } {
-  if (!/<ListBucketResult(?:\\s[^>]*)?>[\\s\\S]*<\\/ListBucketResult>/.test(xml)) {
+  if (!/<ListBucketResult(?:\s[^>]*)?>[\s\S]*<\/ListBucketResult>/.test(xml)) {
     throw new Error("S3-listning returnerede et ugyldigt XML-svar.");
   }
   const keys: string[] = [];
-  for (const entry of xml.matchAll(/<Contents(?:\\s[^>]*)?>([\\s\\S]*?)<\\/Contents>/g)) {
+  for (const entry of xml.matchAll(/<Contents(?:\s[^>]*)?>([\s\S]*?)<\/Contents>/g)) {
     const key = xmlTag(entry[1], "Key");
     if (!key || !SOURCE_KEY_PATTERN.test(key)) {
       throw new Error("S3-listning indeholder en ugyldig objekt-nøgle; backup afbrydes.");
