@@ -286,6 +286,7 @@ try {
       const entry = {
         id: "journal-entry-1",
         ...journalPostPayload,
+        lessonDate: "2026-12-17T12:00:00.000Z",
         createdAt: "2026-12-17T12:00:00.000Z",
       };
       journalEntries.unshift(entry);
