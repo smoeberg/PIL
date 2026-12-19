@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  minio-roundtrip:
+  s3-roundtrip:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -21,36 +21,32 @@ jobs:
           node-version: 22
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
-      - name: Start disposable MinIO
+      - name: Start disposable RustFS
         shell: bash
         run: |
           set -Eeuo pipefail
-          docker run -d --name pil-s3-minio \
+          docker run -d --name pil-s3-rustfs \
             -p 9000:9000 \
-            -e MINIO_ROOT_USER=pil-integration \
-            -e MINIO_ROOT_PASSWORD=pil-integration-secret \
-            -e MINIO_REGION_NAME=eu-north-1 \
-            quay.io/minio/minio:RELEASE.2024-12-18T13-15-44Z server /data
+            -e RUSTFS_ACCESS_KEY=pil-integration \
+            -e RUSTFS_SECRET_KEY=pil-integration-secret \
+            -e RUSTFS_REGION=eu-north-1 \
+            -e RUSTFS_CHECK_UPDATE=false \
+            rustfs/rustfs:1.0.0 /data
 
           ready=0
           for attempt in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:9000/minio/health/ready >/dev/null; then
+            if curl --fail --silent http://127.0.0.1:9000/health/ready >/dev/null; then
               ready=1
               break
             fi
             sleep 1
           done
           if [[ "$ready" != "1" ]]; then
-            docker logs pil-s3-minio
-            echo "MinIO did not become ready." >&2
+            docker logs pil-s3-rustfs
+            echo "RustFS did not become ready." >&2
             exit 1
           fi
-      - name: Create isolated test bucket
-        run: |
-          docker run --rm --network host --entrypoint /bin/sh \
-            quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z -c \
-            'mc alias set pil http://127.0.0.1:9000 pil-integration pil-integration-secret && mc mb pil/pil-s3-integration'
-      - name: Verify signed S3 upload, download, checksum and deletion
+      - name: Verify signed S3 bucket creation, upload, download, checksum and deletion
         env:
           S3_ENDPOINT: http://127.0.0.1:9000
           S3_REGION: eu-north-1
@@ -58,6 +54,6 @@ jobs:
           S3_ACCESS_KEY_ID: pil-integration
           S3_SECRET_ACCESS_KEY: pil-integration-secret
         run: pnpm --filter @pil/api exec tsx src/verify-s3.ts
-      - name: Remove disposable MinIO
+      - name: Remove disposable RustFS
         if: always()
-        run: docker rm -f pil-s3-minio >/dev/null 2>&1 || true
+        run: docker rm -f pil-s3-rustfs >/dev/null 2>&1 || true
