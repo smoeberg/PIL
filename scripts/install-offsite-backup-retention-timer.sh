@@ -16,6 +16,12 @@ systemctl_bin="${PIL_SYSTEMCTL_BIN:-/usr/bin/systemctl}"
 [[ -s "$repo_root/scripts/send-backup-failure-alert.py" ]] || { echo "Missing backup alert sender." >&2; exit 1; }
 [[ -s "$env_file" ]] || { echo "Create $env_file with PIL_BACKUP_RCLONE_DESTINATION first." >&2; exit 1; }
 [[ -s "$rclone_config" ]] || { echo "Configure the rclone remote in $rclone_config first." >&2; exit 1; }
+# Both files are consumed by root systemd services; reject symlinks and
+# untrusted parent directories, then normalize owner and mode.
+# shellcheck source=scripts/lib/secure-root-file.sh
+source "$repo_root/scripts/lib/secure-root-file.sh"
+pil_secure_root_file "$env_file"
+pil_secure_root_file "$rclone_config"
 grep -Eq '^PIL_BACKUP_RCLONE_DESTINATION=.+$' "$env_file" || { echo "Missing rclone destination in $env_file." >&2; exit 1; }
 
 install -d -m 755 "$unit_dir"
