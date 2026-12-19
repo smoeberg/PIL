@@ -43,7 +43,7 @@ Scriptet ændrer ikke firewallregler, DNS, TLS, reverse proxy, SMTP eller ekster
 Kør først den samlede forhåndskontrol:
 
 ```bash
-bash scripts/pilot-preflight.sh
+sudo bash scripts/pilot-preflight.sh
 ```
 
 Kontrollen er read-only. Den kontrollerer Ubuntu-version/arkitektur, nødvendige værktøjer, Docker-daemon/Compose, `.env`-rettigheder, de seks påkrævede secrets og Compose-konfigurationen. Den viser også RAM- og diskplads som information; den godkender ikke hardwarekapacitet eller kommunens driftskrav.
