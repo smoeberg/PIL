@@ -26,7 +26,7 @@ Andre Ubuntu-versioner og ARM64 er ikke erklæret understøttet af denne acceptm
 sudo bash scripts/install-ubuntu.sh
 ```
 
-Installationsscriptet afviser OS-versioner og CPU-arkitekturer uden for supportmatrixen, installerer Docker Engine/Buildx/Compose, opretter `.env` fra `.env.example` med separate tilfældige hemmeligheder hvis filen mangler, beskytter den med mode `0600`, bevarer en eksisterende `.env`, validerer Compose-konfigurationen og bygger/starter services.
+Installationsscriptet afviser OS-versioner og CPU-arkitekturer uden for supportmatrixen, installerer Docker Engine/Buildx/Compose, opretter `.env` fra `.env.example` med separate tilfældige hemmeligheder hvis filen mangler, afviser symlinkede eller ikke-regulære `.env`-paths, kræver at repository-mappen ikke er group/world-writable og håndhæver `root:root` samt mode `0600`, bevarer eksisterende konfiguration og hemmeligheder, validerer Compose-konfigurationen og bygger/starter services.
 
 **Vigtigt om Docker-rettigheder:** Installationen tilføjer ikke længere automatisk den kaldende bruger til gruppen `docker`. Medlemskab af gruppen giver i praksis root-lignende adgang til serveren. Brug som standard `sudo docker compose ...`. Hvis administratoren bevidst accepterer denne sikkerhedskonsekvens, kan medlemskab tilvælges ved installation:
 
@@ -43,7 +43,7 @@ Scriptet ændrer ikke firewallregler, DNS, TLS, reverse proxy, SMTP eller ekster
 Kør først den samlede forhåndskontrol:
 
 ```bash
-bash scripts/pilot-preflight.sh
+sudo bash scripts/pilot-preflight.sh
 ```
 
 Kontrollen er read-only. Den kontrollerer Ubuntu-version/arkitektur, nødvendige værktøjer, Docker-daemon/Compose, `.env`-rettigheder, de seks påkrævede secrets og Compose-konfigurationen. Den viser også RAM- og diskplads som information; den godkender ikke hardwarekapacitet eller kommunens driftskrav.
@@ -62,7 +62,7 @@ Konfigurér derefter HTTPS reverse proxy, `WEB_ORIGIN`, `NEXT_PUBLIC_API_URL`, S
 Efter ændringer i `.env`:
 
 ```bash
-docker compose up -d --build
+sudo docker compose up -d --build
 ```
 
 ## Backup, overvågning og retention
