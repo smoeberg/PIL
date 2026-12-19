@@ -2,11 +2,18 @@
 # Protect the Compose .env file before a root-run installer or Docker CLI reads it.
 pil_validate_root_env_parent() {
   local path="$1"
-  local parent parent_mode
+  local parent parent_owner parent_mode trusted_owner
   parent="$(dirname -- "$path")"
 
   if [[ -L "$parent" || ! -d "$parent" ]]; then
     echo "Refusing unsafe .env parent directory: $parent" >&2
+    return 1
+  fi
+
+  parent_owner="$(stat -c '%u' -- "$parent")"
+  trusted_owner="${SUDO_UID:-0}"
+  if [[ "$parent_owner" != "0" && "$parent_owner" != "$trusted_owner" ]]; then
+    echo ".env parent directory must be owned by root or the invoking sudo user: $parent" >&2
     return 1
   fi
 
