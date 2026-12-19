@@ -439,4 +439,4 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 
 ### Opfølgning – journal koblet til undervisningstid
 
-Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider og gemmes med et valgfrit `scheduledLessonId` (unik relation). API afviser lektioner, der ikke tilhører den aktive lærer-elev-relation eller ikke er markeret gennemført. Historiske journalposter uden lektionlink bevares. Journalindhold forbliver privat for den oprindelige lærerrelation; elevens lektier og elevhistorik ændres ikke.
+Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider og gemmes med et obligatorisk `scheduledLessonId` (unik relation); databasefeltet er nullable alene for at bevare historiske journalposter uden lektionlink. API afviser lektioner, der ikke tilhører den aktive lærer-elev-relation eller ikke er markeret gennemført. Historiske journalposter uden lektionlink bevares. Journalindhold forbliver privat for den oprindelige lærerrelation; elevens lektier og elevhistorik ændres ikke.
