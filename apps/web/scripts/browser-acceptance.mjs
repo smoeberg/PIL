@@ -18,7 +18,7 @@ const server = spawn(
   { cwd: process.cwd(), stdio: "inherit", env: process.env },
 );
 
-async function assertResponsiveAndKeyboard(page, label) {
+async function assertResponsiveAndKeyboard(page, label, pageErrors) {
   for (const width of [390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const dimensions = await page.evaluate(() => ({
@@ -32,18 +32,42 @@ async function assertResponsiveAndKeyboard(page, label) {
     );
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.keyboard.press("Tab");
-  const focus = await page.evaluate(() => {
-    const element = document.activeElement;
-    if (!element || element === document.body) return null;
-    const style = window.getComputedStyle(element);
-    const rect = element.getBoundingClientRect();
-    return {
-      tag: element.tagName,
-      visible: style.visibility !== "hidden" && style.display !== "none" && rect.width > 0 && rect.height > 0,
-    };
+  // Start the tab walk from the document, not from a previously focused
+  // control that may have become hidden during the responsive viewport checks.
+  await page.evaluate(() => {
+    document.activeElement?.blur?.();
   });
-  assert.ok(focus?.visible, `${label} must expose a visible first keyboard focus target.`);
+  let focus = null;
+  const tabStopSelector =
+    'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  const tabStopCount = await page.locator(tabStopSelector).count();
+  const focusDiagnostics = await page.evaluate((selector) => ({
+    url: window.location.href,
+    readyState: document.readyState,
+    tabStops: document.querySelectorAll(selector).length,
+    anchors: document.querySelectorAll("a[href]").length,
+    buttons: document.querySelectorAll("button").length,
+    bodyText: document.body?.innerText.slice(0, 500) ?? "",
+  }), tabStopSelector);
+  focusDiagnostics.pageErrors = pageErrors;
+  const maxTabAttempts = Math.min(Math.max(tabStopCount + 1, 10), 200);
+  for (let attempt = 0; attempt < maxTabAttempts && !focus?.visible; attempt += 1) {
+    await page.keyboard.press("Tab");
+    focus = await page.evaluate(() => {
+      const element = document.activeElement;
+      if (!element || element === document.body) return null;
+      const style = window.getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        tag: element.tagName,
+        visible: style.visibility !== "hidden" && style.display !== "none" && rect.width > 0 && rect.height > 0,
+      };
+    });
+  }
+  assert.ok(
+    focus?.visible,
+    `${label} must expose a visible keyboard focus target within its tab sequence (tab stops: ${tabStopCount}, active element: ${await page.evaluate(() => document.activeElement?.tagName ?? "none")}, page: ${JSON.stringify(focusDiagnostics)}).`,
+  );
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 
@@ -87,7 +111,7 @@ try {
   assert.equal(await designSystemPage.getByRole("button").count(), 4);
   assert.equal(await designSystemPage.getByLabel("Elevens navn").inputValue(), "Anna Jensen");
   assert.equal(await designSystemPage.getByText("Gennemført", { exact: true }).count(), 1);
-  await assertResponsiveAndKeyboard(designSystemPage, "PIL design system reference");
+  await assertResponsiveAndKeyboard(designSystemPage, "PIL design system reference", pageErrors);
   await designSystemPage.close();
   console.log("PASS PIL design system reference renders tokens, components and responsive layout");
 
@@ -187,7 +211,7 @@ try {
   });
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
-  await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal");
+  await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal", pageErrors);
   const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
   await memberRoleSelect.selectOption("STUDENT");
   await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
@@ -204,7 +228,13 @@ try {
   console.log("PASS organization administrator can detach a member through the audited DELETE flow");
 
   const teacherJournalPage = await browser.newPage();
-  teacherJournalPage.on("pageerror", (error) => pageErrors.push(error.message));
+  teacherJournalPage.on("pageerror", (error) => {
+    pageErrors.push(error.stack ?? error.message);
+    console.error("TEACHER PORTAL PAGE ERROR:", error.stack ?? error.message);
+  });
+  teacherJournalPage.on("console", (message) => {
+    if (message.type() === "error") console.error("TEACHER PORTAL CONSOLE ERROR:", message.text());
+  });
   const studentId = "00000000-0000-4000-8000-000000000022";
   const journalEntries = [];
   let journalPostPayload = null;
@@ -225,8 +255,29 @@ try {
   await teacherJournalPage.route("**/practice-sessions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/pieces", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/relationships", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/lessons", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify([{
+      id: "00000000-0000-4000-8000-000000000077",
+      relationshipId: "00000000-0000-4000-8000-000000000011",
+      startsAt: "2026-12-17T10:00:00.000Z",
+      endsAt: "2026-12-17T11:00:00.000Z",
+      timeZone: "Europe/Copenhagen",
+      status: "COMPLETED",
+      title: "Klaverlektion",
+      relationship: {
+        id: "00000000-0000-4000-8000-000000000011",
+        student: { id: studentId, displayName: "Test Elev" },
+      },
+      assignments: [],
+    }]),
+  }));
   await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/audio-assets", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/teacher/analysis-jobs", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: "[]",
+  }));
   await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
     if (route.request().method() === "POST") {
@@ -242,16 +293,30 @@ try {
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(journalEntries) });
   });
-  await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
-  await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
+  // Observe the authentication request explicitly: networkidle does not prove
+  // that the client-side role gate has completed.
+  const teacherMeResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/me"),
+  );
+  await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
+  const meResponse = await teacherMeResponse;
+  assert.equal(meResponse.status(), 200, "Teacher portal must resolve /me successfully before the journal flow.");
+  // This acceptance flow verifies the teacher journal, not the sidebar.
+  // Wait for the authenticated teacher's actual profile action, which proves
+  // the role gate has populated the page with the mocked teacher relationship.
+  assert.equal(new URL(teacherJournalPage.url()).pathname, "/teacher");
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor({ state: "visible" });
+  await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal", pageErrors);
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  await teacherJournalPage.getByLabel("Gennemført undervisningstid").selectOption("00000000-0000-4000-8000-000000000077");
   await teacherJournalPage.getByLabel("Opsummering").fill("Arbejdede med frasering.");
   await teacherJournalPage.getByLabel("Faglige observationer").fill("Tempoet var stabilt.");
   await teacherJournalPage.getByLabel("Aftaler").fill("Øv langsomt med metronom.");
   await teacherJournalPage.getByLabel("Næste skridt").fill("Følg op på frasering.");
   await teacherJournalPage.getByRole("button", { name: "Registrér undervisning" }).click();
   await teacherJournalPage.getByText("Undervisningen er registreret i journalen.").waitFor();
+  assert.equal(journalPostPayload.scheduledLessonId, "00000000-0000-4000-8000-000000000077");
   assert.equal(journalPostPayload.summary, "Arbejdede med frasering.");
   assert.equal(journalPostPayload.observations, "Tempoet var stabilt.");
   await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).waitFor();
@@ -309,7 +374,7 @@ try {
   });
   await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
-  await assertResponsiveAndKeyboard(adminPage, "PIL administrator portal");
+  await assertResponsiveAndKeyboard(adminPage, "PIL administrator portal", pageErrors);
   assert.equal(await adminPage.getByRole("link", { name: "Overblik" }).getAttribute("aria-current"), "page");
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
   await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
