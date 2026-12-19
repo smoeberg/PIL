@@ -35,7 +35,7 @@ async function assertResponsiveAndKeyboard(page, label) {
   // Start the tab walk from the document, not from a previously focused
   // control that may have become hidden during the responsive viewport checks.
   await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    document.activeElement?.blur?.();
   });
   let focus = null;
   const tabStopCount = await page.locator(
