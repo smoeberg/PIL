@@ -51,4 +51,15 @@ if pil_secure_root_env_file "$tmp/writable/.env" 2>/dev/null; then
 fi
 [[ "$(stat -c '%a' "$tmp/writable/.env")" == "644" ]]
 
+# A repository owned by a different, non-sudo account is not trusted.
+mkdir "$tmp/other-owner"
+chown 65534:65534 "$tmp/other-owner"
+chmod 700 "$tmp/other-owner"
+printf 'JWT_SECRET=untrusted-owner\\n' > "$tmp/other-owner/.env"
+if SUDO_UID=12345 pil_secure_root_env_file "$tmp/other-owner/.env" 2>/dev/null; then
+  echo "Expected .env under another user's directory to be rejected." >&2
+  exit 1
+fi
+[[ "$(stat -c '%u:%a' "$tmp/other-owner/.env")" == "0:644" ]]
+
 echo "Root-owned Compose .env guard tests passed."
