@@ -62,7 +62,7 @@ Konfigurér derefter HTTPS reverse proxy, `WEB_ORIGIN`, `NEXT_PUBLIC_API_URL`, S
 Efter ændringer i `.env`:
 
 ```bash
-docker compose up -d --build
+sudo docker compose up -d --build
 ```
 
 ## Backup, overvågning og retention
