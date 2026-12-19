@@ -14,12 +14,12 @@ env_file="${PIL_BACKUP_ENV_FILE:-/etc/pil/backup.env}"
 
 [[ -s "$repo_root/scripts/check-pil-operations.py" ]] || { echo "Run from a complete PIL checkout." >&2; exit 1; }
 [[ -s "$env_file" ]] || { echo "Create $env_file; it must contain PIL_BACKUP_ALERT_WEBHOOK_URL." >&2; exit 1; }
+# systemd loads this file into a root service, so protect both the file and
+# its containing directory before validating or installing the unit.
+# shellcheck source=scripts/lib/secure-root-file.sh
+source "$repo_root/scripts/lib/secure-root-file.sh"
+pil_secure_root_file "$env_file"
 grep -Eq '^PIL_BACKUP_ALERT_WEBHOOK_URL=https://.+' "$env_file" || { echo "Configure an HTTPS PIL_BACKUP_ALERT_WEBHOOK_URL in $env_file." >&2; exit 1; }
-mode="$(stat -c '%a' "$env_file")"
-if (( (8#$mode & 077) != 0 )); then
-  echo "$env_file must be private (mode 600 or stricter)." >&2
-  exit 1
-fi
 
 install -d -m 755 "$unit_dir"
 install -d -o root -g root -m 700 "$state_dir"
