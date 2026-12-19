@@ -30,7 +30,7 @@ jobs:
             -e MINIO_ROOT_USER=pil-integration \
             -e MINIO_ROOT_PASSWORD=pil-integration-secret \
             -e MINIO_REGION_NAME=eu-north-1 \
-            minio/minio:RELEASE.2024-12-18T13-15-44Z server /data
+            quay.io/minio/minio:RELEASE.2024-12-18T13-15-44Z server /data
 
           ready=0
           for attempt in $(seq 1 60); do
@@ -48,7 +48,7 @@ jobs:
       - name: Create isolated test bucket
         run: |
           docker run --rm --network host --entrypoint /bin/sh \
-            minio/mc:RELEASE.2024-11-21T17-21-54Z -c \
+            quay.io/minio/mc:RELEASE.2024-11-21T17-21-54Z -c \
             'mc alias set pil http://127.0.0.1:9000 pil-integration pil-integration-secret && mc mb pil/pil-s3-integration'
       - name: Verify signed S3 upload, download, checksum and deletion
         env:
