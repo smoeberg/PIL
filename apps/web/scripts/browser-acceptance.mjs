@@ -266,7 +266,11 @@ try {
       timeZone: "Europe/Copenhagen",
       status: "COMPLETED",
       title: "Klaverlektion",
-      relationship: { id: "00000000-0000-4000-8000-000000000011", studentId },
+      relationship: {
+        id: "00000000-0000-4000-8000-000000000011",
+        student: { id: studentId, displayName: "Test Elev" },
+      },
+      assignments: [],
     }]),
   }));
   await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
