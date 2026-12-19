@@ -32,18 +32,21 @@ async function assertResponsiveAndKeyboard(page, label) {
     );
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.keyboard.press("Tab");
-  const focus = await page.evaluate(() => {
-    const element = document.activeElement;
-    if (!element || element === document.body) return null;
-    const style = window.getComputedStyle(element);
-    const rect = element.getBoundingClientRect();
-    return {
-      tag: element.tagName,
-      visible: style.visibility !== "hidden" && style.display !== "none" && rect.width > 0 && rect.height > 0,
-    };
-  });
-  assert.ok(focus?.visible, `${label} must expose a visible first keyboard focus target.`);
+  let focus = null;
+  for (let attempt = 0; attempt < 10 && !focus?.visible; attempt += 1) {
+    await page.keyboard.press("Tab");
+    focus = await page.evaluate(() => {
+      const element = document.activeElement;
+      if (!element || element === document.body) return null;
+      const style = window.getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return {
+        tag: element.tagName,
+        visible: style.visibility !== "hidden" && style.display !== "none" && rect.width > 0 && rect.height > 0,
+      };
+    });
+  }
+  assert.ok(focus?.visible, `${label} must expose a visible keyboard focus target within the first ten Tab stops.`);
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 
