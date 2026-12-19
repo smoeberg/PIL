@@ -263,10 +263,19 @@ try {
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(journalEntries) });
   });
-  await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
-  // Wait for the role gate to resolve /me and mount the authenticated portal
-  // before measuring its keyboard navigation (networkidle alone is not enough).
-  await teacherJournalPage.getByRole("navigation", { name: "UNDERVISNING" }).getByRole("link", { name: "Overblik" }).waitFor({ state: "visible" });
+  // Observe the authentication request explicitly: networkidle does not prove
+  // that the client-side role gate has completed.
+  const teacherMeResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/me"),
+  );
+  await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
+  const meResponse = await teacherMeResponse;
+  assert.equal(meResponse.status(), 200, "Teacher portal must resolve /me successfully before the journal flow.");
+  // Assert the actual portal navigation element, rather than coupling this
+  // acceptance test to its accessible landmark name.
+  const teacherOverviewLink = teacherJournalPage.locator('.app-shell .side-nav a[href="/teacher"]');
+  await teacherOverviewLink.waitFor({ state: "visible" });
+  assert.equal(await teacherOverviewLink.getAttribute("aria-current"), "page");
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
