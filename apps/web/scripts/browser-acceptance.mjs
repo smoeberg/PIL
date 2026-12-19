@@ -18,7 +18,7 @@ const server = spawn(
   { cwd: process.cwd(), stdio: "inherit", env: process.env },
 );
 
-async function assertResponsiveAndKeyboard(page, label) {
+async function assertResponsiveAndKeyboard(page, label, pageErrors) {
   for (const width of [390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const dimensions = await page.evaluate(() => ({
@@ -111,7 +111,7 @@ try {
   assert.equal(await designSystemPage.getByRole("button").count(), 4);
   assert.equal(await designSystemPage.getByLabel("Elevens navn").inputValue(), "Anna Jensen");
   assert.equal(await designSystemPage.getByText("Gennemført", { exact: true }).count(), 1);
-  await assertResponsiveAndKeyboard(designSystemPage, "PIL design system reference");
+  await assertResponsiveAndKeyboard(designSystemPage, "PIL design system reference", pageErrors);
   await designSystemPage.close();
   console.log("PASS PIL design system reference renders tokens, components and responsive layout");
 
@@ -211,7 +211,7 @@ try {
   });
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
-  await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal");
+  await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal", pageErrors);
   const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
   await memberRoleSelect.selectOption("STUDENT");
   await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
@@ -302,7 +302,7 @@ try {
   // the role gate has populated the page with the mocked teacher relationship.
   assert.equal(new URL(teacherJournalPage.url()).pathname, "/teacher");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor({ state: "visible" });
-  await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
+  await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal", pageErrors);
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
   await teacherJournalPage.getByLabel("Gennemført undervisningstid").selectOption("00000000-0000-4000-8000-000000000077");
@@ -370,7 +370,7 @@ try {
   });
   await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
-  await assertResponsiveAndKeyboard(adminPage, "PIL administrator portal");
+  await assertResponsiveAndKeyboard(adminPage, "PIL administrator portal", pageErrors);
   assert.equal(await adminPage.getByRole("link", { name: "Overblik" }).getAttribute("aria-current"), "page");
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
   await adminPage.getByText("Kræver opmærksomhed", { exact: true }).waitFor();
