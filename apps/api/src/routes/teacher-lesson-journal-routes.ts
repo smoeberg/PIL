@@ -81,7 +81,7 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
       const dateParts = new Intl.DateTimeFormat("en-US", {
         timeZone: lesson.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
       }).formatToParts(lesson.startsAt);
-      const datePart = (type: Intl.DateTimeFormatPartTypes) => dateParts.find((part) => part.type === type)?.value;
+      const datePart = (type: "year" | "month" | "day") => dateParts.find((part) => part.type === type)?.value;
       const lessonDate = new Date(datePart("year") + "-" + datePart("month") + "-" + datePart("day") + "T12:00:00.000Z");
       const entry = await prisma.teacherLessonRecord.create({
         data: {
