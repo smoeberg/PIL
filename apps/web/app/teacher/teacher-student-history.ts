@@ -5,6 +5,7 @@ export type TeacherHistoryKind = "practice" | "progression" | "feedback" | "jour
 export type TeacherJournalRecord = {
   id: string;
   lessonDate: string;
+  scheduledLessonId?: string | null;
   summary: string;
   observations: string;
   agreements: string;
