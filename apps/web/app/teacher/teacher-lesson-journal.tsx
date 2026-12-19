@@ -9,18 +9,11 @@ type LessonChoice = { id: string; relationshipId: string; startsAt: string; time
 
 type Props = { studentId: string; onEntriesChange?: (entries: JournalEntry[]) => void };
 
-function localDateValue() {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
-}
-
 export default function TeacherLessonJournal({ studentId, onEntriesChange }: Props) {
   const url = `/teacher/students/${studentId}/journal`;
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [completedLessons, setCompletedLessons] = useState<LessonChoice[]>([]);
   const [scheduledLessonId, setScheduledLessonId] = useState("");
-  const [lessonDate, setLessonDate] = useState(localDateValue);
   const [summary, setSummary] = useState("");
   const [observations, setObservations] = useState("");
   const [agreements, setAgreements] = useState("");
@@ -35,7 +28,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
     setLoading(true);
     setError(null);
     Promise.all([apiFetch<JournalEntry[]>(url), apiFetch<LessonChoice[]>("/lessons")])
-      .then(([items, lessons]) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); setCompletedLessons(lessons.filter((lesson) => lesson.relationship.studentId === studentId && lesson.status === "COMPLETED")); } })
+      .then(([items, lessons]) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); setCompletedLessons(lessons.filter((lesson) => lesson.relationship.studentId === studentId && lesson.status === "COMPLETED" && !items.some((entry) => entry.scheduledLessonId === lesson.id))); } })
       .catch(() => { if (!cancelled) setError("Undervisningsjournalen kunne ikke hentes."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -50,7 +43,6 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       const created = await apiFetch<JournalEntry>(url, {
         method: "POST",
         body: JSON.stringify({
-          lessonDate,
           scheduledLessonId,
           summary: summary.trim(),
           observations: observations.trim(),
@@ -63,6 +55,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       setEntries(nextEntries);
       onEntriesChange?.(nextEntries);
       setSummary("");
+      setCompletedLessons((current) => current.filter((lesson) => lesson.id !== scheduledLessonId));
       setScheduledLessonId("");
       setObservations("");
       setAgreements("");
@@ -89,11 +82,8 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       <div className="goal-list" style={{ gap: 12 }}>
         <label className="task-desc">
           Gennemført undervisningstid <span aria-hidden="true">*</span>
-          <select required value={scheduledLessonId} onChange={(event) => {
-            const selected = completedLessons.find((lesson) => lesson.id === event.target.value);
-            setScheduledLessonId(event.target.value);
-            if (selected) setLessonDate(new Intl.DateTimeFormat("en-CA", { timeZone: selected.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(selected.startsAt)));
-          }} style={{ display: "block", width: "100%", marginTop: 6 }}>
+          <select required value={scheduledLessonId} onChange={(event) => setScheduledLessonId(event.target.value)}
+            style={{ display: "block", width: "100%", marginTop: 6 }}>
             <option value="">Vælg gennemført lektion…</option>
             {completedLessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{new Date(lesson.startsAt).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short", timeZone: lesson.timeZone })} · {lesson.title || "Undervisning"}</option>)}
           </select>
@@ -123,7 +113,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
             style={{ display: "block", width: "100%", marginTop: 6 }} />
         </label>
         <div>
-          <button className="primary-small" type="button" disabled={!summary.trim() || !scheduledLessonId || !lessonDate || saving}
+          <button className="primary-small" type="button" disabled={!summary.trim() || !scheduledLessonId || saving}
             onClick={() => void saveEntry()}>
             {saving ? "Gemmer…" : "Registrér undervisning"}
           </button>
