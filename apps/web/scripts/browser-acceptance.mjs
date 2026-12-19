@@ -268,6 +268,7 @@ try {
       title: "Klaverlektion",
       relationship: {
         id: "00000000-0000-4000-8000-000000000011",
+        studentId,
         student: { id: studentId, displayName: "Test Elev" },
       },
       assignments: [],
