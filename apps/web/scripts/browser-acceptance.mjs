@@ -38,9 +38,17 @@ async function assertResponsiveAndKeyboard(page, label) {
     document.activeElement?.blur?.();
   });
   let focus = null;
-  const tabStopCount = await page.locator(
-    'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
-  ).count();
+  const tabStopSelector =
+    'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  const tabStopCount = await page.locator(tabStopSelector).count();
+  const focusDiagnostics = await page.evaluate((selector) => ({
+    url: window.location.href,
+    readyState: document.readyState,
+    tabStops: document.querySelectorAll(selector).length,
+    anchors: document.querySelectorAll("a[href]").length,
+    buttons: document.querySelectorAll("button").length,
+    bodyText: document.body?.innerText.slice(0, 500) ?? "",
+  }), tabStopSelector);
   const maxTabAttempts = Math.min(Math.max(tabStopCount + 1, 10), 200);
   for (let attempt = 0; attempt < maxTabAttempts && !focus?.visible; attempt += 1) {
     await page.keyboard.press("Tab");
@@ -57,7 +65,7 @@ async function assertResponsiveAndKeyboard(page, label) {
   }
   assert.ok(
     focus?.visible,
-    `${label} must expose a visible keyboard focus target within its tab sequence (tab stops: ${tabStopCount}, active element: ${await page.evaluate(() => document.activeElement?.tagName ?? "none")}).`,
+    `${label} must expose a visible keyboard focus target within its tab sequence (tab stops: ${tabStopCount}, active element: ${await page.evaluate(() => document.activeElement?.tagName ?? "none")}, page: ${JSON.stringify(focusDiagnostics)}).`,
   );
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
@@ -256,6 +264,9 @@ try {
   }));
   await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/audio-assets", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/teacher/analysis-jobs", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: "[]",
+  }));
   await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
     if (route.request().method() === "POST") {
