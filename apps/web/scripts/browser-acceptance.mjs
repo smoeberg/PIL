@@ -48,8 +48,8 @@ async function assertResponsiveAndKeyboard(page, label) {
     anchors: document.querySelectorAll("a[href]").length,
     buttons: document.querySelectorAll("button").length,
     bodyText: document.body?.innerText.slice(0, 500) ?? "",
-    pageErrors,
   }), tabStopSelector);
+  focusDiagnostics.pageErrors = pageErrors;
   const maxTabAttempts = Math.min(Math.max(tabStopCount + 1, 10), 200);
   for (let attempt = 0; attempt < maxTabAttempts && !focus?.visible; attempt += 1) {
     await page.keyboard.press("Tab");
