@@ -457,10 +457,10 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
     },
   });
   assert.equal(created.statusCode, 201);
-  const entry = created.json() as { id: string; relationshipId: string; summary: string; scheduledLessonId?: string };
+  const entry = created.json() as { id: string; relationshipId: string; lessonDate: string; summary: string; scheduledLessonId: string };
   assert.equal(entry.relationshipId, ids.relationship);
   assert.equal(entry.summary, "Arbejdede med frasering i Menuet.");
-  assert.equal((entry as { lessonDate: string }).lessonDate, "2026-12-17T12:00:00.000Z", "Journal date must be derived in the scheduled lesson timezone.");
+  assert.equal(entry.lessonDate, "2026-12-17T12:00:00.000Z", "Journal date must be derived in the scheduled lesson timezone.");
   assert.equal(entry.scheduledLessonId, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
 
   const listed = await app.inject({
