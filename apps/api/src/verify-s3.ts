@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { createS3SourceStorage } from "./s3-storage.js";
+import { createS3SourceStorage, signS3Request } from "./s3-storage.js";
 
 /**
- * Verificerer S3-adapteren mod et rigtigt S3-kompatibelt lager (fx MinIO):
- * upload, download med checksum, sletning og sletning af ikke-eksisterende
- * nøgle. Køres med de samme S3_*-variabler som serveren.
+ * Verificerer S3-adapteren mod et rigtigt S3-kompatibelt lager:
+ * opretter bucket, uploader, downloader med checksum, sletter og bekræfter
+ * at den slettede nøgle returnerer 404. Køres med S3_*-variablerne.
  */
 async function main(): Promise<void> {
   const endpoint = process.env.S3_ENDPOINT;
@@ -22,7 +22,27 @@ async function main(): Promise<void> {
     return;
   }
 
-  const storage = createS3SourceStorage({ endpoint, region, bucket, accessKeyId, secretAccessKey });
+  const options = { endpoint, region, bucket, accessKeyId, secretAccessKey };
+  const bucketUrl = new URL(`/${bucket}`, endpoint);
+  const bucketSignature = signS3Request(options, {
+    method: "PUT",
+    host: bucketUrl.host,
+    path: bucketUrl.pathname,
+  });
+  const bucketResponse = await fetch(bucketUrl, {
+    method: "PUT",
+    headers: {
+      authorization: bucketSignature.authorization,
+      "x-amz-content-sha256": bucketSignature.contentSha256,
+      "x-amz-date": bucketSignature.amzDate,
+    },
+  });
+  if (!bucketResponse.ok && bucketResponse.status !== 409) {
+    throw new Error(`S3-oprettelse af bucket fejlede (${bucketResponse.status}).`);
+  }
+  console.log(`Bucket klar (${bucket}).`);
+
+  const storage = createS3SourceStorage(options);
   const bytes = randomBytes(1024 * 64 + 7);
   const expected = createHash("sha256").update(bytes).digest("hex");
 
