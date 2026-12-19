@@ -41,16 +41,19 @@ async function main(): Promise<void> {
   await storage.remove(stored.key);
   console.log("DELETE ok.");
 
-  let gone = false;
   try {
     await storage.get(stored.key);
-  } catch {
-    gone = true;
-  }
-  if (!gone) {
     throw new Error("nøglen kunne stadig hentes efter sletning.");
+  } catch (error) {
+    if (error instanceof Error && error.message === "nøglen kunne stadig hentes efter sletning.") {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes("S3-download fejlede (404).")) {
+      throw new Error(`GET efter DELETE fejlede af anden årsag end 404: ${message}`);
+    }
   }
-  console.log("Sletning bekræftet (GET efter DELETE fejler).");
+  console.log("Sletning bekræftet (GET efter DELETE returnerer 404).");
 
   await storage.remove(stored.key);
   console.log("S3-adapteren er verificeret: put/get/remove-roundtrip og checksum stemmer.");
