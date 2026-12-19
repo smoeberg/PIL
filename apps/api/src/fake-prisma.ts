@@ -74,7 +74,7 @@ type SessionRow = {
 };
 type TeacherNoteRow = { id: string; relationshipId: string; content: string; createdAt: Date; updatedAt: Date };
 type ScheduledLessonRow = { id: string; relationshipId: string; startsAt: Date; endsAt: Date; timeZone: string; status: string; title: string | null; createdAt: Date; updatedAt: Date };
-type TeacherLessonRecordRow = { id: string; relationshipId: string; lessonDate: Date; summary: string; observations: string; agreements: string; nextSteps: string; createdAt: Date };
+type TeacherLessonRecordRow = { id: string; relationshipId: string; lessonDate: Date; scheduledLessonId?: string | null; summary: string; observations: string; agreements: string; nextSteps: string; createdAt: Date };
 type NoteRow = {
   id: string;
   studentId: string;

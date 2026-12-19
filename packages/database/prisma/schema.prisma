@@ -400,6 +400,7 @@ model ScheduledLesson {
   updatedAt      DateTime               @updatedAt
   relationship   TeachingRelationship   @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
   assignments    Assignment[]
+  journalEntry   TeacherLessonRecord?
 
   @@index([relationshipId, startsAt])
   @@index([status, startsAt])
@@ -676,12 +677,14 @@ model TeacherLessonRecord {
   id             String               @id @default(uuid()) @db.Uuid
   relationshipId String               @db.Uuid
   lessonDate     DateTime
+  scheduledLessonId String?             @unique @db.Uuid
   summary        String
   observations   String               @default("")
   agreements     String               @default("")
   nextSteps      String               @default("")
   createdAt      DateTime             @default(now())
   relationship   TeachingRelationship @relation(fields: [relationshipId], references: [id], onDelete: Cascade)
+  scheduledLesson ScheduledLesson?     @relation(fields: [scheduledLessonId], references: [id], onDelete: SetNull)
 
   @@index([relationshipId, lessonDate, createdAt])
 }
