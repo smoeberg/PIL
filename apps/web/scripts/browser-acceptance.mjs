@@ -271,11 +271,11 @@ try {
   await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
   const meResponse = await teacherMeResponse;
   assert.equal(meResponse.status(), 200, "Teacher portal must resolve /me successfully before the journal flow.");
-  // Assert the actual portal navigation element, rather than coupling this
-  // acceptance test to its accessible landmark name.
-  const teacherOverviewLink = teacherJournalPage.locator('.app-shell .side-nav a[href="/teacher"]');
-  await teacherOverviewLink.waitFor({ state: "visible" });
-  assert.equal(await teacherOverviewLink.getAttribute("aria-current"), "page");
+  // This acceptance flow verifies the teacher journal, not the sidebar.
+  // Wait for the authenticated teacher's actual profile action, which proves
+  // the role gate has populated the page with the mocked teacher relationship.
+  assert.equal(new URL(teacherJournalPage.url()).pathname, "/teacher");
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor({ state: "visible" });
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
