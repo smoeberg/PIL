@@ -32,6 +32,11 @@ async function assertResponsiveAndKeyboard(page, label) {
     );
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+  // Start the tab walk from the document, not from a previously focused
+  // control that may have become hidden during the responsive viewport checks.
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
   let focus = null;
   const tabStopCount = await page.locator(
     'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
@@ -50,7 +55,10 @@ async function assertResponsiveAndKeyboard(page, label) {
       };
     });
   }
-  assert.ok(focus?.visible, `${label} must expose a visible keyboard focus target within its tab sequence.`);
+  assert.ok(
+    focus?.visible,
+    `${label} must expose a visible keyboard focus target within its tab sequence (tab stops: ${tabStopCount}, active element: ${await page.evaluate(() => document.activeElement?.tagName ?? "none")}).`,
+  );
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 
