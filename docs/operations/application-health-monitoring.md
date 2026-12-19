@@ -12,7 +12,7 @@ Prerequisites:
 - PIL is deployed from a complete repository checkout.
 - Docker Compose v2 is installed and the current host can run `docker compose ps`.
 - The existing root-protected `/etc/pil/backup.env` contains `PIL_BACKUP_ALERT_WEBHOOK_URL=https://…`.
-- The environment file is owned/protected by root and has mode `0600` or stricter.
+- The installer rejects symlinked secret files and untrusted parent directories, then enforces `root:root` ownership and mode `0600` on the environment file before systemd loads it.
 
 Install from the repository root:
 
