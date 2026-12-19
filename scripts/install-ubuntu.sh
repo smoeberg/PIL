@@ -42,9 +42,16 @@ apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin do
 systemctl enable --now docker
 docker compose version
 
-if [[ ! -f .env ]]; then
-  cp .env.example .env
-  chmod 600 .env
+# .env is consumed by root-run Docker Compose commands. Reject symlinks and
+# unsafe parent directories before touching it, then enforce root:root/0600.
+# shellcheck source=scripts/lib/secure-root-env.sh
+source "$ROOT_DIR/scripts/lib/secure-root-env.sh"
+if [[ -L .env ]]; then
+  fail ".env must be a regular file, not a symlink."
+fi
+
+if [[ ! -e .env ]]; then
+  pil_create_root_env_file "$ROOT_DIR/.env" "$ROOT_DIR/.env.example"
   postgres_password="$(openssl rand -hex 32)"
   jwt_secret="$(openssl rand -hex 32)"
   muse_bridge_key="$(openssl rand -hex 32)"
@@ -60,11 +67,12 @@ if [[ ! -f .env ]]; then
     -e "s|^ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY=.*|ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY=$invitation_encryption_key|" \
     .env
   unset postgres_password jwt_secret muse_bridge_key runtime_key smtp_encryption_key invitation_encryption_key
-  echo "Created .env with unique random secrets (file permissions: 600)."
+  echo "Created .env with unique random secrets (root:root, mode 600)."
 else
-  chmod 600 .env
-  echo "Keeping the existing .env; no configuration or secrets were overwritten."
+  pil_secure_root_env_file "$ROOT_DIR/.env"
+  echo "Keeping the existing .env; ownership and permissions secured, configuration and secrets preserved."
 fi
+pil_secure_root_env_file "$ROOT_DIR/.env"
 
 required_secrets=(
   POSTGRES_PASSWORD
