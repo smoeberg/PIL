@@ -1,11 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { createS3SourceStorage } from "./s3-storage.js";
+import { createS3SourceStorage, signS3Request } from "./s3-storage.js";
 
 /**
- * Verificerer S3-adapteren mod et rigtigt S3-kompatibelt lager (fx MinIO):
- * upload, download med checksum, sletning og sletning af ikke-eksisterende
- * nøgle. Køres med de samme S3_*-variabler som serveren.
+ * Verificerer S3-adapteren mod et rigtigt S3-kompatibelt lager:
+ * opretter bucket, uploader, downloader med checksum, sletter og bekræfter
+ * at den slettede nøgle returnerer 404. Køres med S3_*-variablerne.
  */
 async function main(): Promise<void> {
   const endpoint = process.env.S3_ENDPOINT;
@@ -22,7 +22,27 @@ async function main(): Promise<void> {
     return;
   }
 
-  const storage = createS3SourceStorage({ endpoint, region, bucket, accessKeyId, secretAccessKey });
+  const options = { endpoint, region, bucket, accessKeyId, secretAccessKey };
+  const bucketUrl = new URL(`/${bucket}`, endpoint);
+  const bucketSignature = signS3Request(options, {
+    method: "PUT",
+    host: bucketUrl.host,
+    path: bucketUrl.pathname,
+  });
+  const bucketResponse = await fetch(bucketUrl, {
+    method: "PUT",
+    headers: {
+      authorization: bucketSignature.authorization,
+      "x-amz-content-sha256": bucketSignature.contentSha256,
+      "x-amz-date": bucketSignature.amzDate,
+    },
+  });
+  if (!bucketResponse.ok && bucketResponse.status !== 409) {
+    throw new Error(`S3-oprettelse af bucket fejlede (${bucketResponse.status}).`);
+  }
+  console.log(`Bucket klar (${bucket}).`);
+
+  const storage = createS3SourceStorage(options);
   const bytes = randomBytes(1024 * 64 + 7);
   const expected = createHash("sha256").update(bytes).digest("hex");
 
@@ -41,16 +61,19 @@ async function main(): Promise<void> {
   await storage.remove(stored.key);
   console.log("DELETE ok.");
 
-  let gone = false;
   try {
     await storage.get(stored.key);
-  } catch {
-    gone = true;
-  }
-  if (!gone) {
     throw new Error("nøglen kunne stadig hentes efter sletning.");
+  } catch (error) {
+    if (error instanceof Error && error.message === "nøglen kunne stadig hentes efter sletning.") {
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes("S3-download fejlede (404).")) {
+      throw new Error(`GET efter DELETE fejlede af anden årsag end 404: ${message}`);
+    }
   }
-  console.log("Sletning bekræftet (GET efter DELETE fejler).");
+  console.log("Sletning bekræftet (GET efter DELETE returnerer 404).");
 
   await storage.remove(stored.key);
   console.log("S3-adapteren er verificeret: put/get/remove-roundtrip og checksum stemmer.");
