@@ -27,6 +27,7 @@ pil_validate_root_env_parent() {
 pil_create_root_env_file() {
   local path="$1"
   local example="$2"
+  local example_owner example_mode trusted_owner
 
   if [[ -L "$path" || -e "$path" ]]; then
     echo "Refusing to create .env over an existing path: $path" >&2
@@ -36,8 +37,15 @@ pil_create_root_env_file() {
     echo "Missing regular .env.example file: $example" >&2
     return 1
   }
-
   pil_validate_root_env_parent "$path"
+  example_owner="$(stat -c '%u' -- "$example")"
+  example_mode="$(stat -c '%a' -- "$example")"
+  trusted_owner="${SUDO_UID:-0}"
+  if [[ "$example_owner" != "0" && "$example_owner" != "$trusted_owner" ]] || (( (8#$example_mode & 022) != 0 )); then
+    echo ".env.example must be owned by root or the invoking sudo user and not group/world-writable: $example" >&2
+    return 1
+  fi
+
   install -o root -g root -m 600 -- "$example" "$path"
   pil_secure_root_env_file "$path"
 }
