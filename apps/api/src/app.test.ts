@@ -491,7 +491,7 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
     method: "POST",
     url: `/teacher/students/${ids.student}/journal`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { lessonDate: "2026-12-17", summary: "   " },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "   " },
   });
   assert.equal(emptySummary.statusCode, 400);
   assert.equal(state.teacherLessonRecords.length, 1);
