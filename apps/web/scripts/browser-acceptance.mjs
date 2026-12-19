@@ -48,6 +48,7 @@ async function assertResponsiveAndKeyboard(page, label) {
     anchors: document.querySelectorAll("a[href]").length,
     buttons: document.querySelectorAll("button").length,
     bodyText: document.body?.innerText.slice(0, 500) ?? "",
+    pageErrors,
   }), tabStopSelector);
   const maxTabAttempts = Math.min(Math.max(tabStopCount + 1, 10), 200);
   for (let attempt = 0; attempt < maxTabAttempts && !focus?.visible; attempt += 1) {
@@ -227,7 +228,13 @@ try {
   console.log("PASS organization administrator can detach a member through the audited DELETE flow");
 
   const teacherJournalPage = await browser.newPage();
-  teacherJournalPage.on("pageerror", (error) => pageErrors.push(error.message));
+  teacherJournalPage.on("pageerror", (error) => {
+    pageErrors.push(error.stack ?? error.message);
+    console.error("TEACHER PORTAL PAGE ERROR:", error.stack ?? error.message);
+  });
+  teacherJournalPage.on("console", (message) => {
+    if (message.type() === "error") console.error("TEACHER PORTAL CONSOLE ERROR:", message.text());
+  });
   const studentId = "00000000-0000-4000-8000-000000000022";
   const journalEntries = [];
   let journalPostPayload = null;
