@@ -264,6 +264,9 @@ try {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(journalEntries) });
   });
   await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  // Wait for the role gate to resolve /me and mount the authenticated portal
+  // before measuring its keyboard navigation (networkidle alone is not enough).
+  await teacherJournalPage.getByRole("navigation", { name: "UNDERVISNING" }).getByRole("link", { name: "Overblik" }).waitFor({ state: "visible" });
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
