@@ -3,10 +3,11 @@ set -Eeuo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+trap 'sudo rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/etc/pil" "$tmp/etc/rclone" "$tmp/units" "$tmp/bin"
 printf 'PIL_BACKUP_RCLONE_DESTINATION=testremote:pil-backups\n' > "$tmp/etc/pil/backup.env"
 printf '[test]\ntype = local\n' > "$tmp/etc/rclone/rclone.conf"
+sudo chown -R root:root "$tmp/etc"
 
 cat > "$tmp/bin/systemctl" <<'MOCK'
 #!/usr/bin/env bash
@@ -33,5 +34,7 @@ grep -Fq "OnCalendar=*-*-* 03:15:00" "$tmp/units/pil-backup-retention.timer"
 grep -Fq "RandomizedDelaySec=15m" "$tmp/units/pil-backup-retention.timer"
 grep -Fq "daemon-reload" "$tmp/systemctl.log"
 grep -Fq "enable --now pil-backup-retention.timer" "$tmp/systemctl.log"
+[[ "$(stat -c '%u:%a' "$tmp/etc/pil/backup.env")" == "0:600" ]]
+[[ "$(stat -c '%u:%a' "$tmp/etc/rclone/rclone.conf")" == "0:600" ]]
 
 echo "Off-site backup retention timer installer tests passed."
