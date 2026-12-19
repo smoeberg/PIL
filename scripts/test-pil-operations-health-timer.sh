@@ -13,6 +13,7 @@ STUB
 chmod +x "$tmp/bin/systemctl"
 printf 'PIL_BACKUP_ALERT_WEBHOOK_URL=https://hooks.example.invalid/test\n' > "$tmp/etc/pil/backup.env"
 chmod 600 "$tmp/etc/pil/backup.env"
+sudo chown -R root:root "$tmp/etc"
 
 export PIL_SYSTEMD_UNIT_DIR="$tmp/units"
 export PIL_SYSTEMCTL_BIN="$tmp/bin/systemctl"
@@ -31,5 +32,6 @@ grep -Fq 'OnBootSec=2min' "$tmp/units/pil-operations-health.timer"
 grep -Fq 'daemon-reload' "$tmp/systemctl.log"
 grep -Fq 'enable --now pil-operations-health.timer' "$tmp/systemctl.log"
 [[ "$(stat -c '%a' "$tmp/state")" == 700 ]]
+[[ "$(stat -c '%u:%a' "$tmp/etc/pil/backup.env")" == "0:600" ]]
 
 echo "PIL operations health timer installer tests passed."

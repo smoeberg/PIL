@@ -61,6 +61,8 @@ sudo chown root:root /etc/pil/backup.env
 sudo chmod 600 /etc/pil/backup.env
 ```
 
+Backup-, health- og retention-installere afviser symlinkede filer og usikre overordnede mapper. De håndhæver derefter `root:root` og mode `0600` på både environment-filen og rclone-konfigurationen, før root-kørte systemd-services indlæser dem.
+
 Destinationen skal pege på et eksternt, adgangsbegrænset lager i en godkendt dataplacering. En lokal sti kan bruges til CI-test, men er ikke off-site-backup.
 
 ## Installer den daglige timer
