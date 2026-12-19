@@ -6,6 +6,8 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 2
 fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/lib/secure-root-file.sh
+source "$repo_root/scripts/lib/secure-root-file.sh"
 env_file="/etc/pil/backup.env"
 rclone_config="${PIL_RCLONE_CONFIG:-/etc/rclone/rclone.conf}"
 
@@ -19,11 +21,9 @@ command -v rclone >/dev/null 2>&1 || { echo "Install rclone first." >&2; exit 1;
 grep -Eq '^PIL_BACKUP_AGE_RECIPIENTS=.*age1' "$env_file" || { echo "Missing age recipient in $env_file." >&2; exit 1; }
 grep -Eq '^PIL_BACKUP_RCLONE_DESTINATION=.+$' "$env_file" || { echo "Missing rclone destination in $env_file." >&2; exit 1; }
 
-install -d -m 700 /etc/pil
-chown root:root "$env_file"
-chmod 600 "$env_file"
-chown root:root "$rclone_config"
-chmod 600 "$rclone_config"
+install -d -o root -g root -m 700 /etc/pil
+pil_secure_root_file "$env_file"
+pil_secure_root_file "$rclone_config"
 
 cat > /etc/systemd/system/pil-backup-alert@.service <<UNIT
 [Unit]
