@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createS3SourceStorage, signS3Request, type S3StorageOptions } from "./s3-storage.js";
@@ -128,6 +131,62 @@ test("lists every UUID object key across ListObjectsV2 pages", async () => {
     const second = await storage.put(Buffer.from("second"));
     assert.deepEqual(await storage.listKeys(), [first.key, second.key].sort());
   } finally {
+    fake.server.close();
+  }
+});
+
+
+test("exports every S3 object with preserved keys and a byte-verified SHA-256 manifest", async () => {
+  const fake = await startFakeS3();
+  const directory = await mkdtemp(join(tmpdir(), "pil-s3-export-"));
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    const firstBytes = Buffer.from("first object payload");
+    const secondBytes = Buffer.from("second object payload");
+    const first = await storage.put(firstBytes);
+    const second = await storage.put(secondBytes);
+
+    const output = join(directory, "export");
+    const manifest = await storage.exportToDirectory(output);
+    assert.equal(manifest.formatVersion, 1);
+    assert.equal(manifest.objectCount, 2);
+    assert.equal(manifest.totalBytes, firstBytes.byteLength + secondBytes.byteLength);
+    assert.deepEqual(manifest.objects.map((object) => object.key), [first.key, second.key].sort());
+
+    for (const object of manifest.objects) {
+      const bytes = await readFile(join(output, object.file));
+      assert.equal(object.file, `${object.key}.bin`);
+      assert.equal(object.sha256, createHash("sha256").update(bytes).digest("hex"));
+      assert.equal(object.byteSize, bytes.byteLength);
+      assert.deepEqual(bytes, fake.objects.get(object.key));
+    }
+
+    const savedManifest = JSON.parse(await readFile(join(output, "manifest.json"), "utf8"));
+    assert.deepEqual(savedManifest, manifest);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    fake.server.close();
+  }
+});
+
+test("refuses to export into a non-empty directory", async () => {
+  const fake = await startFakeS3();
+  const directory = await mkdtemp(join(tmpdir(), "pil-s3-export-nonempty-"));
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    await import("node:fs/promises").then(({ writeFile }) =>
+      writeFile(join(directory, "keep.txt"), "do not overwrite"),
+    );
+    await assert.rejects(storage.exportToDirectory(directory), /ny eller tom mappe/);
+    assert.equal(await readFile(join(directory, "keep.txt"), "utf8"), "do not overwrite");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
     fake.server.close();
   }
 });
