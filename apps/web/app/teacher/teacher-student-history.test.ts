@@ -87,3 +87,38 @@ test("teacher history includes private journal entries on their lesson date", ()
   assert.match(history[0].description, /Følg op næste gang/);
   assert.equal(history[0].status, "Privat journal");
 });
+
+test("teacher history handles missing or invalid journal dates and summaries", () => {
+  const history = buildTeacherStudentHistory({
+    sessions: [],
+    progressionEvents: [],
+    feedback: [],
+    assignmentTitles: new Map(),
+    journalEntries: [
+      {
+        id: "journal-missing",
+        lessonDate: undefined as unknown as string,
+        summary: undefined as unknown as string,
+        observations: "",
+        agreements: "",
+        nextSteps: "",
+        createdAt: "2026-12-16T13:00:00.000Z",
+      },
+      {
+        id: "journal-invalid",
+        lessonDate: "not-a-date",
+        summary: "Ugyldig dato",
+        observations: "",
+        agreements: "",
+        nextSteps: "",
+        createdAt: "2026-12-16T14:00:00.000Z",
+      },
+    ],
+  });
+  assert.equal(history.length, 2);
+  const missing = history.find((event) => event.id === "journal:journal-missing");
+  assert.equal(missing?.occurredAt, "2026-12-16T13:00:00.000Z");
+  assert.match(missing?.title ?? "", /Undervisning ·/);
+  const invalid = history.find((event) => event.id === "journal:journal-invalid");
+  assert.equal(invalid?.occurredAt, "2026-12-16T14:00:00.000Z");
+});

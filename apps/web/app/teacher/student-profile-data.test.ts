@@ -36,3 +36,16 @@ test("teacher student profile includes only data from the selected active relati
   assert.deepEqual(result.sessions.map((item) => item.id), ["session-shared-old", "session-new", "session-old"]);
   assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-a"]);
 });
+
+test("teacher student profile handles undefined input arrays", () => {
+  const result = getTeacherStudentProfileData({
+    relationshipId: "relationship-a",
+    studentId: "student-a",
+    assignments: undefined,
+    sessions: undefined,
+    feedback: undefined,
+  });
+  assert.deepEqual(result.assignments, []);
+  assert.deepEqual(result.sessions, []);
+  assert.deepEqual(result.feedback, []);
+});
