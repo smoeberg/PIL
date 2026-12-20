@@ -16,6 +16,8 @@ cd "$ROOT_DIR"
 BACKUP_DIR="$(cd "$1" && pwd)"
 DB_DUMP="$BACKUP_DIR/pil-db.dump"
 FILES_TAR="$BACKUP_DIR/pil-files.tar.gz"
+S3_TAR="$BACKUP_DIR/pil-s3-objects.tar.gz"
+S3_RESTORE_DIR=""
 
 for file in "$DB_DUMP" "$FILES_TAR" "$BACKUP_DIR/SHA256SUMS"; do
   [[ -s "$file" ]] || { echo "Missing or empty backup artifact: $file" >&2; exit 1; }
@@ -24,6 +26,25 @@ done
 (cd "$BACKUP_DIR" && sha256sum --check SHA256SUMS)
 docker run --rm -v "$BACKUP_DIR:/backup:ro" postgres:17-alpine pg_restore --list /backup/pil-db.dump >/dev/null
 tar -tzf "$FILES_TAR" >/dev/null
+if [[ -e "$S3_TAR" ]]; then
+  [[ -s "$S3_TAR" ]] || { echo "S3 object archive is empty." >&2; exit 1; }
+  tar -tzf "$S3_TAR" >/dev/null
+  while IFS= read -r entry; do
+    case "$entry" in
+      pil-s3-objects/|pil-s3-objects/manifest.json|pil-s3-objects/*.bin) ;;
+      *) echo "Unexpected path in S3 object archive: $entry" >&2; exit 1 ;;
+    esac
+  done < <(tar -tzf "$S3_TAR")
+  while IFS= read -r entry; do
+    case "${entry:0:1}" in
+      -|d) ;;
+      *) echo "Unsupported entry type in S3 object archive." >&2; exit 1 ;;
+    esac
+  done < <(tar -tvzf "$S3_TAR")
+  S3_RESTORE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pil-s3-restore.XXXXXXXX")"
+  chmod 700 "$S3_RESTORE_DIR"
+  tar -xzf "$S3_TAR" -C "$S3_RESTORE_DIR" --no-same-owner --no-same-permissions
+fi
 
 # Reject archive paths that could write outside the destination volume.
 while IFS= read -r entry; do
@@ -57,6 +78,15 @@ if (("${#to_stop[@]}" > 0)); then
   docker compose stop "${to_stop[@]}"
 fi
 
+# Restore objects first. The CLI refuses a non-empty destination bucket and
+# verifies every local object before uploading; DB keys are preserved unchanged.
+if [[ -n "$S3_RESTORE_DIR" ]]; then
+  docker compose run --rm --no-deps -T \
+    -v "$S3_RESTORE_DIR:/restore:ro" \
+    --entrypoint node api \
+    /app/apps/api/dist/s3-object-storage-cli.js import /restore/pil-s3-objects
+fi
+
 echo "Restoring PostgreSQL into the destination PIL database."
 docker compose exec -T postgres pg_restore -U pil -d pil --clean --if-exists --no-owner --no-acl --exit-on-error < "$DB_DUMP"
 
@@ -69,6 +99,8 @@ docker run --rm \
 
 echo "Starting and verifying the restored PIL stack."
 bash scripts/verify-compose-stack.sh
+
+if [[ -n "$S3_RESTORE_DIR" ]]; then rm -rf "$S3_RESTORE_DIR"; fi
 
 echo "PIL restore completed and all nine services are healthy."
 echo "Verify application login, representative records, recordings and access control before returning the destination to service."
