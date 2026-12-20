@@ -37,7 +37,19 @@ test("signs a GET request according to the AWS Signature Version 4 test vector",
 function startFakeS3(): Promise<{ server: Server; objects: Map<string, Buffer>; port: number }> {
   const objects = new Map<string, Buffer>();
   const server = createServer((request, response) => {
-    const segments = (request.url ?? "").split("/").filter(Boolean);
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (url.pathname === "/examplebucket/" && request.method === "GET") {
+      const keys = [...objects.keys()].sort();
+      const secondPage = url.searchParams.get("continuation-token") === "next/page";
+      const pageKeys = secondPage ? keys.slice(1) : keys.slice(0, 1);
+      const contents = pageKeys.map((key) => `<Contents><Key>${key}</Key></Contents>`).join("");
+      response.setHeader("content-type", "application/xml");
+      response.end(secondPage
+        ? `<ListBucketResult>${contents}<IsTruncated>false</IsTruncated></ListBucketResult>`
+        : `<ListBucketResult>${contents}<IsTruncated>true</IsTruncated><NextContinuationToken>next/page</NextContinuationToken></ListBucketResult>`);
+      return;
+    }
+    const segments = url.pathname.split("/").filter(Boolean);
     const key = segments[1] ?? "";
     if (segments[0] !== "examplebucket" || !/^[0-9a-f-]+$/.test(key)) {
       response.statusCode = 400;
@@ -100,6 +112,21 @@ test("put, get and remove round-trip bytes through a signed S3-compatible server
     assert.equal(fake.objects.size, 0);
     await storage.remove(stored.key);
     await assert.rejects(storage.get(stored.key), /S3-download fejlede \(404\)/);
+  } finally {
+    fake.server.close();
+  }
+});
+
+test("lists every UUID object key across ListObjectsV2 pages", async () => {
+  const fake = await startFakeS3();
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    const first = await storage.put(Buffer.from("first"));
+    const second = await storage.put(Buffer.from("second"));
+    assert.deepEqual(await storage.listKeys(), [first.key, second.key].sort());
   } finally {
     fake.server.close();
   }
