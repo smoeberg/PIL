@@ -2,9 +2,9 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `05bfba83ed072014a0317a1aaf563f69f42e0530` (PR #222, merged 19. december 2026). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `f85db0b0782fc89b4a55753b0132d7fbe21f7104` (efter merged PR #222 og PR #229). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Tidligere lokal kørsel på baseline rapporterede `pnpm build`, `pnpm lint`, web typecheck, 98 webtests og 149 API-tests som bestået. Browseraccept kunne ikke genkøres i denne gennemgang, fordi `PLAYWRIGHT_MODULE_PATH` mangler; det indsendte CI-log viser desuden en fejl i lærerens journalflow.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Lokal verifikation på baseline: `pnpm lint`, `pnpm typecheck`, web build, 98 webtests, `CI=true pnpm --filter @pil/api test` (167 bestået med embedded PostgreSQL) og `test:browser` (browseraccept og learning journey) bestået. En separat midlertidig loopback-E2E uden route-mocks verificerede browser → API → PostgreSQL for undervisningsjournalen, inklusive journal-dato og audit-hændelse. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retention.
 
 **Historik:** Afsnit 12 og 13A–23 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 24; afsnit 13 er vedligeholdelsesvejledning.
 
@@ -74,7 +74,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
 | STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
-| STU-18 | Samlet læringshistorik | Delvist – PR #136; browser learning journey findes | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Browser learning journey dækker session, refleksion, afslutning og feedback, men samlet `test:browser` er ikke grøn i det indsendte CI-log; fulde historikfiltre mangler. |
+| STU-18 | Samlet læringshistorik | Delvist – PR #136; browser learning journey bestået lokalt | Kronologisk tidslinje samler afsluttede sessioner, lærerens delte feedback, elevens private noter og godkendte progressionsbeslutninger. Den mock-baserede browser learning journey dækker session, refleksion, afslutning og feedback, og samlet `test:browser` bestod lokalt. Fulde historikfiltre og reel API/database-E2E for hele historikflowet mangler. |
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
 | STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
@@ -108,7 +108,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
 | TCH-11 | Elevens refleksioner | Delvist – implementeret; separat refleksionstest findes | Refleksioner er private som standard; eleven kan dele en refleksion med sin aktuelle undervisningsrelation og tilbagekalde delingen. Delte historiske refleksioner vises uden at åbne adgang til resten af den gamle session. Samlet portalbrowseraccept afventer. |
 | TCH-12 | Lærerens private undervisningsnoter | Delvist – implementeret | Læreren kan oprette, læse, redigere og slette egne noter på den aktive elevprofil. API kontrollerer lærerrolle, aktiv relation og noteophav. Browseraccepttest, retentionpolitik og audit-review mangler. |
-| TCH-13 | Undervisningsjournal | Delvist – PR #195 og #222; browseraccept afventer | Strukturerede private journalposter er adskilt fra kladdenoter og elevrefleksioner. Nye poster kræver en gennemført lektion via `scheduledLessonId`; historiske poster uden link bevares. API-tests dækker hovedflowet, men det indsendte CI-log viser en browserfejl og timeout; retention, fejltilstande og tværs enheder mangler. |
+| TCH-13 | Undervisningsjournal | Delvist – PR #195 og #222; hovedflowet lokalt E2E-verificeret | Strukturerede private journalposter er adskilt fra kladdenoter og elevrefleksioner. Nye poster kræver en gennemført lektion via `scheduledLessonId`; historiske poster uden link bevares. API-tests og mock-baseret browseraccept dækker hovedflowet. En separat reel loopback-E2E uden route-mocks verificerede browser → API → PostgreSQL, journal-dato og audit. Retention, fejltilstande, negative rettighedsscenarier og tværs enheder mangler fortsat fuld accept. |
 | TCH-14 | Kalender og planlægning | Findes – PR #216 | Lærer kan planlægge lektioner, markere gennemført/aflyst og oprette eller knytte lektier. Browseraccept af hele kalenderflowet mangler. |
 | TCH-15 | Repertoireoversigt | Findes | Lærer kan oprette og se egne stykker. |
 | TCH-16 | Redigere repertoire og nodeversioner | Delvist | Metadata og versioner kan vedligeholdes uden at ændre historisk anvendt nodegrundlag. |
@@ -186,7 +186,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | FLOW-01 | Ny elev: invitation → magic link → accept → første øverum | Delvist | Hele flowet inklusive e-mailfejl og onboarding. |
 | FLOW-02 | Ny lærer: login → profil → invitér elev → elev accepterer | Delvist | Korrekt rollelanding og synlig relationsstatus. |
 | FLOW-03 | Underviserskift | Delvist | Afslut gammel relation, invitér ny lærer, elev godkender historikadgang; én aktiv lærer ad gangen. |
-| FLOW-04 | Opret lektie → elev øver → elev reflekterer → lærer følger op | Delvist – browser learning journey findes | Browser learning journey dækker lektie, øvning, refleksion, afslutning og feedback, men samlet `test:browser` er ikke grøn i det indsendte CI-log; node, lyd, analyse og opfølgende øvning mangler. |
+| FLOW-04 | Opret lektie → elev øver → elev reflekterer → lærer følger op | Delvist – browser learning journey bestået lokalt | Den mock-baserede browser learning journey dækker lektie, øvning, refleksion, afslutning og feedback, og samlet `test:browser` bestod lokalt. Node, lyd, analyse, opfølgende øvning og reel API/database-E2E for hele rejsen mangler. |
 | FLOW-05 | Nodeimport → nodeversion → passage → lektie | Delvist | Importfejl, versionering, ankre og rettigheder er synlige. |
 | FLOW-06 | Elevoptagelse → Muse-analyse → evidens → AI-forslag | Delvist | AI modtager faktisk musikalsk analysegrundlag; ingen konklusion ud fra filmetadata alene. |
 | FLOW-07 | AI-forslag → lærerens afgørelse → elevens progression | Delvist | Forslag, evidens og lærerafgørelse er adskilte og auditerede. |
@@ -197,7 +197,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `05bfba8`:
+Disse punkter er kontrolleret mod baseline `f85db0b`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Elevens `#progression`-anker findes kun, når progression og mål findes; navigationen skal altid have et gyldigt mål.
 2. Admin-siderne bruger inkonsistente redirects og tilbage-links i forhold til rollebaseret landing og `/admin`.
@@ -207,7 +207,7 @@ Disse punkter er kontrolleret mod baseline `05bfba8`:
 6. Lærerens journal henter journal og lektionsliste samlet, så en fejl i `/lessons` også blokerer eksisterende journalposter; tomtilstand for gennemførte lektioner mangler.
 7. Organisationsinvitationer kan vise fejl efter en allerede gemt mutation, fordi mutation og refresh fejls sammen.
 8. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
-9. Det indsendte CI-log viser 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Browseraccept skal rettes og genkøres, før flowet markeres verificeret.
+9. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
 
 ## 10. Fælles acceptkrav for at lukke et registerpunkt
 
@@ -227,7 +227,7 @@ Et punkt må først ændres til **Findes – verificeret**, når alle relevante 
 ## 11. Anbefalet implementeringsrækkefølge
 
 ### P0 – browserfejl, sikkerhed og dataintegritet først
-1. Ret lærerportalens journalfejl og genkør `test:browser`.
+1. Behold det reale journalflow som regressionstest og udvid med negative rettigheds- og fejlscenarier.
 2. Role-opdel analyse-detail og beslutningsendpoint; elev må kun se godkendt feedback.
 3. Ret uploadflowet, så fil kræves, fejl vises ærligt, og retry genbruger samme asset.
 4. Verificér negative rettigheds- og uploadscenarier i API og browser.
@@ -444,9 +444,9 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider og gemmes med et obligatorisk `scheduledLessonId` (unik relation); databasefeltet er nullable alene for at bevare historiske journalposter uden lektionlink. API afviser lektioner, der ikke tilhører den aktive lærer-elev-relation eller ikke er markeret gennemført. Historiske journalposter uden lektionlink bevares. Journalindhold forbliver privat for den oprindelige lærerrelation; elevens lektier og elevhistorik ændres ikke.
 
 
-## 24. Aktuel status efter PR #222 – baseline `05bfba8`
+## 24. Aktuel status efter PR #222 og PR #229 – baseline `f85db0b`
 
-**Baseline:** `main` ved `05bfba83ed072014a0317a1aaf563f69f42e0530` (PR #222, merged 19. december 2026). Dette afsnit erstatter ældre statusafsnit, hvor de er i konflikt.
+**Baseline:** `main` ved `f85db0b0782fc89b4a55753b0132d7fbe21f7104` (efter merged PR #222 og PR #229). Dette afsnit erstatter ældre statusafsnit, hvor de er i konflikt.
 
 ### PR #222 – journal koblet til gennemført lektion
 
@@ -454,32 +454,35 @@ Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider 
 - Journalens dato udledes fra lektionens starts tidspunkt og lektionens IANA-tidszone.
 - Historiske journalposter uden lektionlink bevares; databasefeltet er derfor nullable for historik, men kræves ved ny oprettelse.
 - Lærerens journalformular viser gennemførte lektioner og forhindrer, at samme lektion journalføres to gange.
-- API-tests dækker hovedflowet. Browseraccept skal genkøres efter rettelse af den fejl, der ses i det indsendte CI-log. Retention, fejltilstande og tværs enheder er ikke fuldt accepttestet.
+- API-tests og lokal browseraccept dækker hovedflowet. En separat reel loopback-E2E uden route-mocks verificerede browser → API → PostgreSQL, herunder lektionsbaseret journal-dato og audit-hændelse. Retention, fejltilstande, negative rettighedsscenarier og tværs enheder er ikke fuldt accepttestet.
 
 ### Verificeret på baseline
 
-- Tidligere lokal kørsel på baseline rapporterede `pnpm build`, `pnpm lint` og web typecheck som bestået.
-- Tidligere lokal kørsel rapporterede 98 beståede webtests og 149 beståede API-tests (0 fejlede, 18 sprunget over).
-- Browseraccept kunne ikke genkøres i denne gennemgang, fordi `PLAYWRIGHT_MODULE_PATH` mangler. Det indsendte CI-log viser 404, en `TypeError` om `slice` i lærerportalen og timeout i journalflowet; browseraccept er derfor ikke fuldt verificeret.
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test` – 98 bestået.
+- `CI=true pnpm --filter @pil/api test` – 167 bestået, 0 fejlede, 0 sprunget over med embedded PostgreSQL, migrationer og seed.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået lokalt med installeret Playwright.
+- Separat midlertidig loopback-E2E uden route-mocks – reel browser → API → PostgreSQL-journalflow bestået; journalpostens felter, lektionsbaserede dato og audit-hændelse blev kontrolleret direkte i databasen.
 
 ### Centrale kilder på baseline
 
 - [PR #222](https://github.com/smoeberg/PIL/pull/222)
-- [Journal-API](https://github.com/smoeberg/PIL/blob/05bfba83ed072014a0317a1aaf563f69f42e0530/apps/api/src/routes/teacher-lesson-journal-routes.ts)
-- [Journalformular](https://github.com/smoeberg/PIL/blob/05bfba83ed072014a0317a1aaf563f69f42e0530/apps/web/app/teacher/teacher-lesson-journal.tsx)
-- [Analyse-API](https://github.com/smoeberg/PIL/blob/05bfba83ed072014a0317a1aaf563f69f42e0530/apps/api/src/routes/audio-routes.ts)
-- [Browseraccepttest](https://github.com/smoeberg/PIL/blob/05bfba83ed072014a0317a1aaf563f69f42e0530/apps/web/scripts/browser-acceptance.mjs)
+- [Journal-API](https://github.com/smoeberg/PIL/blob/f85db0b0782fc89b4a55753b0132d7fbe21f7104/apps/api/src/routes/teacher-lesson-journal-routes.ts)
+- [Journalformular](https://github.com/smoeberg/PIL/blob/f85db0b0782fc89b4a55753b0132d7fbe21f7104/apps/web/app/teacher/teacher-lesson-journal.tsx)
+- [Analyse-API](https://github.com/smoeberg/PIL/blob/f85db0b0782fc89b4a55753b0132d7fbe21f7104/apps/api/src/routes/audio-routes.ts)
+- [Browseraccepttest](https://github.com/smoeberg/PIL/blob/f85db0b0782fc89b4a55753b0132d7fbe21f7104/apps/web/scripts/browser-acceptance.mjs)
 
 ### Rollekonklusion
 
 - **Elev:** Øveflow, session/refleksion, noter, lyd, scorelag, progression og kommende lektioner findes. Uploadintegritet, analysejobstatus, lydbibliotek, kontoindstillinger, notifikationer og sikker analysevisning mangler eller er delvise.
-- **Lærer:** Elevprofil, kalender, undervisningsjournal, scorelag, analyse-review og feedback findes i kode. Journalens browserflow skal verificeres igen efter CI-fejlen. Elevprofilen skal gøres til et samlet arbejdsområde; komplet lektie-/repertoireflow, rapportering og notifikationer mangler. Analyseadgang skal rolleopdeles før elevvisning af rå data.
+- **Lærer:** Elevprofil, kalender, undervisningsjournal, scorelag, analyse-review og feedback findes i kode. Journalens hovedflow er lokalt verificeret med reel browser → API → PostgreSQL; retention, fejltilstande og negative rettighedsscenarier mangler fortsat fuld accept. Elevprofilen skal gøres til et samlet arbejdsområde; komplet lektie-/repertoireflow, rapportering og notifikationer mangler. Analyseadgang skal rolleopdeles før elevvisning af rå data.
 - **Organisation:** Oversigt, profilnavn, invitationer, medlemsoversigt, søgning/filtrering, rolleadministration, fraknytning og hændelsesvisning findes. Komplet medlemslivscyklus, databeskyttelsesopsætning og rapportering mangler.
 - **PIL-admin:** Dashboard, brugeradministration, mail, driftsstatus og platformaudit findes. Rolle-/organisationsadministration, dybere job-/lager-/backupstyring og kontrolleret supportadgang mangler.
 
 ### Næste prioriterede slices
 
-1. **P0:** Ret lærerportalens browserfejl og genkør `test:browser`, før journalflowet markeres verificeret.
+1. **P0:** Behold det reale journalflow som regressionstest; retention og fejltilstande skal færdiggøres.
 2. **P0:** Role-opdel analyse-detail og beslutningsendpoint samt ret uploadintegritet.
 3. **P1:** Indlæs elevens analysejobstatus sikkert, færdiggør lydbibliotek og ret relations-/journal-/invitationfejl.
 4. **P1:** Udvid browseraccept med negative rettigheds- og fejlscenarier.
