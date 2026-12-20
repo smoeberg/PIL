@@ -18,6 +18,12 @@ DB_DUMP="$BACKUP_DIR/pil-db.dump"
 FILES_TAR="$BACKUP_DIR/pil-files.tar.gz"
 S3_TAR="$BACKUP_DIR/pil-s3-objects.tar.gz"
 S3_RESTORE_DIR=""
+cleanup_s3_restore() {
+  if [[ -n "$S3_RESTORE_DIR" && -d "$S3_RESTORE_DIR" ]]; then
+    rm -rf "$S3_RESTORE_DIR"
+  fi
+}
+trap cleanup_s3_restore EXIT
 
 for file in "$DB_DUMP" "$FILES_TAR" "$BACKUP_DIR/SHA256SUMS"; do
   [[ -s "$file" ]] || { echo "Missing or empty backup artifact: $file" >&2; exit 1; }
@@ -99,8 +105,6 @@ docker run --rm \
 
 echo "Starting and verifying the restored PIL stack."
 bash scripts/verify-compose-stack.sh
-
-if [[ -n "$S3_RESTORE_DIR" ]]; then rm -rf "$S3_RESTORE_DIR"; fi
 
 echo "PIL restore completed and all nine services are healthy."
 echo "Verify application login, representative records, recordings and access control before returning the destination to service."
