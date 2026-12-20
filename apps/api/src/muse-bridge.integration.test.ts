@@ -147,6 +147,33 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     assert.equal(snapshot.json().studentScoreLayerRevisionId, revision.id);
     assert.equal(snapshot.json().baseScoreEvents.length, 1);
 
+    // A later student edit must not change the score revision pinned to this job.
+    const studentLayer = await prisma.scoreLayer.findFirstOrThrow({
+      where: { assignmentId: ids.assignment, kind: "STUDENT" },
+    });
+    await prisma.scoreLayer.update({
+      where: { id: studentLayer.id },
+      data: { currentRevision: 2 },
+    });
+    await prisma.scoreLayerRevision.create({
+      data: {
+        layerId: studentLayer.id,
+        revision: 2,
+        content: { schema: "pil.score-layer-content", version: 1, entries: [{ id: "later-student-edit" }] },
+        createdById: ids.student,
+        parentRevisionId: revision.id,
+      },
+    });
+    const snapshotAfterStudentEdit = await app.inject({
+      method: "GET",
+      url: `/bridge/analysis-jobs/${job.id}/score-snapshot`,
+      headers: { "x-api-key": "integration-bridge-key" },
+    });
+    assert.equal(snapshotAfterStudentEdit.statusCode, 200);
+    assert.equal(snapshotAfterStudentEdit.json().studentScoreLayerRevisionId, revision.id);
+    assert.equal(snapshotAfterStudentEdit.json().studentLayerRevision, 1);
+    assert.deepEqual(snapshotAfterStudentEdit.json().studentLayerContent.entries, []);
+
     const downloaded = await app.inject({
       method: "GET",
       url: `/bridge/analysis-jobs/${job.id}/audio`,
