@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runRetentionLoop } from "./retention-worker.js";
+import { isRetentionCycleSuccessful, runRetentionLoop } from "./retention-worker.js";
 
 function journalTransaction(calls: string[], rows = [{ id: "journal-1", relationshipId: "relationship-1" }]) {
   return async (callback: (tx: unknown) => Promise<unknown>) => callback({
@@ -124,4 +124,17 @@ test("retention loop rejects invalid polling intervals and journal retention per
   };
   await assert.rejects(runRetentionLoop({ ...common, intervalMs: 0 }), /RETENTION_INTERVAL_MS/);
   await assert.rejects(runRetentionLoop({ ...common, intervalMs: 60_000, teacherJournalRetentionDays: 0 }), /TEACHER_JOURNAL_RETENTION_DAYS/);
+});
+
+test("retention cycle health requires every cleanup operation to succeed", () => {
+  assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: 0,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), true);
+  assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: null,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), false);
 });

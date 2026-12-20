@@ -15,6 +15,12 @@ export type RetentionCycleResult = {
   purgedTeacherJournalEntries: number | null;
 };
 
+export function isRetentionCycleSuccessful(result: RetentionCycleResult): boolean {
+  return result.purgedAudioAssets !== null &&
+    result.purgedStudentScoreLayers !== null &&
+    result.purgedTeacherJournalEntries !== null;
+}
+
 /**
  * Runs all retention operations immediately and then on a fixed interval.
  * Each operation is isolated so one failure does not block the others.
@@ -95,10 +101,12 @@ async function main(): Promise<void> {
   const healthTimeoutMs = Math.max(60_000, Math.min(intervalMs * 2, 15 * 60_000));
   let cycleStartedAt: number | null = null;
   let lastSuccessfulCycleAt: number | null = null;
+  let lastCycleSucceeded: boolean | null = null;
   const healthServer = startWorkerHealthServer({
     service: "pil-retention-worker",
     port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
     isHealthy: () => {
+      if (lastCycleSucceeded === false) return false;
       if (cycleStartedAt !== null) return Date.now() - cycleStartedAt <= healthTimeoutMs;
       return lastSuccessfulCycleAt !== null
         ? Date.now() - lastSuccessfulCycleAt <= Math.max(60_000, intervalMs * 2)
@@ -121,11 +129,8 @@ async function main(): Promise<void> {
       onCycleStart: () => { cycleStartedAt = Date.now(); },
       onCycle: (result) => {
         cycleStartedAt = null;
-        if (result.purgedAudioAssets !== null &&
-            result.purgedStudentScoreLayers !== null &&
-            result.purgedTeacherJournalEntries !== null) {
-          lastSuccessfulCycleAt = Date.now();
-        }
+        lastCycleSucceeded = isRetentionCycleSuccessful(result);
+        if (lastCycleSucceeded) lastSuccessfulCycleAt = Date.now();
         console.info("Retention-cycle afsluttet.", result);
       },
       onError: (scope, error) => console.error(`Retention ${scope}-oprydning fejlede:`, error),
