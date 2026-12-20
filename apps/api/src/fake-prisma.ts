@@ -1887,6 +1887,22 @@ export function createFakePrisma() {
         if (data.acceptedRevisionId !== undefined) row.acceptedRevisionId = data.acceptedRevisionId;
         return { ...row };
       },
+      updateMany: async ({ where, data }: {
+        where: { id?: string; status?: string };
+        data: { status?: string; decidedById?: string; decidedAt?: Date; acceptedRevisionId?: string };
+      }) => {
+        const matches = scoreLayerProposals.filter((proposal) =>
+          (!where.id || proposal.id === where.id) &&
+          (!where.status || proposal.status === where.status),
+        );
+        for (const proposal of matches) {
+          if (data.status !== undefined) proposal.status = data.status;
+          if (data.decidedById !== undefined) proposal.decidedById = data.decidedById;
+          if (data.decidedAt !== undefined) proposal.decidedAt = data.decidedAt;
+          if (data.acceptedRevisionId !== undefined) proposal.acceptedRevisionId = data.acceptedRevisionId;
+        }
+        return { count: matches.length };
+      },
     },
 
     musicStructure: {
