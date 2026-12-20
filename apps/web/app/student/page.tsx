@@ -32,6 +32,7 @@ import {
   fetchPracticeSessions,
   fetchRelationships,
   fetchStudentProgression,
+  fetchStudentAnalysisJobStatuses,
   postAnalysisJob,
   patchNote,
   postNote,
@@ -42,7 +43,7 @@ import {
   updateSessionReflectionSharing,
   endPracticeSession,
   type AccessGrant,
-  type AnalysisJob,
+  type AnalysisJobStatus,
   type Assignment,
   type AudioAsset,
   type Feedback,
@@ -114,7 +115,8 @@ export default function StudentPage(){
  const micTimerRef=useRef<ReturnType<typeof setInterval>|null>(null);
  const micStreamRef=useRef<MediaStream|null>(null);
  const micSecondsRef=useRef(0);
- const [analysisJobs,setAnalysisJobs]=useState<AnalysisJob[]>([]);
+ const [analysisJobs,setAnalysisJobs]=useState<AnalysisJobStatus[]|null>(null);
+ const [analysisJobsError,setAnalysisJobsError]=useState(false);
  const [playingId,setPlayingId]=useState<string|null>(null);
  const [relationships,setRelationships]=useState<Relationship[]>([]);
  const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
@@ -135,6 +137,8 @@ export default function StudentPage(){
  useEffect(()=>{
   if(!gate.me)return;
   const data=gate.me;
+  setAnalysisJobs(null);
+  setAnalysisJobsError(false);
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
   fetchPracticeSessions().then(setSessions).catch(()=>{});
   fetchRelationships().then(setRelationships).catch(()=>{});
@@ -146,6 +150,7 @@ export default function StudentPage(){
     fetchNotes().then(setNotes).catch(()=>{}),
     fetchFeedback().then(setFeedbackList).catch(()=>{}),
     fetchAudioAssets().then(setAudioAssets).catch(()=>{}),
+    fetchStudentAnalysisJobStatuses().then(setAnalysisJobs).catch(()=>setAnalysisJobsError(true)),
    ]);
   };
   void loadProfile();
@@ -260,7 +265,8 @@ export default function StudentPage(){
  async function startAnalysis(asset:AudioAsset){
   try{
    const job=await postAnalysisJob(asset.id,{engineName:"Pil analyse"});
-   setAnalysisJobs(current=>[job,...current]);
+   setAnalysisJobs(current=>[job,...(current??[])]);
+   setAnalysisJobsError(false);
    setApiNote("Analysen er startet – den ligger i kø hos Pils analysemotor.");
   }catch{setApiNote("Kunne ikke starte analysen.");}
  }
@@ -489,17 +495,19 @@ export default function StudentPage(){
      {recordingError&&<p className="task-desc" role="alert">{recordingError}</p>}
     </form>
     {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
-     const job=analysisJobs.find(candidate=>candidate.audioAssetId===asset.id);
+     const job=analysisJobs?.find(candidate=>candidate.audioAssetId===asset.id);
      return <div className="goal-item" key={asset.id}>
       <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}</small></span>
       <span>
        {job&&<span className="mini-tag" style={{marginRight:8}}>{analysisStatusLabels[job.status]??job.status}</span>}
        <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Kun mig":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
        {asset.checksum&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop ■":"Afspil ▶"}</button>}
-       {asset.kind==="STUDENT_RECORDING"&&!job&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse ↗</button>}
+       {asset.kind==="STUDENT_RECORDING"&&!job&&analysisJobs&&!analysisJobsError&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse ↗</button>}
       </span>
      </div>;
     })}</div>:<p className="task-desc">Ingen optagelser endnu – registrér din første øveoptagelse her.</p>}
+    {analysisJobs===null&&!analysisJobsError&&<p className="task-desc" role="status">Henter analysejobstatus…</p>}
+    {analysisJobsError&&<p className="task-desc" role="alert">Analysejobstatus kunne ikke hentes. Genindlæs siden for at prøve igen.</p>}
     <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
    </section>}
    {me&&<StudentLessonSchedule />}

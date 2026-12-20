@@ -146,6 +146,11 @@ try {
     data: { suggestion, modelVersion: "test-model" },
   });
   const interpretation = await apiJson(interpretationResponse, 201, "create AI interpretation");
+  const completedResponse = await student.context.request.patch(`${apiUrl}/bridge/analysis-jobs/${job.id}/status`, {
+    headers: { "x-api-key": bridgeKey },
+    data: { status: "COMPLETED" },
+  });
+  await apiJson(completedResponse, 200, "complete analysis job");
 
   const studentRaw = await student.context.request.get(`${apiUrl}/analysis-jobs/${job.id}`);
   assert.equal(studentRaw.status(), 403);
@@ -179,6 +184,8 @@ try {
   assert.equal(Object.hasOwn(safeJob, "observations"), false);
   await student.page.reload({ waitUntil: "networkidle" });
   await student.page.getByText(suggestion, { exact: true }).waitFor();
+  await student.page.locator("#mine-optagelser").getByText("Analyse gennemført", { exact: true }).first().waitFor();
+  console.log("PASS real browser reloads analysis job status from the safe student projection");
   console.log("PASS real browser shows only teacher-approved analysis feedback to the student");
 
   assert.deepEqual(pageErrors, [], "The real analysis journey must not produce uncaught browser errors.");
