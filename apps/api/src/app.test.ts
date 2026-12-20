@@ -4379,6 +4379,13 @@ test("admin operations exposes bounded analysis job metadata without student or 
   assert.equal(serialized.includes("private analysis stack trace"), false);
   assert.equal(serialized.includes("private-storage-key"), false);
   assert.equal(serialized.includes("private-checksum"), false);
+
+  state.users[ids.pilAdmin].status = "DISABLED";
+  const disabledAdmin = await app.inject({
+    method: "GET", url: "/admin/operations",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(disabledAdmin.statusCode, 403);
   await app.close();
 });
 
