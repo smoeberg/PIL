@@ -69,6 +69,22 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
       prisma.organizationInvitationEmailOutbox.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
     ]);
 
+    const recentAnalysisJobs = await prisma.audioAnalysisJob.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 25,
+      select: {
+        id: true,
+        status: true,
+        engineName: true,
+        engineVersion: true,
+        attempts: true,
+        leaseUntil: true,
+        createdAt: true,
+        updatedAt: true,
+        audioAsset: { select: { kind: true, format: true, durationSec: true, retentionUntil: true } },
+      },
+    });
+
     const ageSeconds = (createdAt: Date | null | undefined) =>
       createdAt ? Math.max(0, Math.floor((now.getTime() - createdAt.getTime()) / 1000)) : null;
 
@@ -80,6 +96,22 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
         { service: "invitation-mailer", status: invitationMailer },
         { service: "organization-invitation-mailer", status: organizationInvitationMailer },
       ],
+      recentAnalysisJobs: recentAnalysisJobs.map((job) => ({
+        id: job.id,
+        status: job.status,
+        engineName: job.engineName,
+        engineVersion: job.engineVersion,
+        attempts: job.attempts,
+        leaseUntil: job.leaseUntil?.toISOString() ?? null,
+        createdAt: job.createdAt.toISOString(),
+        updatedAt: job.updatedAt.toISOString(),
+        audio: job.audioAsset ? {
+          kind: job.audioAsset.kind,
+          format: job.audioAsset.format,
+          durationSec: job.audioAsset.durationSec,
+          retentionUntil: job.audioAsset.retentionUntil?.toISOString() ?? null,
+        } : null,
+      })),
       analysis: {
         pending: analysisPending,
         running: analysisRunning,
