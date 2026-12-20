@@ -33,11 +33,16 @@ trap cleanup EXIT
 
 age -d -i "$identity" -o "$temporary_dir/pil-db.dump" "$encrypted_dir/pil-db.dump.age"
 age -d -i "$identity" -o "$temporary_dir/pil-files.tar.gz" "$encrypted_dir/pil-files.tar.gz.age"
+restored_payloads=(pil-db.dump pil-files.tar.gz)
+if [[ -s "$encrypted_dir/pil-s3-objects.tar.gz.age" ]]; then
+  age -d -i "$identity" -o "$temporary_dir/pil-s3-objects.tar.gz" "$encrypted_dir/pil-s3-objects.tar.gz.age"
+  restored_payloads+=(pil-s3-objects.tar.gz)
+fi
 (
   cd "$temporary_dir"
-  sha256sum pil-db.dump pil-files.tar.gz > SHA256SUMS
+  sha256sum "${restored_payloads[@]}" > SHA256SUMS
 )
-chmod 600 "$temporary_dir/pil-db.dump" "$temporary_dir/pil-files.tar.gz" "$temporary_dir/SHA256SUMS"
+chmod 600 "$temporary_dir"/*
 
 # The existing restore script performs archive validation, requires a running
 # destination PostgreSQL service, and replaces the destination database/files.
