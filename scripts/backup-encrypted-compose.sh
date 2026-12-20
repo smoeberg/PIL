@@ -34,7 +34,11 @@ if [[ -z "$backup_dir" || ! -d "$backup_dir" ]]; then
   exit 1
 fi
 
-for name in pil-db.dump pil-files.tar.gz; do
+payloads=(pil-db.dump pil-files.tar.gz)
+if [[ -s "$backup_dir/pil-s3-objects.tar.gz" ]]; then
+  payloads+=(pil-s3-objects.tar.gz)
+fi
+for name in "${payloads[@]}"; do
   source_file="$backup_dir/$name"
   [[ -s "$source_file" ]] || { echo "Missing plaintext backup payload: $source_file" >&2; exit 1; }
   age_args=()
@@ -46,12 +50,14 @@ done
 
 (
   cd "$backup_dir"
-  sha256sum pil-db.dump.age pil-files.tar.gz.age > SHA256SUMS.age
+  encrypted_payloads=()
+for name in "${payloads[@]}"; do encrypted_payloads+=("$name.age"); done
+sha256sum "${encrypted_payloads[@]}" > SHA256SUMS.age
 )
 chmod 600 "$backup_dir/SHA256SUMS.age"
 
 # Remove plaintext only after both encrypted payloads and their checksums exist.
-rm -f "$backup_dir/pil-db.dump" "$backup_dir/pil-files.tar.gz" "$backup_dir/SHA256SUMS"
+rm -f "$backup_dir/pil-db.dump" "$backup_dir/pil-files.tar.gz" "$backup_dir/pil-s3-objects.tar.gz" "$backup_dir/SHA256SUMS"
 echo "Encrypted PIL backup completed: $backup_dir"
-echo "Encrypted artifacts: pil-db.dump.age, pil-files.tar.gz.age, SHA256SUMS.age"
+echo "Encrypted artifacts: ${encrypted_payloads[*]}, SHA256SUMS.age"
 echo "Keep the matching age identity offline and separately from this backup."
