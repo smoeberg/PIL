@@ -1128,13 +1128,32 @@ test("audio file upload and playback work against a real database and storage", 
   assert.equal(recording.statusCode, 201);
   const recordingId = recording.json().id as string;
 
+  const recordingBytes = Buffer.from("fake-webm-recording-bytes");
   const recordingUpload = await app.inject({
     method: "POST",
     url: `/audio-assets/${recordingId}/file`,
     headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
-    payload: Buffer.from("fake-webm-recording-bytes"),
+    payload: recordingBytes,
   });
   assert.equal(recordingUpload.statusCode, 200);
+
+  const repeatedRecordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${recordingId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: recordingBytes,
+  });
+  assert.equal(repeatedRecordingUpload.statusCode, 200);
+  assert.equal(repeatedRecordingUpload.json().checksum, recordingUpload.json().checksum);
+  assert.equal(repeatedRecordingUpload.json().byteSize, recordingBytes.byteLength);
+
+  const changedRecordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${recordingId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("changed-webm-recording-bytes"),
+  });
+  assert.equal(changedRecordingUpload.statusCode, 409);
 
   const stored = await prisma.audioAsset.findUniqueOrThrow({ where: { id: recordingId } });
   assert.ok(stored.storageKey);
