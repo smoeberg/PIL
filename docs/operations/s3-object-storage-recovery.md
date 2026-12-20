@@ -1,6 +1,6 @@
 # S3-objektlager: backup, restore og leverandørskifte
 
-**Status: delvist implementeret – kræver CI og cross-host accepttest.** S3-adapteren kan eksportere objekter med SHA-256-manifest og gendanne dem til en tom bucket med bevarede keys. Compose-backup og age-flowet er koblet til denne funktion i den aktuelle ændringsgren. Det er endnu ikke godkendt til produktion, før CI og den fulde cross-host test er grønne.
+**Status: implementeret og verificeret i CI.** S3-adapteren eksporterer objekter med SHA-256-manifest og gendanner dem til en tom bucket med bevarede keys. Compose-backup og age-flowet inkluderer S3-arkivet. Den 20. december 2026 bestod både RustFS roundtrip-testen og Ubuntu cross-host restore-workflowet (kildehost til uafhængig destinationshost). Dette dokumenterer den automatiserede tekniske accepttest – ikke en produktionsøvelse med en konkret installations egne data, credentials eller recovery-nøgler.
 
 ## 1. Hvorfor dette er nødvendigt
 
@@ -10,7 +10,7 @@ Compose-backup indeholder PostgreSQL-dump (`pil-db.dump`), arkiv af `pil-filer` 
 
 Restore kræver, at destinationens S3-bucket er tom. Objektindhold og manifest verificeres, og hvert uploadet objekt læses tilbage og kontrolleres. Eksisterende objekter overskrives eller slettes ikke. S3-objekterne gendannes før database-dumpet, så en S3-fejl ikke efterlader en ny database, der peger på manglende objekter.
 
-Dette lukker kodehullet for selve eksport-/importforløbet, men en grøn lokal RustFS-test er ikke i sig selv bevis for en fuld cross-host gendannelse.
+Kodehullet for S3-eksport/import i Compose- og age-backup er lukket. CI verificerer både S3 roundtrip med RustFS og et komplet backup-/restoreforløb på uafhængige Ubuntu-hosts. En konkret installation skal stadig gennemføre sin egen planlagte restore-øvelse, før den erklæres produktionsklar.
 
 Rclone-destinationen for off-site-backup er et separat mål. At backup-arkiverne uploades til en S3-kompatibel destination betyder ikke, at PIL's aktive objektbucket automatisk bliver sikkerhedskopieret.
 
@@ -72,6 +72,6 @@ DNS, TLS, SMTP og applikationshemmeligheder kræver deres egne kontrollerede rec
 
 ## 5. Afgrænsning
 
-Den aktuelle implementering er endnu ikke endeligt godkendt til S3-baseret produktion. Før godkendelse skal Compose-, age- og restoreforløbene bestå CI samt en uafhængig cross-host Ubuntu-test med separat tom S3-kompatibel destination. Fejlscenarierne i afsnit 3 skal også være dækket.
+Implementeringen og den automatiserede cross-host accepttest er bestået. Før en konkret installation godkendes til produktion, skal driftsansvarlig gennemføre og registrere en restore-øvelse med installationens egne krypterede backup-artefakter, recovery-nøgler, separat tom destination-bucket og gendannelsescredentials. Kontrollen skal omfatte database-referencer, hentning af lyd- og nodefiler gennem PIL's storage interface samt dokumenteret adgangskontrol. CI-resultater erstatter ikke denne installationsspecifikke øvelse.
 
 Der vælges ikke leverandør, region, bucket-provider eller hostingudbyder her. PIL skal fortsat kunne flyttes mellem kompatible S3-implementeringer og almindelige Ubuntu-servere.
