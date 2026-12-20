@@ -145,6 +145,19 @@ pnpm --filter @pil/web test:browser:real:analysis
 
 `NEXT_PUBLIC_API_URL` og `PIL_BROWSER_BASE_URL` kan pege på de lokale tjenester. API'ets `WEB_ORIGIN` skal matche webserverens loopback-origin. Tjenesterne må kun eksponeres på loopback under testkørslen.
 
+## Reel browser-E2E for kontosletning
+
+`pnpm --filter @pil/api test:browser:real:account` kører elevens GUI-sletning mod en kørende loopback-API og webserver uden route-mocks. Scriptet opretter egne testbrugere og rydder dem op før og efter kørslen, så demodata ikke ændres. Det kræver en loopback-only PostgreSQL med kørt migration, dev-login, lokal `AUDIO_STORAGE_DIR` og `PLAYWRIGHT_MODULE_PATH`. `DATABASE_URL`, `NEXT_PUBLIC_API_URL` og `PIL_BROWSER_BASE_URL` må kun pege på loopback; S3-brug er ikke understøttet af denne test.
+
+Testen kontrollerer bekræftelse og login-notice, ryddet sessionscookie, afsluttet undervisningsrelation, sletning af elevens noter, empiriske hændelser, adgangstildelinger, login-tokens og lydassets samt fillager. Den kontrollerer også audit-hændelsen, at den gamle session og e-mail ikke kan logge ind igen, og at lærerens egen konto og lyd bevares.
+
+```bash
+export PLAYWRIGHT_MODULE_PATH="/sti/til/playwright"
+export NEXT_PUBLIC_API_URL="http://127.0.0.1:4000"
+export PIL_BROWSER_BASE_URL="http://127.0.0.1:3100"
+pnpm --filter @pil/api test:browser:real:account
+```
+
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
 - [Systemarkitektur – fundament](docs/SYSTEMARKITEKTUR.md)

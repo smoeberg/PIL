@@ -12,7 +12,8 @@
     "purge:retention": "tsx src/purge-retention.ts",
     "worker:retention": "tsx src/retention-worker.ts",
     "worker:invitations": "tsx src/invitation-email-worker.ts",
-    "worker:organization-invitations": "tsx src/organization-invitation-email-worker.ts"
+    "worker:organization-invitations": "tsx src/organization-invitation-email-worker.ts",
+    "test:browser:real:account": "tsx src/account-deletion-e2e.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
