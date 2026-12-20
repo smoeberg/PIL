@@ -714,7 +714,13 @@ export async function postAnalysisJob(
   });
 }
 
-export async function uploadAudioAssetFile(assetId: string, file: Blob): Promise<void> {
+export type AudioFileUploadResult = {
+  id: string;
+  checksum: string;
+  byteSize: number;
+};
+
+export async function uploadAudioAssetFile(assetId: string, file: Blob): Promise<AudioFileUploadResult> {
   const headers = new Headers();
   headers.set("content-type", "application/octet-stream");
   const response = await fetch(`${apiBaseUrl}/audio-assets/${assetId}/file`, {
@@ -726,6 +732,7 @@ export async function uploadAudioAssetFile(assetId: string, file: Blob): Promise
   if (!response.ok) {
     throw new ApiError(response.status, `Fil-upload fejlede (${response.status}).`);
   }
+  return (await response.json()) as AudioFileUploadResult;
 }
 
 export async function fetchAudioAssetFile(assetId: string): Promise<Blob> {
