@@ -109,8 +109,7 @@ async function main(): Promise<void> {
     if (restored.objectCount !== expectedObjects.length) {
       throw new Error("S3-restore returnerede et forkert objektantal.");
     }
-    for (let index = 0; index < expectedObjects.length; index += 1) {
-      const expectedObject = expectedObjects[index];
+    for (const [index, expectedObject] of expectedObjects.entries()) {
       const actualBytes = await storage.get(expectedObject.key);
       if (!actualBytes.equals(exportPayloads[index])) {
         throw new Error(`S3-restore ændrede bytes eller storage key ${expectedObject.key}.`);
