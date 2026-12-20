@@ -277,6 +277,13 @@ try {
   assert.equal(audioUploadAttempts, 2);
   console.log("PASS student upload requires a file and retries the same asset after failure");
 
+  const accountPanel = page.locator("#konto");
+  await accountPanel.waitFor({ state: "visible" });
+  await accountPanel.getByRole("button", { name: "Slet min konto", exact: true }).click();
+  await accountPanel.getByText(/Vil du virkelig slette din konto/).waitFor();
+  await accountPanel.getByRole("button", { name: "Annullér", exact: true }).click();
+  console.log("PASS student account deletion requires confirmation and can be cancelled");
+
   assert.deepEqual(errors, [], "Learning-journey pages must not throw uncaught browser errors.");
   console.log("PASS no uncaught browser JavaScript errors during the learning journey");
 } finally {

@@ -1,6 +1,7 @@
 "use client";
 import PortalShell from "../../components/portal-shell";
 import StudentApprovedAnalysis from "./student-approved-analysis";
+import StudentAccount from "./student-account";
 import StudentLessonSchedule from "./lesson-schedule";
 
 import Link from "next/link";
@@ -396,6 +397,7 @@ export default function StudentPage(){
     { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
     { href: "#progression", label: "Min progression", icon: "↗" },
      { href: "#historik", label: "Min historik", icon: "◷" },
+    { href: "#konto", label: "Konto", icon: "⚙" },
   ]}>
   <main className="main-area">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
@@ -502,6 +504,7 @@ export default function StudentPage(){
    </section>}
    {me&&<StudentLessonSchedule />}
    {me&&<StudentApprovedAnalysis />}
+   {me&&<StudentAccount displayName={me.user.displayName} email={me.user.email} />}
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Øvesessioner i gang</div><div className="stat-value">{sessions.filter(s=>!s.endedAt).length}</div><div className="stat-foot">Startet af dig</div></div>
     <div className="stat-card"><div className="stat-label">Mine lektier</div><div className="stat-value">{myAssignments?myAssignments.length:"–"}</div><div className="stat-foot">Fra din lærer</div></div>

@@ -108,14 +108,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
     z-index: 5;
     top: 0;
     display: flex;
-    min-height: auto;
-    height: 60px;
+    min-height: 60px;
+    height: auto;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     padding: 0 12px;
   }
   .side-brand { margin-right: auto; padding: 0; }
-  .side-nav { display: flex; gap: 2px; }
+  .side-nav { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 2px; }
   .side-nav a {
     width: auto;
     min-width: 66px;
