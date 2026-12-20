@@ -264,19 +264,48 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
 
       const targetRevision = layer.revisions.find((item: any) => item.id === proposal.targetRevisionId);
       if (!targetRevision || targetRevision.revision !== layer.currentRevision) {
-        await prisma.scoreLayerProposal.update({
-          where: { id: proposal.id },
+        const expired = await prisma.scoreLayerProposal.updateMany({
+          where: { id: proposal.id, status: "PENDING" },
           data: { status: "EXPIRED", decidedById: request.user.sub, decidedAt: new Date() },
         });
+        if (expired.count !== 1) {
+          return reply.code(409).send({ error: "Proposal has already been decided." });
+        }
         return reply.code(409).send({ error: "Proposal is stale because the student score layer has changed. The proposal was expired." });
       }
 
       if (request.body.decision === "reject") {
-        const rejected = await prisma.scoreLayerProposal.update({
-          where: { id: proposal.id },
-          data: { status: "REJECTED", decidedById: request.user.sub, decidedAt: new Date() },
+        const rejected = await prisma.$transaction(async (tx) => {
+          // Keep the same lock order as acceptance: proposal first, then layer.
+          const claimed = await tx.scoreLayerProposal.updateMany({
+            where: { id: proposal.id, status: "PENDING" },
+            data: { status: "REJECTED", decidedById: request.user.sub, decidedAt: new Date() },
+          });
+          if (claimed.count !== 1) return { kind: "already-decided" as const };
+
+          // Lock/check the pinned student revision so a concurrent student edit
+          // wins cleanly and causes this proposal to expire instead.
+          const unchanged = await tx.scoreLayer.updateMany({
+            where: { id: layer.id, currentRevision: targetRevision.revision },
+            data: { currentRevision: targetRevision.revision },
+          });
+          if (unchanged.count !== 1) {
+            const expired = await tx.scoreLayerProposal.update({
+              where: { id: proposal.id },
+              data: { status: "EXPIRED" },
+            });
+            return { kind: "stale" as const, proposal: expired };
+          }
+          const decidedProposal = await tx.scoreLayerProposal.findUnique({ where: { id: proposal.id } });
+          return { kind: "rejected" as const, proposal: decidedProposal };
         });
-        return { proposal: rejected, revision: null };
+        if (rejected.kind === "already-decided") {
+          return reply.code(409).send({ error: "Proposal has already been decided." });
+        }
+        if (rejected.kind === "stale") {
+          return reply.code(409).send({ error: "Proposal is stale because the student score layer has changed. The proposal was expired." });
+        }
+        return { proposal: rejected.proposal, revision: null };
       }
 
       let proposalChanges;
@@ -311,33 +340,51 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       }
 
       const nextRevision = layer.currentRevision + 1;
-      const accepted = await prisma.$transaction(async (tx) => {
-        const changed = await tx.scoreLayer.updateMany({
-          where: { id: layer.id, currentRevision: layer.currentRevision },
-          data: { currentRevision: nextRevision },
+      let accepted;
+      try {
+        accepted = await prisma.$transaction(async (tx) => {
+          // Claim the pending decision first. Competing accept/reject requests
+          // serialize on this conditional update; only one can claim the proposal.
+          const claimed = await tx.scoreLayerProposal.updateMany({
+            where: { id: proposal.id, status: "PENDING" },
+            data: {
+              status: "ACCEPTED",
+              decidedById: request.user.sub,
+              decidedAt: new Date(),
+            },
+          });
+          if (claimed.count !== 1) throw new Error("SCORE_PROPOSAL_ALREADY_DECIDED");
+
+          const changed = await tx.scoreLayer.updateMany({
+            where: { id: layer.id, currentRevision: layer.currentRevision },
+            data: { currentRevision: nextRevision },
+          });
+          if (changed.count !== 1) throw new Error("SCORE_LAYER_CHANGED_CONCURRENTLY");
+
+          const revision = await tx.scoreLayerRevision.create({
+            data: {
+              layerId: layer.id,
+              revision: nextRevision,
+              content: validatedContent,
+              createdById: request.user.sub,
+              parentRevisionId: targetRevision.id,
+            },
+          });
+          const decided = await tx.scoreLayerProposal.update({
+            where: { id: proposal.id },
+            data: { acceptedRevisionId: revision.id },
+          });
+          return { proposal: decided, revision };
         });
-        if (changed.count !== 1) return null;
-        const revision = await tx.scoreLayerRevision.create({
-          data: {
-            layerId: layer.id,
-            revision: nextRevision,
-            content: validatedContent,
-            createdById: request.user.sub,
-            parentRevisionId: targetRevision.id,
-          },
-        });
-        const decided = await tx.scoreLayerProposal.update({
-          where: { id: proposal.id, status: "PENDING" },
-          data: {
-            status: "ACCEPTED",
-            decidedById: request.user.sub,
-            decidedAt: new Date(),
-            acceptedRevisionId: revision.id,
-          },
-        });
-        return { proposal: decided, revision };
-      });
-      if (!accepted) return reply.code(409).send({ error: "Student score layer changed concurrently. Reload before deciding." });
+      } catch (error) {
+        if (error instanceof Error && error.message === "SCORE_PROPOSAL_ALREADY_DECIDED") {
+          return reply.code(409).send({ error: "Proposal has already been decided." });
+        }
+        if (error instanceof Error && error.message === "SCORE_LAYER_CHANGED_CONCURRENTLY") {
+          return reply.code(409).send({ error: "Student score layer changed concurrently. Reload before deciding." });
+        }
+        throw error;
+      }
       return accepted;
     },
   );

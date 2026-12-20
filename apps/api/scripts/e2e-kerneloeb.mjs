@@ -372,6 +372,39 @@ async function main() {
   ok(historyChain.every((item, index) => index === 0 ? item.parentRevisionId === null : item.parentRevisionId === historyChain[index - 1].id && typeof item.createdAt === "string"), "revisionkæden er intakt med forældrerevisioner og tidsstempel", JSON.stringify(historyChain));
   ok(studentLayerAfter.proposals.some((p) => p.status === "ACCEPTED" && !!p.acceptedRevisionId && !!p.reason), "godkendt forslag har acceptrevision og begrundelse til historikken");
 
+  // Two decisions racing for the same pending proposal must have exactly one winner.
+  const concurrentProposal = {
+    ...proposal,
+    targetEntryId: "forslag-1",
+    changes: [{ ...proposal.changes[0], id: "forslag-concurrent" }],
+  };
+  res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/student/proposals`, {
+    expectedRevision: 4, proposal: concurrentProposal, reason: "Samtidighedstest",
+  });
+  ok(res.status === 201, "opretter proposal til samtidig accept/afvisning", JSON.stringify(res.json));
+  const concurrentProposalId = res.json.id;
+  const [acceptRace, rejectRace] = await Promise.all([
+    api(student, "POST", `/assignments/${assignmentId}/score-layers/student/proposals/${concurrentProposalId}/decision`, { decision: "accept" }),
+    api(student, "POST", `/assignments/${assignmentId}/score-layers/student/proposals/${concurrentProposalId}/decision`, { decision: "reject" }),
+  ]);
+  const raceResponses = [acceptRace, rejectRace];
+  const winner = raceResponses.find((response) => response.status === 200);
+  const loser = raceResponses.find((response) => response.status === 409);
+  ok(!!winner && !!loser, "samtidig accept/afvisning giver præcis én beslutningsvinder", JSON.stringify(raceResponses.map((response) => response.status)));
+  res = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
+  const concurrentLayer = res.json.layers.find((item) => item.kind === "STUDENT");
+  const concurrentResult = concurrentLayer?.proposals.find((item) => item.id === concurrentProposalId);
+  ok(
+    concurrentResult?.status === (acceptRace.status === 200 ? "ACCEPTED" : "REJECTED"),
+    "proposal-status svarer til den eneste beslutning, der blev accepteret",
+    JSON.stringify(concurrentResult),
+  );
+  ok(
+    concurrentResult?.status !== "ACCEPTED" || !!concurrentResult.acceptedRevisionId,
+    "accepteret samtidig proposal har provenance til sin revision",
+    JSON.stringify(concurrentResult),
+  );
+
   // Lærerlaget: lærerens egen annotation er adskilt fra elevlaget.
   res = await api(teacher1, "POST", `/assignments/${assignmentId}/score-layers/teacher/revisions`, {
     expectedRevision: 1,
