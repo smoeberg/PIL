@@ -76,6 +76,13 @@ fi
 file_volume="$(docker volume ls -q --filter label=com.docker.compose.volume=pil-filer | head -n 1)"
 [[ -n "$file_volume" ]] || { echo "Destination pil-filer volume does not exist." >&2; exit 1; }
 
+# Prevent a local-storage backup from being restored into an S3-configured
+# installation (and leaving its database keys pointing at the wrong backend).
+if [[ ! -e "$S3_TAR" ]]; then
+  docker compose run --rm --no-deps -T --entrypoint node api \
+    /app/apps/api/dist/s3-object-storage-cli.js assert-local
+fi
+
 # Keep PostgreSQL running, but stop every application/runtime service so no
 # process can write to the destination while its state is being replaced.
 services_to_stop=(api web worker muse-runtime pm2s-runtime retention-worker invitation-mailer organization-invitation-mailer)
