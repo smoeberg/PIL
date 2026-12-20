@@ -4214,6 +4214,49 @@ test("organization administrators can change member roles without changing globa
   await app.close();
 });
 
+test("global organization registry is PIL-admin-only, searchable and limited to operational metadata", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-10T09:00:00.000Z");
+  state.organizations.push(
+    { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
+    { id: ids.otherOrganization, name: "Anden musikskole", kind: "MUSIC_SCHOOL", createdAt },
+  );
+  state.memberships.push(
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1", userId: ids.organizationAdmin, organizationId: ids.organization, role: "ORGANIZATION_ADMIN", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2", userId: ids.teacher, organizationId: ids.organization, role: "TEACHER", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee3", userId: ids.student, organizationId: ids.organization, role: "STUDENT", active: true, createdAt },
+  );
+  state.relationships[ids.relationship].organizationId = ids.organization;
+
+  const app = await buildServer({ prisma });
+  const unauthenticated = await app.inject({ method: "GET", url: "/admin/organizations" });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const teacherToken = await login(app, emails.teacher);
+  const forbidden = await app.inject({
+    method: "GET", url: "/admin/organizations",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  const adminToken = await login(app, emails.pilAdmin);
+  const response = await app.inject({
+    method: "GET", url: "/admin/organizations?q=nord",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(response.statusCode, 200);
+  const payload = response.json();
+  assert.equal(payload.total, 1);
+  assert.equal(payload.organizations.length, 1);
+  assert.equal(payload.organizations[0].name, "Musikskolen Nord");
+  assert.deepEqual(payload.organizations[0].counts, {
+    members: 3, teachers: 1, students: 1, activeRelationships: 1, pendingInvitations: 0,
+  });
+  assert.equal(JSON.stringify(payload).includes(emails.student), false);
+  assert.equal(JSON.stringify(payload).includes("private"), false);
+  await app.close();
+});
+
 test("platform user administration is PIL-admin-only, searchable and audited", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
