@@ -12,6 +12,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
       navigation={[
         { href: "/admin", label: "Overblik", icon: "⌂", active: pathname === "/admin" },
         { href: "/admin/users", label: "Brugere", icon: "♙", active: pathname.startsWith("/admin/users") },
+        { href: "/admin/organizations", label: "Organisationer", icon: "▦", active: pathname.startsWith("/admin/organizations") },
         { href: "/admin/mail", label: "E-mail", icon: "✉", active: pathname.startsWith("/admin/mail") },
         { href: "/admin/operations", label: "Driftsstatus", icon: "◷", active: pathname.startsWith("/admin/operations") },
         { href: "/admin/audit", label: "Auditlog", icon: "▤", active: pathname.startsWith("/admin/audit") },
