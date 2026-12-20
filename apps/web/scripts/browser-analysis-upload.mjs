@@ -94,6 +94,45 @@ try {
   assert.equal(Buffer.from(await download.body()).toString(), audioBytes.toString());
   console.log("PASS real API accepts identical bytes and rejects a changed file without replacing it");
 
+  const oversizedBytes = Buffer.alloc(25 * 1024 * 1024 + 1, 1);
+  await recordingPanel.locator("#optagelse-fil").setInputFiles({
+    name: "for-stor.webm",
+    mimeType: "audio/webm",
+    buffer: oversizedBytes,
+  });
+  const retryAssetResponsePromise = student.page.waitForResponse((response) =>
+    response.url().endsWith("/audio-assets") && response.request().method() === "POST",
+  );
+  const oversizedUploadResponsePromise = student.page.waitForResponse((response) =>
+    response.url().endsWith("/file") && response.request().method() === "POST",
+  );
+  await recordingPanel.getByRole("button", { name: "Upload optagelse", exact: true }).click();
+  const retryAsset = await apiJson(await retryAssetResponsePromise, 201, "create asset for oversized upload");
+  assert.equal((await oversizedUploadResponsePromise).status(), 413);
+  await recordingPanel.getByText("Filen kunne ikke uploades. Prøv igen – samme optagelse genbruges.", { exact: true }).waitFor();
+
+  const replacementBytes = Buffer.from("replacement-audio-after-413");
+  await recordingPanel.locator("#optagelse-fil").setInputFiles({
+    name: "replacement.webm",
+    mimeType: "audio/webm",
+    buffer: replacementBytes,
+  });
+  const replacementUploadResponsePromise = student.page.waitForResponse((response) =>
+    response.url().endsWith("/file") && response.request().method() === "POST",
+  );
+  await recordingPanel.getByRole("button", { name: "Prøv upload igen", exact: true }).click();
+  const replacementUpload = await apiJson(await replacementUploadResponsePromise, 200, "retry with replacement file");
+  await student.page.getByText("Optagelsen er uploadet og gemt i databasen.", { exact: true }).first().waitFor();
+  assert.notEqual(retryAsset.id, asset.id);
+  const assetsResponse = await student.context.request.get(`${apiUrl}/audio-assets`);
+  const assets = await apiJson(assetsResponse, 200, "list assets after retry");
+  assert.equal(assets.filter((item) => item.assignmentId === assignment.id && item.kind === "STUDENT_RECORDING").length, 2);
+  const replacementDownload = await student.context.request.get(`${apiUrl}/audio-assets/${retryAsset.id}/file`);
+  assert.equal(replacementDownload.status(), 200);
+  assert.equal(Buffer.from(await replacementDownload.body()).toString(), replacementBytes.toString());
+  assert.equal(replacementUpload.checksum.length > 0, true);
+  console.log("PASS real GUI rejects an oversized file and retries the same asset with a newly selected smaller file");
+
   const jobResponse = await student.context.request.post(`${apiUrl}/audio-assets/${asset.id}/analysis-jobs`, {
     data: { engineName: "muse", engineVersion: "0.1" },
   });
@@ -114,6 +153,18 @@ try {
   const raw = await apiJson(teacherRaw, 200, "teacher analysis detail");
   assert.equal(raw.interpretations[0].suggestion, suggestion);
   console.log("PASS real API hides raw analysis from the student and shows it to the active teacher");
+
+  const outsider = await signIn("kaj@example.test", "outsider");
+  const outsiderRaw = await outsider.context.request.get(`${apiUrl}/analysis-jobs/${job.id}`);
+  assert.equal(outsiderRaw.status(), 403);
+  const outsiderSafe = await outsider.context.request.get(`${apiUrl}/student/analysis-jobs`);
+  assert.equal(outsiderSafe.status(), 403);
+  const studentAccept = await student.context.request.post(
+    `${apiUrl}/analysis-jobs/${job.id}/interpretations/${interpretation.id}/decision`,
+    { data: { status: "ACCEPTED" } },
+  );
+  assert.equal(studentAccept.status(), 403);
+  console.log("PASS real API rejects outsider access and student teacher-decisions");
 
   const decisionResponse = await teacher.context.request.post(
     `${apiUrl}/analysis-jobs/${job.id}/interpretations/${interpretation.id}/decision`,

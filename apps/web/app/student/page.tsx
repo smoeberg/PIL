@@ -17,6 +17,7 @@ import {formatFromMimeType, formatRecordedSeconds, isRecordingSupported} from ".
 import {referenceAssetsForAssignment} from "../reference-audio";
 import {
   apiFetch,
+  ApiError,
   logout,
   useRoleGate,
   approveAccessGrant,
@@ -251,7 +252,8 @@ export default function StudentPage(){
    setApiNote("Optagelsen er uploadet og gemt i databasen.");
   }catch(error){
    const pending=uploadSession.pending;
-   setRecordingError(pending?"Filen kunne ikke uploades. Prøv igen – samme optagelse genbruges.":error instanceof Error?error.message:"Kunne ikke oprette optagelsen.");
+   if(error instanceof ApiError&&error.status===400)setRecordingError(error.message);
+   else setRecordingError(pending?"Filen kunne ikke uploades. Prøv igen – samme optagelse genbruges.":error instanceof Error?error.message:"Kunne ikke oprette optagelsen.");
   }finally{setRecordingSaving(false);}
  }
  async function startAnalysis(asset:AudioAsset){

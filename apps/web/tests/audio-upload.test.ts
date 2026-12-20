@@ -64,4 +64,21 @@ describe("AudioUploadSession", () => {
     expect(uploadFile.mock.calls[1]?.[1]).toBe(file);
     expect(session.pending).toBeNull();
   });
+
+  it("bruger en ny valgt fil ved retry på samme asset", async () => {
+    const createAsset = vi.fn(async (_input: AudioAssetInput) => asset);
+    const uploadFile = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error("file too large"), { status: 413 }))
+      .mockResolvedValueOnce({ id: asset.id, checksum: "sha256-small", byteSize: 5 });
+    const session = new AudioUploadSession({ createAsset, uploadFile });
+    const oversized = new Blob(["oversized"], { type: "audio/webm" });
+    const replacement = new Blob(["small"], { type: "audio/webm" });
+
+    await expect(session.save(input, oversized)).rejects.toMatchObject({ status: 413 });
+    await expect(session.save(input, replacement)).resolves.toMatchObject({ checksum: "sha256-small" });
+    expect(createAsset).toHaveBeenCalledTimes(1);
+    expect(uploadFile).toHaveBeenCalledTimes(2);
+    expect(uploadFile.mock.calls[1]?.[1]).toBe(replacement);
+    expect(session.pending).toBeNull();
+  });
 });
