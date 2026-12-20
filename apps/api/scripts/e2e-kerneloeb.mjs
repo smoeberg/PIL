@@ -392,8 +392,8 @@ async function main() {
   const loser = raceResponses.find((response) => response.status === 409);
   ok(!!winner && !!loser, "samtidig accept/afvisning giver præcis én beslutningsvinder", JSON.stringify(raceResponses.map((response) => response.status)));
   res = await api(student, "GET", `/assignments/${assignmentId}/score-layers`);
-  const concurrentResult = res.json.layers.find((item) => item.kind === "STUDENT");
-    .proposals.find((item) => item.id === concurrentProposalId);
+  const concurrentLayer = res.json.layers.find((item) => item.kind === "STUDENT");
+  const concurrentResult = concurrentLayer?.proposals.find((item) => item.id === concurrentProposalId);
   ok(
     concurrentResult?.status === (acceptRace.status === 200 ? "ACCEPTED" : "REJECTED"),
     "proposal-status svarer til den eneste beslutning, der blev accepteret",
