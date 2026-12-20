@@ -88,13 +88,13 @@ test("endpoints work against a real database", async (t) => {
 
   await prisma.user.upsert({
     where: { id: ids.teacher },
-    update: { email: emails.teacher },
-    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+    update: { email: emails.teacher, role: "TEACHER" },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher, role: "TEACHER" },
   });
   await prisma.user.upsert({
     where: { id: ids.student },
-    update: { email: emails.student },
-    create: { id: ids.student, displayName: "Testelev", email: emails.student },
+    update: { email: emails.student, role: "STUDENT" },
+    create: { id: ids.student, displayName: "Testelev", email: emails.student, role: "STUDENT" },
   });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
@@ -603,8 +603,8 @@ test("piece creation and scoping work against a real database", async (t) => {
   const prisma = new PrismaClient();
   await prisma.user.upsert({
     where: { id: ids.teacher },
-    update: { email: emails.teacher },
-    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+    update: { email: emails.teacher, role: "TEACHER" },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher, role: "TEACHER" },
   });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
@@ -697,8 +697,8 @@ test("assignments can be linked to a level goal against a real database", async 
   const prisma = new PrismaClient();
   await prisma.user.upsert({
     where: { id: ids.teacher },
-    update: { email: emails.teacher },
-    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+    update: { email: emails.teacher, role: "TEACHER" },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher, role: "TEACHER" },
   });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
@@ -794,13 +794,13 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
 
   await prisma.user.upsert({
     where: { id: ids.teacher },
-    update: { email: emails.teacher },
-    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+    update: { email: emails.teacher, role: "TEACHER" },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher, role: "TEACHER" },
   });
   await prisma.user.upsert({
     where: { id: ids.student },
-    update: { email: emails.student },
-    create: { id: ids.student, displayName: "Testelev", email: emails.student },
+    update: { email: emails.student, role: "STUDENT" },
+    create: { id: ids.student, displayName: "Testelev", email: emails.student, role: "STUDENT" },
   });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
@@ -917,10 +917,17 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(aiFeedback.statusCode, 201);
   assert.equal(aiFeedback.json().source, "AI_SUGGESTION");
 
-  const detail = await app.inject({
+  const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
     headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDetail.statusCode, 403);
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(detail.statusCode, 200);
   assert.equal(detail.json().status, "COMPLETED");
@@ -1046,13 +1053,13 @@ test("audio file upload and playback work against a real database and storage", 
 
   await prisma.user.upsert({
     where: { id: ids.teacher },
-    update: { email: emails.teacher },
-    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher },
+    update: { email: emails.teacher, role: "TEACHER" },
+    create: { id: ids.teacher, displayName: "Testl\u00e6rer", email: emails.teacher, role: "TEACHER" },
   });
   await prisma.user.upsert({
     where: { id: ids.student },
-    update: { email: emails.student },
-    create: { id: ids.student, displayName: "Testelev", email: emails.student },
+    update: { email: emails.student, role: "STUDENT" },
+    create: { id: ids.student, displayName: "Testelev", email: emails.student, role: "STUDENT" },
   });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },

@@ -1884,6 +1884,13 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
   assert.equal(jobDetail.statusCode, 200);
   assert.equal(jobDetail.json().audioAsset.id, assetId);
 
+  const studentJobDetail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentJobDetail.statusCode, 403);
+
   const outsiderJobDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
@@ -2363,10 +2370,17 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(observationsAfterTerminal.statusCode, 409);
 
-  const detail = await app.inject({
+  const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
     headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDetail.statusCode, 403);
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(detail.statusCode, 200);
   assert.equal(detail.json().status, "COMPLETED");
@@ -2509,10 +2523,17 @@ test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun
   assert.equal(adjusted.json().status, "ADJUSTED");
   assert.equal(adjusted.json().adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
 
-  const detail = await app.inject({
+  const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
     headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDetail.statusCode, 403);
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(detail.json().interpretations[0].adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
 
@@ -2757,7 +2778,16 @@ test("audio files follow upload and access rules", async () => {
     headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
     payload: bytes,
   });
-  assert.equal(again.statusCode, 409);
+  assert.equal(again.statusCode, 200);
+  assert.equal(again.json().checksum, upload.json().checksum);
+
+  const different = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("different-audio-bytes"),
+  });
+  assert.equal(different.statusCode, 409);
 
   const studentDownload = await app.inject({
     method: "GET",
