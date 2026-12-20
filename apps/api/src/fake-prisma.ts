@@ -1483,7 +1483,7 @@ export function createFakePrisma() {
           return true;
         });
         const sorted = orderBy?.createdAt === "asc" ? [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-        return sorted.slice(0, take).map((job) => {
+        return (take === undefined ? sorted : sorted.slice(0, take)).map((job) => {
           const asset = audioAssets.find((item) => item.id === job.audioAssetId);
           const assignment = asset?.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
           const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
