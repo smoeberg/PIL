@@ -275,15 +275,37 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       }
 
       if (request.body.decision === "reject") {
-        const rejected = await prisma.scoreLayerProposal.updateMany({
-          where: { id: proposal.id, status: "PENDING" },
-          data: { status: "REJECTED", decidedById: request.user.sub, decidedAt: new Date() },
+        const rejected = await prisma.$transaction(async (tx) => {
+          // Keep the same lock order as acceptance: proposal first, then layer.
+          const claimed = await tx.scoreLayerProposal.updateMany({
+            where: { id: proposal.id, status: "PENDING" },
+            data: { status: "REJECTED", decidedById: request.user.sub, decidedAt: new Date() },
+          });
+          if (claimed.count !== 1) return { kind: "already-decided" as const };
+
+          // Lock/check the pinned student revision so a concurrent student edit
+          // wins cleanly and causes this proposal to expire instead.
+          const unchanged = await tx.scoreLayer.updateMany({
+            where: { id: layer.id, currentRevision: targetRevision.revision },
+            data: { currentRevision: targetRevision.revision },
+          });
+          if (unchanged.count !== 1) {
+            const expired = await tx.scoreLayerProposal.update({
+              where: { id: proposal.id },
+              data: { status: "EXPIRED" },
+            });
+            return { kind: "stale" as const, proposal: expired };
+          }
+          const decidedProposal = await tx.scoreLayerProposal.findUnique({ where: { id: proposal.id } });
+          return { kind: "rejected" as const, proposal: decidedProposal };
         });
-        if (rejected.count !== 1) {
+        if (rejected.kind === "already-decided") {
           return reply.code(409).send({ error: "Proposal has already been decided." });
         }
-        const decidedProposal = await prisma.scoreLayerProposal.findUnique({ where: { id: proposal.id } });
-        return { proposal: decidedProposal, revision: null };
+        if (rejected.kind === "stale") {
+          return reply.code(409).send({ error: "Proposal is stale because the student score layer has changed. The proposal was expired." });
+        }
+        return { proposal: rejected.proposal, revision: null };
       }
 
       let proposalChanges;
