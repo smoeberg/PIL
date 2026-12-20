@@ -1229,6 +1229,10 @@ export function createFakePrisma() {
     },
 
     teacherLessonRecord: {
+      findFirst: async ({ where }: { where: { scheduledLessonId?: string } }) => {
+        const row = teacherLessonRecords.find((entry) => entry.scheduledLessonId === where.scheduledLessonId);
+        return row ? { ...row } : null;
+      },
       create: async ({ data }: { data: Omit<TeacherLessonRecordRow, "id" | "createdAt"> }) => {
         const row: TeacherLessonRecordRow = { id: crypto.randomUUID(), ...data, createdAt: new Date() };
         teacherLessonRecords.push(row);

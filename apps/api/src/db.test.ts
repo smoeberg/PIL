@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { levelGoalsCatalog, pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
 import { createLocalSourceStorage } from "./source-storage.js";
-import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers } from "./retention.js";
+import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTeacherLessonRecords } from "./retention.js";
 
 const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
@@ -1192,6 +1192,10 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     pieceVersion: "f7777777-7777-4777-8777-777777777702",
     assignment: "f7777777-7777-4777-8777-777777777703",
   };
+  const journalIds = {
+    expired: "f9999999-9999-4999-8999-999999999901",
+    retained: "f9999999-9999-4999-8999-999999999902",
+  };
   const retentionEmails = {
     teacher: "retention-teacher@test.test",
     student: "retention-student@test.test",
@@ -1223,7 +1227,12 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     await prisma.piece.deleteMany({ where: { id: retentionIds.piece } });
     await prisma.studentNote.deleteMany({ where: { studentId: { in: allUsers } } });
     await prisma.empiricalEvent.deleteMany({ where: { studentRef: { in: allUsers } } });
-    await prisma.auditEvent.deleteMany({ where: { actorId: { in: allUsers } } });
+    await prisma.auditEvent.deleteMany({
+      where: { OR: [{ actorId: { in: allUsers } }, { resourceId: { in: Object.values(journalIds) } }] },
+    });
+    await prisma.teacherLessonRecord.deleteMany({
+      where: { relationshipId: { in: [retentionIds.relationship, purgeUserIds.relationship] } },
+    });
     await prisma.teachingRelationship.deleteMany({ where: { id: { in: [retentionIds.relationship, purgeUserIds.relationship] } } });
     await prisma.user.deleteMany({ where: { id: { in: allUsers } } });
   };
@@ -1373,6 +1382,23 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     assert.equal(ended.status, "ENDED");
     assert.ok(ended.endsAt);
 
+    await prisma.teacherLessonRecord.create({
+      data: {
+        id: journalIds.expired,
+        relationshipId: retentionIds.relationship,
+        lessonDate: new Date("2025-01-15T12:00:00.000Z"),
+        summary: "Privat journalpost som skal udløbe",
+      },
+    });
+    await prisma.teacherLessonRecord.create({
+      data: {
+        id: journalIds.retained,
+        relationshipId: purgeUserIds.relationship,
+        lessonDate: new Date("2026-01-15T12:00:00.000Z"),
+        summary: "Privat journalpost i aktiv relation",
+      },
+    });
+
     assert.equal(await prisma.studentNote.count({ where: { studentId: retentionIds.student } }), 0);
     assert.equal(await prisma.empiricalEvent.count({ where: { studentRef: retentionIds.student } }), 0);
     assert.equal(await prisma.audioAsset.count({ where: { uploaderId: retentionIds.student } }), 0);
@@ -1404,6 +1430,21 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: purgeUserIds.expiredAssignment, kind: "STUDENT" } }), 0);
     assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: purgeUserIds.expiredAssignment, kind: "TEACHER" } }), 1);
     assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: purgeUserIds.keptAssignment, kind: "STUDENT" } }), 1);
+
+    const purgedJournal = await purgeExpiredTeacherLessonRecords(
+      prisma,
+      365,
+      new Date(Date.now() + 366 * 24 * 60 * 60 * 1000),
+    );
+    assert.ok(purgedJournal >= 1);
+    assert.equal(await prisma.teacherLessonRecord.count({ where: { id: journalIds.expired } }), 0);
+    assert.equal(await prisma.teacherLessonRecord.count({ where: { id: journalIds.retained } }), 1);
+    const retentionAudit = await prisma.auditEvent.findFirst({
+      where: { action: "teacher_lesson_record.retention_purged", resourceId: journalIds.expired },
+    });
+    assert.ok(retentionAudit);
+    assert.deepEqual(retentionAudit.metadata, { relationshipId: retentionIds.relationship });
+    assert.equal(JSON.stringify(retentionAudit.metadata).includes("Privat journalpost"), false);
   } finally {
     await cleanup();
     await prisma.$disconnect();

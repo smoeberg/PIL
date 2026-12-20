@@ -471,12 +471,30 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
   assert.equal(listed.statusCode, 200);
   assert.equal(listed.json().length, 1);
 
+  const duplicate = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Dublet må ikke gemmes." },
+  });
+  assert.equal(duplicate.statusCode, 409);
+  assert.equal(state.teacherLessonRecords.length, 1);
+  assert.equal(state.auditEvents.filter((event) => event.action === "teacher_lesson_record.created").length, 1);
+
   const studentRead = await app.inject({
     method: "GET",
     url: `/teacher/students/${ids.student}/journal`,
     headers: { authorization: `Bearer ${studentToken}` },
   });
   assert.equal(studentRead.statusCode, 403);
+
+  const studentWrite = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Eleven må ikke skrive i lærerjournalen." },
+  });
+  assert.equal(studentWrite.statusCode, 403);
 
   state.users[ids.outsider].role = "TEACHER";
   const outsiderToken = await login(app, emails.outsider);
@@ -487,6 +505,23 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
   });
   assert.equal(outsiderRead.statusCode, 404);
 
+  const outsiderWrite = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Uden relation må ikke journalføres." },
+  });
+  assert.equal(outsiderWrite.statusCode, 404);
+
+  state.scheduledLessons.push({ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", relationshipId: "99999999-9999-4999-8999-999999999999", startsAt: new Date("2026-12-18T10:00:00.000Z"), endsAt: new Date("2026-12-18T11:00:00.000Z"), timeZone: "Europe/Copenhagen", status: "COMPLETED", title: "Anden relation", createdAt: new Date(), updatedAt: new Date() });
+  const crossRelationshipLesson = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { scheduledLessonId: "ffffffff-ffff-4fff-8fff-ffffffffffff", summary: "Forkert relation." },
+  });
+  assert.equal(crossRelationshipLesson.statusCode, 404);
+
   const emptySummary = await app.inject({
     method: "POST",
     url: `/teacher/students/${ids.student}/journal`,
@@ -496,6 +531,21 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
   assert.equal(emptySummary.statusCode, 400);
   assert.equal(state.teacherLessonRecords.length, 1);
   assert.equal(state.auditEvents.filter((event) => event.action === "teacher_lesson_record.created").length, 1);
+
+  state.relationships[ids.relationship].status = "ENDED";
+  const formerTeacherRead = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(formerTeacherRead.statusCode, 404);
+  const formerTeacherWrite = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Tidligere lærer må ikke skrive." },
+  });
+  assert.equal(formerTeacherWrite.statusCode, 404);
   await app.close();
 });
 
