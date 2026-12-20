@@ -259,7 +259,7 @@ export function createS3SourceStorage(
         manifest.objectCount = manifest.objects.length;
         await writeFile(
           join(root, "manifest.json"),
-          `${JSON.stringify(manifest, null, 2)}\\n`,
+          `${JSON.stringify(manifest, null, 2)}\n`,
           { flag: "wx", mode: 0o600 },
         );
         return manifest;
