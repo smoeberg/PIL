@@ -7,7 +7,13 @@ async function main(): Promise<void> {
   }
 
   const { S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = process.env;
-  if (!S3_ENDPOINT || !S3_REGION || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) {
+  const configured = [S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY]
+    .filter((value) => Boolean(value)).length;
+  if (operation === "export" && configured === 0) {
+    console.log("S3 backup sprunget over: PIL bruger ikke et konfigureret S3-objektlager.");
+    return;
+  }
+  if (configured !== 5) {
     throw new Error("S3 backup/restore kræver S3_ENDPOINT, S3_REGION, S3_BUCKET og S3 credentials.");
   }
 
