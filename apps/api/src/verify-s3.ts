@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { createS3SourceStorage, signS3Request } from "./s3-storage.js";
 
@@ -76,7 +79,35 @@ async function main(): Promise<void> {
   console.log("Sletning bekræftet (GET efter DELETE returnerer 404).");
 
   await storage.remove(stored.key);
-  console.log("S3-adapteren er verificeret: put/get/remove-roundtrip og checksum stemmer.");
+
+  const exportDirectory = await mkdtemp(join(tmpdir(), "pil-s3-backup-export-"));
+  try {
+    const exportPayloads = [randomBytes(1024 * 32 + 3), randomBytes(1024 * 16 + 5)];
+    const expectedObjects = await Promise.all(exportPayloads.map((payload) => storage.put(payload)));
+    const manifest = await storage.exportToDirectory(join(exportDirectory, "objects"));
+    if (manifest.objectCount !== expectedObjects.length ||
+        manifest.totalBytes !== exportPayloads.reduce((total, payload) => total + payload.byteLength, 0)) {
+      throw new Error("S3-eksportens objektantal eller samlede byte-størrelse stemmer ikke.");
+    }
+    for (const object of manifest.objects) {
+      const bytes = await readFile(join(exportDirectory, "objects", object.file));
+      const checksum = createHash("sha256").update(bytes).digest("hex");
+      if (checksum !== object.sha256 || bytes.byteLength !== object.byteSize) {
+        throw new Error(`S3-eksportens checksum/størrelse stemmer ikke for ${object.key}.`);
+      }
+    }
+    const savedManifest = JSON.parse(
+      await readFile(join(exportDirectory, "objects", "manifest.json"), "utf8"),
+    ) as typeof manifest;
+    if (JSON.stringify(savedManifest) !== JSON.stringify(manifest)) {
+      throw new Error("S3-eksportens gemte manifest matcher ikke resultatet.");
+    }
+    console.log(`S3-backup eksport ok (${manifest.objectCount} objekter, ${manifest.totalBytes} bytes, SHA-256 verificeret).`);
+    for (const object of expectedObjects) await storage.remove(object.key);
+  } finally {
+    await rm(exportDirectory, { recursive: true, force: true });
+  }
+  console.log("S3-adapteren er verificeret: put/get/remove og streaming backup-eksport stemmer.");
 }
 
 main().catch((error: unknown) => {
