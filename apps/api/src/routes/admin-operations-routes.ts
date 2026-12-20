@@ -7,9 +7,9 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
   const requirePilAdmin = async (request: FastifyRequest, reply: FastifyReply) => {
     const user = await prisma.user.findUnique({
       where: { id: request.user.sub },
-      select: { role: true },
+      select: { role: true, status: true },
     });
-    if (user?.role !== "PIL_ADMIN") {
+    if (user?.role !== "PIL_ADMIN" || user.status !== "ACTIVE") {
       await reply.code(403).send({ error: "Kun PIL-administratorer har adgang til driftsstatus." });
       return false;
     }
