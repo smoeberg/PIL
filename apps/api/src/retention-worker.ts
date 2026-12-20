@@ -106,8 +106,8 @@ async function main(): Promise<void> {
     service: "pil-retention-worker",
     port: Number(process.env.WORKER_HEALTH_PORT ?? 8080),
     isHealthy: () => {
-      if (cycleStartedAt !== null) return Date.now() - cycleStartedAt <= healthTimeoutMs;
       if (lastCycleSucceeded === false) return false;
+      if (cycleStartedAt !== null) return Date.now() - cycleStartedAt <= healthTimeoutMs;
       return lastSuccessfulCycleAt !== null
         ? Date.now() - lastSuccessfulCycleAt <= Math.max(60_000, intervalMs * 2)
         : Date.now() - startedAt <= 60_000;
