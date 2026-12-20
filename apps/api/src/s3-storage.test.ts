@@ -190,3 +190,75 @@ test("refuses to export into a non-empty directory", async () => {
     fake.server.close();
   }
 });
+
+
+test("restores verified S3 objects with their original keys into an empty bucket", async () => {
+  const fake = await startFakeS3();
+  const directory = await mkdtemp(join(tmpdir(), "pil-s3-restore-"));
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    const firstBytes = Buffer.from("restored audio bytes");
+    const secondBytes = Buffer.from("restored score source bytes");
+    const first = await storage.put(firstBytes);
+    const second = await storage.put(secondBytes);
+    const backupDirectory = join(directory, "backup");
+    const manifest = await storage.exportToDirectory(backupDirectory);
+
+    fake.objects.clear();
+    const restored = await storage.importFromDirectory(backupDirectory);
+    assert.deepEqual(restored, manifest);
+    assert.deepEqual([...fake.objects.keys()].sort(), [first.key, second.key].sort());
+    assert.deepEqual(fake.objects.get(first.key), firstBytes);
+    assert.deepEqual(fake.objects.get(second.key), secondBytes);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    fake.server.close();
+  }
+});
+
+test("refuses S3 restore into a non-empty bucket without changing existing objects", async () => {
+  const fake = await startFakeS3();
+  const directory = await mkdtemp(join(tmpdir(), "pil-s3-restore-nonempty-"));
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    const original = await storage.put(Buffer.from("keep this object"));
+    const backupDirectory = join(directory, "backup");
+    await storage.exportToDirectory(backupDirectory);
+    const before = new Map(fake.objects);
+    await assert.rejects(storage.importFromDirectory(backupDirectory), /tom destination-bucket/);
+    assert.deepEqual(fake.objects, before);
+    assert.ok(fake.objects.has(original.key));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    fake.server.close();
+  }
+});
+
+test("rejects S3 restore when a backup object's bytes fail SHA-256 verification", async () => {
+  const fake = await startFakeS3();
+  const directory = await mkdtemp(join(tmpdir(), "pil-s3-restore-corrupt-"));
+  try {
+    const storage = createS3SourceStorage({
+      ...options,
+      endpoint: `http://127.0.0.1:${fake.port}`,
+    });
+    await storage.put(Buffer.from("original bytes"));
+    const backupDirectory = join(directory, "backup");
+    const manifest = await storage.exportToDirectory(backupDirectory);
+    await import("node:fs/promises").then(({ writeFile }) =>
+      writeFile(join(backupDirectory, manifest.objects[0].file), "tampered bytes"),
+    );
+    fake.objects.clear();
+    await assert.rejects(storage.importFromDirectory(backupDirectory), /checksum eller størrelse/);
+    assert.equal(fake.objects.size, 0);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+    fake.server.close();
+  }
+});
