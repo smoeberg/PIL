@@ -4355,6 +4355,29 @@ test("admin operations exposes bounded analysis job metadata without student or 
     updatedAt: createdAt,
   });
 
+  // The operations endpoint also reads both invitation mail outboxes.
+  // Keep the fake Prisma models complete for this route-level integration test.
+  const outboxModels = prisma as unknown as {
+    invitationEmailOutbox: {
+      count: (args: { where: { status: string } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt: Date } | null>;
+    };
+    organizationInvitationEmailOutbox: {
+      count: (args: { where: { status: string } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt: Date } | null>;
+    };
+  };
+  const outboxCount = async ({ where }: { where: { status: string } }) =>
+    where.status === "PENDING" ? 0 : 0;
+  Object.assign(outboxModels.invitationEmailOutbox, {
+    count: outboxCount,
+    findFirst: async () => null,
+  });
+  Object.assign(outboxModels.organizationInvitationEmailOutbox, {
+    count: outboxCount,
+    findFirst: async () => null,
+  });
+
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
   const forbidden = await app.inject({
