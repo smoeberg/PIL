@@ -1868,6 +1868,10 @@ export function createFakePrisma() {
     },
 
     scoreLayerProposal: {
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = scoreLayerProposals.find((proposal) => proposal.id === where.id);
+        return row ? { ...row } : null;
+      },
       create: async ({ data }: { data: { layerId: string; targetRevisionId: string; changes: unknown; reason?: string; createdById: string } }) => {
         const row = {
           id: crypto.randomUUID(), layerId: data.layerId, targetRevisionId: data.targetRevisionId,
