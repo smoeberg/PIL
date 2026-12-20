@@ -565,14 +565,17 @@ export function createFakePrisma() {
         return { ...row };
       },
       findMany: async ({ where, orderBy, skip = 0, take = 50, select }: { where?: { name?: { contains?: string; mode?: string } }; orderBy?: unknown; skip?: number; take?: number; select?: Record<string, boolean> }) => {
-        let rows = organizations.filter((item) => !where?.name?.contains || item.name.toLocaleLowerCase().includes(where.name.contains.toLocaleLowerCase()));
+        const search = where?.name?.contains?.toLocaleLowerCase();
+        let rows = organizations.filter((item) => !search || item.name.toLocaleLowerCase().includes(search));
         if (orderBy) rows = [...rows].sort((a, b) => a.name.localeCompare(b.name));
         return rows.slice(skip, skip + take).map((row) => select
           ? Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, row[key as keyof typeof row]]))
           : { ...row });
       },
-      count: async ({ where }: { where?: { name?: { contains?: string; mode?: string } } }) =>
-        organizations.filter((item) => !where?.name?.contains || item.name.toLocaleLowerCase().includes(where.name.contains.toLocaleLowerCase())).length,
+      count: async ({ where }: { where?: { name?: { contains?: string; mode?: string } } }) => {
+        const search = where?.name?.contains?.toLocaleLowerCase();
+        return organizations.filter((item) => !search || item.name.toLocaleLowerCase().includes(search)).length;
+      },
       update: async ({ where, data, select }: { where: { id: string }; data: { name?: string }; select?: Record<string, boolean> }) => {
         const row = organizations.find((item) => item.id === where.id);
         if (!row) throw new Error("Record not found");
