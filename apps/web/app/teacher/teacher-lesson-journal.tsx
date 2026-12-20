@@ -19,17 +19,38 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
   const [agreements, setAgreements] = useState("");
   const [nextSteps, setNextSteps] = useState("");
   const [loading, setLoading] = useState(true);
+  const [journalLoaded, setJournalLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lessonsError, setLessonsError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setJournalLoaded(false);
     setError(null);
-    Promise.all([apiFetch<JournalEntry[]>(url), apiFetch<LessonChoice[]>("/lessons")])
-      .then(([items, lessons]) => { if (!cancelled) { setEntries(items); onEntriesChange?.(items); setCompletedLessons(lessons.filter((lesson) => lesson.relationship.studentId === studentId && lesson.status === "COMPLETED" && !items.some((entry) => entry.scheduledLessonId === lesson.id))); } })
-      .catch(() => { if (!cancelled) setError("Undervisningsjournalen kunne ikke hentes."); })
+    setLessonsError(null);
+    setEntries([]);
+    setCompletedLessons([]);
+    onEntriesChange?.([]);
+    Promise.allSettled([apiFetch<JournalEntry[]>(url), apiFetch<LessonChoice[]>("/lessons")])
+      .then(([journalResult, lessonsResult]) => {
+        if (cancelled) return;
+        const items = journalResult.status === "fulfilled" ? journalResult.value : [];
+        if (journalResult.status === "fulfilled") {
+          setEntries(items);
+          onEntriesChange?.(items);
+          setJournalLoaded(true);
+        } else {
+          setError("Undervisningsjournalen kunne ikke hentes.");
+        }
+        if (lessonsResult.status === "fulfilled") {
+          setCompletedLessons(lessonsResult.value.filter((lesson) => lesson.relationship.studentId === studentId && lesson.status === "COMPLETED" && !items.some((entry) => entry.scheduledLessonId === lesson.id)));
+        } else {
+          setLessonsError("Gennemførte undervisningstider kunne ikke hentes.");
+        }
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [url, onEntriesChange]);
@@ -121,12 +142,15 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       </div>
 
       {error && <p className="task-desc" role="alert">{error}</p>}
+      {lessonsError && <p className="task-desc" role="alert">{lessonsError}</p>}
       {success && <p className="task-desc" role="status">{success}</p>}
+      {journalLoaded && !lessonsError && completedLessons.length === 0 && <p className="task-desc">Ingen gennemførte undervisningstider venter på journalføring.</p>}
       <div className="panel-head" style={{ marginTop: 16 }}>
         <h4 className="panel-title">Tidligere registreringer</h4>
         <span className="mini-tag">{entries.length}</span>
       </div>
       {loading ? <p className="task-desc">Henter journal…</p>
+        : !journalLoaded && error ? null
         : entries.length === 0 ? <p className="task-desc">Der er endnu ingen undervisningsregistreringer.</p>
         : <div className="activity-list">
             {entries.map((entry) => <article className="activity-item" key={entry.id}>
