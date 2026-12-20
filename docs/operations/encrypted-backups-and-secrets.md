@@ -6,6 +6,8 @@ PIL's backupflow laver et konsistent PostgreSQL-dump og et arkiv af fillageret, 
 
 Kryptering er kun ét lag. Backupdestinationen skal være separat fra serveren, adgangsbegrænset og omfattet af organisationens databehandler-, dataplacerings- og slettekrav.
 
+**Begrænsning ved S3-storage:** De nuværende krypterede arkiver omfatter ikke objekterne i PIL's aktive S3-bucket. En database-restore alene genskaber derfor ikke de refererede filer. S3-baseret drift må ikke betragtes som fuldt gendannelig, før kravene i `docs/operations/s3-object-storage-recovery.md` er implementeret og testet.
+
 ## Nøglemodel
 
 - Brug `age` og en eller flere offentlige age-recipients (`age1...`).

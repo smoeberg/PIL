@@ -431,16 +431,25 @@ test("private teacher notes are limited to the author and active teaching relati
 
 test("teacher lesson journal is scoped to the active teacher relationship and audited", async () => {
   const { prisma, state } = setupFake();
+  state.scheduledLessons.push({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", relationshipId: ids.relationship, startsAt: new Date("2026-12-16T23:30:00.000Z"), endsAt: new Date("2026-12-17T00:30:00.000Z"), timeZone: "Europe/Copenhagen", status: "COMPLETED", title: "Klaverlektion", createdAt: new Date(), updatedAt: new Date() });
   const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
+
+  const missingLesson = await app.inject({
+    method: "POST",
+    url: "/teacher/students/" + ids.student + "/journal",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { summary: "Må ikke gemmes uden en lektion." },
+  });
+  assert.equal(missingLesson.statusCode, 400, "New journal entries must reference a completed scheduled lesson.");
 
   const created = await app.inject({
     method: "POST",
     url: `/teacher/students/${ids.student}/journal`,
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: {
-      lessonDate: "2026-12-17",
+      scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       summary: "Arbejdede med frasering i Menuet.",
       observations: "Eleven holder tempoet stabilt.",
       agreements: "Øv langsomt med metronom.",
@@ -448,9 +457,11 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
     },
   });
   assert.equal(created.statusCode, 201);
-  const entry = created.json() as { id: string; relationshipId: string; summary: string };
+  const entry = created.json() as { id: string; relationshipId: string; lessonDate: string; summary: string; scheduledLessonId: string };
   assert.equal(entry.relationshipId, ids.relationship);
   assert.equal(entry.summary, "Arbejdede med frasering i Menuet.");
+  assert.equal(entry.lessonDate, "2026-12-17T12:00:00.000Z", "Journal date must be derived in the scheduled lesson timezone.");
+  assert.equal(entry.scheduledLessonId, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
 
   const listed = await app.inject({
     method: "GET",
@@ -460,12 +471,30 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
   assert.equal(listed.statusCode, 200);
   assert.equal(listed.json().length, 1);
 
+  const duplicate = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Dublet må ikke gemmes." },
+  });
+  assert.equal(duplicate.statusCode, 409);
+  assert.equal(state.teacherLessonRecords.length, 1);
+  assert.equal(state.auditEvents.filter((event) => event.action === "teacher_lesson_record.created").length, 1);
+
   const studentRead = await app.inject({
     method: "GET",
     url: `/teacher/students/${ids.student}/journal`,
     headers: { authorization: `Bearer ${studentToken}` },
   });
   assert.equal(studentRead.statusCode, 403);
+
+  const studentWrite = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Eleven må ikke skrive i lærerjournalen." },
+  });
+  assert.equal(studentWrite.statusCode, 403);
 
   state.users[ids.outsider].role = "TEACHER";
   const outsiderToken = await login(app, emails.outsider);
@@ -476,15 +505,47 @@ test("teacher lesson journal is scoped to the active teacher relationship and au
   });
   assert.equal(outsiderRead.statusCode, 404);
 
+  const outsiderWrite = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Uden relation må ikke journalføres." },
+  });
+  assert.equal(outsiderWrite.statusCode, 404);
+
+  state.scheduledLessons.push({ id: "ffffffff-ffff-4fff-8fff-ffffffffffff", relationshipId: "99999999-9999-4999-8999-999999999999", startsAt: new Date("2026-12-18T10:00:00.000Z"), endsAt: new Date("2026-12-18T11:00:00.000Z"), timeZone: "Europe/Copenhagen", status: "COMPLETED", title: "Anden relation", createdAt: new Date(), updatedAt: new Date() });
+  const crossRelationshipLesson = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { scheduledLessonId: "ffffffff-ffff-4fff-8fff-ffffffffffff", summary: "Forkert relation." },
+  });
+  assert.equal(crossRelationshipLesson.statusCode, 404);
+
   const emptySummary = await app.inject({
     method: "POST",
     url: `/teacher/students/${ids.student}/journal`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { lessonDate: "2026-12-17", summary: "   " },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "   " },
   });
   assert.equal(emptySummary.statusCode, 400);
   assert.equal(state.teacherLessonRecords.length, 1);
   assert.equal(state.auditEvents.filter((event) => event.action === "teacher_lesson_record.created").length, 1);
+
+  state.relationships[ids.relationship].status = "ENDED";
+  const formerTeacherRead = await app.inject({
+    method: "GET",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(formerTeacherRead.statusCode, 404);
+  const formerTeacherWrite = await app.inject({
+    method: "POST",
+    url: `/teacher/students/${ids.student}/journal`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { scheduledLessonId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", summary: "Tidligere lærer må ikke skrive." },
+  });
+  assert.equal(formerTeacherWrite.statusCode, 404);
   await app.close();
 });
 
@@ -1873,6 +1934,13 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
   assert.equal(jobDetail.statusCode, 200);
   assert.equal(jobDetail.json().audioAsset.id, assetId);
 
+  const studentJobDetail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentJobDetail.statusCode, 403);
+
   const outsiderJobDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
@@ -2352,10 +2420,17 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(observationsAfterTerminal.statusCode, 409);
 
-  const detail = await app.inject({
+  const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
     headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDetail.statusCode, 403);
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(detail.statusCode, 200);
   assert.equal(detail.json().status, "COMPLETED");
@@ -2498,10 +2573,17 @@ test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun
   assert.equal(adjusted.json().status, "ADJUSTED");
   assert.equal(adjusted.json().adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
 
-  const detail = await app.inject({
+  const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
     headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentDetail.statusCode, 403);
+
+  const detail = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
   });
   assert.equal(detail.json().interpretations[0].adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
 
@@ -2746,7 +2828,16 @@ test("audio files follow upload and access rules", async () => {
     headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
     payload: bytes,
   });
-  assert.equal(again.statusCode, 409);
+  assert.equal(again.statusCode, 200);
+  assert.equal(again.json().checksum, upload.json().checksum);
+
+  const different = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("different-audio-bytes"),
+  });
+  assert.equal(different.statusCode, 409);
 
   const studentDownload = await app.inject({
     method: "GET",

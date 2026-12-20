@@ -110,9 +110,7 @@ describe("sessionsOfStudents og recentPracticeSessions", () => {
   });
 
   it("håndterer undefined sessions uden at fejle", () => {
-    const result = sessionsOfStudents(undefined, ["elev-1", "elev-2"]);
-    expect(result).toEqual([]);
-    const recent = recentPracticeSessions(null, ["elev-1"], 3);
-    expect(recent).toEqual([]);
+    expect(sessionsOfStudents(undefined, ["elev-1", "elev-2"])).toEqual([]);
+    expect(recentPracticeSessions(null, ["elev-1"], 3)).toEqual([]);
   });
 });

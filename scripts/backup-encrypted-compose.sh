@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Creates the existing consistent Compose backup, encrypts its payload with
-# age recipients, and removes the plaintext payload after successful encryption.
+# Creates the consistent Compose backup, encrypts each payload with age, and
+# removes plaintext only after every encrypted artifact and checksum exists.
 BACKUP_ROOT="${1:-./backups}"
 RECIPIENTS_TEXT="${PIL_BACKUP_AGE_RECIPIENTS:-}"
 read -r -a recipients <<< "$RECIPIENTS_TEXT"
@@ -34,24 +34,30 @@ if [[ -z "$backup_dir" || ! -d "$backup_dir" ]]; then
   exit 1
 fi
 
-for name in pil-db.dump pil-files.tar.gz; do
+payloads=(pil-db.dump pil-files.tar.gz)
+if [[ -s "$backup_dir/pil-s3-objects.tar.gz" ]]; then
+  payloads+=(pil-s3-objects.tar.gz)
+fi
+encrypted_payloads=()
+age_args=()
+for recipient in "${recipients[@]}"; do age_args+=(-r "$recipient"); done
+for name in "${payloads[@]}"; do
   source_file="$backup_dir/$name"
   [[ -s "$source_file" ]] || { echo "Missing plaintext backup payload: $source_file" >&2; exit 1; }
-  age_args=()
-  for recipient in "${recipients[@]}"; do age_args+=(-r "$recipient"); done
   age "${age_args[@]}" -o "$source_file.age.tmp" "$source_file"
   chmod 600 "$source_file.age.tmp"
   mv "$source_file.age.tmp" "$source_file.age"
+  encrypted_payloads+=("$name.age")
 done
 
 (
   cd "$backup_dir"
-  sha256sum pil-db.dump.age pil-files.tar.gz.age > SHA256SUMS.age
+  sha256sum "${encrypted_payloads[@]}" > SHA256SUMS.age
 )
 chmod 600 "$backup_dir/SHA256SUMS.age"
 
-# Remove plaintext only after both encrypted payloads and their checksums exist.
-rm -f "$backup_dir/pil-db.dump" "$backup_dir/pil-files.tar.gz" "$backup_dir/SHA256SUMS"
+# Remove plaintext only after all encrypted payloads and their checksums exist.
+rm -f "$backup_dir/pil-db.dump" "$backup_dir/pil-files.tar.gz" "$backup_dir/pil-s3-objects.tar.gz" "$backup_dir/SHA256SUMS"
 echo "Encrypted PIL backup completed: $backup_dir"
-echo "Encrypted artifacts: pil-db.dump.age, pil-files.tar.gz.age, SHA256SUMS.age"
+echo "Encrypted artifacts: ${encrypted_payloads[*]}, SHA256SUMS.age"
 echo "Keep the matching age identity offline and separately from this backup."

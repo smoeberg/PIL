@@ -1,5 +1,6 @@
 /* global process, fetch, AbortSignal, URL, console, window, document */
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
@@ -35,6 +36,9 @@ const pieceVersion = { id: ids.version, version: 1, piece: { id: ids.piece, titl
 let assignment = null;
 let session = null;
 let feedback = [];
+let audioAsset = null;
+let audioAssetCreations = 0;
+let audioUploadAttempts = 0;
 let role = "TEACHER";
 let browser;
 
@@ -142,6 +146,33 @@ try {
       return json(route, 201, item);
     }
     if (path === "/audio-assets" && method === "GET") return json(route, 200, []);
+    if (path === "/audio-assets" && method === "POST") {
+      audioAssetCreations += 1;
+      audioAsset = {
+        id: "audio-asset-1",
+        kind: "STUDENT_RECORDING",
+        uploaderId: ids.student,
+        assignmentId: ids.assignment,
+        pieceVersionId: ids.version,
+        anchor: null,
+        format: "audio/webm",
+        durationSec: 5,
+        checksum: null,
+        provenance: null,
+        rightsStatus: "UNKNOWN",
+        sharingScope: "PRIVATE",
+        retentionUntil: null,
+        createdAt: new Date().toISOString(),
+        assignment: { id: ids.assignment, title: assignment?.title ?? "Øv G-dur skala" },
+        pieceVersion: null,
+      };
+      return json(route, 201, audioAsset);
+    }
+    if (/^\/audio-assets\/[^/]+\/file$/.test(path) && method === "POST") {
+      audioUploadAttempts += 1;
+      if (audioUploadAttempts === 1) return json(route, 500, { error: "Simuleret uploadfejl" });
+      return json(route, 200, { id: audioAsset.id, checksum: "sha256-test", byteSize: 5 });
+    }
     if (path === "/practice-sessions" && method === "GET") return json(route, 200, session ? [session] : []);
     if (path === "/notes" && method === "GET") return json(route, 200, []);
     if (path === "/access-grants" && method === "GET") return json(route, 200, []);
@@ -229,6 +260,22 @@ try {
   await page.getByRole("heading", { name: "Din samlede historik" }).waitFor();
   await page.getByText("Flot arbejde – fortsæt med et roligt tempo.").waitFor();
   console.log("PASS student sees the teacher's shared feedback in learning history");
+
+  const recordingPanel = page.locator("#mine-optagelser");
+  await recordingPanel.locator("select").first().selectOption(ids.assignment);
+  await recordingPanel.getByRole("button", { name: "Upload optagelse", exact: true }).click();
+  await recordingPanel.getByText("Vælg en lydfil eller optag med mikrofonen, før du gemmer.", { exact: true }).waitFor();
+  assert.equal(audioAssetCreations, 0);
+  await recordingPanel.locator("#optagelse-fil").setInputFiles({ name: "øve.webm", mimeType: "audio/webm", buffer: Buffer.from("audio") });
+  await recordingPanel.getByRole("button", { name: "Upload optagelse", exact: true }).click();
+  await recordingPanel.getByText("Filen kunne ikke uploades. Prøv igen – samme optagelse genbruges.", { exact: true }).waitFor();
+  assert.equal(audioAssetCreations, 1);
+  assert.equal(audioUploadAttempts, 1);
+  await recordingPanel.getByRole("button", { name: "Prøv upload igen", exact: true }).click();
+  await page.getByText("Optagelsen er uploadet og gemt i databasen.", { exact: true }).first().waitFor();
+  assert.equal(audioAssetCreations, 1);
+  assert.equal(audioUploadAttempts, 2);
+  console.log("PASS student upload requires a file and retries the same asset after failure");
 
   assert.deepEqual(errors, [], "Learning-journey pages must not throw uncaught browser errors.");
   console.log("PASS no uncaught browser JavaScript errors during the learning journey");

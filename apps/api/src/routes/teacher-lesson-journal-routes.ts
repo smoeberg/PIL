@@ -8,13 +8,18 @@ const paramsSchema = {
   properties: { studentId: { type: "string", format: "uuid" } },
 } as const;
 
+function isUniqueConstraintError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
 const bodySchema = {
   body: {
     type: "object",
-    required: ["lessonDate", "summary"],
+    required: ["scheduledLessonId", "summary"],
     additionalProperties: false,
     properties: {
-      lessonDate: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+
+      scheduledLessonId: { type: "string", format: "uuid" },
       summary: { type: "string", minLength: 1, maxLength: 4000 },
       observations: { type: "string", maxLength: 4000 },
       agreements: { type: "string", maxLength: 4000 },
@@ -56,7 +61,7 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
     },
   );
 
-  app.post<{ Params: { studentId: string }; Body: { lessonDate: string; summary: string; observations?: string; agreements?: string; nextSteps?: string } }>(
+  app.post<{ Params: { studentId: string }; Body: { scheduledLessonId: string; summary: string; observations?: string; agreements?: string; nextSteps?: string } }>(
     "/teacher/students/:studentId/journal",
     { preHandler: [app.authenticate], schema: { params: paramsSchema, ...bodySchema } },
     async (request, reply) => {
@@ -69,24 +74,51 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
       }
       const summary = request.body.summary.trim();
       if (!summary) return reply.code(400).send({ error: "Opsummeringen må ikke være tom." });
-      const lessonDate = new Date(`${request.body.lessonDate}T12:00:00.000Z`);
-      if (Number.isNaN(lessonDate.getTime()) || lessonDate.toISOString().slice(0, 10) !== request.body.lessonDate) {
-        return reply.code(400).send({ error: "Undervisningsdatoen er ugyldig." });
+      const lesson = await prisma.scheduledLesson.findUnique({ where: { id: request.body.scheduledLessonId } });
+      if (!lesson || lesson.relationshipId !== relationship.id) {
+        return reply.code(404).send({ error: "Undervisningstiden findes ikke i denne relation." });
       }
-      const entry = await prisma.teacherLessonRecord.create({
-        data: {
-          relationshipId: relationship.id,
-          lessonDate,
-          summary,
-          observations: request.body.observations?.trim() ?? "",
-          agreements: request.body.agreements?.trim() ?? "",
-          nextSteps: request.body.nextSteps?.trim() ?? "",
-        },
+      if (lesson.status !== "COMPLETED") {
+        return reply.code(409).send({ error: "Journalen kan kun knyttes til en gennemført undervisningstid." });
+      }
+      const existing = await prisma.teacherLessonRecord.findFirst({
+        where: { scheduledLessonId: lesson.id },
+        select: { id: true },
       });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "teacher_lesson_record.created", resource: "TeacherLessonRecord", resourceId: entry.id },
-      });
-      return reply.code(201).send(entry);
+      if (existing) {
+        return reply.code(409).send({ error: "Undervisningstiden er allerede journalført." });
+      }
+      // Derive the journal date from the lesson's stored IANA timezone.
+      const dateParts = new Intl.DateTimeFormat("en-US", {
+        timeZone: lesson.timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      }).formatToParts(lesson.startsAt);
+      const datePart = (type: "year" | "month" | "day") => dateParts.find((part) => part.type === type)?.value;
+      const lessonDate = new Date(datePart("year") + "-" + datePart("month") + "-" + datePart("day") + "T12:00:00.000Z");
+      try {
+        const entry = await prisma.$transaction(async (tx) => {
+          const created = await tx.teacherLessonRecord.create({
+            data: {
+              relationshipId: relationship.id,
+              lessonDate,
+              scheduledLessonId: lesson.id,
+              summary,
+              observations: request.body.observations?.trim() ?? "",
+              agreements: request.body.agreements?.trim() ?? "",
+              nextSteps: request.body.nextSteps?.trim() ?? "",
+            },
+          });
+          await tx.auditEvent.create({
+            data: { actorId: request.user.sub, action: "teacher_lesson_record.created", resource: "TeacherLessonRecord", resourceId: created.id },
+          });
+          return created;
+        });
+        return reply.code(201).send(entry);
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          return reply.code(409).send({ error: "Undervisningstiden er allerede journalført." });
+        }
+        throw error;
+      }
     },
   );
 }

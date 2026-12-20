@@ -5,6 +5,7 @@ export type TeacherHistoryKind = "practice" | "progression" | "feedback" | "jour
 export type TeacherJournalRecord = {
   id: string;
   lessonDate: string;
+  scheduledLessonId?: string | null;
   summary: string;
   observations: string;
   agreements: string;
@@ -91,15 +92,17 @@ export function buildTeacherStudentHistory(input: Input): TeacherHistoryEvent[] 
   }
 
   for (const entry of input.journalEntries ?? []) {
-    const date = (entry.lessonDate ?? "").slice(0, 10);
-    const occurredAt = date
-      ? new Date(`${date}T12:00:00.000Z`).toISOString()
+    const date = typeof entry.lessonDate === "string" ? entry.lessonDate.slice(0, 10) : "";
+    const lessonTimestamp = `${date}T12:00:00.000Z`;
+    const occurredAt = date && Number.isFinite(Date.parse(lessonTimestamp))
+      ? new Date(lessonTimestamp).toISOString()
       : entry.createdAt;
+    const summary = typeof entry.summary === "string" ? entry.summary.trim().slice(0, 90) : "";
     events.push({
       id: `journal:${entry.id}`,
       kind: "journal",
       occurredAt,
-      title: `Undervisning · ${(entry.summary ?? "").trim().slice(0, 90)}`,
+      title: `Undervisning · ${summary}`,
       description: [
         entry.observations ? `Observationer: ${entry.observations}` : null,
         entry.agreements ? `Aftaler: ${entry.agreements}` : null,

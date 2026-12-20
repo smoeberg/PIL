@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Applikation | Docker Compose med PostgreSQL 17, API, web, Muse/PM2S-runtime og workers | CI-app-image checks på Ubuntu 22.04 og 24.04 er bestået. Det er ikke en fysisk installation på enhver Ubuntu-server. |
 | Ubuntu-installation | `scripts/install-ubuntu.sh`; Docker Engine, Compose, .env bootstrap og service-start | Ren CI-accept på Ubuntu 22.04/24.04 amd64 er bestået. ARM64 og andre versioner er ikke del af den verificerede matrix. |
-| Database og filer | Named volumes `pil-postgres-data` og `pil-filer`; lokal privat fillagring og S3-adapter | S3-adapterens verifikation er kode, ikke bevis for en valgt produktionskonto. |
+| Database og filer | Named volumes `pil-postgres-data` og `pil-filer`; lokal privat fillagring og S3-adapter | S3-adapterens verifikation er kode, ikke bevis for en valgt produktionskonto. Aktiv S3-bucket er ikke inkluderet i backup/restore; se `s3-object-storage-recovery.md`. |
 | Health | API `/health` og databaseafhængig `/ready`; Compose healthchecks | Backup health-check og systemd-installationsscript findes. Ekstern alarmmodtager/vagtplan er ikke konfigureret af PIL. |
 | Retention af applikationsdata | `retention-worker` og eksisterende retention-indstillinger | Standardinterval og standard for lyddata skal vurderes mod organisationens godkendte slettepolitik. |
 | E-mail | Invitations-workers, kø-/retry-konfiguration og mailadministration | Ingen valgt mailleverandør eller dokumenteret end-to-end leveringsaccept for et konkret domæne. |

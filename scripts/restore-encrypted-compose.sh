@@ -24,6 +24,11 @@ for file in "$encrypted_dir/pil-db.dump.age" "$encrypted_dir/pil-files.tar.gz.ag
   [[ -s "$file" ]] || { echo "Missing or empty encrypted backup artifact: $file" >&2; exit 1; }
 done
 (cd "$encrypted_dir" && sha256sum --check SHA256SUMS.age)
+if [[ -e "$encrypted_dir/pil-s3-objects.tar.gz.age" ]] &&
+  ! grep -Fq '  pil-s3-objects.tar.gz.age' "$encrypted_dir/SHA256SUMS.age"; then
+  echo "Encrypted S3 object archive is not covered by SHA256SUMS.age." >&2
+  exit 1
+fi
 
 umask 077
 temporary_dir="$(mktemp -d "${TMPDIR:-/tmp}/pil-restore.XXXXXXXX")"
@@ -33,12 +38,17 @@ trap cleanup EXIT
 
 age -d -i "$identity" -o "$temporary_dir/pil-db.dump" "$encrypted_dir/pil-db.dump.age"
 age -d -i "$identity" -o "$temporary_dir/pil-files.tar.gz" "$encrypted_dir/pil-files.tar.gz.age"
+restored_payloads=(pil-db.dump pil-files.tar.gz)
+if [[ -s "$encrypted_dir/pil-s3-objects.tar.gz.age" ]]; then
+  age -d -i "$identity" -o "$temporary_dir/pil-s3-objects.tar.gz" "$encrypted_dir/pil-s3-objects.tar.gz.age"
+  restored_payloads+=(pil-s3-objects.tar.gz)
+fi
 (
   cd "$temporary_dir"
-  sha256sum pil-db.dump pil-files.tar.gz > SHA256SUMS
+  sha256sum "${restored_payloads[@]}" > SHA256SUMS
 )
-chmod 600 "$temporary_dir/pil-db.dump" "$temporary_dir/pil-files.tar.gz" "$temporary_dir/SHA256SUMS"
+chmod 600 "$temporary_dir"/*
 
-# The existing restore script performs archive validation, requires a running
-# destination PostgreSQL service, and replaces the destination database/files.
+# The restore script validates archives, restores S3 first, and then replaces
+# the database and local file volume while all application writers are stopped.
 PIL_RESTORE_CONFIRM=RESTORE-PIL bash scripts/restore-compose.sh "$temporary_dir"

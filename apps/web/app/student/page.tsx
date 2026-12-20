@@ -31,7 +31,6 @@ import {
   fetchRelationships,
   fetchStudentProgression,
   postAnalysisJob,
-  postAudioAsset,
   patchNote,
   postNote,
   probeAudioDuration,
@@ -40,7 +39,6 @@ import {
   updateSessionReflection,
   updateSessionReflectionSharing,
   endPracticeSession,
-  uploadAudioAssetFile,
   type AccessGrant,
   type AnalysisJob,
   type Assignment,
@@ -52,6 +50,7 @@ import {
   type Relationship,
   type StudentProgression,
 } from "../../lib/auth";
+import { AudioUploadSession } from "../../lib/audio-upload";
 import { acceptRelationship, declineRelationship, endRelationship } from "../../lib/auth";
 import { buildStudentProgressionSummary } from "./progression-summary";
 import { buildStudentHistory } from "./student-history";
@@ -101,6 +100,10 @@ export default function StudentPage(){
  const [recordingDuration,setRecordingDuration]=useState("");
  const [recordingScope,setRecordingScope]=useState<"PRIVATE"|"TEACHER">("PRIVATE");
  const [recordingFile,setRecordingFile]=useState<File|null>(null);
+ const [recordingSaving,setRecordingSaving]=useState(false);
+ const [recordingError,setRecordingError]=useState<string|null>(null);
+ const recordingUploadRef=useRef<AudioUploadSession|null>(null);
+ if(!recordingUploadRef.current)recordingUploadRef.current=new AudioUploadSession();
  const [micRecorder,setMicRecorder]=useState<MediaRecorder|null>(null);
  const [micBlob,setMicBlob]=useState<Blob|null>(null);
  const [micSeconds,setMicSeconds]=useState(0);
@@ -224,26 +227,32 @@ export default function StudentPage(){
   micSecondsRef.current=0;
  }
  async function saveRecording(){
-  if(!recordingAssignmentId)return;
+  if(!recordingAssignmentId||recordingSaving)return;
+  const uploadSession=recordingUploadRef.current;
+  if(!uploadSession)return;
   const micReady=micBlob!==null&&!micRecorder;
+  setRecordingSaving(true);
+  setRecordingError(null);
+  setApiNote(null);
   try{
-   const created=await postAudioAsset({
+   const created=await uploadSession.save({
     kind:"STUDENT_RECORDING",
     assignmentId:recordingAssignmentId,
     format:recordingFormat,
     durationSec:recordingDuration?Number(recordingDuration):undefined,
     sharingScope:recordingScope,
-   });
-   const file=micReady?micBlob:recordingFile;
-   if(file)await uploadAudioAssetFile(created.id,file);
-   setAudioAssets(current=>[{...created,checksum:"uploadet"},...current]);
+   },micReady?micBlob:recordingFile);
+   setAudioAssets(current=>[created,...current]);
    setRecordingFile(null);
    setRecordingDuration("");
    discardMicRecording();
    const fileInput=document.getElementById("optagelse-fil") as HTMLInputElement|null;
    if(fileInput)fileInput.value="";
    setApiNote("Optagelsen er uploadet og gemt i databasen.");
-  }catch{setApiNote("Kunne ikke registrere optagelsen i API'et.");}
+  }catch(error){
+   const pending=uploadSession.pending;
+   setRecordingError(pending?"Filen kunne ikke uploades. Prøv igen – samme optagelse genbruges.":error instanceof Error?error.message:"Kunne ikke oprette optagelsen.");
+  }finally{setRecordingSaving(false);}
  }
  async function startAnalysis(asset:AudioAsset){
   try{
@@ -472,7 +481,8 @@ export default function StudentPage(){
      <label>Eller upload en lydfil<input id="optagelse-fil" type="file" accept="audio/*" onChange={e=>pickRecordingFile(e.target.files?.[0]??null)}/></label>
      <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Udfyldes automatisk"/></label>
      <label>Deling<select value={recordingScope} onChange={e=>setRecordingScope(e.target.value as "PRIVATE"|"TEACHER")}><option value="PRIVATE">Kun mig</option><option value="TEACHER">Del med min lærer</option></select></label>
-     <button className="primary-small" type="submit" disabled={!recordingAssignmentId||(micRecorder!==null)}>{micBlob?"Gem optagelsen":"Upload optagelse"}</button>
+     <button className="primary-small" type="submit" disabled={!recordingAssignmentId||(micRecorder!==null)||recordingSaving}>{recordingSaving?"Gemmer…":recordingUploadRef.current?.pending?"Prøv upload igen":micBlob?"Gem optagelsen":"Upload optagelse"}</button>
+     {recordingError&&<p className="task-desc" role="alert">{recordingError}</p>}
     </form>
     {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
      const job=analysisJobs.find(candidate=>candidate.audioAssetId===asset.id);

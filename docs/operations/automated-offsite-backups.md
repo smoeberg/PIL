@@ -121,6 +121,9 @@ Organisationen skal fortsat godkende, at den tekniske opbevaringsperiode passer 
 
 ## Sikkerhedsgrænser
 
+**Vigtigt ved aktiv S3-storage:** Den nuværende backup tager kun PostgreSQL og Compose-volumen `pil-filer` med. Den sikkerhedskopierer ikke objekterne i PIL's aktive S3-bucket. S3-baseret drift er derfor ikke fuldt dækket af denne backup endnu. Se `docs/operations/s3-object-storage-recovery.md` og betragt objektbackup/restore som et åbent krav.
+
+
 - Kun krypterede .age-filer og `SHA256SUMS.age` kopieres off-site. .env, private age-identiteter og rclone-konfiguration uploades ikke.
 - Private age-identiteter skal opbevares separat og have en afprøvet recovery-kopi.
 - Rclone credentials er hemmeligheder og opbevares root-only i `/etc/rclone/rclone.conf`.

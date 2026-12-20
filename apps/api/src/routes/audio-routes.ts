@@ -449,8 +449,18 @@ export function registerAudioRoutes(
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
       }
-      if (!canAccessAnalysisJob(job.audioAsset, request.user.sub)) {
-        return reply.code(403).send({ error: "You are not allowed to access this analysis." });
+      const actor = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { role: true },
+      });
+      const relationship = job.audioAsset.assignment?.relationship;
+      const isActiveTeacher =
+        actor?.role === "TEACHER" &&
+        relationship?.status === "ACTIVE" &&
+        relationship.teacherId === request.user.sub;
+      const isShared = job.audioAsset.sharingScope === "TEACHER" || job.audioAsset.sharingScope === "ASSIGNMENT";
+      if (!isActiveTeacher || !isShared) {
+        return reply.code(403).send({ error: "Kun den aktive underviser kan se den fulde analyse." });
       }
       const { storageKey: _storageKey, ...safeAudioAsset } = job.audioAsset;
       return { ...job, audioAsset: safeAudioAsset };
@@ -479,7 +489,15 @@ export function registerAudioRoutes(
       }
       const assetForRule = interpretation.job.audioAsset;
       const link = assetForRule?.assignment?.relationship;
-      const isTeacher = link?.status === "ACTIVE" && link.teacherId === request.user.sub;
+      const actor = await prisma.user.findUnique({
+        where: { id: request.user.sub },
+        select: { role: true },
+      });
+      const isTeacher = actor?.role === "TEACHER" && link?.status === "ACTIVE" && link.teacherId === request.user.sub;
+      const isUploader = assetForRule.uploaderId === request.user.sub;
+      if (body.status === "REJECTED" && !isTeacher && !isUploader) {
+        return reply.code(403).send({ error: "Kun uploaderen eller den aktive underviser kan afvise et AI-forslag." });
+      }
       if (body.status !== "REJECTED" && !isTeacher) {
         return reply.code(403).send({ error: "Kun elevens aktive underviser kan acceptere eller justere et AI-forslag." });
       }
@@ -548,12 +566,16 @@ export function registerAudioRoutes(
           return reply.code(409).send({ error: "Teaching relationship is not active." });
         }
       }
-      if (asset.storageKey) {
-        return reply.code(409).send({ error: "This audio asset already has a file." });
-      }
       const bytes = request.body as Buffer | undefined;
       if (!bytes || bytes.byteLength === 0) {
         return reply.code(400).send({ error: "An audio file body is required." });
+      }
+      if (asset.storageKey) {
+        const existing = await audioStorage.get(asset.storageKey).catch(() => null);
+        if (existing?.equals(bytes)) {
+          return { id: asset.id, checksum: asset.checksum, byteSize: bytes.byteLength };
+        }
+        return reply.code(409).send({ error: "This audio asset already has a different file." });
       }
       const stored = await audioStorage.put(bytes);
       const updated = await prisma.audioAsset.update({
