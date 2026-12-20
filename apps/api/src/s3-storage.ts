@@ -1,5 +1,18 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { Readable } from "node:stream";
 import type { SourceStorage, StoredSource } from "./source-storage.js";
+
+export type S3BackupManifest = {
+  formatVersion: 1;
+  objects: Array<{ key: string; file: string; sha256: string; byteSize: number }>;
+  objectCount: number;
+  totalBytes: number;
+};
 
 export type S3StorageOptions = {
   endpoint: string;
@@ -148,7 +161,7 @@ function parseListBucketResult(xml: string): { keys: string[]; truncated: boolea
  */
 export function createS3SourceStorage(
   options: S3StorageOptions,
-): SourceStorage & { listKeys(): Promise<string[]> } {
+): SourceStorage & { listKeys(): Promise<string[]>; exportToDirectory(directory: string): Promise<S3BackupManifest> } {
   const fileFor = (key: string) => {
     if (!SOURCE_KEY_PATTERN.test(key)) throw new Error("Invalid source storage key.");
     return key;
@@ -202,6 +215,57 @@ export function createS3SourceStorage(
       const response = await signedFetch("DELETE", key);
       if (!response.ok && response.status !== 404) {
         throw new Error(`S3-sletning fejlede (${response.status}).`);
+      }
+    },
+    async exportToDirectory(directory: string): Promise<S3BackupManifest> {
+      const root = resolve(directory);
+      await mkdir(root, { recursive: true, mode: 0o700 });
+      if ((await readdir(root)).length !== 0) {
+        throw new Error("S3-backup destination skal være en ny eller tom mappe.");
+      }
+
+      const manifest: S3BackupManifest = {
+        formatVersion: 1,
+        objects: [],
+        objectCount: 0,
+        totalBytes: 0,
+      };
+      try {
+        const keys = await this.listKeys();
+        for (const key of keys) {
+          const response = await signedFetch("GET", fileFor(key));
+          if (!response.ok || !response.body) {
+            throw new Error(`S3-backup kunne ikke hente objekt ${key} (${response.status}).`);
+          }
+
+          const file = `${key}.bin`;
+          const hash = createHash("sha256");
+          let byteSize = 0;
+          const meter = new Transform({
+            transform(chunk: Buffer, _encoding, callback) {
+              byteSize += chunk.byteLength;
+              hash.update(chunk);
+              callback(null, chunk);
+            },
+          });
+          await pipeline(
+            Readable.fromWeb(response.body as import("node:stream/web").ReadableStream),
+            meter,
+            createWriteStream(join(root, file), { flags: "wx", mode: 0o600 }),
+          );
+          manifest.objects.push({ key, file, sha256: hash.digest("hex"), byteSize });
+          manifest.totalBytes += byteSize;
+        }
+        manifest.objectCount = manifest.objects.length;
+        await writeFile(
+          join(root, "manifest.json"),
+          `${JSON.stringify(manifest, null, 2)}\\n`,
+          { flag: "wx", mode: 0o600 },
+        );
+        return manifest;
+      } catch (error) {
+        await rm(root, { recursive: true, force: true });
+        throw error;
       }
     },
     async listKeys(): Promise<string[]> {
