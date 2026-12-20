@@ -2,9 +2,9 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `266d29c2a9f09b2c4de70b1bbecf4a5785d3b397` (efter merged PR #222, PR #229 og PR #232). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `73933d7e6c0b0b7d5428b980c702370e2baf82c1` (efter merged PR #233). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Baseline blev lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 98 webtests og 167 API-tests med embedded PostgreSQL. Den aktuelle P0-branch er verificeret med samme kontroller, 100 webtests, 167 API-tests og `test:browser` (browseraccept, learning journey og upload-retry). En separat midlertidig loopback-E2E uden route-mocks verificerede browser → API → PostgreSQL for undervisningsjournalen, inklusive journal-dato og audit-hændelse. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retention.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle baseline er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 100 webtests, 168 API-tests med embedded PostgreSQL og `test:browser` (browseraccept, learning journey og upload-retry). Upload-idempotens er desuden kontrolleret mod reel PostgreSQL og lokal fillager. En separat midlertidig loopback-E2E uden route-mocks verificerede browser → API → PostgreSQL for undervisningsjournalen, inklusive journal-dato og audit-hændelse. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retention.
 
 **Historik:** Afsnit 12 og 13A–23 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 24; afsnit 13 er vedligeholdelsesvejledning.
 
@@ -78,7 +78,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-19 | Refleksion efter øvning | Findes | Refleksion knyttes til den korrekte session og kan senere findes. |
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
 | STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
-| STU-22 | Upload eksisterende lydfil | Findes – kode og browseraccept | Fil kræves, før asset oprettes; uploadfejl vises ærligt, og retry genbruger samme asset og fil. API accepterer identiske bytes idempotent og afviser en ændret fil. Mobil-/browserkompatibilitet og større filer mangler fortsat accept. |
+| STU-22 | Upload eksisterende lydfil | Findes – kode, API/database-tests og browseraccept | Fil kræves, før asset oprettes; uploadfejl vises ærligt, og retry genbruger samme asset og fil. API accepterer identiske bytes idempotent og afviser en ændret fil; det er også kontrolleret mod reel PostgreSQL og lokal fillager. Mobil-/browserkompatibilitet og større filer mangler fortsat accept. |
 | STU-23 | Optagelsesbibliotek | Delvist | Afspilning og delingsstatus findes; sortering, filtrering, sletning og retentionvisning mangler. |
 | STU-24 | Delingskontrol for lyd | Delvist | Deling vælges ved upload; efterfølgende ændring, tilbagekaldelse og tydelig bekræftelse mangler. |
 | STU-25 | Analysejobstatus | Delvist | Nystartet analyse vises i sessionen, men eksisterende jobstatus indlæses ikke ved reload. Sikker projektion skal bruges. |
@@ -197,7 +197,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `266d29c`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `73933d7`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Elevens `#progression`-anker findes kun, når progression og mål findes; navigationen skal altid have et gyldigt mål.
 2. Admin-siderne bruger inkonsistente redirects og tilbage-links i forhold til rollebaseret landing og `/admin`.
@@ -226,7 +226,7 @@ Et punkt må først ændres til **Findes – verificeret**, når alle relevante 
 
 ### P0 – browserfejl, sikkerhed og dataintegritet først
 1. Behold det reale journalflow som regressionstest og udvid med negative rettigheds- og fejlscenarier.
-2. Gennemfør reel API/database-E2E for den rolleopdelte analyseadgang og den idempotente upload; browser-scenarierne bruger route-mocks.
+2. Gennemfør reel browser → API → PostgreSQL for den rolleopdelte analyseadgang og den idempotente upload; de eksisterende browser-scenarier bruger route-mocks, mens API/database-tests nu dækker rollen og idempotensen.
 
 ### P1 – komplette kerneflows
 3. Indlæs elevens analysejobstatus sikkert og færdiggør lydbibliotek med deling, sletning og retention.
@@ -440,9 +440,9 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider og gemmes med et obligatorisk `scheduledLessonId` (unik relation); databasefeltet er nullable alene for at bevare historiske journalposter uden lektionlink. API afviser lektioner, der ikke tilhører den aktive lærer-elev-relation eller ikke er markeret gennemført. Historiske journalposter uden lektionlink bevares. Journalindhold forbliver privat for den oprindelige lærerrelation; elevens lektier og elevhistorik ændres ikke.
 
 
-## 24. Aktuel status efter PR #222, PR #229, PR #232 og denne P0-PR
+## 24. Aktuel status efter PR #233 – baseline `73933d7`
 
-**Baseline:** `main` ved `266d29c2a9f09b2c4de70b1bbecf4a5785d3b397` (efter merged PR #222, PR #229 og PR #232). Ændringerne i denne PR ligger oven på baselinen og tælles først som merged efter PR og grøn CI. Dette afsnit erstatter ældre statusafsnit, hvor de er i konflikt.
+**Baseline:** `main` ved `73933d7e6c0b0b7d5428b980c702370e2baf82c1` (efter merged PR #233). Ændringerne i denne PR ligger oven på baselinen og tælles først som merged efter PR og grøn CI. Dette afsnit erstatter ældre statusafsnit, hvor de er i konflikt.
 
 ### PR #222 – journal koblet til gennemført lektion
 
@@ -456,22 +456,23 @@ Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider 
 
 - `pnpm lint` og `pnpm typecheck` – bestået.
 - `pnpm --filter @pil/web build` – bestået.
-- `pnpm --filter @pil/web test` – 98 bestået.
-- `CI=true pnpm --filter @pil/api test` – 167 bestået, 0 fejlede, 0 sprunget over med embedded PostgreSQL, migrationer og seed.
-- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået lokalt med installeret Playwright.
+- `pnpm --filter @pil/web test` – 100 bestået.
+- `CI=true pnpm --filter @pil/api test` – 168 bestået, 0 fejlede, 0 sprunget over med embedded PostgreSQL, migrationer og seed.
+- `pnpm --filter @pil/web test:browser` – browseraccept, learning journey og upload-retry bestået lokalt med installeret Playwright.
 - Separat midlertidig loopback-E2E uden route-mocks – reel browser → API → PostgreSQL-journalflow bestået; journalpostens felter, lektionsbaserede dato og audit-hændelse blev kontrolleret direkte i databasen.
 
 ### Centrale kilder på baseline
 
 - [PR #222](https://github.com/smoeberg/PIL/pull/222)
-- [Journal-API](https://github.com/smoeberg/PIL/blob/266d29c2a9f09b2c4de70b1bbecf4a5785d3b397/apps/api/src/routes/teacher-lesson-journal-routes.ts)
-- [Journalformular](https://github.com/smoeberg/PIL/blob/266d29c2a9f09b2c4de70b1bbecf4a5785d3b397/apps/web/app/teacher/teacher-lesson-journal.tsx)
-- [Analyse-API](https://github.com/smoeberg/PIL/blob/266d29c2a9f09b2c4de70b1bbecf4a5785d3b397/apps/api/src/routes/audio-routes.ts)
-- [Browseraccepttest](https://github.com/smoeberg/PIL/blob/266d29c2a9f09b2c4de70b1bbecf4a5785d3b397/apps/web/scripts/browser-acceptance.mjs)
+- [PR #233](https://github.com/smoeberg/PIL/pull/233)
+- [Journal-API](https://github.com/smoeberg/PIL/blob/73933d7e6c0b0b7d5428b980c702370e2baf82c1/apps/api/src/routes/teacher-lesson-journal-routes.ts)
+- [Journalformular](https://github.com/smoeberg/PIL/blob/73933d7e6c0b0b7d5428b980c702370e2baf82c1/apps/web/app/teacher/teacher-lesson-journal.tsx)
+- [Analyse-API](https://github.com/smoeberg/PIL/blob/73933d7e6c0b0b7d5428b980c702370e2baf82c1/apps/api/src/routes/audio-routes.ts)
+- [Browseraccepttest](https://github.com/smoeberg/PIL/blob/73933d7e6c0b0b7d5428b980c702370e2baf82c1/apps/web/scripts/browser-acceptance.mjs)
 
-### Rollekonklusion med ændringerne i denne PR
+### Rollekonklusion på baseline
 
-- **Elev:** Øveflow, session/refleksion, noter, lyd, scorelag, progression og kommende lektioner findes. Eleven bruger det eksisterende sikre `/student/analysis-jobs`-endpoint og kan afvise egne AI-forslag. Den fulde rå analyse-detail er forbeholdt aktiv underviser. Upload kræver nu en fil, viser fejl ærligt og genbruger samme asset ved retry; identiske filbytes er idempotente, mens en ændret fil afvises med 409. Analysejobstatus ved reload, lydbibliotek, kontoindstillinger, notifikationer og sikker musikalsk analysevisning mangler eller er fortsat delvise.
+- **Elev:** Øveflow, session/refleksion, noter, lyd, scorelag, progression og kommende lektioner findes. Eleven bruger det eksisterende sikre `/student/analysis-jobs`-endpoint og kan afvise egne AI-forslag. Den fulde rå analyse-detail er forbeholdt aktiv underviser. Upload kræver nu en fil, viser fejl ærligt og genbruger samme asset ved retry; identiske filbytes er idempotente, mens en ændret fil afvises med 409; idempotensen er verificeret mod reel PostgreSQL og lokal fillager. Analysejobstatus ved reload, lydbibliotek, kontoindstillinger, notifikationer og sikker musikalsk analysevisning mangler eller er fortsat delvise.
 - **Lærer:** Elevprofil, kalender, undervisningsjournal, scorelag, analyse-review og feedback findes i kode. Kun aktiv underviser kan hente den rå analyse-detail for delte optagelser; kun aktiv underviser kan acceptere eller justere et forslag. Journalens hovedflow er lokalt verificeret med reel browser → API → PostgreSQL; retention, fejltilstande og negative rettighedsscenarier mangler fortsat fuld accept. Elevprofilen skal gøres til et samlet arbejdsområde; komplet lektie-/repertoireflow, rapportering og notifikationer mangler.
 - **Organisation:** Oversigt, profilnavn, invitationer, medlemsoversigt, søgning/filtrering, rolleadministration, fraknytning og hændelsesvisning findes. Komplet medlemslivscyklus, databeskyttelsesopsætning og rapportering mangler. Organisationsadgang giver ikke adgang til private optagelser, noter eller analysepayloads.
 - **PIL-admin:** Dashboard, brugeradministration, mail, driftsstatus og platformaudit findes. Rolle-/organisationsadministration, dybere job-/lager-/backupstyring og kontrolleret supportadgang mangler. Platformadministration må ikke blive en genvej til privat undervisningsindhold.
@@ -479,7 +480,7 @@ Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider 
 ### Næste prioriterede slices
 
 1. **P0:** Behold det reale journalflow som regressionstest; retention og fejltilstande skal færdiggøres.
-2. **P0:** Gennemfør reel API/database-E2E for analyseadgang og upload; de nye browser-scenarier bruger route-mocks.
+2. **P0:** Gennemfør reel browser → API → PostgreSQL for analyseadgang og upload; de eksisterende browser-scenarier bruger route-mocks, mens API/database-tests nu dækker rollen og idempotensen.
 3. **P1:** Indlæs elevens analysejobstatus sikkert, færdiggør lydbibliotek og ret relations-/journal-/invitationfejl.
 4. **P1:** Udvid browseraccept med negative rettigheds- og fejlscenarier.
 5. **P2:** Færdiggør resten af arbejdspladserne og platformadministrationen. Issue #57, #59, #60 og #61 forbliver separate release gates.
