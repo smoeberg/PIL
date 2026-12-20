@@ -26,6 +26,8 @@ export default function LoginPage() {
       setError("Login-linket er ugyldigt eller udløbet. Bed om et nyt link nedenfor.");
     } else if (params.get("udloebet") === "1") {
       setError("Din session er udløbet. Log ind igen.");
+    } else if (params.get("slettet") === "1") {
+      setNotice("Din PIL-konto er slettet. Du kan logge ind igen, hvis du får en ny invitation.");
     } else if (params.get("magisk") === "ok") {
       setNotice("Du er logget ind – sender dig videre…");
       apiFetch<Me>("/me")

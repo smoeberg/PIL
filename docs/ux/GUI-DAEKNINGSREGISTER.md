@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `a5987ce78f579b8b581cc80d0645bf8095844720` (efter merged PR #228). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `4daf9e4e9be415a0efce0df4343bba143577797e` (efter merged PR #242). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 106 webtests, 173 API-tests med embedded PostgreSQL og `test:browser` (browseraccept, learning journey og upload-retry). `test:browser:real:analysis` er desuden kørt mod loopback-API, reel PostgreSQL og lokal fillager uden route-mocks, inklusive 413/retry med en ny mindre fil og outsider-/beslutningsadgang. Journal-P0 tilføjer atomisk post/audit, dublet-409, negative rolletests og reel PostgreSQL-retention med metadata-only audit. PR #228’s kontraktmæssige null-sikkerhed er merged. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 109 webtests, 174 API-tests med embedded PostgreSQL og `test:browser` (browseraccept, learning journey, upload-retry og kontobekræftelse/annullering). `test:browser:real:analysis` er desuden kørt mod loopback-API, reel PostgreSQL og lokal fillager uden route-mocks, inklusive 413/retry med en ny mindre fil og outsider-/beslutningsadgang. Journal-P0 tilføjer atomisk post/audit, dublet-409, negative rolletests og reel PostgreSQL-retention med metadata-only audit. PR #228’s kontraktmæssige null-sikkerhed er merged. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–23 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 24; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–24 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 25; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -88,7 +88,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-29 | Ugeplan og kommende øveopgaver | Delvist | Eleven kan se dagens og ugens prioriterede plan. |
 | STU-30 | Kalender og kommende lektioner | Findes – PR #218 | Kommende lektioner og lektionstilknyttede lektier vises; kalenderændringer og fuld browseraccept mangler. |
 | STU-31 | Personlige mål og øvepræferencer | Mangler | Eleven kan registrere egne mål/præferencer uden at ændre lærerens godkendte progression. |
-| STU-32 | Konto, e-mail og sletning | Mangler | Kontooplysninger, sikkerhed og kontosletning kan håndteres med tydelig konsekvensforklaring. |
+| STU-32 | Konto, e-mail og sletning | Delvist – konto- og sletningsflow implementeret | Kontooplysninger og kontosletning findes i elevportalen med konsekvensforklaring, bekræftelse/annullering, loading/fejl og login-notice. E-mail- og sikkerhedsindstillinger samt reel API/database-accept af selve sletningen mangler fortsat. |
 
 ## 5. Lærerens GUI
 
@@ -197,7 +197,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `a5987ce`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `4daf9e4`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Elevens `#progression`-anker findes kun, når progression og mål findes; navigationen skal altid have et gyldigt mål.
 2. Admin-siderne bruger inkonsistente redirects og tilbage-links i forhold til rollebaseret landing og `/admin`.
@@ -439,9 +439,9 @@ Webappens `test:browser` kører `apps/web/scripts/browser-acceptance.mjs`. Den n
 Nye journalregistreringer vælges fra lærerens gennemførte undervisningstider og gemmes med et obligatorisk `scheduledLessonId` (unik relation); databasefeltet er nullable alene for at bevare historiske journalposter uden lektionlink. API afviser lektioner, der ikke tilhører den aktive lærer-elev-relation eller ikke er markeret gennemført. Historiske journalposter uden lektionlink bevares. Journalindhold forbliver privat for den oprindelige lærerrelation; elevens lektier og elevhistorik ændres ikke.
 
 
-## 24. Aktuel status efter PR #228 – baseline `a5987ce`
+## 24. Historik – status efter PR #228 – baseline `a5987ce`
 
-**Baseline:** `main` ved `a5987ce78f579b8b581cc80d0645bf8095844720` (efter merged PR #228). Ændringerne i denne PR ligger oven på baselinen og tælles først som merged efter PR og grøn CI. Dette afsnit erstatter ældre statusafsnit, hvor de er i konflikt.
+**Baseline:** `main` ved `a5987ce78f579b8b581cc80d0645bf8095844720` (efter merged PR #228). Dette afsnit beskriver det historiske PR #228-arbejde. Den aktuelle status for elevkonto-slicet står i afsnit 25.
 
 ### PR #222 – journal koblet til gennemført lektion
 
@@ -494,3 +494,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 3. **P1:** Indlæs elevens analysejobstatus sikkert, færdiggør lydbibliotek og ret relations-/journal-/invitationfejl.
 4. **P1:** Udvid browseraccept med negative rettigheds- og fejlscenarier.
 5. **P2:** Færdiggør resten af arbejdspladserne og platformadministrationen. Issue #57, #59, #60 og #61 forbliver separate release gates.
+
+
+## 25. Aktuel status – elevkonto og sletning (P1)
+
+**Baseline:** `main` ved `4daf9e4e9be415a0efce0df4343bba143577797e` (efter merged PR #242). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Elevportalen har et `#konto`-område med kontooplysninger, konsekvensforklaring, bekræftelse/annullering, loading og fejlvisning.
+- Bekræftet sletning kalder det eksisterende `DELETE /me`-endpoint og omdirigerer til login med en forklarende notice. API’et afslutter aktive relationer, sletter elevens egne data og rydder sessionscookie’en.
+- Den fælles mobile portalnavigation kan bryde navigationspunkterne over flere linjer, så det ekstra konto-punkt ikke skaber horisontalt overflow ved 390 px.
+- E-mail- og sikkerhedsindstillinger samt reel API/database-accept af selve sletningen er ikke en del af dette slice og står fortsat som åbne P1-arbejder.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test` – 109 bestået i 21 testfiler, herunder tre nye konto-tests.
+- `CI=true pnpm --filter @pil/api test` – 174 bestået med embedded PostgreSQL.
+- `PLAYWRIGHT_MODULE_PATH=/tmp/pil-playwright/node_modules/playwright pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået, herunder mobil overflow-kontrol og kontoens bekræftelse/annullering.
