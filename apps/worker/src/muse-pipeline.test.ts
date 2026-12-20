@@ -53,7 +53,7 @@ function pm2s(ids: string[]) {
     schema: "pil.pm2s-performance-context",
     version: 1,
     source: "PM2S-ONNX",
-    events: ids.map((eventId) => ({ eventId, sequenceIndex: 0, beatProbability: 0.8 })),
+    events: ids.map((eventId, sequenceIndex) => ({ eventId, sequenceIndex, beatProbability: 0.8 })),
     beatGrid: {
       status: "AVAILABLE",
       reason: null,
@@ -69,7 +69,7 @@ function webmAudio(): Buffer {
   return Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00]);
 }
 
-test("pipeline calls Transkun and PM2S, preserves event IDs and abstains without note confidence", async () => {
+test("pipeline preserves raw Transkun timing across PM2S reordering and abstains without note confidence", async () => {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(url), init });
@@ -81,9 +81,11 @@ test("pipeline calls Transkun and PM2S, preserves event IDs and abstains without
         status: 200, headers: { "content-type": "application/json" },
       });
     }
-    const body = JSON.parse(String(init?.body)) as { events: { eventId: string }[] };
-    assert.deepEqual(body.events.map((event) => event.eventId), ["transkun:0:0", "transkun:0:1"]);
-    return new Response(JSON.stringify(pm2s(body.events.map((event) => event.eventId))), {
+    const body = JSON.parse(String(init?.body)) as typeof transcription;
+    // PM2S receives the original seconds and event records, not quantized replacements.
+    assert.deepEqual(body.events, transcription.events);
+    // PM2S may order its context by its own sequence; IDs must still map bijectively.
+    return new Response(JSON.stringify(pm2s(body.events.map((event) => event.eventId).reverse())), {
       status: 200, headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;
