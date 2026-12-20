@@ -29,7 +29,9 @@ export class AudioUploadSession {
   }
 
   async save(input: AudioAssetInput, file: Blob | null): Promise<AudioAsset> {
-    const selectedFile = this.pending?.file ?? file;
+    const selectedFile = this.pending && file === this.pending.file
+      ? this.pending.file
+      : file ?? this.pending?.file;
     if (!selectedFile || selectedFile.size === 0) {
       throw new ApiError(400, "Vælg en lydfil eller optag med mikrofonen, før du gemmer.");
     }
