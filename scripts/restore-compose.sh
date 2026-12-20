@@ -99,7 +99,7 @@ fi
 # Restore objects first. The CLI refuses a non-empty destination bucket and
 # verifies every local object before uploading; DB keys are preserved unchanged.
 if [[ -n "$S3_RESTORE_DIR" ]]; then
-  docker compose run --rm --no-deps -T \
+  docker compose run --rm --no-deps -T --user "$(id -u):$(id -g)" \
     -v "$S3_RESTORE_DIR:/restore:ro" \
     --entrypoint node api \
     /app/apps/api/dist/s3-object-storage-cli.js import /restore/pil-s3-objects
