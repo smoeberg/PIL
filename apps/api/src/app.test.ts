@@ -4408,7 +4408,8 @@ test("admin operations exposes bounded analysis job metadata without student or 
     method: "GET", url: "/admin/operations",
     headers: { authorization: `Bearer ${adminToken}` },
   });
-  assert.equal(disabledAdmin.statusCode, 403);
+  // Disabled users are rejected by authentication before route-level authorization.
+  assert.equal(disabledAdmin.statusCode, 401);
   await app.close();
 });
 
