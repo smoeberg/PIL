@@ -103,6 +103,19 @@ async function main(): Promise<void> {
       throw new Error("S3-eksportens gemte manifest matcher ikke resultatet.");
     }
     console.log(`S3-backup eksport ok (${manifest.objectCount} objekter, ${manifest.totalBytes} bytes, SHA-256 verificeret).`);
+
+    for (const object of expectedObjects) await storage.remove(object.key);
+    const restored = await storage.importFromDirectory(join(exportDirectory, "objects"));
+    if (restored.objectCount !== expectedObjects.length) {
+      throw new Error("S3-restore returnerede et forkert objektantal.");
+    }
+    for (const [index, expectedObject] of expectedObjects.entries()) {
+      const actualBytes = await storage.get(expectedObject.key);
+      if (!actualBytes.equals(exportPayloads[index])) {
+        throw new Error(`S3-restore ændrede bytes eller storage key ${expectedObject.key}.`);
+      }
+    }
+    console.log("S3-backup restore ok (originale keys og bytes verificeret).");
     for (const object of expectedObjects) await storage.remove(object.key);
   } finally {
     await rm(exportDirectory, { recursive: true, force: true });

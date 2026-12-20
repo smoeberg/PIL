@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -161,7 +161,7 @@ function parseListBucketResult(xml: string): { keys: string[]; truncated: boolea
  */
 export function createS3SourceStorage(
   options: S3StorageOptions,
-): SourceStorage & { listKeys(): Promise<string[]>; exportToDirectory(directory: string): Promise<S3BackupManifest> } {
+): SourceStorage & { listKeys(): Promise<string[]>; exportToDirectory(directory: string): Promise<S3BackupManifest>; importFromDirectory(directory: string): Promise<S3BackupManifest> } {
   const fileFor = (key: string) => {
     if (!SOURCE_KEY_PATTERN.test(key)) throw new Error("Invalid source storage key.");
     return key;
@@ -267,6 +267,80 @@ export function createS3SourceStorage(
         await rm(root, { recursive: true, force: true });
         throw error;
       }
+    },
+    async importFromDirectory(directory: string): Promise<S3BackupManifest> {
+      const root = resolve(directory);
+      const entries = await readdir(root, { withFileTypes: true });
+      if (entries.some((entry) => !entry.isFile())) {
+        throw new Error("S3-restore mappen må kun indeholde almindelige filer.");
+      }
+      const rawManifest = await readFile(join(root, "manifest.json"), "utf8");
+      let manifest: S3BackupManifest;
+      try {
+        manifest = JSON.parse(rawManifest) as S3BackupManifest;
+      } catch {
+        throw new Error("S3-restore manifestet er ugyldigt JSON.");
+      }
+      if (
+        manifest.formatVersion !== 1 ||
+        !Array.isArray(manifest.objects) ||
+        manifest.objectCount !== manifest.objects.length ||
+        !Number.isSafeInteger(manifest.totalBytes) ||
+        manifest.totalBytes < 0
+      ) {
+        throw new Error("S3-restore manifestet har ugyldigt format eller summer.");
+      }
+
+      const seen = new Set<string>();
+      let totalBytes = 0;
+      for (const object of manifest.objects) {
+        if (
+          !object ||
+          typeof object.key !== "string" ||
+          !SOURCE_KEY_PATTERN.test(object.key) ||
+          object.file !== `${object.key}.bin` ||
+          seen.has(object.key) ||
+          !/^[0-9a-f]{64}$/.test(object.sha256) ||
+          !Number.isSafeInteger(object.byteSize) ||
+          object.byteSize < 0
+        ) {
+          throw new Error("S3-restore manifestet indeholder en ugyldig eller dubleret objektpost.");
+        }
+        seen.add(object.key);
+        totalBytes += object.byteSize;
+      }
+      if (totalBytes !== manifest.totalBytes) {
+        throw new Error("S3-restore manifestets samlede byte-størrelse stemmer ikke.");
+      }
+      const expectedFiles = new Set(["manifest.json", ...manifest.objects.map((object) => object.file)]);
+      if (entries.length !== expectedFiles.size || entries.some((entry) => !expectedFiles.has(entry.name))) {
+        throw new Error("S3-restore mappens filer matcher ikke manifestet.");
+      }
+
+      const existingKeys = await this.listKeys();
+      if (existingKeys.length !== 0) {
+        throw new Error("S3-restore kræver en tom destination-bucket; ingen objekter er ændret.");
+      }
+
+      for (const object of manifest.objects) {
+        const bytes = await readFile(join(root, object.file));
+        const checksum = sha256Hex(bytes);
+        if (bytes.byteLength !== object.byteSize || checksum !== object.sha256) {
+          throw new Error(`S3-restore checksum eller størrelse stemmer ikke for ${object.key}.`);
+        }
+        const response = await signedFetch("PUT", fileFor(object.key), bytes);
+        if (!response.ok) {
+          throw new Error(`S3-restore upload fejlede for ${object.key} (${response.status}).`);
+        }
+      }
+
+      for (const object of manifest.objects) {
+        const bytes = await this.get(object.key);
+        if (bytes.byteLength !== object.byteSize || sha256Hex(bytes) !== object.sha256) {
+          throw new Error(`S3-restore efterkontrol fejlede for ${object.key}.`);
+        }
+      }
+      return manifest;
     },
     async listKeys(): Promise<string[]> {
       const keys: string[] = [];

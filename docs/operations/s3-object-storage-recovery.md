@@ -1,19 +1,16 @@
 # S3-objektlager: backup, restore og leverandørskifte
 
-**Status: åbent driftskrav – ikke implementeret.** Dokumentet beskriver det aktuelle hul og acceptkravene til en komplet, leverandøruafhængig gendannelse. Det vælger ikke en hosting- eller objektlagerleverandør.
+**Status: delvist implementeret – kræver CI og cross-host accepttest.** S3-adapteren kan eksportere objekter med SHA-256-manifest og gendanne dem til en tom bucket med bevarede keys. Compose-backup og age-flowet er koblet til denne funktion i den aktuelle ændringsgren. Det er endnu ikke godkendt til produktion, før CI og den fulde cross-host test er grønne.
 
 ## 1. Hvorfor dette er nødvendigt
 
 PIL kan bruge enten lokal fillagring eller et S3-kompatibelt objektlager. Når S3-konfiguration er aktiv, bruger API'ets storage factory S3-lageret til både lydfiler og node-/kilde-filer. Databasen gemmer storage keys, som bruges til at hente de faktiske bytes.
 
-Den nuværende Compose-backup indeholder:
+Compose-backup indeholder PostgreSQL-dump (`pil-db.dump`), arkiv af `pil-filer` (`pil-files.tar.gz`) og – når S3 er konfigureret – et objektarkiv (`pil-s3-objects.tar.gz`). Objektarkivet indeholder de oprindelige UUID-keys og et manifest med SHA-256 og byte-størrelser. Den krypterede backup krypterer også S3-arkivet med age.
 
-- PostgreSQL-dump (`pil-db.dump`)
-- Arkiv af Compose-volumen `pil-filer` (`pil-files.tar.gz`)
+Restore kræver, at destinationens S3-bucket er tom. Objektindhold og manifest verificeres, og hvert uploadet objekt læses tilbage og kontrolleres. Eksisterende objekter overskrives eller slettes ikke. S3-objekterne gendannes før database-dumpet, så en S3-fejl ikke efterlader en ny database, der peger på manglende objekter.
 
-Den indeholder **ikke** objekterne i S3-bucketen. Den krypterede off-site-backup uploader kun disse to arkiver og checksum-manifestet.
-
-Konsekvens: Hvis en installation bruger S3, kan en cross-host restore genskabe databaseposter med storage keys, mens de tilsvarende lyd- og nodefiler mangler på destinationen. En grøn restore-test med lokal fillagring beviser derfor ikke S3-installationens flytbarhed.
+Dette lukker kodehullet for selve eksport-/importforløbet, men en grøn lokal RustFS-test er ikke i sig selv bevis for en fuld cross-host gendannelse.
 
 Rclone-destinationen for off-site-backup er et separat mål. At backup-arkiverne uploades til en S3-kompatibel destination betyder ikke, at PIL's aktive objektbucket automatisk bliver sikkerhedskopieret.
 
@@ -75,6 +72,6 @@ DNS, TLS, SMTP og applikationshemmeligheder kræver deres egne kontrollerede rec
 
 ## 5. Afgrænsning
 
-Dette dokument implementerer ikke backup af S3-objekter og gør ikke en eksisterende S3-installation fuldt gendannelig. Det registrerer et konkret release-/pilotkrav, som skal lukkes med kode, tests og dokumentation, før S3-baseret produktion kan godkendes.
+Den aktuelle implementering er endnu ikke endeligt godkendt til S3-baseret produktion. Før godkendelse skal Compose-, age- og restoreforløbene bestå CI samt en uafhængig cross-host Ubuntu-test med separat tom S3-kompatibel destination. Fejlscenarierne i afsnit 3 skal også være dækket.
 
 Der vælges ikke leverandør, region, bucket-provider eller hostingudbyder her. PIL skal fortsat kunne flyttes mellem kompatible S3-implementeringer og almindelige Ubuntu-servere.

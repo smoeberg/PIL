@@ -54,9 +54,28 @@ docker compose exec -T postgres pg_dump -U pil -d pil -Fc --no-owner --no-acl > 
 # A one-off API service container mounts the same named pil-filer volume.
 docker compose run --rm --no-deps -T --entrypoint sh api -c 'tar -czf - -C /data .' > "$DEST/pil-files.tar.gz"
 
+# The one-off API container receives the same S3 configuration as the live API.
+# Export is streamed to the mounted backup directory, then packaged as one artifact.
+s3_archive_tmp="$DEST/pil-s3-objects.tar.gz.tmp"
+docker compose run --rm --no-deps -T --entrypoint sh api -c '
+  node /app/apps/api/dist/s3-object-storage-cli.js export /tmp/pil-s3-objects >&2
+  if [ -d /tmp/pil-s3-objects ]; then
+    tar -czf - -C /tmp pil-s3-objects
+  fi
+' > "$s3_archive_tmp"
+if [[ -s "$s3_archive_tmp" ]]; then
+  mv "$s3_archive_tmp" "$DEST/pil-s3-objects.tar.gz"
+else
+  rm -f "$s3_archive_tmp"
+fi
+
+backup_files=(pil-db.dump pil-files.tar.gz)
+if [[ -s "$DEST/pil-s3-objects.tar.gz" ]]; then
+  backup_files+=(pil-s3-objects.tar.gz)
+fi
 (
   cd "$DEST"
-  sha256sum pil-db.dump pil-files.tar.gz > SHA256SUMS
+  sha256sum "${backup_files[@]}" > SHA256SUMS
 )
 
 echo "PIL backup completed: $DEST"
