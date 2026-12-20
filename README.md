@@ -133,6 +133,18 @@ node scripts/e2e-kerneloeb.mjs
 
 Scriptet kræver `API_PORT`-serveren (som standard port 4100 – justér `BASE` øverst i filen) og bruger demo-lærerne Maria og Kaj fra seed. Nye elever får unik e-mail pr. kørsel, så scriptet kan køres flere gange mod samme database.
 
+## Reel browser-E2E for analyse og upload
+
+`test:browser:real:analysis` kører elevens GUI-upload, rå analyseadgang, lærerens godkendelse og elevens godkendte feedback mod en kørende API og reel PostgreSQL uden route-mocks. Kør det kun mod en lokal testdatabase, da scriptet opretter en lektie, en optagelse og et analysejob. Det kræver seedede demobbrugere, dev-login, en loopback-only API- og webserver samt `MUSE_BRIDGE_API_KEY` og `PLAYWRIGHT_MODULE_PATH`:
+
+```bash
+export PLAYWRIGHT_MODULE_PATH="/sti/til/playwright"
+export MUSE_BRIDGE_API_KEY="din-test-nøgle"
+pnpm --filter @pil/web test:browser:real:analysis
+```
+
+`NEXT_PUBLIC_API_URL` og `PIL_BROWSER_BASE_URL` kan pege på de lokale tjenester. API'ets `WEB_ORIGIN` skal matche webserverens loopback-origin. Tjenesterne må kun eksponeres på loopback under testkørslen.
+
 ## Dokumentation
 - [Produkt- og løsningskoncept](docs/PIL-LOESNINGSSKITSE.md)
 - [Systemarkitektur – fundament](docs/SYSTEMARKITEKTUR.md)
