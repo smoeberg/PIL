@@ -114,7 +114,7 @@ function decodeXmlText(value: string): string {
 }
 
 function xmlTag(xml: string, tag: string): string | undefined {
-  const match = new RegExp(`<${tag}>([\s\S]*?)</${tag}>`).exec(xml);
+  const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml);
   return match ? decodeXmlText(match[1]) : undefined;
 }
 
@@ -209,7 +209,8 @@ export function createS3SourceStorage(
       const seenTokens = new Set<string>();
       const seenKeys = new Set<string>();
       let continuationToken: string | undefined;
-      do {
+      let hasMore = true;
+      while (hasMore) {
         const response = await signedFetch("GET", undefined, undefined, {
           "list-type": "2",
           ...(continuationToken ? { "continuation-token": continuationToken } : {}),
@@ -221,13 +222,16 @@ export function createS3SourceStorage(
           seenKeys.add(key);
           keys.push(key);
         }
-        if (!page.truncated) break;
-        if (!page.nextToken || seenTokens.has(page.nextToken)) {
-          throw new Error("S3-listning har ugyldig eller gentaget pagination.");
+        if (!page.truncated) {
+          hasMore = false;
+        } else {
+          if (!page.nextToken || seenTokens.has(page.nextToken)) {
+            throw new Error("S3-listning har ugyldig eller gentaget pagination.");
+          }
+          seenTokens.add(page.nextToken);
+          continuationToken = page.nextToken;
         }
-        seenTokens.add(page.nextToken);
-        continuationToken = page.nextToken;
-      } while (true);
+      }
       return keys.sort();
     },
   };
