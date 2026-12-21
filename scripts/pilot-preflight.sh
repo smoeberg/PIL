@@ -48,7 +48,9 @@ for command_name in docker openssl curl; do
   fi
 done
 
-if [[ ! -f "$ROOT_DIR/.env" ]]; then
+if [[ -L "$ROOT_DIR/.env" ]]; then
+  fail ".env must be a regular file, not a symlink"
+elif [[ ! -f "$ROOT_DIR/.env" ]]; then
   fail ".env is missing; create and configure it before preflight"
 else
   pass ".env exists"
@@ -92,10 +94,10 @@ if command -v docker >/dev/null 2>&1; then
     fail "Docker Compose plugin is unavailable"
   fi
 
-  if [[ -f "$ROOT_DIR/.env" ]] && docker compose config --quiet; then
+  if [[ -f "$ROOT_DIR/.env" && ! -L "$ROOT_DIR/.env" ]] && docker compose config --quiet; then
     pass "Docker Compose configuration validates"
   else
-    fail "Docker Compose configuration is invalid (or .env is missing)"
+    fail "Docker Compose configuration is invalid (or .env is missing/unsafe)"
   fi
 
   if (( check_stack == 1 )); then
