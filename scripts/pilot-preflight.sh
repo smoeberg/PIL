@@ -23,7 +23,7 @@ echo "Repository: $ROOT_DIR"
 echo
 
 if [[ -r /etc/os-release ]]; then
-  # shellcheck source=/dev/null
+  # shellcheck source=/etc/os-release
   source /etc/os-release
   if [[ "${ID:-}" == ubuntu && ( "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" ) ]]; then
     pass "Supported Ubuntu release: $VERSION_ID"
