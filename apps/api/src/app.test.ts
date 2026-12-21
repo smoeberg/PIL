@@ -4259,6 +4259,15 @@ test("global organization registry is PIL-admin-only, searchable and limited to 
 
 test("platform user administration is PIL-admin-only, searchable and audited", async () => {
   const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-10T09:00:00.000Z");
+  state.organizations.push(
+    { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL", createdAt },
+    { id: ids.otherOrganization, name: "Musikskolen Syd", kind: "MUSIC_SCHOOL", createdAt },
+  );
+  state.memberships.push(
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee21", userId: ids.teacher, organizationId: ids.organization, role: "TEACHER", active: true, createdAt },
+    { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee22", userId: ids.teacher, organizationId: ids.otherOrganization, role: "TEACHER", active: false, createdAt },
+  );
   const app = await buildServer({ prisma });
   const adminToken = await login(app, emails.pilAdmin);
   const teacherToken = await login(app, emails.teacher);
@@ -4278,6 +4287,21 @@ test("platform user administration is PIL-admin-only, searchable and audited", a
   assert.equal(search.statusCode, 200);
   assert.equal(search.json().total, 1);
   assert.equal(search.json().users[0].email, emails.teacher);
+  assert.deepEqual(search.json().users[0].memberships, [
+    {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee21",
+      role: "TEACHER",
+      active: true,
+      organization: { id: ids.organization, name: "Musikskolen Nord", kind: "MUSIC_SCHOOL" },
+    },
+    {
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee22",
+      role: "TEACHER",
+      active: false,
+      organization: { id: ids.otherOrganization, name: "Musikskolen Syd", kind: "MUSIC_SCHOOL" },
+    },
+  ]);
+  assert.equal(search.json().users[0].role, "TEACHER", "The global role remains separate from organization memberships.");
 
   state.users[ids.unassignedAdmin].role = "PIL_ADMIN";
   const thirdAdminId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
