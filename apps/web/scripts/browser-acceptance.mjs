@@ -351,6 +351,13 @@ try {
           resourceId: "journal-record-1",
           occurredAt: "2026-12-17T12:00:00.000Z",
           actor: { displayName: "Test Lærer", email: "laerer@example.test" },
+        }, {
+          id: "audit-event-2",
+          action: "admin.user.disabled",
+          resource: "User",
+          resourceId: "user-1",
+          occurredAt: "2026-12-17T11:00:00.000Z",
+          actor: null,
         }],
       }),
     });
@@ -394,11 +401,21 @@ try {
 
   await adminPage.getByRole("link", { name: "Auditlog", exact: true }).first().click();
   await adminPage.getByRole("heading", { name: "Platformens auditlog" }).waitFor();
-  await adminPage.getByText("Undervisning registreret", { exact: true }).waitFor();
+  await adminPage.getByRole("cell", { name: "Undervisning registreret", exact: true }).waitFor();
   await adminPage.getByRole("row").filter({ hasText: "Test Lærer" }).waitFor();
   await adminPage.getByText("TeacherLessonRecord", { exact: true }).waitFor();
   assert.equal(await adminPage.getByText("privateContent", { exact: true }).count(), 0, "Audit view must not expose event metadata.");
-  console.log("PASS PIL administrator can inspect the redacted platform audit log");
+  assert.equal(await adminPage.locator("tbody tr").count(), 2);
+  await adminPage.getByLabel("Søg i auditloggen").fill("System");
+  await adminPage.getByRole("row").filter({ hasText: "System" }).waitFor();
+  assert.equal(await adminPage.locator("tbody tr").count(), 1);
+  await adminPage.getByLabel("Søg i auditloggen").fill("no-match");
+  await adminPage.getByText("Ingen hændelser matcher søgningen og filtrene.").waitFor();
+  await adminPage.getByLabel("Søg i auditloggen").fill("");
+  await adminPage.getByLabel("Filtrér efter hændelse").selectOption("admin.user.disabled");
+  await adminPage.getByRole("row").filter({ hasText: "Brugerkonto deaktiveret" }).waitFor();
+  assert.equal(await adminPage.locator("tbody tr").count(), 1);
+  console.log("PASS PIL administrator can inspect, search and filter the redacted platform audit log");
 
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../../lib/auth";
 
@@ -35,6 +35,8 @@ export default function AdminAuditPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [actionFilter, setActionFilter] = useState("ALL");
 
   const load = useCallback(async () => {
     setError("");
@@ -63,6 +65,27 @@ export default function AdminAuditPage() {
     setRefreshing(false);
   }
 
+  const actionOptions = useMemo(
+    () => Array.from(new Set(events.map((event) => event.action))).sort((a, b) => a.localeCompare(b, "da-DK")),
+    [events],
+  );
+  const filteredEvents = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase("da-DK");
+    return events.filter((event) => {
+      if (actionFilter !== "ALL" && event.action !== actionFilter) return false;
+      if (!normalizedQuery) return true;
+      const searchable = [
+        event.action,
+        actionLabels[event.action] ?? event.action,
+        event.actor?.displayName || event.actor?.email || "System",
+        event.actor?.email,
+        event.resource,
+        event.resourceId,
+      ].filter((value): value is string => Boolean(value));
+      return searchable.some((value) => value.toLocaleLowerCase("da-DK").includes(normalizedQuery));
+    });
+  }, [events, query, actionFilter]);
+
   if (loading) return <main className="main-area"><p>Henter platformens auditlog…</p></main>;
 
   return (
@@ -86,10 +109,29 @@ export default function AdminAuditPage() {
             <h2 id="audit-events-heading" className="panel-title">Hændelser</h2>
             <p className="panel-hint">Viser op til 100 seneste hændelser. Følsomme audit-metadata og privat indhold vises ikke.</p>
           </div>
-          <span className="mini-tag">{events.length} hændelser</span>
+          <span className="mini-tag">{filteredEvents.length} af {events.length} hændelser</span>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", marginBottom: 16 }}>
+          <label style={{ display: "grid", gap: 6, flex: "2 1 240px" }}>
+            <span className="stat-label">Søg i auditloggen</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Aktør, hændelse eller ressource"
+              style={{ width: "100%", padding: 10, border: "1px solid #dfe5dc", borderRadius: 7, font: "inherit" }}
+            />
+          </label>
+          <label style={{ display: "grid", gap: 6, flex: "1 1 200px" }}>
+            <span className="stat-label">Filtrér efter hændelse</span>
+            <select value={actionFilter} onChange={(event) => setActionFilter(event.target.value)} style={{ width: "100%", padding: 10, border: "1px solid #dfe5dc", borderRadius: 7, font: "inherit" }}>
+              <option value="ALL">Alle hændelser</option>
+              {actionOptions.map((action) => <option key={action} value={action}>{actionLabels[action] ?? action}</option>)}
+            </select>
+          </label>
         </div>
         {generatedAt && <p className="panel-hint">Opdateret {new Date(generatedAt).toLocaleString("da-DK")}.</p>}
-        {events.length === 0 && !error ? <p className="task-desc">Der er endnu ingen registrerede audit-hændelser.</p> : (
+        {events.length === 0 && !error ? <p className="task-desc">Der er endnu ingen registrerede audit-hændelser.</p> : filteredEvents.length === 0 && events.length > 0 ? <p className="task-desc">Ingen hændelser matcher søgningen og filtrene.</p> : (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
               <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
@@ -99,7 +141,7 @@ export default function AdminAuditPage() {
                 <th scope="col" style={{ padding: "10px 8px" }}>Ressource</th>
               </tr></thead>
               <tbody>
-                {events.map((event) => (
+                {filteredEvents.map((event) => (
                   <tr key={event.id} style={{ borderBottom: "1px solid #edf0eb" }}>
                     <td style={{ padding: "12px 8px", whiteSpace: "nowrap", color: "#526258" }}>
                       <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString("da-DK")}</time>
