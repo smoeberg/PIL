@@ -68,15 +68,30 @@ wrong note.
 
 ## Real-recording evaluation (not production activation)
 
-Use paired recordings and ground-truth MIDI in a JSONL manifest. Paths are
-relative to the manifest file; recording IDs and pseudonymous performer
-`group_id` values must be unique per split. A performer group may appear in
-only one split:
+Use paired original recordings and independently quality-controlled reference
+MIDI in a JSONL manifest. `manifest.py` validates every entry, and
+`manifest-schema.json` describes the required contract; see the
+[benchmark dataset protocol](../../docs/pilot/benchmark-dataset.md).
+Paths must be relative to the manifest file and stay inside its directory.
+Recording IDs must be unique, file references must not be reused, and a
+pseudonymous performer `group_id` may appear in only one split.
+
+The following is a synthetic schema example, not a dataset or an approval:
 
 ```json
-{"id":"piano-train-001","group_id":"performer-a","split":"train","audio":"audio/train-001.wav","reference_midi":"midi/train-001.mid"}
-{"id":"piano-validation-001","group_id":"performer-b","split":"validation","audio":"audio/validation-001.wav","reference_midi":"midi/validation-001.mid"}
-{"id":"piano-test-001","group_id":"performer-c","split":"test","audio":"audio/test-001.wav","reference_midi":"midi/test-001.mid"}
+{"id":"synthetic-train-001","group_id":"synthetic-performer-a","split":"train","audio":"audio/synthetic-train-001.wav","reference_midi":"midi/synthetic-train-001.mid","instrument":"synthetic piano","recording_device":"synthetic fixture","room":"synthetic fixture","repertoire":"synthetic fixture","level":"controlled-test","annotation_uncertainty":"none-synthetic-fixture","provenance":{"source":"synthetic-fixture","subject_type":"synthetic","consent_status":"not-applicable","legal_basis":"synthetic-no-personal-data","access_approved":true,"retention":"test-fixture-only","original_recording":true,"reference_midi_qc":{"status":"independent","reviewer_id":"synthetic-reviewer"}}}
+```
+
+Create analogous validation and test entries with all required fields and
+distinct performer groups. No real recordings or reference MIDI are included
+in this repository. Child recordings require approved consent, a documented
+legal basis and approved access; use lawful adult or synthetic material until
+those gates are complete.
+
+Run the manifest validation tests with:
+
+```bash
+python apps/muse-runtime/test_manifest.py
 ```
 
 With the runtime available at `http://127.0.0.1:8001`:
