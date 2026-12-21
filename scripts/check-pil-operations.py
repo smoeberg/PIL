@@ -136,18 +136,18 @@ def main() -> int:
 
     webhook = os.environ.get("PIL_BACKUP_ALERT_WEBHOOK_URL", "").strip()
     if incidents != previous:
+        if not webhook:
+            print("PIL_BACKUP_ALERT_WEBHOOK_URL is not configured; incident state was not advanced.", file=sys.stderr)
+            return 1
         if incidents:
             message = "PIL operations alert: " + "; ".join(incidents)
         else:
             message = "PIL operations recovered: all Compose services are healthy and disk usage is below threshold."
-        if webhook:
-            try:
-                send_alert(webhook, message)
-            except RuntimeError as error:
-                print(str(error), file=sys.stderr)
-                return 1
-        elif incidents:
-            print("PIL_BACKUP_ALERT_WEBHOOK_URL is not configured; no external alert sent.", file=sys.stderr)
+        try:
+            send_alert(webhook, message)
+        except RuntimeError as error:
+            print(str(error), file=sys.stderr)
+            return 1
         write_state(state_path, incidents)
 
     if incidents:

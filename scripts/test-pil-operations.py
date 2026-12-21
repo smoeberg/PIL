@@ -44,16 +44,41 @@ thread.start()
 try:
     monitor.send_alert(f"http://127.0.0.1:{server.server_port}/hook", "PIL test alert")
     assert received == [{"text": "PIL test alert"}]
+
+    with tempfile.TemporaryDirectory() as directory:
+        state = Path(directory) / "nested" / "state.json"
+        monitor.write_state(state, ["api unhealthy"])
+        assert json.loads(state.read_text()) == {"incidents": ["api unhealthy"]}
+        assert (state.stat().st_mode & 0o777) == 0o600
+
+    # A missing webhook must not mark an incident as notified. Once configured,
+    # the same incident must still trigger delivery and only then advance state.
+    with tempfile.TemporaryDirectory() as directory:
+        state = Path(directory) / "state.json"
+        env = {
+            "PIL_REPOSITORY_ROOT": directory,
+            "PIL_OPERATIONS_MONITOR_STATE": str(state),
+            "PIL_DISK_ALERT_THRESHOLD_PERCENT": "90",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            os.environ.pop("PIL_BACKUP_ALERT_WEBHOOK_URL", None)
+            usage = type("Usage", (), {"used": 20, "total": 100})()
+            with patch.object(monitor, "compose_services", return_value=unhealthy), \
+                 patch.object(monitor.shutil, "disk_usage", return_value=usage):
+                assert monitor.main() == 1
+                assert not state.exists()
+
+                os.environ["PIL_BACKUP_ALERT_WEBHOOK_URL"] = f"http://127.0.0.1:{server.server_port}/hook"
+                received.clear()
+                assert monitor.main() == 1
+                assert received == [{"text": "PIL operations alert: api-1: health=unhealthy; web: no container"}]
+                assert json.loads(state.read_text()) == {
+                    "incidents": ["api-1: health=unhealthy", "web: no container"]
+                }
 finally:
     server.shutdown()
     thread.join(timeout=2)
     server.server_close()
-
-with tempfile.TemporaryDirectory() as directory:
-    state = Path(directory) / "nested" / "state.json"
-    monitor.write_state(state, ["api unhealthy"])
-    assert json.loads(state.read_text()) == {"incidents": ["api unhealthy"]}
-    assert (state.stat().st_mode & 0o777) == 0o600
 
 try:
     monitor.send_alert("http://example.com/hook", "must reject")
