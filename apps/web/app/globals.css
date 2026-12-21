@@ -75,3 +75,14 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .side-nav .nav-text{display:block;font-size:9px;line-height:1.1}
   .side-nav .nav-icon{font-size:16px;line-height:1}
 }
+
+@media(max-width:580px){
+  .organization-admin-page .page-head{flex-wrap:wrap}
+  .organization-admin-page .page-head>div{min-width:0}
+  .organization-admin-page .organization-member-row{grid-template-columns:minmax(0,1fr)}
+  .organization-admin-page .organization-member-row>:nth-child(2){display:grid}
+  .organization-admin-page .organization-member-row>:nth-child(3),
+  .organization-admin-page .organization-member-row>:nth-child(4){display:block}
+  .organization-admin-page .organization-member-row .student-info>div{min-width:0}
+  .organization-admin-page .organization-member-row select{max-width:100%}
+}

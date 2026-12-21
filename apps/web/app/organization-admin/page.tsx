@@ -154,7 +154,7 @@ export default function OrganizationAdminPage() {
   if (loading) return <main className="main-area"><p>Henter organisationsoversigt…</p></main>;
 
   return (
-    <main className="main-area">
+    <main className="main-area organization-admin-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL · ORGANISATION</p>
@@ -249,7 +249,7 @@ export default function OrganizationAdminPage() {
           {filteredMembers.length ? (
             <div className="student-list">
               {filteredMembers.map((member) => (
-                <div className="student-row" key={member.id}>
+                <div className="student-row organization-member-row" key={member.id}>
                   <div className="student-info">
                     <div className="student-avatar">{(member.user.displayName ?? member.user.email ?? "?").slice(0, 1).toUpperCase()}</div>
                     <div><div className="student-name">{member.user.displayName ?? "Navn ikke angivet"}</div><div className="student-meta">{member.user.email ?? "Ingen e-mail"}</div></div>
