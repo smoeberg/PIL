@@ -11,6 +11,7 @@ import argparse
 import bisect
 import json
 import mimetypes
+import random
 import statistics
 import urllib.request
 import uuid
@@ -188,6 +189,24 @@ def isotonic_predict(score: float, model: dict[str, Any]) -> float:
     return float(model["values"][min(index, len(model["values"]) - 1)])
 
 
+
+def bootstrap_mean_ci(values: list[float], *, seed: int = 20261221, iterations: int = 2000) -> dict[str, float | int | None]:
+    """Deterministic percentile bootstrap over independent recordings."""
+    if not values:
+        return {"count": 0, "mean": None, "lower95": None, "upper95": None}
+    if len(values) == 1:
+        value = float(values[0])
+        return {"count": 1, "mean": value, "lower95": value, "upper95": value}
+    rng = random.Random(seed)
+    samples: list[float] = []
+    count = len(values)
+    for _ in range(iterations):
+        samples.append(sum(values[rng.randrange(count)] for _ in range(count)) / count)
+    samples.sort()
+    lower = samples[max(0, int(0.025 * len(samples)) - 1)]
+    upper = samples[min(len(samples) - 1, int(0.975 * len(samples)))]
+    return {"count": count, "mean": sum(values) / count, "lower95": lower, "upper95": upper}
+
 def calibration_metrics(scores: list[float], labels: list[int], bins: int = 10) -> dict[str, float | int | None]:
     if not scores:
         return {"count": 0, "brier": None, "ece": None}
@@ -286,6 +305,7 @@ def main() -> None:
         recall = true_positives / (true_positives + false_negatives) if true_positives + false_negatives else 0.0
         onset_errors = [error for item in subset for error in item["onsetErrorsSeconds"]]
         offset_errors = [error for item in subset for error in item["offsetErrorsSeconds"]]
+        recording_f1 = [float(item["f1"]) for item in subset]
         report: dict[str, Any] = {
             "recordings": len(subset),
             "predictedNotes": sum(item["predictedNotes"] for item in subset),
@@ -303,6 +323,7 @@ def main() -> None:
             ),
             "medianOnsetErrorSeconds": statistics.median(onset_errors) if onset_errors else None,
             "medianOffsetErrorSeconds": statistics.median(offset_errors) if offset_errors else None,
+            "recordingF1Bootstrap95": bootstrap_mean_ci(recording_f1),
             "rawMarginalAsProbabilityDiagnosticOnly": calibration_metrics(scores, labels),
         }
         if calibration_model is not None:
