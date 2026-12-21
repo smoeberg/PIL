@@ -13,6 +13,41 @@ POC'en skal bevise eller afkræfte tre ting, **før** AI kobles på elevflowet (
 
 POC'en fastlægger ikke den endelige integration: outputkontrakten for observationer ([muse-integration.md](muse-integration.md)) skærpes først, når resultatet foreligger.
 
+## Faseopdelt POC-forløb
+
+POC'en gennemføres i fire faser. Formålet er at dokumentere evidens og usikkerhed, ikke at aktivere automatisk elevfeedback.
+
+### Fase 1 – Datagrundlag
+
+- Udvælg optagelser fra matrixen nedenfor.
+- Hver optagelse skal have original lyd, uafhængigt kontrolleret reference-MIDI, pseudonymt performer-ID og relevant metadata.
+- Opdel data i `train`, `validation` og `test` efter performer.
+- Brug voksne testpiloter, hvis samtykke og databeskyttelse for børn ikke er på plads.
+
+**Leverance:** Et pseudonymt `manifest.jsonl` samt dokumentation for dataadgang, retention og sletning.
+
+### Fase 2 – Isolérede runtimes
+
+- Start Transkun og PM2S lokalt på loopback.
+- Pin runtime-versioner, model-checkpoints og checksums; ingen implicitte downloads under analyse.
+- Kør først en røgtest og derefter hele datasættet.
+- Bevar rå event-ID'er, onset/offset og CRF-evidens. PM2S leverer kun beat-/taktkontekst.
+
+### Fase 3 – Kvalitet og kalibrering
+
+- Kør `apps/muse-runtime/evaluate_transcriptions.py` mod manifestet.
+- Rapportér note precision, recall og F1, onset-/offsetfejl, evidensdækning, Brier score/ECE og resultater pr. undergruppe samt performer-baserede usikkerhedsintervaller.
+- Fit isotonic regression kun på `train`; fastlæg grænser på `validation`, og åbn `test` til den endelige evaluering.
+
+### Fase 4 – Lærerreview og go/no-go
+
+- Lad lærere blindt vurdere et repræsentativt udsnit af transskriptioner og mulige observationer.
+- Analysér falske rettelser og tvetydige beat-grid/mapping.
+- De eksisterende succeskriterier er foreløbige og justeres efter første røgtest.
+- Workerens afstå-regel ændres ikke i POC'en. Produktionsaktivering kræver separat godkendelse og kodeændring.
+
+Den detaljerede tekniske fremgangsmåde står nedenfor. Kalibreringskravene er specificeret i [protokollen for note-evidens og kalibrering](muse-confidence-evaluation.md).
+
 ## Verificeret upstream-adfærd (kildekodegennemgang 2026-12-15)
 
 Denne gennemgang er statisk læsning af upstream-kode og README'er; den er **ikke** en gennemført runtime-POC.
