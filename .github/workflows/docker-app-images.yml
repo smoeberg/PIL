@@ -9,6 +9,9 @@ jobs:
     runs-on: ubuntu-${{ matrix.ubuntu }}
     strategy:
       fail-fast: false
+      # Hugging Face rate-limits concurrent anonymous model downloads.
+      # Build the two OS variants sequentially to avoid competing requests.
+      max-parallel: 1
       matrix:
         ubuntu: ['22.04', '24.04']
     env:
