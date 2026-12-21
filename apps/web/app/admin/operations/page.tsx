@@ -16,8 +16,20 @@ type Queue = {
   expiredLeases: number;
   oldestPendingAgeSeconds: number | null;
 };
+type RecentAnalysisJob = {
+  id: string;
+  status: string;
+  engineName: string | null;
+  engineVersion: string | null;
+  attempts: number;
+  leaseUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+  audio: { kind: string; format: string; durationSec: number | null; retentionUntil: string | null } | null;
+};
 type OperationsSnapshot = {
   generatedAt: string;
+  recentAnalysisJobs: RecentAnalysisJob[];
   workers: { service: string; status: "healthy" | "unhealthy" | "not-configured" }[];
   analysis: Queue & { completed: number; running: number; latestFailure: { at: string; attempts: number } | null };
   invitationMail: Queue & { sent: number; deadLetters: number; retryScheduled: number };
@@ -68,6 +80,63 @@ function QueuePanel({ title, queue, isAnalysis = false }: { title: string; queue
       <p style={{ margin: "16px 0 0", color: "#657468", fontSize: 12 }}>
         Ældste ventende: <strong>{ageLabel(queue.oldestPendingAgeSeconds)}</strong>
         {!isAnalysis && <> · Retry planlagt: <strong>{queue.retryScheduled ?? 0}</strong></>}
+      </p>
+    </section>
+  );
+}
+
+function RecentAnalysisJobs({ jobs }: { jobs: RecentAnalysisJob[] }) {
+  const statusLabel: Record<string, string> = {
+    PENDING: "Afventer",
+    RUNNING: "Kører",
+    COMPLETED: "Fuldført",
+    FAILED: "Fejlet",
+  };
+  return (
+    <section style={panelStyle}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 14 }}>
+        <h2 style={{ fontSize: 17, margin: 0, color: "#20382c" }}>Seneste analysejob</h2>
+        <span style={{ fontSize: 12, color: "#718075" }}>Seneste {jobs.length}</span>
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, textAlign: "left" }}>
+          <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
+            <th style={{ padding: "9px 7px" }}>Job</th>
+            <th style={{ padding: "9px 7px" }}>Status</th>
+            <th style={{ padding: "9px 7px" }}>Motor</th>
+            <th style={{ padding: "9px 7px" }}>Forsøg</th>
+            <th style={{ padding: "9px 7px" }}>Lyd</th>
+            <th style={{ padding: "9px 7px" }}>Oprettet</th>
+            <th style={{ padding: "9px 7px" }}>Lease / retention</th>
+          </tr></thead>
+          <tbody>
+            {jobs.map((job) => {
+              const expiredLease = job.status === "RUNNING" && job.leaseUntil !== null && new Date(job.leaseUntil).getTime() < Date.now();
+              return (
+                <tr key={job.id} style={{ borderBottom: "1px solid #edf0eb" }}>
+                  <td style={{ padding: "11px 7px", fontFamily: "monospace", whiteSpace: "nowrap" }}>{job.id.slice(0, 8)}</td>
+                  <td style={{ padding: "11px 7px", color: job.status === "FAILED" || expiredLease ? "#9b452e" : "#34463b", fontWeight: 650 }}>
+                    {statusLabel[job.status] ?? job.status}{expiredLease ? " · lease udløbet" : ""}
+                  </td>
+                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>{job.engineName ?? "Ikke valgt"}{job.engineVersion ? ` · ${job.engineVersion}` : ""}</td>
+                  <td style={{ padding: "11px 7px" }}>{job.attempts}</td>
+                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>
+                    {job.audio ? `${job.audio.kind} · ${job.audio.format}${job.audio.durationSec === null ? "" : ` · ${job.audio.durationSec}s`}` : "Lyd ikke tilgængelig"}
+                  </td>
+                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>{new Date(job.createdAt).toLocaleString("da-DK")}</td>
+                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>
+                    {job.leaseUntil ? `Lease: ${new Date(job.leaseUntil).toLocaleString("da-DK")}` : "Ingen aktiv lease"}
+                    {job.audio?.retentionUntil ? <div style={{ color: "#718075" }}>Sletning: {new Date(job.audio.retentionUntil).toLocaleDateString("da-DK")}</div> : null}
+                  </td>
+                </tr>
+              );
+            })}
+            {jobs.length === 0 && <tr><td colSpan={7} style={{ padding: 22, textAlign: "center", color: "#718075" }}>Der er endnu ingen analysejob.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p style={{ margin: "13px 0 0", color: "#718075", fontSize: 11 }}>
+        Listen viser tekniske jobmetadata. Den viser ikke elevidentitet, lydindhold, analysefejl, observationer eller AI-fortolkninger.
       </p>
     </section>
   );
@@ -154,6 +223,7 @@ export default function AdminOperationsPage() {
           <QueuePanel title="Undervisningsinvitationer" queue={snapshot.invitationMail}/>
           <QueuePanel title="Organisationsinvitationer" queue={snapshot.organizationInvitationMail}/>
         </div>
+        <div style={{ marginTop: 14 }}><RecentAnalysisJobs jobs={snapshot.recentAnalysisJobs ?? []}/></div>
         {snapshot.analysis.latestFailure && <p style={{ marginTop: 16, fontSize: 12, color: "#657468" }}>
           Seneste fejlede analysejob: {new Date(snapshot.analysis.latestFailure.at).toLocaleString("da-DK")}
           {" · "}forsøg {snapshot.analysis.latestFailure.attempts}

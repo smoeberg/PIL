@@ -1455,6 +1455,7 @@ export function createFakePrisma() {
       findMany: async ({
         where,
         orderBy,
+        take,
       }: {
         where?: {
           status?: string | { in: string[] };
@@ -1465,6 +1466,7 @@ export function createFakePrisma() {
           };
         };
         orderBy?: { createdAt: string };
+        take?: number;
       } = {}) => {
         const rows = analysisJobs.filter((job) => {
           const status = where?.status;
@@ -1481,7 +1483,7 @@ export function createFakePrisma() {
           return true;
         });
         const sorted = orderBy?.createdAt === "asc" ? [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()) : [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-        return sorted.map((job) => {
+        return (take === undefined ? sorted : sorted.slice(0, take)).map((job) => {
           const asset = audioAssets.find((item) => item.id === job.audioAssetId);
           const assignment = asset?.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
           const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
@@ -1493,6 +1495,7 @@ export function createFakePrisma() {
               assignmentId: asset.assignmentId,
               format: asset.format,
               durationSec: asset.durationSec,
+              retentionUntil: asset.retentionUntil,
               createdAt: asset.createdAt,
               assignment: assignment ? {
                 id: assignment.id,
@@ -1507,6 +1510,24 @@ export function createFakePrisma() {
             })),
           };
         });
+      },
+      count: async ({ where }: { where?: { status?: string; leaseUntil?: { lt?: Date } } } = {}) =>
+        analysisJobs.filter((job) =>
+          (!where?.status || job.status === where.status) &&
+          (!where?.leaseUntil?.lt || (job.leaseUntil !== null && job.leaseUntil < where.leaseUntil.lt)),
+        ).length,
+      findFirst: async ({ where, orderBy }: {
+        where?: { status?: string };
+        orderBy?: { createdAt?: "asc" | "desc"; updatedAt?: "asc" | "desc" };
+      }) => {
+        const rows = analysisJobs.filter((job) => !where?.status || job.status === where.status);
+        if (orderBy?.updatedAt) rows.sort((a, b) => orderBy.updatedAt === "asc"
+          ? a.updatedAt.getTime() - b.updatedAt.getTime()
+          : b.updatedAt.getTime() - a.updatedAt.getTime());
+        else rows.sort((a, b) => orderBy?.createdAt === "asc"
+          ? a.createdAt.getTime() - b.createdAt.getTime()
+          : b.createdAt.getTime() - a.createdAt.getTime());
+        return rows[0] ? { ...rows[0] } : null;
       },
       findUnique: async ({
         where,

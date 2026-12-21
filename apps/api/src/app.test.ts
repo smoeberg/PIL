@@ -4319,6 +4319,100 @@ test("platform user administration is PIL-admin-only, searchable and audited", a
 });
 
 
+test("admin operations exposes bounded analysis job metadata without student or analysis content", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-19T10:00:00.000Z");
+  const retentionUntil = new Date("2027-01-19T10:00:00.000Z");
+  state.audioAssets.push({
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee10",
+    kind: "STUDENT_RECORDING",
+    uploaderId: ids.student,
+    assignmentId: null,
+    pieceVersionId: null,
+    anchor: null,
+    format: "audio/wav",
+    durationSec: 31,
+    checksum: "private-checksum",
+    storageKey: "private-storage-key",
+    provenance: null,
+    rightsStatus: "UNKNOWN",
+    sharingScope: "PRIVATE",
+    retentionUntil,
+    createdAt,
+  });
+  state.analysisJobs.push({
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee11",
+    audioAssetId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee10",
+    basePieceVersionId: null,
+    studentScoreLayerRevisionId: null,
+    engineName: "muse",
+    engineVersion: "1.2",
+    status: "FAILED",
+    error: "private analysis stack trace",
+    attempts: 2,
+    leaseUntil: null,
+    createdAt,
+    updatedAt: createdAt,
+  });
+
+  // The operations endpoint also reads both invitation mail outboxes.
+  // Keep the fake Prisma models complete for this route-level integration test.
+  const outboxModels = prisma as unknown as {
+    invitationEmailOutbox: {
+      count: (args: { where: { status: string } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt: Date } | null>;
+    };
+    organizationInvitationEmailOutbox: {
+      count: (args: { where: { status: string } }) => Promise<number>;
+      findFirst: (args: { where: { status: string } }) => Promise<{ createdAt: Date } | null>;
+    };
+  };
+  const outboxCount = async ({ where }: { where: { status: string } }) =>
+    where.status === "PENDING" ? 0 : 0;
+  Object.assign(outboxModels.invitationEmailOutbox, {
+    count: outboxCount,
+    findFirst: async () => null,
+  });
+  Object.assign(outboxModels.organizationInvitationEmailOutbox, {
+    count: outboxCount,
+    findFirst: async () => null,
+  });
+
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const forbidden = await app.inject({
+    method: "GET", url: "/admin/operations",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  const adminToken = await login(app, emails.pilAdmin);
+  const response = await app.inject({
+    method: "GET", url: "/admin/operations",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(response.statusCode, 200);
+  const payload = response.json();
+  assert.equal(payload.recentAnalysisJobs.length, 1);
+  assert.equal(payload.recentAnalysisJobs[0].status, "FAILED");
+  assert.equal(payload.recentAnalysisJobs[0].attempts, 2);
+  assert.equal(payload.recentAnalysisJobs[0].audio.retentionUntil, retentionUntil.toISOString());
+  const serialized = JSON.stringify(payload);
+  assert.equal(serialized.includes(emails.student), false);
+  assert.equal(serialized.includes("private analysis stack trace"), false);
+  assert.equal(serialized.includes("private-storage-key"), false);
+  assert.equal(serialized.includes("private-checksum"), false);
+
+  state.users[ids.pilAdmin].status = "DISABLED";
+  const disabledAdmin = await app.inject({
+    method: "GET", url: "/admin/operations",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  // Disabled users are rejected by authentication before route-level authorization.
+  assert.equal(disabledAdmin.statusCode, 401);
+  await app.close();
+});
+
 test("platform audit view is restricted to active PIL admins and never exposes event metadata", async () => {
   const { prisma, state } = setupFake();
   state.auditEvents.push(
