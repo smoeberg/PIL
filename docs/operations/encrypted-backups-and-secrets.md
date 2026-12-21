@@ -2,11 +2,11 @@
 
 ## Afgrænsning
 
-PIL's backupflow laver et konsistent PostgreSQL-dump og et arkiv af fillageret, krypterer begge filer med age og kan uploade dem til en konfigureret rclone-destination. Backup, upload, freshness/integrity-check og retention er separate trin med separate systemd-timere.
+PIL's backupflow laver et konsistent PostgreSQL-dump og et arkiv af det lokale fillager. Når S3-storage er aktivt, medtages også et arkiv af objekterne i den aktive PIL-bucket. Backup-arkiver og checksum-manifest krypteres med age og kan uploades til en konfigureret rclone-destination. Backup, upload, freshness/integrity-check og retention er separate trin med separate systemd-timere.
 
 Kryptering er kun ét lag. Backupdestinationen skal være separat fra serveren, adgangsbegrænset og omfattet af organisationens databehandler-, dataplacerings- og slettekrav.
 
-**Begrænsning ved S3-storage:** De nuværende krypterede arkiver omfatter ikke objekterne i PIL's aktive S3-bucket. En database-restore alene genskaber derfor ikke de refererede filer. S3-baseret drift må ikke betragtes som fuldt gendannelig, før kravene i `docs/operations/s3-object-storage-recovery.md` er implementeret og testet.
+**S3-storage:** Objektarkivet indgår nu i Compose- og age-backup, og restore genskaber objekterne før database-dumpet til en separat, tom S3-kompatibel bucket. Objektindhold og storage keys verificeres. RustFS roundtrip og cross-host restore er testet i CI. En konkret installation skal stadig gennemføre en restore-øvelse med egne data, credentials og recovery-nøgler. Se `docs/operations/s3-object-storage-recovery.md`.
 
 ## Nøglemodel
 
@@ -46,7 +46,7 @@ Den implementerede tekniske standard er:
 - Seneste backup pr. UTC-måned for den resterende del af et 12-måneders vindue.
 - Den nyeste backup bevares altid.
 
-Retention-scriptet er dry-run som standard ved manuel kørsel. Automatisk systemd-kørsel anvender eksplicit apply-mode. Før nogen sletning verificeres de tre krypterede artefakter og checksum for alle recovery points, der skal bevares. Hvis et bevaret punkt mangler eller fejler checksum, afbrydes hele slettekørslen.
+Retention-scriptet er dry-run som standard ved manuel kørsel. Automatisk systemd-kørsel anvender eksplicit apply-mode. Før nogen sletning verificeres de krævede krypterede artefakter og checksum-manifestet for alle recovery points, der skal bevares. Hvis et bevaret punkt mangler eller fejler checksum, afbrydes hele slettekørslen.
 
 Installér timeren særskilt:
 
