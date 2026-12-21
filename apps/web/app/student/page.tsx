@@ -3,6 +3,7 @@ import PortalShell from "../../components/portal-shell";
 import StudentApprovedAnalysis from "./student-approved-analysis";
 import StudentAccount from "./student-account";
 import StudentLessonSchedule from "./lesson-schedule";
+import PracticeCoach from "./practice-coach";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -344,6 +345,14 @@ export default function StudentPage(){
    setApiNote("Øvesessionen er afsluttet og gemt i din historik.");
   }catch{setApiNote("Kunne ikke afslutte øvesessionen. Prøv igen.");}
  }
+ function showCoachScore(assignmentId:string){
+  setScoreTaskId(assignmentId);
+  document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth"});
+ }
+ function openCoachRecording(assignmentId:string){
+  setRecordingAssignmentId(assignmentId);
+  document.getElementById("mine-optagelser")?.scrollIntoView({behavior:"smooth"});
+ }
  const pendingInvite=relationships.find(r=>r.status==="PENDING");
  const activeTeacherRel=relationships.find(r=>r.status==="ACTIVE");
  async function acceptInvite(){
@@ -399,6 +408,7 @@ export default function StudentPage(){
  const studentHistory=useMemo(()=>buildStudentHistory({sessions,progressionEvents:progression?.history??[],feedback:feedbackList,notes,assignments:myAssignments??[]}),[sessions,progression,feedbackList,notes,myAssignments]);
  return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
+    { href: "#ovecoach", label: "Øvecoach", icon: "♫" },
     { href: "#undervisning", label: "Undervisning", icon: "◷" },
     { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
     { href: "#progression", label: "Min progression", icon: "↗" },
@@ -437,6 +447,21 @@ export default function StudentPage(){
     })}</div>
    </section>}
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
+   {me&&myAssignments&&<PracticeCoach
+    assignments={myAssignments}
+    sessions={sessions}
+    audioAssets={audioAssets}
+    playingId={playingId}
+    reflectionDrafts={reflectionDrafts}
+    onPlayAsset={(asset)=>void playAsset(asset)}
+    onShowScore={showCoachScore}
+    onRecord={openCoachRecording}
+    onStartSession={(assignmentId)=>void beginSession(assignmentId)}
+    onToggleStep={(assignmentId,stepId,completed)=>void toggleStep(assignmentId,stepId,completed)}
+    onSaveReflection={(assignmentId)=>void saveReflection(assignmentId)}
+    onFinishSession={(assignmentId)=>void finishSession(assignmentId)}
+    onReflectionChange={(assignmentId,value)=>setReflectionDrafts(current=>({...current,[assignmentId]:value}))}
+   />}
     {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
      {progressionSummary&&<div className="student-focus-grid">
       <div className="student-focus-card"><span className="student-focus-kicker">DET ARBEJDER DU MED NU</span>
