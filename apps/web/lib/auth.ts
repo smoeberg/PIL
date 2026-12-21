@@ -208,6 +208,8 @@ export type AnalysisJob = {
   createdAt: string;
 };
 
+export type AnalysisJobStatus = Pick<AnalysisJob, "id" | "audioAssetId" | "status">;
+
 export type ScoreCorrectionInput = {
   id: string;
   type: "correction";
@@ -632,6 +634,11 @@ export async function postFeedback(
 
 export async function fetchStudentApprovedAnalyses(): Promise<StudentApprovedAnalysis[]> {
   return apiFetch<StudentApprovedAnalysis[]>("/student/analysis-jobs");
+}
+
+export async function fetchStudentAnalysisJobStatuses(): Promise<AnalysisJobStatus[]> {
+  const jobs = await fetchStudentApprovedAnalyses();
+  return jobs.map((job) => ({ id: job.id, audioAssetId: job.audioAsset.id, status: job.status }));
 }
 
 export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {
