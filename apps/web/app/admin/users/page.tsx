@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, type Me } from "../../../lib/auth";
+import { apiFetch, destinationForMe, type Me } from "../../../lib/auth";
 
 type ManagedUser = {
   id: string;
@@ -52,7 +52,7 @@ export default function AdminUsersPage() {
     let cancelled = false;
     apiFetch<Me>("/me").then((me) => {
       if (cancelled) return;
-      if (me.user.role !== "PIL_ADMIN") { router.replace("/"); return; }
+      if (me.user.role !== "PIL_ADMIN") { router.replace(destinationForMe(me)); return; }
       void load().catch(() => { if (!cancelled) setError("Brugerlisten kunne ikke hentes."); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }).catch(() => { if (!cancelled) router.replace("/login"); });
@@ -97,7 +97,7 @@ export default function AdminUsersPage() {
           <h1>Brugeradministration</h1>
           <p className="page-sub">Søg efter brugere, adskil globale roller fra organisationsmedlemskaber, og administrér kontostatus.</p>
         </div>
-        <a className="text-link" href="/">Tilbage til PIL</a>
+        <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}

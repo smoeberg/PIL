@@ -135,6 +135,26 @@ try {
   await protectedPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
   await protectedPage.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
   console.log("PASS protected teacher portal redirects unauthenticated users to login");
+  await protectedPage.goto(`${baseUrl}/student`, { waitUntil: "domcontentloaded" });
+  await protectedPage.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
+  console.log("PASS protected student portal redirects unauthenticated users to login");
+
+  const adminAccessPage = await browser.newPage();
+  adminAccessPage.on("pageerror", (error) => pageErrors.push(error.message));
+  await adminAccessPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "student-user", displayName: "Elev", email: "elev@example.test", role: "STUDENT" },
+      memberships: [], teacherOf: [], studentOf: [],
+    }),
+  }));
+  for (const path of ["/admin", "/admin/users", "/admin/organizations", "/admin/mail", "/admin/operations", "/admin/audit"]) {
+    await adminAccessPage.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
+    await adminAccessPage.waitForURL((url) => url.pathname === "/student", { timeout: 15_000 });
+  }
+  console.log("PASS PIL admin pages redirect authenticated non-admin users to their own portal");
+  await adminAccessPage.close();
 
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
@@ -363,6 +383,7 @@ try {
     });
   });
   await adminPage.route("**/admin/operations", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
     operationsCalls += 1;
     return route.fulfill({
       status: 200,
@@ -379,6 +400,30 @@ try {
         invitationMail: { pending: 2, processing: 0, sent: 7, failed: 0, deadLetters: 0, expiredLeases: 0 },
         organizationInvitationMail: { pending: 1, processing: 1, sent: 4, failed: 2, deadLetters: 1, expiredLeases: 0 },
       }),
+    });
+  });
+  await adminPage.route("**/admin/users*", (route) => {
+    if (!new URL(route.request().url()).searchParams.has("page")) return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ users: [], total: 0, page: 1, pageSize: 50 }),
+    });
+  });
+  await adminPage.route("**/admin/organizations*", (route) => {
+    if (!new URL(route.request().url()).searchParams.has("page")) return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ organizations: [], total: 0, page: 1, pageSize: 50 }),
+    });
+  });
+  await adminPage.route("**/admin/mail", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ config: null, templates: [] }),
     });
   });
   await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
@@ -416,6 +461,22 @@ try {
   await adminPage.getByRole("row").filter({ hasText: "Brugerkonto deaktiveret" }).waitFor();
   assert.equal(await adminPage.locator("tbody tr").count(), 1);
   console.log("PASS PIL administrator can inspect, search and filter the redacted platform audit log");
+
+  for (const [path, heading] of [
+    ["/admin/users", "Brugeradministration"],
+    ["/admin/organizations", "Organisationsadministration"],
+    ["/admin/mail", "Mailadministration"],
+    ["/admin/operations", "Driftsstatus"],
+    ["/admin/audit", "Platformens auditlog"],
+  ]) {
+    await adminPage.goto(`${baseUrl}${path}`, { waitUntil: "networkidle" });
+    await adminPage.getByRole("heading", { name: heading }).waitFor();
+    const backLink = adminPage.getByRole("link", { name: "Tilbage til PIL-admin" });
+    assert.equal(await backLink.getAttribute("href"), "/admin");
+  }
+  await adminPage.getByRole("link", { name: "Tilbage til PIL-admin" }).click();
+  await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
+  console.log("PASS PIL admin subpages link back to the admin dashboard");
 
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");

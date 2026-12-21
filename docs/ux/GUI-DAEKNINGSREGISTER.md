@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `6a858f36b5a9754d1b4b18f60a5986045897638d` (efter merged PR #250). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `6448480cc4b3fbb255ef408d86c6131c757b3479`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 114 webtests og 178 API-tests med embedded PostgreSQL. Learning journey bestod separat for dette slice, herunder elevportalens mobil overflow-kontrol; den samlede `test:browser`-kørsel stoppede i browseraccept ved en uafhængig organisation-admin-overflow ved 390 px (`document:459, body:459`), som ikke er ændret i dette slice. `test:browser:real:analysis` er desuden kørt mod loopback-API, reel PostgreSQL og lokal fillager uden route-mocks, inklusive 413/retry med en ny mindre fil, outsider-/beslutningsadgang og analysejobstatus efter reload. `test:browser:real:account` er kørt mod loopback-API/web, embedded PostgreSQL og lokal fillager og verificerer GUI-sletning, login-notice, cookie, relation, elevdata, fillager, audit og adgang efter sletning. Journal-P0 tilføjer atomisk post/audit, dublet-409, negative rolletests og reel PostgreSQL-retention med metadata-only audit. PR #228’s kontraktmæssige null-sikkerhed er merged. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 124 webtests i 25 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod separat for dette slice, herunder mobil overflow-kontrol samt de nye admin-redirects og tilbage-links. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–28; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -68,7 +68,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
 | STU-10 | Historik over tidligere lærere | Delvist | Eleven kan se tidligere relationer og tilknyttede undervisningsforløb. |
 | STU-11 | Lektieoversigt | Findes | Eleven ser aktive og tidligere lektier med status. |
-| STU-12 | Lektiedetalje | Delvist | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin. |
+| STU-12 | Lektiedetalje | Delvist – lektionsvisning browseraccepttestet | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin findes delvist. Browseraccept verificerer planlagt lektion og tilknyttet lekties titel/instruktion; fulde detalje- og relationsskiftaccept mangler fortsat. |
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
@@ -86,7 +86,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
 | STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
 | STU-29 | Ugeplan og kommende øveopgaver | Delvist | Eleven kan se dagens og ugens prioriterede plan. |
-| STU-30 | Kalender og kommende lektioner | Findes – PR #218 | Kommende lektioner og lektionstilknyttede lektier vises; kalenderændringer og fuld browseraccept mangler. |
+| STU-30 | Kalender og kommende lektioner | Delvist – kode, API- og delvis browseraccept | Kommende lektioner og lektionstilknyttede lektier vises. Browserlearning journey verificerer planlagt lektion og tilknyttet lektie, og browseraccept verificerer uautoriseret elevredirect. Kalenderændringer og fuld detaljeaccept mangler fortsat. |
 | STU-31 | Personlige mål og øvepræferencer | Mangler | Eleven kan registrere egne mål/præferencer uden at ændre lærerens godkendte progression. |
 | STU-32 | Konto, e-mail og sletning | Delvist – konto- og sletningsflow verificeret | Kontooplysninger og kontosletning findes i elevportalen med konsekvensforklaring, bekræftelse/annullering, loading/fejl og login-notice. Reel browser → API → PostgreSQL-/fillager-E2E er bestået, herunder audit og adgang efter sletning. E-mail- og sikkerhedsindstillinger mangler fortsat. |
 
@@ -159,7 +159,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
-| ADM-01 | PIL-admin dashboard | Findes – kode; browseraccept afventer | `/admin` samler links til bruger-, e-mail- og driftsadministration og viser aggregeret worker-/køstatus fra `/admin/operations`. Øvrige driftskontroller og fuld browseraccept vurderes særskilt. |
+| ADM-01 | PIL-admin dashboard | Findes – kode og browseraccept | `/admin` samler links til bruger-, e-mail- og driftsadministration og viser aggregeret worker-/køstatus fra `/admin/operations`. Øvrige driftskontroller mangler fortsat. |
 | ADM-02 | Brugeradministration | Delvist | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Kontosletning og den fulde livscyklus efter politik mangler. |
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
@@ -178,6 +178,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ADM-17 | Databehandlere og compliance | Mangler | Dokumentation, versioner, godkendelser og reviewdatoer. |
 | ADM-18 | Feature flags og driftsindstillinger | Afklarer | Kun hvis der er et konkret behov; ændringer skal auditeres. |
 | ADM-19 | Support-/fejlsøgningsadgang | Afklarer | Tidsbegrænset, begrundet, mindst privilegeret og fuldt auditeret adgang. |
+| ADM-20 | Adminnavigation og rollebaseret redirect | Findes – kode og browseraccept | Alle adminsider bruger den fælles rollebaserede landing for ikke-administratorer. Bruger-, organisations-, mail-, drifts- og auditundersider linker til `/admin`; elevredirect og samtlige tilbage-links er browseraccepttestet. |
 
 ## 8. Tværgående faglige og tekniske brugerrejser
 
@@ -197,14 +198,13 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `78311ad`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `6448480cc4b3fbb255ef408d86c6131c757b3479`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Elevens `#progression`-anker findes kun, når progression og mål findes; navigationen skal altid have et gyldigt mål.
-2. Admin-siderne bruger inkonsistente redirects og tilbage-links i forhold til rollebaseret landing og `/admin`.
-3. Elevens analysejobstatus opdateres ved genindlæsning, men ikke live; live-opdatering er fortsat et separat forbedringspunkt.
-4. Organisationsinvitationer kan vise fejl efter en allerede gemt mutation, fordi mutation og refresh fejls sammen.
-5. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
-6. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
+2. Elevens analysejobstatus opdateres ved genindlæsning, men ikke live; live-opdatering er fortsat et separat forbedringspunkt.
+3. Organisationsinvitationer kan vise fejl efter en allerede gemt mutation, fordi mutation og refresh fejls sammen.
+4. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
+5. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
 
 ## 10. Fælles acceptkrav for at lukke et registerpunkt
 
@@ -554,3 +554,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `node scripts/browser-learning-journey.mjs` – bestået, herunder mobil overflow-kontrol ved 390 px og upload-retry.
 - `pnpm --filter @pil/web test:browser` – stoppet i browseraccept ved den uafhængige organisation-admin-overflow ved 390 px (`document:459, body:459` i `browser-acceptance.mjs:214`); fejlen er ikke forårsaget af dette slice.
+
+
+## 28. Aktuel status – PIL-adminnavigation og rollebaseret redirect
+
+**Baseline:** `main` ved `6448480cc4b3fbb255ef408d86c6131c757b3479`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `/admin`, `/admin/users`, `/admin/organizations`, `/admin/mail`, `/admin/operations` og `/admin/audit` bruger nu den eksisterende `destinationForMe`-logik, når en autentificeret bruger ikke har PIL-adminrollen. Eleven sendes derfor til `/student` i stedet for den offentlige forside; organisationsadministratorer og undervisere følger samme rollebaserede landing som login.
+- Bruger-, organisations-, mail-, drifts- og auditundersider har et ensartet **Tilbage til PIL-admin**-link til `/admin`. Driftsstatus og auditlog beholder deres eksisterende opdateringsknapper.
+- Browseraccepten verificerer elevredirect fra samtlige seks adminsider samt tilbage-links fra alle fem undersider og navigerer tilbage til platformsoverblikket. Regressions-testen fejlede før rettelsen, fordi `/admin` sendte eleven til `/`.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 124 bestået i 25 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder de nye admin-navigationstests og mobil overflow-kontrol.
+- `node scripts/browser-learning-journey.mjs` – bestået separat med loopback Next.js og Playwright.

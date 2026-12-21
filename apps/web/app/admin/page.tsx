@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, type Me } from "../../lib/auth";
+import { apiFetch, destinationForMe, type Me } from "../../lib/auth";
 
 type OperationsSnapshot = {
   generatedAt: string;
@@ -56,7 +56,7 @@ export default function AdminHome() {
     let cancelled = false;
     apiFetch<Me>("/me").then((me) => {
       if (cancelled) return;
-      if (me.user.role !== "PIL_ADMIN") { router.replace("/"); return; }
+      if (me.user.role !== "PIL_ADMIN") { router.replace(destinationForMe(me)); return; }
       void load().finally(() => { if (!cancelled) setLoading(false); });
     }).catch(() => { if (!cancelled) router.replace("/login"); });
     return () => { cancelled = true; };

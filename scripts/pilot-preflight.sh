@@ -54,6 +54,13 @@ elif [[ ! -f "$ROOT_DIR/.env" ]]; then
   fail ".env is missing; create and configure it before preflight"
 else
   pass ".env exists"
+  owner="$(stat -c '%u:%g' "$ROOT_DIR/.env" 2>/dev/null || true)"
+  if [[ "$owner" == "0:0" ]]; then
+    pass ".env is owned by root:root"
+  else
+    fail ".env must be owned by root:root (actual owner: ${owner:-unknown})"
+  fi
+
   mode="$(stat -c '%a' "$ROOT_DIR/.env" 2>/dev/null || true)"
   if [[ -n "$mode" ]] && (( (8#$mode & 077) == 0 )); then
     pass ".env permissions are private (mode $mode)"

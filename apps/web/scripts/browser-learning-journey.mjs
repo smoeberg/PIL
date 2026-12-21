@@ -108,6 +108,19 @@ try {
       };
       return json(route, 200, me);
     }
+    if (path === "/lessons" && method === "GET") {
+      if (role !== "STUDENT" || !assignment) return json(route, 200, []);
+      return json(route, 200, [{
+        id: "lesson-1",
+        startsAt: "2030-06-12T09:00:00.000Z",
+        endsAt: "2030-06-12T10:00:00.000Z",
+        timeZone: "Europe/Copenhagen",
+        status: "SCHEDULED",
+        title: "Klaverlektion",
+        relationship: { teacher: { displayName: "Test Lærer" } },
+        assignments: [{ id: assignment.id, title: assignment.title, instructions: assignment.instructions, dueAt: "2030-06-12T08:00:00.000Z" }],
+      }]);
+    }
     if (path === "/assignments" && method === "GET") return json(route, 200, assignment ? [assignment] : []);
     if (path === "/assignments" && method === "POST") {
       const body = request.postDataJSON();
@@ -207,6 +220,11 @@ try {
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
+  await page.locator("#undervisning").getByText("Klaverlektion · Test Lærer", { exact: true }).waitFor();
+  await page.locator("#undervisning").getByText("Lektier til denne gang", { exact: true }).waitFor();
+  await page.locator("#undervisning").getByText("Øv G-dur skala", { exact: true }).waitFor();
+  await page.locator("#undervisning").getByText("Arbejd roligt og lyt efter klangen.", { exact: true }).waitFor();
+  console.log("PASS student sees scheduled lesson and linked homework details");
   assert.equal(await page.locator("#progression").count(), 1, "Student progression navigation must always have a target.");
   console.log("PASS student progression navigation always has a target");
   await assertResponsiveAndKeyboard(page, "Student portal");

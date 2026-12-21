@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import hashlib
 import json
 import mimetypes
+import os
 import random
 import statistics
 import urllib.request
@@ -23,6 +25,19 @@ import pretty_midi
 from scipy.optimize import linear_sum_assignment
 
 from manifest import load_manifest, resolve_manifest_path
+
+EVALUATOR_VERSION = "1.1.0"
+SPLIT_NAMES = ("train", "validation", "test")
+DEFAULT_BOOTSTRAP_SEED = 20261221
+DEFAULT_BOOTSTRAP_ITERATIONS = 2000
+DEFAULT_BOOTSTRAP_METRICS = (
+    "precision",
+    "recall",
+    "f1",
+    "rawEvidenceCoverage",
+    "brier",
+    "ece",
+)
 
 
 def transcribe(runtime_url: str, audio_path: Path, timeout: int) -> dict[str, Any]:
@@ -138,6 +153,8 @@ def evaluate_recording(
     precision = true_positives / (true_positives + false_positives) if true_positives + false_positives else 0.0
     recall = true_positives / (true_positives + false_negatives) if true_positives + false_negatives else 0.0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    onset_errors = [item[2] for item in matches]
+    offset_errors = [item[3] for item in matches]
 
     return {
         "predictedNotes": len(predicted),
@@ -148,21 +165,29 @@ def evaluate_recording(
         "precision": precision,
         "recall": recall,
         "f1": f1,
-        "onsetErrorsSeconds": [item[2] for item in matches],
-        "offsetErrorsSeconds": [item[3] for item in matches],
-        "medianOnsetErrorSeconds": statistics.median([item[2] for item in matches]) if matches else None,
-        "medianOffsetErrorSeconds": statistics.median([item[3] for item in matches]) if matches else None,
+        "onsetErrorsSeconds": onset_errors,
+        "offsetErrorsSeconds": offset_errors,
+        "medianOnsetErrorSeconds": statistics.median(onset_errors) if onset_errors else None,
+        "medianOffsetErrorSeconds": statistics.median(offset_errors) if offset_errors else None,
+        "meanOnsetErrorSeconds": statistics.mean(onset_errors) if onset_errors else None,
+        "meanOffsetErrorSeconds": statistics.mean(offset_errors) if offset_errors else None,
         "rawEvidenceCoverage": evidence_count / len(predicted) if predicted else 1.0,
         "rawEvidenceCount": evidence_count,
+        "rawEvidenceMissingCount": len(predicted) - evidence_count,
         "calibrationScores": scores,
         "calibrationLabels": labels,
+        "calibrationLabelCounts": {
+            "positive": sum(labels),
+            "negative": len(labels) - sum(labels),
+            "unscored": len(predicted) - len(labels),
+        },
     }
 
 
 def fit_isotonic(scores: list[float], labels: list[int]) -> dict[str, Any]:
     if len(scores) != len(labels) or not scores:
         raise ValueError("Isotonic calibration requires matching non-empty score and label arrays.")
-    ordered = sorted(zip(scores, labels), key=lambda item: item[0])
+    ordered = sorted(zip(scores, labels), key=lambda item: (item[0], item[1]))
     blocks: list[dict[str, float]] = []
     for score, label in ordered:
         blocks.append({"lower": score, "upper": score, "sum": float(label), "count": 1.0})
@@ -191,25 +216,209 @@ def isotonic_predict(score: float, model: dict[str, Any]) -> float:
     return float(model["values"][min(index, len(model["values"]) - 1)])
 
 
-def bootstrap_mean_ci(values: list[float], *, seed: int = 20261221, iterations: int = 2000) -> dict[str, float | int | None]:
-    """Deterministic percentile bootstrap over independent recordings."""
-    if not values:
+def _bootstrap_interval(samples: list[float]) -> dict[str, float | int | None]:
+    if not samples:
         return {"count": 0, "mean": None, "lower95": None, "upper95": None}
+    ordered = sorted(samples)
+    lower = ordered[max(0, int(0.025 * len(ordered)) - 1)]
+    upper = ordered[min(len(ordered) - 1, int(0.975 * len(ordered)))]
+    return {
+        "count": len(ordered),
+        "mean": sum(ordered) / len(ordered),
+        "lower95": lower,
+        "upper95": upper,
+    }
+
+
+def bootstrap_mean_ci(values: list[float], *, seed: int = DEFAULT_BOOTSTRAP_SEED, iterations: int = DEFAULT_BOOTSTRAP_ITERATIONS) -> dict[str, float | int | None]:
+    """Deterministic percentile bootstrap over independent values."""
+    if not values:
+        return _bootstrap_interval([])
     if len(values) == 1:
         value = float(values[0])
         return {"count": 1, "mean": value, "lower95": value, "upper95": value}
+    if iterations <= 0:
+        raise ValueError("Bootstrap iterations must be positive.")
     rng = random.Random(seed)
     samples: list[float] = []
     count = len(values)
     for _ in range(iterations):
         samples.append(sum(values[rng.randrange(count)] for _ in range(count)) / count)
-    samples.sort()
-    lower = samples[max(0, int(0.025 * len(samples)) - 1)]
-    upper = samples[min(len(samples) - 1, int(0.975 * len(samples)))]
-    return {"count": count, "mean": sum(values) / count, "lower95": lower, "upper95": upper}
+    interval = _bootstrap_interval(samples)
+    return {
+        "count": count,
+        "mean": sum(values) / count,
+        "lower95": interval["lower95"],
+        "upper95": interval["upper95"],
+    }
+
+
+def _calibration_arrays(recordings: list[dict[str, Any]]) -> tuple[list[float], list[int]]:
+    scores = [
+        float(score)
+        for item in recordings
+        for score in item.get("calibrationScores", [])
+    ]
+    labels = [
+        int(label)
+        for item in recordings
+        for label in item.get("calibrationLabels", [])
+    ]
+    if len(scores) != len(labels):
+        raise ValueError("Calibration scores and labels must have matching lengths.")
+    return scores, labels
+
+
+def _note_totals(recordings: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "predictedNotes": sum(int(item["predictedNotes"]) for item in recordings),
+        "referenceNotes": sum(int(item["referenceNotes"]) for item in recordings),
+        "matchedNotes": sum(int(item["matchedNotes"]) for item in recordings),
+        "falsePositives": sum(int(item["falsePositives"]) for item in recordings),
+        "falseNegatives": sum(int(item["falseNegatives"]) for item in recordings),
+    }
+
+
+def _note_metrics(recordings: list[dict[str, Any]]) -> dict[str, float | int]:
+    totals = _note_totals(recordings)
+    true_positives = totals["matchedNotes"]
+    false_positives = totals["falsePositives"]
+    false_negatives = totals["falseNegatives"]
+    precision = true_positives / (true_positives + false_positives) if true_positives + false_positives else 0.0
+    recall = true_positives / (true_positives + false_negatives) if true_positives + false_negatives else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {**totals, "precision": precision, "recall": recall, "f1": f1}
+
+
+def _metric_value(
+    recordings: list[dict[str, Any]],
+    metric: str,
+    calibration_model: dict[str, Any] | None,
+) -> float | None:
+    if metric in {"precision", "recall", "f1"}:
+        return float(_note_metrics(recordings)[metric])
+    if metric == "rawEvidenceCoverage":
+        predicted = sum(int(item["predictedNotes"]) for item in recordings)
+        evidence = sum(int(item.get("rawEvidenceCount", 0)) for item in recordings)
+        return evidence / predicted if predicted else 1.0
+    if metric in {"brier", "ece"}:
+        scores, labels = _calibration_arrays(recordings)
+        value = calibration_metrics(scores, labels)[metric]
+        return float(value) if value is not None else None
+    if metric in {"calibratedBrier", "calibratedEce"}:
+        if calibration_model is None:
+            return None
+        scores, labels = _calibration_arrays(recordings)
+        calibrated = [isotonic_predict(score, calibration_model) for score in scores]
+        key = "brier" if metric == "calibratedBrier" else "ece"
+        value = calibration_metrics(calibrated, labels)[key]
+        return float(value) if value is not None else None
+    raise ValueError(f"Unsupported bootstrap metric: {metric}")
+
+
+def _performer_clusters(recordings: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    clusters: dict[str, list[dict[str, Any]]] = {}
+    for item in recordings:
+        group_id = item.get("group_id")
+        if not isinstance(group_id, str) or not group_id:
+            raise ValueError("Performer bootstrap requires a non-empty group_id.")
+        clusters.setdefault(group_id, []).append(item)
+    for cluster in clusters.values():
+        cluster.sort(key=lambda item: item["id"])
+    return {group_id: clusters[group_id] for group_id in sorted(clusters)}
+
+
+def performer_cluster_bootstrap(
+    recordings: list[dict[str, Any]],
+    *,
+    metrics: tuple[str, ...] = ("f1",),
+    calibration_model: dict[str, Any] | None = None,
+    seed: int = DEFAULT_BOOTSTRAP_SEED,
+    iterations: int = DEFAULT_BOOTSTRAP_ITERATIONS,
+) -> dict[str, Any]:
+    """Resample complete performer clusters, never individual notes."""
+    if iterations <= 0:
+        raise ValueError("Bootstrap iterations must be positive.")
+    if not metrics:
+        raise ValueError("At least one bootstrap metric is required.")
+    _validate_recording_splits(recordings)
+    clusters = _performer_clusters(recordings)
+    if not clusters:
+        return {
+            "method": "performer-cluster-percentile",
+            "unit": "group_id",
+            "resampling": "with-replacement",
+            "performers": 0,
+            "recordings": 0,
+            "iterations": iterations,
+            "seed": seed,
+            "status": "empty",
+            "metrics": {
+                metric: {
+                    "count": 0,
+                    "mean": None,
+                    "lower95": None,
+                    "upper95": None,
+                    "observed": None,
+                }
+                for metric in metrics
+            },
+        }
+    if len(clusters) == 1:
+        metric_reports = {}
+        for metric in metrics:
+            interval = _bootstrap_interval([])
+            interval["observed"] = _metric_value(recordings, metric, calibration_model)
+            metric_reports[metric] = interval
+        return {
+            "method": "performer-cluster-percentile",
+            "unit": "group_id",
+            "resampling": "with-replacement",
+            "performers": 1,
+            "recordings": len(recordings),
+            "iterations": iterations,
+            "seed": seed,
+            "status": "insufficient-performers",
+            "metrics": metric_reports,
+        }
+    cluster_ids = list(clusters)
+    samples: dict[str, list[float]] = {metric: [] for metric in metrics}
+    rng = random.Random(seed)
+    for _ in range(iterations):
+        sampled_ids = [
+            cluster_ids[rng.randrange(len(cluster_ids))]
+            for _ in cluster_ids
+        ]
+        sampled = [
+            item
+            for cluster_id in sampled_ids
+            for item in clusters[cluster_id]
+        ]
+        for metric in metrics:
+            value = _metric_value(sampled, metric, calibration_model)
+            if value is not None:
+                samples[metric].append(value)
+    metric_reports: dict[str, Any] = {}
+    for metric in metrics:
+        interval = _bootstrap_interval(samples[metric])
+        interval["observed"] = _metric_value(recordings, metric, calibration_model)
+        metric_reports[metric] = interval
+    return {
+        "method": "performer-cluster-percentile",
+        "unit": "group_id",
+        "resampling": "with-replacement",
+        "performers": len(clusters),
+        "recordings": len(recordings),
+        "iterations": iterations,
+        "seed": seed,
+        "status": "ok",
+        "metrics": metric_reports,
+    }
 
 
 def calibration_metrics(scores: list[float], labels: list[int], bins: int = 10) -> dict[str, float | int | None]:
+    if len(scores) != len(labels):
+        raise ValueError("Calibration scores and labels must have matching lengths.")
     if not scores:
         return {"count": 0, "brier": None, "ece": None}
     brier = sum((score - label) ** 2 for score, label in zip(scores, labels)) / len(scores)
@@ -229,6 +438,254 @@ def calibration_metrics(scores: list[float], labels: list[int], bins: int = 10) 
     return {"count": len(scores), "brier": brier, "ece": ece}
 
 
+def _validate_recording_splits(recordings: list[dict[str, Any]]) -> None:
+    group_splits: dict[str, str] = {}
+    for item in recordings:
+        group_id = item["group_id"]
+        previous_split = group_splits.setdefault(group_id, item["split"])
+        if previous_split != item["split"]:
+            raise ValueError(f"Performer group {group_id!r} appears in multiple splits.")
+
+
+def fit_calibration_model(
+    recordings: list[dict[str, Any]],
+    minimum_events: int,
+) -> tuple[dict[str, Any] | None, str, dict[str, Any]]:
+    _validate_recording_splits(recordings)
+    if minimum_events < 0:
+        raise ValueError("minimum_events cannot be negative.")
+    present_splits = {item["split"] for item in recordings}
+    train = sorted(
+        (item for item in recordings if item["split"] == "train"),
+        key=lambda item: item["id"],
+    )
+    train_scores, train_labels = _calibration_arrays(train)
+    info = {
+        "fitSplit": "train",
+        "minimumEvents": minimum_events,
+        "trainingEvents": len(train_scores),
+        "trainingPositiveRate": sum(train_labels) / len(train_labels) if train_labels else None,
+    }
+    if not set(SPLIT_NAMES).issubset(present_splits):
+        return None, "missing-train-validation-or-test-split", info
+    if len(train_scores) >= minimum_events and len(set(train_labels)) == 2:
+        return fit_isotonic(train_scores, train_labels), "evaluation-only-not-activated", info
+    if len(train_scores) < minimum_events:
+        return None, "insufficient-training-events", info
+    return None, "training-split-has-only-one-class", info
+
+
+def _summarize_recordings(
+    recordings: list[dict[str, Any]],
+    *,
+    calibration_model: dict[str, Any] | None,
+    bootstrap_seed: int,
+    bootstrap_iterations: int,
+    bootstrap_metrics: tuple[str, ...],
+) -> dict[str, Any]:
+    ordered = sorted(recordings, key=lambda item: item["id"])
+    note_metrics = _note_metrics(ordered)
+    onset_errors = [error for item in ordered for error in item.get("onsetErrorsSeconds", [])]
+    offset_errors = [error for item in ordered for error in item.get("offsetErrorsSeconds", [])]
+    scores, labels = _calibration_arrays(ordered)
+    predicted = note_metrics["predictedNotes"]
+    evidence_count = sum(int(item.get("rawEvidenceCount", 0)) for item in ordered)
+    positive = sum(labels)
+    report: dict[str, Any] = {
+        "performers": len({item["group_id"] for item in ordered}),
+        "recordings": len(ordered),
+        **note_metrics,
+        "medianOnsetErrorSeconds": statistics.median(onset_errors) if onset_errors else None,
+        "medianOffsetErrorSeconds": statistics.median(offset_errors) if offset_errors else None,
+        "meanOnsetErrorSeconds": statistics.mean(onset_errors) if onset_errors else None,
+        "meanOffsetErrorSeconds": statistics.mean(offset_errors) if offset_errors else None,
+        "timingMatches": len(onset_errors),
+        "rawEvidenceCoverage": evidence_count / predicted if predicted else 1.0,
+        "rawEvidenceCount": evidence_count,
+        "rawEvidenceMissingCount": predicted - evidence_count,
+        "calibrationLabelCounts": {
+            "positive": positive,
+            "negative": len(labels) - positive,
+            "unscored": predicted - len(labels),
+        },
+        "rawMarginalAsProbabilityDiagnosticOnly": calibration_metrics(scores, labels),
+    }
+    split = ordered[0]["split"] if ordered else None
+    evaluation_model = calibration_model if split in {"validation", "test"} else None
+    if evaluation_model is not None:
+        calibrated = [isotonic_predict(score, evaluation_model) for score in scores]
+        report["isotonicCalibrationEvaluationOnly"] = calibration_metrics(calibrated, labels)
+    selected_bootstrap_metrics = tuple(
+        metric
+        for metric in bootstrap_metrics
+        if evaluation_model is not None or metric not in {"calibratedBrier", "calibratedEce"}
+    )
+    report["performerClusterBootstrap95"] = performer_cluster_bootstrap(
+        ordered,
+        metrics=selected_bootstrap_metrics,
+        calibration_model=evaluation_model,
+        seed=bootstrap_seed,
+        iterations=bootstrap_iterations,
+    )
+    return report
+
+
+def _noise_condition(item: dict[str, Any]) -> str:
+    return str(item.get("noise") or item["room"])
+
+
+def _split_report(
+    recordings: list[dict[str, Any]],
+    *,
+    calibration_model: dict[str, Any] | None,
+    bootstrap_seed: int,
+    bootstrap_iterations: int,
+    bootstrap_metrics: tuple[str, ...],
+) -> dict[str, Any]:
+    report = _summarize_recordings(
+        recordings,
+        calibration_model=calibration_model,
+        bootstrap_seed=bootstrap_seed,
+        bootstrap_iterations=bootstrap_iterations,
+        bootstrap_metrics=bootstrap_metrics,
+    )
+    subgroup_fields = (
+        ("byLevel", "level"),
+        ("byRecordingDevice", "recording_device"),
+        ("byNoiseCondition", None),
+    )
+    for output_field, input_field in subgroup_fields:
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for item in recordings:
+            value = _noise_condition(item) if input_field is None else str(item[input_field])
+            groups.setdefault(value, []).append(item)
+        report[output_field] = {
+            value: _summarize_recordings(
+                groups[value],
+                calibration_model=calibration_model,
+                bootstrap_seed=bootstrap_seed,
+                bootstrap_iterations=bootstrap_iterations,
+                bootstrap_metrics=("f1",),
+            )
+            for value in sorted(groups)
+        }
+    return report
+
+
+def _runtime_metadata_status(runtime: dict[str, Any]) -> str:
+    required = ("transkunCommit", "transkunCheckpoint", "transkunCheckpointSha256")
+    complete = all(runtime.get(key) not in (None, "") for key in required) and bool(runtime.get("config"))
+    return "complete" if complete else "incomplete"
+
+
+def build_evaluation_report(
+    recordings: list[dict[str, Any]],
+    *,
+    runtime: dict[str, Any],
+    matching: dict[str, float],
+    minimum_calibration_events: int = 100,
+    bootstrap_seed: int = DEFAULT_BOOTSTRAP_SEED,
+    bootstrap_iterations: int = DEFAULT_BOOTSTRAP_ITERATIONS,
+    manifest_sha256: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    _validate_recording_splits(recordings)
+    ordered = sorted(recordings, key=lambda item: (item["split"], item["group_id"], item["id"]))
+    calibration_model, calibration_status, calibration_info = fit_calibration_model(
+        ordered, minimum_calibration_events
+    )
+    bootstrap_metrics = list(DEFAULT_BOOTSTRAP_METRICS)
+    if calibration_model is not None:
+        bootstrap_metrics.extend(("calibratedBrier", "calibratedEce"))
+    split_reports: dict[str, Any] = {}
+    for split in SPLIT_NAMES:
+        subset = [item for item in ordered if item["split"] == split]
+        if subset:
+            split_reports[split] = _split_report(
+                subset,
+                calibration_model=calibration_model,
+                bootstrap_seed=bootstrap_seed,
+                bootstrap_iterations=bootstrap_iterations,
+                bootstrap_metrics=tuple(bootstrap_metrics),
+            )
+    output = {
+        "schema": "pil.transkun-evaluation-report",
+        "version": 1,
+        "evaluatorVersion": EVALUATOR_VERSION,
+        "confidenceActivated": False,
+        "calibrationStatus": calibration_status,
+        "calibration": calibration_info,
+        "calibrationProtocol": {
+            "fitSplit": "train",
+            "evaluationSplits": ["validation", "test"],
+            "trainingMetricsExcludedFromCalibrationEvaluation": True,
+        },
+        "manifestSha256": manifest_sha256,
+        "dataset": {
+            "recordings": len(ordered),
+            "performers": len({item["group_id"] for item in ordered}),
+            "splits": {
+                split: sum(1 for item in ordered if item["split"] == split)
+                for split in SPLIT_NAMES
+            },
+        },
+        "runtime": {**runtime, "metadataStatus": _runtime_metadata_status(runtime)},
+        "matching": matching,
+        "metricDefinitions": {
+            "transcriptionMatch": "One-to-one pitch match with onset error within onsetMatchToleranceSeconds; offset error is reported separately.",
+            "calibrationLabel": "Positive only when a transcription match also satisfies onsetCorrectToleranceSeconds and offsetCorrectToleranceSeconds; only predicted notes with raw evidence are scored.",
+            "falsePositives": "Predicted notes without a transcription match.",
+            "falseNegatives": "Reference notes without a transcription match.",
+            "uncertainty": "Percentile bootstrap resamples performer group_id clusters with replacement; all recordings from a selected performer stay together.",
+        },
+        "splits": split_reports,
+        "recordings": [
+            {
+                key: value
+                for key, value in item.items()
+                if key not in {"calibrationScores", "calibrationLabels", "onsetErrorsSeconds", "offsetErrorsSeconds"}
+            }
+            for item in ordered
+        ],
+        "limitations": [
+            "Raw CRF marginals are diagnostic model features, not calibrated note confidence.",
+            "The isotonic mapping is evaluation-only and is never loaded by the production worker.",
+            "Calibration is fitted on train and evaluated only on held-out validation/test events.",
+            "Use independent recordings and keep train, validation and test splits disjoint.",
+            "Performer-cluster intervals describe sampling uncertainty, not musical validity.",
+            "Incomplete runtime metadata means the run is not fully reproducible.",
+            "This report does not replace teacher review of real student performances.",
+        ],
+    }
+    return output, calibration_model
+
+
+def _redact_sensitive_config(value: Any) -> Any:
+    sensitive_parts = ("secret", "token", "password", "credential", "api_key", "apikey", "authorization")
+    if isinstance(value, dict):
+        redacted: dict[str, Any] = {}
+        for key, item in value.items():
+            if any(part in key.lower() for part in sensitive_parts):
+                redacted[key] = "[redacted]"
+            else:
+                redacted[key] = _redact_sensitive_config(item)
+        return redacted
+    if isinstance(value, list):
+        return [_redact_sensitive_config(item) for item in value]
+    return value
+
+
+def parse_runtime_config(value: str) -> dict[str, Any]:
+    if not value.strip():
+        return {}
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Runtime config must be valid JSON.") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("Runtime config must be a JSON object.")
+    return _redact_sensitive_config(parsed)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, type=Path, help="Validated JSONL benchmark manifest")
@@ -240,10 +697,22 @@ def main() -> None:
     parser.add_argument("--onset-match-tolerance", type=float, default=0.10)
     parser.add_argument("--onset-correct-tolerance", type=float, default=0.05)
     parser.add_argument("--offset-correct-tolerance", type=float, default=0.10)
+    parser.add_argument("--transkun-commit", default=os.getenv("TRANSKUN_COMMIT", ""))
+    parser.add_argument("--transkun-checkpoint", default=os.getenv("TRANSKUN_CHECKPOINT", ""))
+    parser.add_argument("--transkun-checkpoint-sha256", default=os.getenv("TRANSKUN_CHECKPOINT_SHA256", ""))
+    parser.add_argument("--runtime-config", default=os.getenv("PIL_RUNTIME_CONFIG", "{}"), help="Non-secret JSON object describing the runtime")
+    parser.add_argument("--bootstrap-seed", type=int, default=DEFAULT_BOOTSTRAP_SEED)
+    parser.add_argument("--bootstrap-iterations", type=int, default=DEFAULT_BOOTSTRAP_ITERATIONS)
     args = parser.parse_args()
+    if args.bootstrap_iterations <= 0:
+        parser.error("--bootstrap-iterations must be positive")
+    try:
+        runtime_config = parse_runtime_config(args.runtime_config)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     manifest = load_manifest(args.manifest)
-
+    manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
     recordings: list[dict[str, Any]] = []
     for item in manifest:
         audio_path = resolve_manifest_path(args.manifest, item["audio"])
@@ -256,109 +725,56 @@ def main() -> None:
             args.onset_correct_tolerance,
             args.offset_correct_tolerance,
         )
-        recordings.append({"id": item["id"], "split": item["split"], **result})
+        recordings.append({
+            "id": item["id"],
+            "split": item["split"],
+            "group_id": item["group_id"],
+            "level": item["level"],
+            "recording_device": item["recording_device"],
+            "room": item["room"],
+            "noise": item.get("noise") or item["room"],
+            **result,
+        })
 
-    calibration_model: dict[str, Any] | None = None
-    required_splits = {"train", "validation", "test"}
-    present_splits = {item["split"] for item in manifest}
-    train_scores = [score for item in recordings if item["split"] == "train" for score in item["calibrationScores"]]
-    train_labels = [label for item in recordings if item["split"] == "train" for label in item["calibrationLabels"]]
-    calibration_status = "not-fitted"
-    if not required_splits.issubset(present_splits):
-        calibration_status = "missing-train-validation-or-test-split"
-    elif len(train_scores) >= args.minimum_calibration_events and len(set(train_labels)) == 2:
-        calibration_model = fit_isotonic(train_scores, train_labels)
-        calibration_status = "evaluation-only-not-activated"
-    elif len(train_scores) < args.minimum_calibration_events:
-        calibration_status = "insufficient-training-events"
-    else:
-        calibration_status = "training-split-has-only-one-class"
-
-    split_reports: dict[str, Any] = {}
-    for split in ("train", "validation", "test"):
-        subset = [item for item in recordings if item["split"] == split]
-        if not subset:
-            continue
-        scores = [score for item in subset for score in item["calibrationScores"]]
-        labels = [label for item in subset for label in item["calibrationLabels"]]
-        true_positives = sum(item["matchedNotes"] for item in subset)
-        false_positives = sum(item["falsePositives"] for item in subset)
-        false_negatives = sum(item["falseNegatives"] for item in subset)
-        precision = true_positives / (true_positives + false_positives) if true_positives + false_positives else 0.0
-        recall = true_positives / (true_positives + false_negatives) if true_positives + false_negatives else 0.0
-        onset_errors = [error for item in subset for error in item["onsetErrorsSeconds"]]
-        offset_errors = [error for item in subset for error in item["offsetErrorsSeconds"]]
-        recording_f1 = [float(item["f1"]) for item in subset]
-        report: dict[str, Any] = {
-            "recordings": len(subset),
-            "predictedNotes": sum(item["predictedNotes"] for item in subset),
-            "referenceNotes": sum(item["referenceNotes"] for item in subset),
-            "matchedNotes": true_positives,
-            "falsePositives": false_positives,
-            "falseNegatives": false_negatives,
-            "precision": precision,
-            "recall": recall,
-            "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
-            "rawEvidenceCoverage": (
-                sum(item["rawEvidenceCount"] for item in subset)
-                / sum(item["predictedNotes"] for item in subset)
-                if sum(item["predictedNotes"] for item in subset) else 1.0
-            ),
-            "medianOnsetErrorSeconds": statistics.median(onset_errors) if onset_errors else None,
-            "medianOffsetErrorSeconds": statistics.median(offset_errors) if offset_errors else None,
-            "recordingF1Bootstrap95": bootstrap_mean_ci(recording_f1),
-            "rawMarginalAsProbabilityDiagnosticOnly": calibration_metrics(scores, labels),
-        }
-        # The isotonic model is fitted on train only. Calibration quality is
-        # reported only on validation/test, never on the data used to fit it.
-        if calibration_model is not None and split in {"validation", "test"}:
-            calibrated = [isotonic_predict(score, calibration_model) for score in scores]
-            report["isotonicCalibrationEvaluationOnly"] = calibration_metrics(calibrated, labels)
-        split_reports[split] = report
-
-    output = {
-        "schema": "pil.transkun-evaluation-report",
-        "version": 1,
-        "confidenceActivated": False,
-        "calibrationStatus": calibration_status,
-        "calibrationProtocol": {
-            "fitSplit": "train",
-            "evaluationSplits": ["validation", "test"],
-            "trainingMetricsExcludedFromCalibrationEvaluation": True,
-        },
-        "matching": {
-            "onsetMatchToleranceSeconds": args.onset_match_tolerance,
-            "onsetCorrectToleranceSeconds": args.onset_correct_tolerance,
-            "offsetCorrectToleranceSeconds": args.offset_correct_tolerance,
-        },
-        "splits": split_reports,
-        "recordings": [
-            {key: value for key, value in item.items() if key not in {"calibrationScores", "calibrationLabels", "onsetErrorsSeconds", "offsetErrorsSeconds"}}
-            for item in recordings
-        ],
-        "limitations": [
-            "Raw CRF marginals are diagnostic model features, not calibrated note confidence.",
-            "The isotonic mapping is evaluation-only and is never loaded by the production worker.",
-            "Calibration is fitted on train and evaluated only on held-out validation/test events.",
-            "Use independent recordings and keep train, validation and test splits disjoint.",
-            "This report does not replace teacher review of real student performances.",
-        ],
+    runtime = {
+        "url": args.runtime_url,
+        "transkunCommit": args.transkun_commit or None,
+        "transkunCheckpoint": args.transkun_checkpoint or None,
+        "transkunCheckpointSha256": args.transkun_checkpoint_sha256 or None,
+        "config": runtime_config,
     }
+    matching = {
+        "onsetMatchToleranceSeconds": args.onset_match_tolerance,
+        "onsetCorrectToleranceSeconds": args.onset_correct_tolerance,
+        "offsetCorrectToleranceSeconds": args.offset_correct_tolerance,
+    }
+    output, calibration_model = build_evaluation_report(
+        recordings,
+        runtime=runtime,
+        matching=matching,
+        minimum_calibration_events=args.minimum_calibration_events,
+        bootstrap_seed=args.bootstrap_seed,
+        bootstrap_iterations=args.bootstrap_iterations,
+        manifest_sha256=manifest_sha256,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.output.write_text(json.dumps(output, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
     if args.calibration_output and calibration_model is not None:
         artifact = {
             "schema": "pil.transkun-isotonic-calibration",
             "version": 1,
             "status": "evaluation-only-not-activated",
-            "feature": "minimum rawCrfEvidence.rawMarginal per final MIDI event",
             "fitSplit": "train",
             "evaluationSplits": ["validation", "test"],
+            "evaluatorVersion": EVALUATOR_VERSION,
+            "manifestSha256": manifest_sha256,
+            "runtime": output["runtime"],
+            "feature": "minimum rawCrfEvidence.rawMarginal per final MIDI event",
             "model": calibration_model,
         }
         args.calibration_output.parent.mkdir(parents=True, exist_ok=True)
-        args.calibration_output.write_text(json.dumps(artifact, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    print(json.dumps({"report": str(args.output), "calibrationStatus": calibration_status, "splits": split_reports}, indent=2))
+        args.calibration_output.write_text(json.dumps(artifact, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps({"report": str(args.output), "calibrationStatus": output["calibrationStatus"], "splits": output["splits"]}, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

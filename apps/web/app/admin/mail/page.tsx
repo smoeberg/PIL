@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, type Me } from "../../../lib/auth";
+import { apiFetch, destinationForMe, type Me } from "../../../lib/auth";
 
 type MailConfig = {
   host: string; port: number; secure: boolean; username: string | null;
@@ -74,7 +74,7 @@ export default function AdminMailPage() {
     let cancelled = false;
     apiFetch<Me>("/me").then(async (me) => {
       if (cancelled) return;
-      if (me.user.role !== "PIL_ADMIN") { router.replace("/"); return; }
+      if (me.user.role !== "PIL_ADMIN") { router.replace(destinationForMe(me)); return; }
       try { await load(); }
       catch { if (!cancelled) setError("Kunne ikke hente mailindstillingerne."); }
       finally { if (!cancelled) setLoading(false); }
@@ -138,7 +138,7 @@ export default function AdminMailPage() {
     <main className="main-area" style={{ maxWidth: 1050 }}>
       <header className="page-head">
         <div><p className="eyebrow">PIL PLATFORM</p><h1>Mailadministration</h1><p className="page-sub">Global mailserver og systemets mailskabeloner.</p></div>
-        <a className="text-link" href="/">Tilbage til PIL</a>
+        <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}

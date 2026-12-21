@@ -41,6 +41,9 @@
     "room": {
       "$ref": "#/$defs/nonEmptyString"
     },
+    "noise": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
     "repertoire": {
       "$ref": "#/$defs/nonEmptyString"
     },

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, type Me } from "../../../lib/auth";
+import { apiFetch, destinationForMe, type Me } from "../../../lib/auth";
 
 type ManagedOrganization = {
   id: string;
@@ -50,7 +50,7 @@ export default function AdminOrganizationsPage() {
     let cancelled = false;
     apiFetch<Me>("/me").then((me) => {
       if (cancelled) return;
-      if (me.user.role !== "PIL_ADMIN") { router.replace("/"); return; }
+      if (me.user.role !== "PIL_ADMIN") { router.replace(destinationForMe(me)); return; }
       void load().catch(() => { if (!cancelled) setError("Organisationslisten kunne ikke hentes."); })
         .finally(() => { if (!cancelled) setLoading(false); });
     }).catch(() => { if (!cancelled) router.replace("/login"); });
@@ -74,7 +74,7 @@ export default function AdminOrganizationsPage() {
           <h1>Organisationsadministration</h1>
           <p className="page-sub">Globalt overblik over organisationer og deres aggregerede medlems- og relationsstatus.</p>
         </div>
-        <a className="text-link" href="/">Tilbage til PIL</a>
+        <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}

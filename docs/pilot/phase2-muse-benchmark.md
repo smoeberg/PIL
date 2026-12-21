@@ -27,10 +27,14 @@ A performer/session group must occur in exactly one split. The test split is loc
 - median offset error;
 - raw CRF evidence coverage;
 - diagnostic Brier/ECE for the raw marginal feature;
-- held-out isotonic calibration, evaluation-only;
-- recording-level F1 bootstrap 95% interval.
+- held-out isotonic calibration, evaluation-only, reported only on validation/test;
+- performer-cluster bootstrap 95% intervals for note metrics, evidence coverage and calibration diagnostics.
 
-The bootstrap is over recordings, not individual notes, so the uncertainty unit remains the independent performance.
+No isotonic metrics or calibrated bootstrap intervals are emitted for `train`. `calibrationProtocol` records `fitSplit: train`, `evaluationSplits: [validation, test]`, and the exclusion of training metrics from calibration evaluation. Raw marginal Brier/ECE remains a diagnostic, not activated confidence.
+
+The bootstrap resamples complete performer `group_id` clusters with replacement. Recordings from the same performer stay together; individual notes are never treated as independent sampling units. Fewer than two performers yields `insufficient-performers` and null interval bounds rather than a misleading zero-width interval.
+
+Each split also reports `byLevel`, `byRecordingDevice` and `byNoiseCondition`. The optional manifest `noise` field is used when present, with `room` as fallback. `metricDefinitions` distinguishes transcription matches from calibration labels, and `calibrationLabelCounts` shows positive, negative and unscored predictions.
 
 ## Current safety gate
 
@@ -47,8 +51,14 @@ python apps/muse-runtime/evaluate_transcriptions.py \
   --manifest ./dataset/manifest.jsonl \
   --runtime-url http://127.0.0.1:8001 \
   --output ./evaluation/report.json \
-  --calibration-output ./evaluation/isotonic-evaluation-only.json
+  --calibration-output ./evaluation/isotonic-evaluation-only.json \
+  --transkun-commit "$TRANSKUN_COMMIT" \
+  --transkun-checkpoint "$TRANSKUN_CHECKPOINT" \
+  --transkun-checkpoint-sha256 "$TRANSKUN_CHECKPOINT_SHA256" \
+  --runtime-config "$PIL_RUNTIME_CONFIG"
 ```
+
+Set the metadata variables to the actual, non-secret runtime values. The report records `evaluatorVersion`, `manifestSha256`, the Transkun commit/checkpoint/checksum, runtime configuration and `runtime.metadataStatus`. Missing metadata is reported as `incomplete`; it is never invented.
 
 The dataset must not contain real student recordings until the legal/data-governance gate is approved.
 
