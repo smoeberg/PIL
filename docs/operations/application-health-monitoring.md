@@ -28,11 +28,11 @@ Optional setting in `/etc/pil/backup.env`:
 PIL_DISK_ALERT_THRESHOLD_PERCENT=90
 ```
 
-The default disk threshold is 90%. The check measures the filesystem containing the repository checkout, not every mounted filesystem or the Docker data-root if it is elsewhere.
+The default disk threshold is 90%. The check measures the filesystem containing the repository checkout, not every mounted filesystem or the Docker data-root if it is elsewhere.\n\nOptional mail queue threshold in the same file:\n\n```ini\nPIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS=900\n```\n\nThe default is 15 minutes; accepted values are 60 seconds through 7 days.
 
 ## Alerts and recovery
 
-The first unhealthy result and each change in the incident list trigger one webhook message. Repeated identical failures are deduplicated using a root-only state file. A recovery message is sent when all services return to healthy and disk usage falls below the threshold. Only service names, health states and disk percentage are sent; no logs, database contents, or credentials are included.
+The first unhealthy result and each change in the incident list trigger one webhook message. Repeated identical failures are deduplicated using a root-only state file. A recovery message is sent when all services return to healthy, mail queues recover and disk usage falls below the threshold. Only service names, health states, queue incident categories and disk percentage are sent; no recipient addresses, message bodies, logs, database contents, or credentials are included.\n\nThe check queries the existing PostgreSQL container with `docker compose exec` and the existing `pil` database role. It alerts when either invitation outbox has terminal failed rows (dead letters), expired processing leases, or due messages older than the configured age threshold. It does not create another database, service, credential, or monitoring platform. The queue query is read-only.
 
 The webhook must use HTTPS. HTTP is accepted only for localhost in automated tests. If webhook delivery fails, the state is not advanced so the next run retries delivery. If no incident has changed, no message is sent.
 
@@ -49,6 +49,6 @@ An unhealthy result exits non-zero and is visible in the systemd journal. The ti
 ## Limitations
 
 - A healthy container healthcheck proves only the configured in-container probe succeeded; it does not prove end-user workflows or external SMTP delivery.
-- Mail queue depth, oldest pending mail age, and dead letters remain available from the existing admin operations API but are not queried by this host-level check.
+- Queue alerting detects terminal failures, expired processing leases and old due messages. It does not verify external SMTP delivery, bounce handling, or inbox placement.
 - This is not a backup restore test, external uptime monitor, disk-capacity forecast, or GDPR/production approval.
 - The timer must be installed and verified on the actual pilot host; CI only tests the script and installer behavior.
