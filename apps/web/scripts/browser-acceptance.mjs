@@ -135,6 +135,9 @@ try {
   await protectedPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
   await protectedPage.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
   console.log("PASS protected teacher portal redirects unauthenticated users to login");
+  await protectedPage.goto(`${baseUrl}/student`, { waitUntil: "domcontentloaded" });
+  await protectedPage.waitForURL((url) => url.pathname === "/login", { timeout: 15_000 });
+  console.log("PASS protected student portal redirects unauthenticated users to login");
 
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
