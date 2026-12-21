@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the health of every long-running PIL Compose service and host disk space."""
+"""Check PIL Compose services, mail queues and host disk space."""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,6 @@ def compose_services(repo: Path) -> list[str]:
         else:
             raise ValueError("unexpected JSON shape")
     except json.JSONDecodeError:
-        # Compose versions may emit one JSON object per line.
         try:
             rows = [json.loads(line) for line in raw.splitlines() if line.strip()]
         except json.JSONDecodeError as error:
@@ -70,6 +69,52 @@ def inspect_services(rows: list[dict]) -> list[str]:
                 problems.append(f"{name}: health={health}")
             elif not health:
                 problems.append(f"{name}: health status unavailable")
+    return problems
+
+
+def inspect_mail_queues(repo: Path, age_threshold_seconds: int) -> list[str]:
+    query = """
+SELECT json_build_object(
+  'invitation', json_build_object(
+    'deadLetters', (SELECT count(*)::int FROM "InvitationEmailOutbox" WHERE "status" = 'FAILED' AND "nextAttemptAt" IS NULL),
+    'expiredLeases', (SELECT count(*)::int FROM "InvitationEmailOutbox" WHERE "status" = 'PROCESSING' AND "leaseUntil" < NOW()),
+    'oldestPendingAgeSeconds', (SELECT COALESCE(FLOOR(EXTRACT(EPOCH FROM (NOW() - MIN("createdAt"))))::int, 0) FROM "InvitationEmailOutbox" WHERE "status" = 'PENDING' OR ("status" = 'FAILED' AND "nextAttemptAt" <= NOW()))
+  ),
+  'organizationInvitation', json_build_object(
+    'deadLetters', (SELECT count(*)::int FROM "OrganizationInvitationEmailOutbox" WHERE "status" = 'FAILED' AND "nextAttemptAt" IS NULL),
+    'expiredLeases', (SELECT count(*)::int FROM "OrganizationInvitationEmailOutbox" WHERE "status" = 'PROCESSING' AND "leaseUntil" < NOW()),
+    'oldestPendingAgeSeconds', (SELECT COALESCE(FLOOR(EXTRACT(EPOCH FROM (NOW() - MIN("createdAt"))))::int, 0) FROM "OrganizationInvitationEmailOutbox" WHERE "status" = 'PENDING' OR ("status" = 'FAILED' AND "nextAttemptAt" <= NOW()))
+  )
+)::text;
+"""
+    result = subprocess.run(
+        [
+            "docker", "compose", "-f", str(repo / "docker-compose.yml"),
+            "exec", "-T", "postgres", "psql", "-X", "-qAt", "-U", "pil", "-d", "pil", "-c", query,
+        ],
+        cwd=repo, text=True, capture_output=True, check=False, timeout=30,
+    )
+    if result.returncode:
+        raise RuntimeError("could not read mail queue health from the existing PostgreSQL service.")
+    try:
+        queues = json.loads(result.stdout.strip())
+    except (json.JSONDecodeError, TypeError) as error:
+        raise RuntimeError("mail queue health query returned invalid data.") from error
+
+    problems: list[str] = []
+    for label, key in (("invitation mail", "invitation"), ("organization invitation mail", "organizationInvitation")):
+        queue = queues.get(key)
+        if not isinstance(queue, dict):
+            raise RuntimeError("mail queue health query returned an incomplete result.")
+        dead_letters = int(queue.get("deadLetters", 0))
+        expired_leases = int(queue.get("expiredLeases", 0))
+        oldest_age = int(queue.get("oldestPendingAgeSeconds", 0))
+        if dead_letters:
+            problems.append(f"{label}: {dead_letters} dead letter(s)")
+        if expired_leases:
+            problems.append(f"{label}: {expired_leases} expired processing lease(s)")
+        if oldest_age > age_threshold_seconds:
+            problems.append(f"{label}: oldest due message is {oldest_age}s old (threshold {age_threshold_seconds}s)")
     return problems
 
 
@@ -112,8 +157,12 @@ def main() -> int:
     repo = Path(os.environ.get("PIL_REPOSITORY_ROOT", Path(__file__).resolve().parent.parent))
     state_path = Path(os.environ.get("PIL_OPERATIONS_MONITOR_STATE", "/var/lib/pil/operations-monitor.json"))
     threshold = int(os.environ.get("PIL_DISK_ALERT_THRESHOLD_PERCENT", "90"))
+    mail_age_threshold = int(os.environ.get("PIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS", "900"))
     if not 1 <= threshold <= 100:
         print("PIL_DISK_ALERT_THRESHOLD_PERCENT must be between 1 and 100.", file=sys.stderr)
+        return 2
+    if not 60 <= mail_age_threshold <= 604800:
+        print("PIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS must be between 60 and 604800.", file=sys.stderr)
         return 2
 
     try:
@@ -121,6 +170,11 @@ def main() -> int:
         incidents = inspect_services(rows)
     except (OSError, subprocess.SubprocessError, RuntimeError) as error:
         incidents = [str(error)]
+
+    try:
+        incidents.extend(inspect_mail_queues(repo, mail_age_threshold))
+    except (OSError, subprocess.SubprocessError, RuntimeError) as error:
+        incidents.append(f"mail queue health check failed: {error}")
 
     usage = shutil.disk_usage(repo)
     disk_percent = int(usage.used * 100 / usage.total) if usage.total else 100
@@ -142,7 +196,7 @@ def main() -> int:
         if incidents:
             message = "PIL operations alert: " + "; ".join(incidents)
         else:
-            message = "PIL operations recovered: all Compose services are healthy and disk usage is below threshold."
+            message = "PIL operations recovered: all Compose services and mail queues are healthy and disk usage is below threshold."
         try:
             send_alert(webhook, message)
         except RuntimeError as error:
@@ -153,7 +207,7 @@ def main() -> int:
     if incidents:
         print("PIL operations unhealthy: " + "; ".join(incidents), file=sys.stderr)
         return 1
-    print(f"PIL operations healthy; all {len(EXPECTED_SERVICES)} Compose services running/healthy; disk {disk_percent}%.")
+    print(f"PIL operations healthy; all {len(EXPECTED_SERVICES)} Compose services running/healthy; mail queues healthy; disk {disk_percent}%.")
     return 0
 
 
