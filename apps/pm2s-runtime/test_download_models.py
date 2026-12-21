@@ -35,6 +35,23 @@ class DownloadRetryTests(unittest.TestCase):
         self.assertEqual(urlopen.call_count, 2)
         sleep.assert_called_once_with(3.0)
 
+    def test_429_without_retry_after_uses_long_backoff_window(self):
+        failures = [self.http_error(429) for _ in range(7)]
+        with patch.object(
+            download_models.urllib.request,
+            "urlopen",
+            side_effect=[*failures, io.BytesIO(b"ok")],
+        ) as urlopen, patch.object(download_models.time, "sleep") as sleep:
+            response = download_models.open_with_retries(
+                download_models.urllib.request.Request("https://example.test/model")
+            )
+            self.assertEqual(response.read(), b"ok")
+        self.assertEqual(urlopen.call_count, 8)
+        self.assertEqual(
+            [call.args[0] for call in sleep.call_args_list],
+            [1, 2, 4, 8, 16, 32, 64],
+        )
+
     def test_503_uses_exponential_backoff(self):
         with patch.object(
             download_models.urllib.request,
