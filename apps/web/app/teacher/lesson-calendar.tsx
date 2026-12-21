@@ -105,7 +105,11 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
       });
       setTitle("");
       setNote("Undervisningstiden er oprettet.");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setNote("Undervisningstiden er oprettet, men kalenderen kunne ikke opdateres. Genindlæs siden.");
+      }
     } catch {
       setNote("Undervisningstiden kunne ikke oprettes. Kontrollér tidspunkt og elevens aktive relation.");
     } finally {
@@ -122,7 +126,11 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
         body: JSON.stringify({ status }),
       });
       setNote(status === "COMPLETED" ? "Lektionen er markeret som gennemført." : "Lektionen er aflyst.");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setNote("Statusændringen er gemt, men kalenderen kunne ikke opdateres. Genindlæs siden.");
+      }
     } catch {
       setNote("Lektionen kunne ikke opdateres.");
     } finally {
@@ -165,7 +173,11 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
       });
       setHomeworkDrafts((current) => ({ ...current, [lesson.id]: { pieceVersionId: "", title: "", instructions: "", steps: "" } }));
       setNote("Lektien er oprettet og knyttet til undervisningstiden.");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setNote("Lektien er oprettet og knyttet til undervisningstiden, men kalenderen kunne ikke opdateres. Genindlæs siden.");
+      }
     } catch {
       setNote("Lektien kunne ikke oprettes. Kontrollér repertoiret og lektionens status.");
     } finally {
@@ -185,7 +197,11 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
       });
       setLinkChoices((current) => ({ ...current, [lesson.id]: "" }));
       setNote("Lektien er knyttet til undervisningstiden.");
-      await refresh();
+      try {
+        await refresh();
+      } catch {
+        setNote("Lektien er knyttet til undervisningstiden, men kalenderen kunne ikke opdateres. Genindlæs siden.");
+      }
     } catch {
       setNote("Lektien kunne ikke knyttes til undervisningstiden.");
     } finally {
