@@ -3,6 +3,7 @@ import PortalShell from "../../components/portal-shell";
 import StudentApprovedAnalysis from "./student-approved-analysis";
 import StudentAccount from "./student-account";
 import StudentLessonSchedule from "./lesson-schedule";
+import StudentAudioLibrary from "./student-audio-library";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -26,6 +27,8 @@ import {
   revokeAccessGrant,
   fetchAudioAssetFile,
   fetchAudioAssets,
+  patchAudioAssetSharing,
+  deleteAudioAsset,
   fetchFeedback,
   deleteNote,
   fetchNotes,
@@ -57,18 +60,6 @@ import { AudioUploadSession } from "../../lib/audio-upload";
 import { acceptRelationship, declineRelationship, endRelationship } from "../../lib/auth";
 import { buildStudentProgressionSummary } from "./progression-summary";
 import { buildStudentHistory } from "./student-history";
-
-const audioKindLabels: Record<string, string> = {
-  REFERENCE: "Reference fra læreren",
-  STUDENT_RECORDING: "Min optagelse",
-};
-
-const analysisStatusLabels: Record<string, string> = {
-  PENDING: "Analyse i kø",
-  RUNNING: "Analyse kører",
-  COMPLETED: "Analyse gennemført",
-  FAILED: "Analyse fejlede",
-};
 
 const statusLabels: Record<string, string> = {
   NOT_STARTED: "Ikke påbegyndt",
@@ -269,6 +260,20 @@ export default function StudentPage(){
    setAnalysisJobsError(false);
    setApiNote("Analysen er startet – den ligger i kø hos Pils analysemotor.");
   }catch{setApiNote("Kunne ikke starte analysen.");}
+ }
+ async function updateAudioSharing(asset:AudioAsset,scope:AudioAsset["sharingScope"]){
+  const updated=await patchAudioAssetSharing(asset.id,scope);
+  setAudioAssets(current=>current.map(item=>item.id===asset.id?{...item,...updated,assignment:item.assignment,pieceVersion:item.pieceVersion}:item));
+  setApiNote(scope==="PRIVATE"?"Delingen er tilbagekaldt – lærerens adgang er fjernet.":"Delingsindstillingen er gemt.");
+  return updated;
+ }
+ async function removeAudio(asset:AudioAsset){
+  await deleteAudioAsset(asset.id);
+  setAudioAssets(current=>current.filter(item=>item.id!==asset.id));
+  setAnalysisJobs(current=>current?.filter(job=>job.audioAssetId!==asset.id)??current);
+  setFeedbackList(current=>current.map(item=>item.audioAsset?.id===asset.id?{...item,audioAsset:null}:item));
+  if(playingId===asset.id)stopPlayback();
+  setApiNote("Optagelsen, filen og tilknyttede analysejobs er slettet.");
  }
  async function saveNote(){
   if(!noteText.trim())return;
@@ -494,20 +499,18 @@ export default function StudentPage(){
      <button className="primary-small" type="submit" disabled={!recordingAssignmentId||(micRecorder!==null)||recordingSaving}>{recordingSaving?"Gemmer…":recordingUploadRef.current?.pending?"Prøv upload igen":micBlob?"Gem optagelsen":"Upload optagelse"}</button>
      {recordingError&&<p className="task-desc" role="alert">{recordingError}</p>}
     </form>
-    {audioAssets.length>0?<div className="goal-list" style={{marginTop:12}}>{audioAssets.map(asset=>{
-     const job=analysisJobs?.find(candidate=>candidate.audioAssetId===asset.id);
-     return <div className="goal-item" key={asset.id}>
-      <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}</small></span>
-      <span>
-       {job&&<span className="mini-tag" style={{marginRight:8}}>{analysisStatusLabels[job.status]??job.status}</span>}
-       <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Kun mig":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
-       {asset.checksum&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop ■":"Afspil ▶"}</button>}
-       {asset.kind==="STUDENT_RECORDING"&&!job&&analysisJobs&&!analysisJobsError&&<button className="text-link" onClick={()=>void startAnalysis(asset)}>Start analyse ↗</button>}
-      </span>
-     </div>;
-    })}</div>:<p className="task-desc">Ingen optagelser endnu – registrér din første øveoptagelse her.</p>}
-    {analysisJobs===null&&!analysisJobsError&&<p className="task-desc" role="status">Henter analysejobstatus…</p>}
-    {analysisJobsError&&<p className="task-desc" role="alert">Analysejobstatus kunne ikke hentes. Genindlæs siden for at prøve igen.</p>}
+    <StudentAudioLibrary
+     assets={audioAssets}
+     currentUserId={me.user.id}
+     analysisJobs={analysisJobs}
+     analysisJobsError={analysisJobsError}
+     playingId={playingId}
+     canShare={Boolean(activeTeacherRel)}
+     onPlay={(asset)=>void playAsset(asset)}
+     onStartAnalysis={(asset)=>void startAnalysis(asset)}
+     onUpdateSharing={updateAudioSharing}
+     onDelete={removeAudio}
+    />
     <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
    </section>}
    {me&&<StudentLessonSchedule />}

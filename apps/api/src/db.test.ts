@@ -1172,6 +1172,145 @@ test("audio file upload and playback work against a real database and storage", 
   await rm(storageDir, { recursive: true, force: true });
 });
 
+test("audio sharing and deletion work against a real database and storage", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-audio-library-test-${Date.now()}`);
+  const prisma = new PrismaClient();
+  const libraryIds = {
+    teacher: "a1111111-1111-4111-8111-111111111101",
+    student: "b2222222-2222-4b22-8b22-b22222222201",
+    outsider: "b2222222-2222-4b22-8b22-b22222222202",
+    relationship: "c3333333-c333-4c33-8c33-c33333333301",
+    piece: "d4444444-d444-4d44-8d44-d44444444401",
+    pieceVersion: "e4545454-e545-4e45-8e45-e45454454501",
+  };
+  const libraryEmails = {
+    teacher: "audio-library-teacher@test.test",
+    student: "audio-library-student@test.test",
+    outsider: "audio-library-outsider@test.test",
+  };
+  const storage = createLocalSourceStorage(storageDir);
+  const cleanup = async () => {
+    const userIds = [libraryIds.teacher, libraryIds.student, libraryIds.outsider];
+    const assets = await prisma.audioAsset.findMany({ where: { uploaderId: { in: userIds } }, select: { id: true } });
+    await prisma.audioAnalysisJob.deleteMany({ where: { audioAssetId: { in: assets.map((asset) => asset.id) } } });
+    await prisma.audioAsset.deleteMany({ where: { uploaderId: { in: userIds } } });
+    await prisma.feedback.deleteMany({ where: { studentId: { in: userIds } } });
+    await prisma.assignment.deleteMany({ where: { relationshipId: libraryIds.relationship } });
+    await prisma.musicStructure.deleteMany({ where: { pieceVersionId: libraryIds.pieceVersion } });
+    await prisma.sourceAsset.deleteMany({ where: { pieceVersionId: libraryIds.pieceVersion } });
+    await prisma.pieceVersion.deleteMany({ where: { id: libraryIds.pieceVersion } });
+    await prisma.piece.deleteMany({ where: { id: libraryIds.piece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: libraryIds.relationship } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  };
+
+  try {
+    await cleanup();
+    for (const [role, id, email] of [
+      ["TEACHER", libraryIds.teacher, libraryEmails.teacher],
+      ["STUDENT", libraryIds.student, libraryEmails.student],
+      ["STUDENT", libraryIds.outsider, libraryEmails.outsider],
+    ] as const) {
+      await prisma.user.create({ data: { id, email, role, displayName: email } });
+    }
+    await prisma.teachingRelationship.create({
+      data: { id: libraryIds.relationship, teacherId: libraryIds.teacher, studentId: libraryIds.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: libraryIds.piece, title: "Audio library piece" } });
+    await prisma.pieceVersion.create({
+      data: { id: libraryIds.pieceVersion, pieceId: libraryIds.piece, version: 1, sourceKind: "MUSICXML" },
+    });
+    const app = await buildServer({ prisma, audioStorage: storage });
+    const teacherToken = await login(app, libraryEmails.teacher);
+    const studentToken = await login(app, libraryEmails.student);
+    const outsiderToken = await login(app, libraryEmails.outsider);
+    const assignment = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { relationshipId: libraryIds.relationship, pieceVersionId: libraryIds.pieceVersion, title: "Audio library assignment" },
+    });
+    assert.equal(assignment.statusCode, 201);
+    const assignmentId = assignment.json().id as string;
+    const recording = await app.inject({
+      method: "POST",
+      url: "/audio-assets",
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+    });
+    assert.equal(recording.statusCode, 201);
+    const assetId = recording.json().id as string;
+    const upload = await app.inject({
+      method: "POST",
+      url: `/audio-assets/${assetId}/file`,
+      headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+      payload: Buffer.from("real-library-audio"),
+    });
+    assert.equal(upload.statusCode, 200);
+    const storedBeforeDelete = await prisma.audioAsset.findUniqueOrThrow({ where: { id: assetId } });
+    assert.ok(storedBeforeDelete.storageKey);
+
+    const shared = await app.inject({
+      method: "PATCH",
+      url: `/audio-assets/${assetId}`,
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { sharingScope: "TEACHER" },
+    });
+    assert.equal(shared.statusCode, 200);
+    assert.equal(shared.json().sharingScope, "TEACHER");
+    assert.equal("storageKey" in shared.json(), false);
+    const teacherDownload = await app.inject({ method: "GET", url: `/audio-assets/${assetId}/file`, headers: { authorization: `Bearer ${teacherToken}` } });
+    assert.equal(teacherDownload.statusCode, 200);
+    const foreignPatch = await app.inject({
+      method: "PATCH",
+      url: `/audio-assets/${assetId}`,
+      headers: { authorization: `Bearer ${outsiderToken}` },
+      payload: { sharingScope: "PRIVATE" },
+    });
+    assert.equal(foreignPatch.statusCode, 403);
+
+    const job = await app.inject({
+      method: "POST",
+      url: `/audio-assets/${assetId}/analysis-jobs`,
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: {},
+    });
+    assert.equal(job.statusCode, 202);
+    const feedback = await app.inject({
+      method: "POST",
+      url: `/assignments/${assignmentId}/feedback`,
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { content: "Behold feedback", audioAssetId: assetId, positionSec: 1 },
+    });
+    assert.equal(feedback.statusCode, 201);
+    const feedbackId = feedback.json().id as string;
+
+    const deleted = await app.inject({ method: "DELETE", url: `/audio-assets/${assetId}`, headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(deleted.statusCode, 204);
+    assert.equal(await prisma.audioAsset.count({ where: { id: assetId } }), 0);
+    assert.equal(await prisma.audioAnalysisJob.count({ where: { audioAssetId: assetId } }), 0);
+    assert.equal((await prisma.feedback.findUniqueOrThrow({ where: { id: feedbackId } })).audioAssetId, null);
+    await assert.rejects(storage.get(storedBeforeDelete.storageKey!));
+    const audits = await prisma.auditEvent.findMany({ where: { resource: "AudioAsset", resourceId: assetId } });
+    assert.ok(audits.some((event) => event.action === "audio_asset.sharing_updated"));
+    assert.ok(audits.some((event) => event.action === "audio_asset.deleted"));
+
+    await app.close();
+  } finally {
+    await cleanup();
+    await prisma.$disconnect();
+    await rm(storageDir, { recursive: true, force: true });
+  }
+});
+
 test("sletning af konto og retention for lyd fungerer mod en rigtig database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");

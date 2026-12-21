@@ -1957,6 +1957,115 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
   await app.close();
 });
 
+test("audio asset sharing and deletion enforce ownership, active relations, storage cleanup and audit", async () => {
+  const { storage, files } = memoryStorage();
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma, audioStorage: storage });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Bibliotekstest" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+  });
+  assert.equal(recording.statusCode, 201);
+  const assetId = recording.json().id as string;
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("library-audio"),
+  });
+  assert.equal(upload.statusCode, 200);
+  assert.equal(files.size, 1);
+
+  const foreignPatch = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { sharingScope: "TEACHER" },
+  });
+  assert.equal(foreignPatch.statusCode, 403);
+  const teacherPatch = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { sharingScope: "TEACHER" },
+  });
+  assert.equal(teacherPatch.statusCode, 403);
+  const invalidPatch = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { sharingScope: "PUBLIC" },
+  });
+  assert.equal(invalidPatch.statusCode, 400);
+
+  const shared = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { sharingScope: "TEACHER" },
+  });
+  assert.equal(shared.statusCode, 200);
+  assert.equal(shared.json().sharingScope, "TEACHER");
+  assert.equal("storageKey" in shared.json(), false);
+  const teacherList = await app.inject({ method: "GET", url: "/audio-assets", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.ok(teacherList.json().some((item: { id: string }) => item.id === assetId));
+
+  const revoked = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { sharingScope: "PRIVATE" },
+  });
+  assert.equal(revoked.statusCode, 200);
+  const teacherListAfterRevoke = await app.inject({ method: "GET", url: "/audio-assets", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(teacherListAfterRevoke.json().some((item: { id: string }) => item.id === assetId), false);
+
+  state.relationships[ids.relationship].status = "ENDED";
+  const shareAfterEnd = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { sharingScope: "TEACHER" },
+  });
+  assert.equal(shareAfterEnd.statusCode, 409);
+  const revokeAfterEnd = await app.inject({
+    method: "PATCH",
+    url: `/audio-assets/${assetId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { sharingScope: "PRIVATE" },
+  });
+  assert.equal(revokeAfterEnd.statusCode, 200);
+
+  const foreignDelete = await app.inject({ method: "DELETE", url: `/audio-assets/${assetId}`, headers: { authorization: `Bearer ${outsiderToken}` } });
+  assert.equal(foreignDelete.statusCode, 403);
+  assert.equal(files.size, 1);
+  const deleted = await app.inject({ method: "DELETE", url: `/audio-assets/${assetId}`, headers: { authorization: `Bearer ${studentToken}` } });
+  assert.equal(deleted.statusCode, 204);
+  assert.equal(files.size, 0);
+  assert.equal(state.audioAssets.some((item) => item.id === assetId), false);
+  const actions = state.auditEvents.map((event) => event.action);
+  assert.ok(actions.includes("audio_asset.sharing_updated"));
+  assert.ok(actions.includes("audio_asset.deleted"));
+
+  const missing = await app.inject({ method: "DELETE", url: `/audio-assets/${assetId}`, headers: { authorization: `Bearer ${studentToken}` } });
+  assert.equal(missing.statusCode, 404);
+  await app.close();
+});
+
 test("reference audio cannot be analyzed", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   const teacherToken = await login(app, emails.teacher);

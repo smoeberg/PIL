@@ -19,6 +19,10 @@ type CreateAudioAssetBody = {
   sharingScope?: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
 };
 
+type UpdateAudioAssetSharingBody = {
+  sharingScope: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
+};
+
 type CreateAnalysisJobBody = {
   engineName?: string;
   engineVersion?: string;
@@ -51,6 +55,17 @@ const createAudioAssetSchema = {
       checksum: { type: "string", maxLength: 128 },
       provenance: { type: "string", maxLength: 200 },
       rightsStatus: { enum: ["UNKNOWN", "OWN_WORK", "LICENSED", "THIRD_PARTY"] },
+      sharingScope: { enum: ["PRIVATE", "TEACHER", "ASSIGNMENT"] },
+    },
+  },
+} as const;
+
+const updateAudioAssetSharingSchema = {
+  body: {
+    type: "object",
+    required: ["sharingScope"],
+    additionalProperties: false,
+    properties: {
       sharingScope: { enum: ["PRIVATE", "TEACHER", "ASSIGNMENT"] },
     },
   },
@@ -237,6 +252,72 @@ export function registerAudioRoutes(
       });
       const { storageKey: _storageKey, ...safeAsset } = asset;
       return reply.code(201).send(safeAsset);
+    },
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    "/audio-assets/:id",
+    { preHandler: [app.authenticate], schema: { ...updateAudioAssetSharingSchema, params: idParams } },
+    async (request, reply) => {
+      const body = request.body as UpdateAudioAssetSharingBody;
+      const asset = await prisma.audioAsset.findUnique({
+        where: { id: request.params.id },
+        include: { assignment: { include: { relationship: true } } },
+      });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (asset.uploaderId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the uploader can change sharing for this audio asset." });
+      }
+      if (body.sharingScope !== "PRIVATE") {
+        const relationship = asset.assignment?.relationship;
+        const isParticipant = relationship?.studentId === request.user.sub || relationship?.teacherId === request.user.sub;
+        const hasValidOwnerRole = asset.kind === "STUDENT_RECORDING"
+          ? relationship?.studentId === request.user.sub
+          : relationship?.teacherId === request.user.sub;
+        if (!asset.assignmentId || relationship?.status !== "ACTIVE" || !isParticipant || !hasValidOwnerRole) {
+          return reply.code(409).send({ error: "Sharing requires an active teaching relationship for this audio asset." });
+        }
+      }
+      const updated = await prisma.audioAsset.update({
+        where: { id: asset.id },
+        data: { sharingScope: body.sharingScope },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "audio_asset.sharing_updated",
+          resource: "AudioAsset",
+          resourceId: asset.id,
+          metadata: { previousSharingScope: asset.sharingScope, sharingScope: body.sharingScope },
+        },
+      });
+      const { storageKey: _storageKey, ...safeAsset } = updated;
+      return safeAsset;
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    "/audio-assets/:id",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const asset = await prisma.audioAsset.findUnique({ where: { id: request.params.id } });
+      if (!asset) {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (asset.uploaderId !== request.user.sub) {
+        return reply.code(403).send({ error: "Only the uploader can delete this audio asset." });
+      }
+      if (asset.storageKey) {
+        await audioStorage.remove(asset.storageKey);
+      }
+      await prisma.audioAsset.delete({ where: { id: asset.id } });
+      await prisma.auditEvent.create({
+        data: { actorId: request.user.sub, action: "audio_asset.deleted", resource: "AudioAsset", resourceId: asset.id },
+      });
+      reply.code(204);
+      return null;
     },
   );
 
