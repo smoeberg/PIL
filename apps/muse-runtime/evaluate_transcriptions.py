@@ -191,7 +191,6 @@ def isotonic_predict(score: float, model: dict[str, Any]) -> float:
     return float(model["values"][min(index, len(model["values"]) - 1)])
 
 
-
 def bootstrap_mean_ci(values: list[float], *, seed: int = 20261221, iterations: int = 2000) -> dict[str, float | int | None]:
     """Deterministic percentile bootstrap over independent recordings."""
     if not values:
@@ -208,6 +207,7 @@ def bootstrap_mean_ci(values: list[float], *, seed: int = 20261221, iterations: 
     lower = samples[max(0, int(0.025 * len(samples)) - 1)]
     upper = samples[min(len(samples) - 1, int(0.975 * len(samples)))]
     return {"count": count, "mean": sum(values) / count, "lower95": lower, "upper95": upper}
+
 
 def calibration_metrics(scores: list[float], labels: list[int], bins: int = 10) -> dict[str, float | int | None]:
     if not scores:
@@ -309,7 +309,9 @@ def main() -> None:
             "recordingF1Bootstrap95": bootstrap_mean_ci(recording_f1),
             "rawMarginalAsProbabilityDiagnosticOnly": calibration_metrics(scores, labels),
         }
-        if calibration_model is not None:
+        # The isotonic model is fitted on train only. Calibration quality is
+        # reported only on validation/test, never on the data used to fit it.
+        if calibration_model is not None and split in {"validation", "test"}:
             calibrated = [isotonic_predict(score, calibration_model) for score in scores]
             report["isotonicCalibrationEvaluationOnly"] = calibration_metrics(calibrated, labels)
         split_reports[split] = report
@@ -319,6 +321,11 @@ def main() -> None:
         "version": 1,
         "confidenceActivated": False,
         "calibrationStatus": calibration_status,
+        "calibrationProtocol": {
+            "fitSplit": "train",
+            "evaluationSplits": ["validation", "test"],
+            "trainingMetricsExcludedFromCalibrationEvaluation": True,
+        },
         "matching": {
             "onsetMatchToleranceSeconds": args.onset_match_tolerance,
             "onsetCorrectToleranceSeconds": args.onset_correct_tolerance,
@@ -332,6 +339,7 @@ def main() -> None:
         "limitations": [
             "Raw CRF marginals are diagnostic model features, not calibrated note confidence.",
             "The isotonic mapping is evaluation-only and is never loaded by the production worker.",
+            "Calibration is fitted on train and evaluated only on held-out validation/test events.",
             "Use independent recordings and keep train, validation and test splits disjoint.",
             "This report does not replace teacher review of real student performances.",
         ],
@@ -344,6 +352,8 @@ def main() -> None:
             "version": 1,
             "status": "evaluation-only-not-activated",
             "feature": "minimum rawCrfEvidence.rawMarginal per final MIDI event",
+            "fitSplit": "train",
+            "evaluationSplits": ["validation", "test"],
             "model": calibration_model,
         }
         args.calibration_output.parent.mkdir(parents=True, exist_ok=True)
