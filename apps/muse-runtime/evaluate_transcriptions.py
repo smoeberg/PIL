@@ -21,6 +21,8 @@ import numpy as np
 import pretty_midi
 from scipy.optimize import linear_sum_assignment
 
+from manifest import load_manifest, resolve_manifest_path
+
 
 def transcribe(runtime_url: str, audio_path: Path, timeout: int) -> dict[str, Any]:
     boundary = uuid.uuid4().hex
@@ -210,7 +212,7 @@ def calibration_metrics(scores: list[float], labels: list[int], bins: int = 10) 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", required=True, type=Path, help="JSONL manifest with id, split, audio and reference_midi")
+    parser.add_argument("--manifest", required=True, type=Path, help="Validated JSONL benchmark manifest")
     parser.add_argument("--runtime-url", default="http://127.0.0.1:8001")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--calibration-output", type=Path)
@@ -221,31 +223,12 @@ def main() -> None:
     parser.add_argument("--offset-correct-tolerance", type=float, default=0.10)
     args = parser.parse_args()
 
-    manifest: list[dict[str, str]] = []
-    seen_ids: set[str] = set()
-    group_splits: dict[str, str] = {}
-    for line_number, line in enumerate(args.manifest.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        item = json.loads(line)
-        if not all(isinstance(item.get(key), str) and item[key] for key in ("id", "split", "group_id", "audio", "reference_midi")):
-            raise ValueError(f"Manifest line {line_number} requires id, split, group_id, audio and reference_midi.")
-        if item["split"] not in {"train", "validation", "test"}:
-            raise ValueError(f"Manifest line {line_number} has an invalid split.")
-        if item["id"] in seen_ids:
-            raise ValueError(f"Duplicate recording id in manifest: {item['id']}")
-        seen_ids.add(item["id"])
-        previous_split = group_splits.setdefault(item["group_id"], item["split"])
-        if previous_split != item["split"]:
-            raise ValueError(f"Performer/session group {item['group_id']} appears in multiple splits.")
-        manifest.append(item)
+    manifest = load_manifest(args.manifest)
 
     recordings: list[dict[str, Any]] = []
     for item in manifest:
-        audio_path = (args.manifest.parent / item["audio"]).resolve()
-        midi_path = (args.manifest.parent / item["reference_midi"]).resolve()
-        if not audio_path.is_file() or not midi_path.is_file():
-            raise FileNotFoundError(f"Missing audio or reference MIDI for recording {item['id']}")
+        audio_path = resolve_manifest_path(args.manifest, item["audio"])
+        midi_path = resolve_manifest_path(args.manifest, item["reference_midi"])
         response = transcribe(args.runtime_url, audio_path, args.timeout_seconds)
         result = evaluate_recording(
             response["events"],

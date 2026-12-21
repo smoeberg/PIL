@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PIL Muse benchmark manifest entry",
+  "type": "object",
+  "required": [
+    "id",
+    "split",
+    "group_id",
+    "audio",
+    "reference_midi",
+    "instrument",
+    "recording_device",
+    "room",
+    "repertoire",
+    "level",
+    "annotation_uncertainty",
+    "provenance"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "split": {
+      "enum": ["train", "validation", "test"]
+    },
+    "group_id": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "audio": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "reference_midi": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "instrument": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "recording_device": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "room": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "repertoire": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "level": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "annotation_uncertainty": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "source",
+        "subject_type",
+        "consent_status",
+        "legal_basis",
+        "access_approved",
+        "retention",
+        "original_recording",
+        "reference_midi_qc"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "subject_type": {
+          "enum": ["adult", "child", "synthetic"]
+        },
+        "consent_status": {
+          "enum": ["approved", "not-applicable"]
+        },
+        "legal_basis": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "access_approved": {
+          "type": "boolean",
+          "const": true
+        },
+        "retention": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "original_recording": {
+          "type": "boolean",
+          "const": true
+        },
+        "reference_midi_qc": {
+          "type": "object",
+          "required": ["status", "reviewer_id"],
+          "properties": {
+            "status": {
+              "const": "independent"
+            },
+            "reviewer_id": {
+              "$ref": "#/$defs/nonEmptyString"
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "provenance": {
+            "required": ["subject_type"],
+            "properties": {
+              "subject_type": {
+                "const": "child"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "properties": {
+              "consent_status": {
+                "const": "approved"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provenance": {
+            "required": ["subject_type"],
+            "properties": {
+              "subject_type": {
+                "const": "synthetic"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "properties": {
+              "consent_status": {
+                "const": "not-applicable"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+    }
+  }
+}
