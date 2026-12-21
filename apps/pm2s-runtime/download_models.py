@@ -11,8 +11,10 @@ from pathlib import Path
 
 MODEL_REVISION = "abf8e4481008a8ffe36149ea4d7d0dc5a65d1296"
 MODEL_REPOSITORY = "https://huggingface.co/bulpara/piano-to-score-onnx/resolve"
-MAX_DOWNLOAD_ATTEMPTS = 5
-MAX_RETRY_DELAY_SECONDS = 60
+# A 429 can persist beyond the short retry window used for transient 5xx errors.
+# Eight attempts allow the downloader to back off for just over two minutes.
+MAX_DOWNLOAD_ATTEMPTS = 8
+MAX_RETRY_DELAY_SECONDS = 300
 MODELS = {
     "pm2s-beat.onnx": (37_802_062, "c113726d91585f5880cb158f3c0cafdacc7bd5c4b5ba70d75c5802e5efe80900"),
     "pm2s-hand.onnx": (20_989_208, "e32f473b7d83f04ecdf49962f18dbb4e2b1e50a7eab88c14729e58098a765dc3"),
