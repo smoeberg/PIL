@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, type Me } from "../../../lib/auth";
+import { apiFetch, destinationForMe, type Me } from "../../../lib/auth";
 
 type AuditEvent = {
   id: string;
@@ -53,7 +53,7 @@ export default function AdminAuditPage() {
     let cancelled = false;
     apiFetch<Me>("/me").then((me) => {
       if (cancelled) return;
-      if (me.user.role !== "PIL_ADMIN") { router.replace("/"); return; }
+      if (me.user.role !== "PIL_ADMIN") { router.replace(destinationForMe(me)); return; }
       void load().finally(() => { if (!cancelled) setLoading(false); });
     }).catch(() => { if (!cancelled) router.replace("/login"); });
     return () => { cancelled = true; };
@@ -96,10 +96,13 @@ export default function AdminAuditPage() {
           <h1>Platformens auditlog</h1>
           <p className="page-sub">Seneste administrative og brugerrelaterede hændelser på tværs af PIL.</p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{
-          border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c",
-          color: "#fff", fontWeight: 600, cursor: "pointer",
-        }}>{refreshing ? "Opdaterer…" : "Opdatér log"}</button>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+          <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
+          <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{
+            border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c",
+            color: "#fff", fontWeight: 600, cursor: "pointer",
+          }}>{refreshing ? "Opdaterer…" : "Opdatér log"}</button>
+        </div>
       </header>
 
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
