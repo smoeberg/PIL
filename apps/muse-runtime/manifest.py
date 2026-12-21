@@ -106,6 +106,8 @@ def load_manifest(
             raise _error(line_number, "each JSONL entry must be an object.")
         for key in REQUIRED_STRING_FIELDS:
             _required_string(item, key, line_number)
+        if "noise" in item:
+            _required_string(item, "noise", line_number)
         if item["split"] not in SPLITS:
             raise _error(line_number, "split must be train, validation or test.")
         _validate_provenance(item.get("provenance"), line_number)

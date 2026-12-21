@@ -39,6 +39,7 @@ class ManifestValidationTests(unittest.TestCase):
             "instrument": "synthetic piano",
             "recording_device": "synthetic fixture",
             "room": "synthetic fixture",
+            "noise": "synthetic fixture",
             "repertoire": "synthetic fixture",
             "level": "controlled-test",
             "annotation_uncertainty": "none-synthetic-fixture",
@@ -176,6 +177,13 @@ class ManifestValidationTests(unittest.TestCase):
         entry["provenance"]["consent_status"] = "not-applicable"
 
         with self.assertRaisesRegex(ManifestValidationError, "approved consent"):
+            load_manifest(self.write_manifest([entry]))
+
+    def test_optional_noise_must_be_non_empty_when_present(self) -> None:
+        entry = self.entry()
+        entry["noise"] = " "
+
+        with self.assertRaises(ManifestValidationError):
             load_manifest(self.write_manifest([entry]))
 
     def test_invalid_json_and_non_object_entries_are_rejected(self) -> None:

@@ -79,7 +79,7 @@ pseudonymous performer `group_id` may appear in only one split.
 The following is a synthetic schema example, not a dataset or an approval:
 
 ```json
-{"id":"synthetic-train-001","group_id":"synthetic-performer-a","split":"train","audio":"audio/synthetic-train-001.wav","reference_midi":"midi/synthetic-train-001.mid","instrument":"synthetic piano","recording_device":"synthetic fixture","room":"synthetic fixture","repertoire":"synthetic fixture","level":"controlled-test","annotation_uncertainty":"none-synthetic-fixture","provenance":{"source":"synthetic-fixture","subject_type":"synthetic","consent_status":"not-applicable","legal_basis":"synthetic-no-personal-data","access_approved":true,"retention":"test-fixture-only","original_recording":true,"reference_midi_qc":{"status":"independent","reviewer_id":"synthetic-reviewer"}}}
+{"id":"synthetic-train-001","group_id":"synthetic-performer-a","split":"train","audio":"audio/synthetic-train-001.wav","reference_midi":"midi/synthetic-train-001.mid","instrument":"synthetic piano","recording_device":"synthetic fixture","room":"synthetic fixture","noise":"synthetic fixture","repertoire":"synthetic fixture","level":"controlled-test","annotation_uncertainty":"none-synthetic-fixture","provenance":{"source":"synthetic-fixture","subject_type":"synthetic","consent_status":"not-applicable","legal_basis":"synthetic-no-personal-data","access_approved":true,"retention":"test-fixture-only","original_recording":true,"reference_midi_qc":{"status":"independent","reviewer_id":"synthetic-reviewer"}}}
 ```
 
 Create analogous validation and test entries with all required fields and
@@ -101,15 +101,30 @@ python apps/muse-runtime/evaluate_transcriptions.py \
   --manifest ./dataset/manifest.jsonl \
   --runtime-url http://127.0.0.1:8001 \
   --output ./evaluation/report.json \
-  --calibration-output ./evaluation/isotonic-evaluation-only.json
+  --calibration-output ./evaluation/isotonic-evaluation-only.json \
+  --transkun-commit "$TRANSKUN_COMMIT" \
+  --transkun-checkpoint "$TRANSKUN_CHECKPOINT" \
+  --transkun-checkpoint-sha256 "$TRANSKUN_CHECKPOINT_SHA256" \
+  --runtime-config "$PIL_RUNTIME_CONFIG"
 ```
 
+Set those variables to the actual, non-secret runtime values. The report records
+`evaluatorVersion`, `manifestSha256`, runtime metadata and a `metadataStatus`;
+missing values are reported as `incomplete`, never invented. Sensitive runtime
+configuration values are redacted.
+
 The evaluator performs one-to-one pitch/onset matching against the reference
-MIDI, reports note precision/recall/F1 and onset/offset errors, and evaluates
-the conservative minimum raw interval marginal as a diagnostic feature. If
-the training split has enough events and both correct/incorrect examples, it
-fits isotonic regression on **train only** and reports held-out validation/test
-Brier score and ECE. The calibration artifact is explicitly marked
+MIDI, reports note precision/recall/F1, false/missing notes and onset/offset
+errors, and evaluates the conservative minimum raw interval marginal as a
+diagnostic feature. If the training split has enough events and both
+correct/incorrect examples, it fits isotonic regression on **train only** and
+reports held-out validation/test Brier score and ECE. `metricDefinitions` and
+`calibrationLabelCounts` keep transcription matches separate from calibration
+labels. Reports include `byLevel`, `byRecordingDevice` and `byNoiseCondition`
+(the optional `noise` field falls back to `room`). Uncertainty intervals use a
+deterministic performer-`group_id` cluster bootstrap; notes are not treated as
+independent sampling units. Fewer than two performers yields null interval
+bounds with `insufficient-performers` status. The calibration artifact is explicitly marked
 `evaluation-only-not-activated`.
 
 Keep the train, validation and test recordings disjoint. Prefer split
