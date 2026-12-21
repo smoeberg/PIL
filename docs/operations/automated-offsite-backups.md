@@ -5,9 +5,9 @@
 PIL's daglige systemd-job:
 
 1. Stopper applikationens writers kortvarigt via den eksisterende konsistente Compose-backup.
-2. Krypterer database og filarkiv med `age` og de konfigurerede offentlige recipients.
+2. Krypterer PostgreSQL-dump, lokalt filarkiv og – når S3-storage er aktivt – S3-objektarkiv med `age` og de konfigurerede offentlige recipients.
 3. Fjerner plaintext-payloads fra backupmappen efter vellykket kryptering.
-4. Kopierer kun de to krypterede arkiver og checksum-manifestet til den konfigurerede `rclone`-destination.
+4. Kopierer kun de krypterede backup-arkiver og checksum-manifestet til den konfigurerede `rclone`-destination.
 5. Henter data igen ved verifikationen og sammenligner bytes med den lokale krypterede backup.
 
 Overførslen er leverandørneutral. `rclone` kan konfigureres til S3-kompatible tjenester, SFTP og andre understøttede backends. PIL vælger ikke leverandør eller region.
@@ -103,7 +103,7 @@ Den kører fire gange dagligt. Manuel kontrol:
 sudo bash -c 'set -a; source /etc/pil/backup.env; set +a; RCLONE_CONFIG=/etc/rclone/rclone.conf bash scripts/check-offsite-backup.sh'
 ```
 
-Kontrollen finder nyeste timestampede backup, fejler hvis den er ældre end 36 timer (standard), henter de tre forventede krypterede artefakter og kontrollerer checksum-manifestet. Exit code 0 betyder frisk og checksum-verificeret kopi; non-zero betyder driftsfejl. Den beviser ikke, at backup kan dekrypteres eller gendannes.
+Kontrollen finder nyeste timestampede backup, fejler hvis den er ældre end 36 timer (standard), henter de forventede krypterede artefakter og kontrollerer checksum-manifestet. Exit code 0 betyder frisk og checksum-verificeret kopi; non-zero betyder driftsfejl. Den beviser ikke, at backup kan dekrypteres eller gendannes.
 
 Se `docs/operations/offsite-backup-monitoring.md` for webhook-alarm ved fejl i backup, health-check og retention. Webhook konfigureres som `PIL_BACKUP_ALERT_WEBHOOK_URL` i `/etc/pil/backup.env`; uden denne værdi logges det, at ekstern alarm ikke er konfigureret.
 
@@ -121,8 +121,7 @@ Organisationen skal fortsat godkende, at den tekniske opbevaringsperiode passer 
 
 ## Sikkerhedsgrænser
 
-**Vigtigt ved aktiv S3-storage:** Den nuværende backup tager kun PostgreSQL og Compose-volumen `pil-filer` med. Den sikkerhedskopierer ikke objekterne i PIL's aktive S3-bucket. S3-baseret drift er derfor ikke fuldt dækket af denne backup endnu. Se `docs/operations/s3-object-storage-recovery.md` og betragt objektbackup/restore som et åbent krav.
-
+**S3-storage:** Når S3-storage er aktivt, omfatter den konsistente Compose-backup også objektarkivet fra PIL's aktive bucket. Objektarkivet indeholder oprindelige storage keys og SHA-256-/størrelsesmanifest og krypteres med age sammen med database og lokale filer. Restore til S3 kræver en separat, tom destinationsbucket. Se `docs/operations/s3-object-storage-recovery.md`. CI har bestået RustFS roundtrip og cross-host restore; en installation skal stadig gennemføre sin egen restore-øvelse med egne data og credentials.
 
 - Kun krypterede .age-filer og `SHA256SUMS.age` kopieres off-site. .env, private age-identiteter og rclone-konfiguration uploades ikke.
 - Private age-identiteter skal opbevares separat og have en afprøvet recovery-kopi.
