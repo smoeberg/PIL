@@ -1,10 +1,16 @@
 # Muse-integration: analysekontrakt (specifikation)
 
-**Status:** Transkun V2 og PM2S er implementeret som isolerede runtimes og koblet til Muse-workeren. Transkun leverer MIDI-events med rå CRF-intervalmarginaler og segmentproveniens; disse værdier er ikke kalibreret confidence. Den nuværende worker afstår derfor fortsat fra musikalske observationer. Reelle optagelser, ground-truth-evaluering og kalibrering er endnu ikke godkendt.
+**Status pr. 2026-12-21:** Transkun V2 og PM2S findes som isolerede Python-runtimes. Transkun-runtime eksponerer MIDI-events med rå CRF-intervalmarginaler og segmentproveniens; evaluator og syntetiske tests findes. Det er teknisk implementering – ikke empirisk validering. Der er endnu ikke dokumenteret benchmark på virkelige klaveroptagelser, uafhængig ground truth eller kalibreret confidence. Workerens nuværende pipeline afstår derfor bevidst fra musikalske observationer.
+
+## Pilotstyring
+
+- Golden Path og acceptance criteria: [docs/pilot/golden-path-acceptance.md](../pilot/golden-path-acceptance.md).
+- Muse benchmark og go/no-go: [docs/pilot/muse-go-no-go.md](../pilot/muse-go-no-go.md).
+- Samlet færdiggørelsesbacklog: [docs/pilot/PILOT-FINISHING-BACKLOG.md](../pilot/PILOT-FINISHING-BACKLOG.md).
 
 ## Problemstilling
 
-PIL har en implementeret job-/bridge-/worker-kontrakt, men ikke en fungerende lydanalysepipeline endnu. Den nuværende produktions-entrypoint starter workeren uden en MuseEngine; jobs fejler derfor kontrolleret med besked om, at motoren ikke er koblet på. Dette er bevidst: metadata må aldrig præsenteres som musikalsk evidens.
+PIL har en implementeret job-/bridge-/worker-kontrakt og isolerede Muse-runtimekomponenter. Workerens Muse-pipeline er koblet til runtime-kontrakterne, men den fælles sammenligning/alignment afstår, når Transkun ikke leverer valideret note-confidence. Den kontrollerede abstention er den forventede sikkerhedsadfærd – ikke dokumentation for, at lydanalyse er produktionsklar. Et Compose-E2E-forløb verificerer netop, at den nuværende pipeline ikke udsender observationer eller AI-fortolkninger.
 
 ## Kontraktens parter
 
@@ -12,7 +18,7 @@ PIL har en implementeret job-/bridge-/worker-kontrakt, men ikke en fungerende ly
 |---|---|
 | Pil API | Ejer jobkø, adgang, audit og retention. Udleverer aldrig rå lyd eller `storageKey` uden om broen. |
 | Worker (orchestration) | Claimer jobs atomisk, kalder Muse-motoren og Mistral-adapteren, skriver resultater tilbage via broen. TypeScript i dag; motoren kan være et andet sprog. |
-| Muse-motor | Analysere rå lyd og producerer **strukturerede musikalske observationer**. Runtime er endnu ikke implementeret; upstream-kandidaternes faktiske input-/outputkontrakter er beskrevet i SYSTEMARKITEKTUR og Muse-POC-planen. |
+| Muse-motor | Isolerede Transkun- og PM2S-runtimes samt TypeScript-orchestration findes. Transkun giver performance-MIDI og rå CRF-evidens; PM2S giver afledt score-/beatstruktur. Pipeline må ikke udsende musikalske observationer, før event-evidens og alignment er empirisk valideret. |
 | Mistral-adapter | Fortolker kun observationer, der kommer fra Muse. Må aldrig modtage en anmodning om at "gætte" uden observationer. |
 
 ## Verificeret upstream-kontrakt (kildekodegennemgang)

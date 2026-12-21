@@ -711,6 +711,20 @@ export async function postAudioAsset(input: AudioAssetInput): Promise<AudioAsset
   });
 }
 
+export async function patchAudioAssetSharing(
+  assetId: string,
+  sharingScope: AudioAsset["sharingScope"],
+): Promise<AudioAsset> {
+  return apiFetch<AudioAsset>(`/audio-assets/${assetId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ sharingScope }),
+  });
+}
+
+export async function deleteAudioAsset(assetId: string): Promise<void> {
+  await apiFetch(`/audio-assets/${assetId}`, { method: "DELETE" });
+}
+
 export async function postAnalysisJob(
   audioAssetId: string,
   input: { engineName?: string; engineVersion?: string } = {},
