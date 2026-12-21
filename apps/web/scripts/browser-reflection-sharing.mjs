@@ -66,7 +66,7 @@ try {
   await firstStep.click();
   assert.equal((await progressResponsePromise).status(), 200);
   await alma.page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill(reflection);
-  await alma.page.getByRole("button", { name: "Gem refleksion", exact: true }).click();
+  await alma.page.locator("#mine-lektier").getByRole("button", { name: "Gem refleksion", exact: true }).click();
   await alma.page.locator("#mine-lektier").getByText("Din refleksion er gemt i databasen.", { exact: true }).waitFor();
   await sharingPanel.getByText(reflection, { exact: true }).waitFor();
   await sharingPanel.getByText("Privat – kun synlig for dig", { exact: true }).waitFor();
