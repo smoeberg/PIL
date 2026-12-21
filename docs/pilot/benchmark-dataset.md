@@ -23,7 +23,8 @@ Hver post skal have:
 | `reference_midi` | Uafhængigt kvalitetssikret MIDI af det faktisk spillede |
 | `instrument` | Instrument og relevant kontekst |
 | `recording_device` | Optageenhed/mikrofontype og relevant opsætning |
-| `room` | Rum, støj og optagemiljø |
+| `room` | Rum og optagemiljø |
+| `noise` | Valgfri eksplicit støjcondition; hvis den mangler, bruges `room` som fallback |
 | `repertoire` | Stykke/passage og nodegrundlag |
 | `level` | Performerens niveau eller kontrolleret testniveau |
 | `annotation_uncertainty` | Eksplicit beskrivelse af usikre, ambigue eller manglende annotationer |
