@@ -11,11 +11,10 @@ if [[ -e "$repo_root/.env" ]]; then
   cp "$repo_root/.env" "$tmp/original.env"
 fi
 cleanup() {
+  rm -f "$repo_root/.env"
   if (( had_env == 1 )); then
     cp "$tmp/original.env" "$repo_root/.env"
     chmod "$original_mode" "$repo_root/.env"
-  else
-    rm -f "$repo_root/.env"
   fi
   rm -rf "$tmp"
 }
@@ -73,7 +72,7 @@ grep -Fq "Compose service has no container: worker" "$tmp/stack-fail.log"
 
 # An unhealthy service must fail.
 if PREFLIGHT_CONTAINER_STATE="running unhealthy" bash "$repo_root/scripts/pilot-preflight.sh" --check-stack > "$tmp/unhealthy.log" 2>&1; then
-  echo "Expected stack preflight to reject an unhealthy container." >&2
+  echo "Expected preflight to reject an unhealthy container." >&2
   exit 1
 fi
 grep -Fq "Compose service is not healthy: postgres (running unhealthy)" "$tmp/unhealthy.log"
@@ -94,5 +93,17 @@ if bash "$repo_root/scripts/pilot-preflight.sh" > "$tmp/permissions.log" 2>&1; t
   exit 1
 fi
 grep -Fq ".env must not be readable or writable by group/others" "$tmp/permissions.log"
+
+# A symlink must be rejected before Compose can read its target.
+rm -f "$repo_root/.env"
+write_valid_env
+mv "$repo_root/.env" "$tmp/env-target"
+ln -s "$tmp/env-target" "$repo_root/.env"
+if bash "$repo_root/scripts/pilot-preflight.sh" > "$tmp/symlink.log" 2>&1; then
+  echo "Expected preflight to reject a symlinked .env." >&2
+  exit 1
+fi
+grep -Fq ".env must be a regular file, not a symlink" "$tmp/symlink.log"
+rm -f "$repo_root/.env"
 
 echo "Ubuntu pilot preflight tests passed."
