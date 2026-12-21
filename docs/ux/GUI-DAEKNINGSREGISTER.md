@@ -68,7 +68,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
 | STU-10 | Historik over tidligere lærere | Delvist | Eleven kan se tidligere relationer og tilknyttede undervisningsforløb. |
 | STU-11 | Lektieoversigt | Findes | Eleven ser aktive og tidligere lektier med status. |
-| STU-12 | Lektiedetalje | Delvist | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin. |
+| STU-12 | Lektiedetalje | Delvist – lektionsvisning browseraccepttestet | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin findes delvist. Browseraccept verificerer planlagt lektion og tilknyttet lekties titel/instruktion; fulde detalje- og relationsskiftaccept mangler fortsat. |
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
@@ -86,7 +86,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
 | STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
 | STU-29 | Ugeplan og kommende øveopgaver | Delvist | Eleven kan se dagens og ugens prioriterede plan. |
-| STU-30 | Kalender og kommende lektioner | Findes – PR #218 | Kommende lektioner og lektionstilknyttede lektier vises; kalenderændringer og fuld browseraccept mangler. |
+| STU-30 | Kalender og kommende lektioner | Delvist – kode, API- og delvis browseraccept | Kommende lektioner og lektionstilknyttede lektier vises. Browserlearning journey verificerer planlagt lektion og tilknyttet lektie, og browseraccept verificerer uautoriseret elevredirect. Kalenderændringer og fuld detaljeaccept mangler fortsat. |
 | STU-31 | Personlige mål og øvepræferencer | Mangler | Eleven kan registrere egne mål/præferencer uden at ændre lærerens godkendte progression. |
 | STU-32 | Konto, e-mail og sletning | Delvist – konto- og sletningsflow verificeret | Kontooplysninger og kontosletning findes i elevportalen med konsekvensforklaring, bekræftelse/annullering, loading/fejl og login-notice. Reel browser → API → PostgreSQL-/fillager-E2E er bestået, herunder audit og adgang efter sletning. E-mail- og sikkerhedsindstillinger mangler fortsat. |
 
