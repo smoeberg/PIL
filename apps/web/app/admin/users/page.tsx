@@ -10,6 +10,7 @@ type ManagedUser = {
   email: string | null;
   role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN" | "PIL_ADMIN";
   status: string;
+  memberships: { id: string; role: "TEACHER" | "STUDENT" | "ORGANIZATION_ADMIN"; active: boolean; organization: { id: string; name: string; kind: string } | null }[];
 };
 type UserResult = { users: ManagedUser[]; total: number; page: number; pageSize: number };
 
@@ -94,7 +95,7 @@ export default function AdminUsersPage() {
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
           <h1>Brugeradministration</h1>
-          <p className="page-sub">Søg efter brugere, se globale roller og administrér kontostatus.</p>
+          <p className="page-sub">Søg efter brugere, adskil globale roller fra organisationsmedlemskaber, og administrér kontostatus.</p>
         </div>
         <a className="text-link" href="/">Tilbage til PIL</a>
       </header>
@@ -138,7 +139,7 @@ export default function AdminUsersPage() {
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
             <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
-              <th style={{ padding: "10px 8px" }}>Bruger</th><th style={{ padding: "10px 8px" }}>Rolle</th><th style={{ padding: "10px 8px" }}>Status</th><th style={{ padding: "10px 8px", textAlign: "right" }}>Handling</th>
+              <th style={{ padding: "10px 8px" }}>Bruger</th><th style={{ padding: "10px 8px" }}>Global rolle</th><th style={{ padding: "10px 8px" }}>Organisationsmedlemskaber</th><th style={{ padding: "10px 8px" }}>Status</th><th style={{ padding: "10px 8px", textAlign: "right" }}>Handling</th>
             </tr></thead>
             <tbody>
               {users.map((user) => (
@@ -147,7 +148,22 @@ export default function AdminUsersPage() {
                     <strong style={{ display: "block", color: "#20382c" }}>{user.displayName || "Uden navn"}</strong>
                     <span style={{ color: "#718075" }}>{user.email || "Ingen e-mail"}</span>
                   </td>
-                  <td style={{ padding: "13px 8px", color: "#34463b" }}>{roleLabels[user.role] ?? user.role}</td>
+                  <td style={{ padding: "13px 8px", color: "#34463b", whiteSpace: "nowrap" }}>{roleLabels[user.role] ?? user.role}</td>
+                  <td style={{ padding: "13px 8px", minWidth: 250 }}>
+                    {user.memberships.length === 0 ? <span style={{ color: "#89948b" }}>Ingen medlemskaber</span> : (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {user.memberships.map((membership) => (
+                          <div key={membership.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                            <strong style={{ color: "#34463b", fontWeight: 600 }}>{membership.organization?.name ?? "Ukendt organisation"}</strong>
+                            <span style={{ color: "#718075" }}>· {roleLabels[membership.role as ManagedUser["role"]] ?? membership.role}</span>
+                            <span style={{ color: membership.active ? "#315f4c" : "#9b452e", fontSize: 11, fontWeight: 650 }}>
+                              {membership.active ? "Aktivt" : "Inaktivt"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </td>
                   <td style={{ padding: "13px 8px" }}>
                     <span style={{ color: user.status === "ACTIVE" ? "#315f4c" : "#9b452e", fontWeight: 650 }}>
                       {user.status === "ACTIVE" ? "Aktiv" : "Deaktiveret"}
@@ -162,7 +178,7 @@ export default function AdminUsersPage() {
                   </td>
                 </tr>
               ))}
-              {users.length === 0 && <tr><td colSpan={4} style={{ padding: 24, textAlign: "center", color: "#718075" }}>Ingen brugere matcher søgningen.</td></tr>}
+              {users.length === 0 && <tr><td colSpan={5} style={{ padding: 24, textAlign: "center", color: "#718075" }}>Ingen brugere matcher søgningen.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -175,7 +191,7 @@ export default function AdminUsersPage() {
         </div>
       </section>
       <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
-        Deaktivering blokerer login. Kontodata slettes ikke. Den sidste aktive PIL-administrator kan ikke deaktiveres.
+        Global rolle styrer kontoens portaladgang. Organisationsmedlemskaber er særskilte og vises med deres egen rolle og status. Denne oversigt ændrer ikke roller eller medlemskaber. Deaktivering blokerer login; den sidste aktive PIL-administrator kan ikke deaktiveres.
       </p>
     </main>
   );
