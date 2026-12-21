@@ -164,7 +164,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
 | ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
-| ADM-06 | Auditlog | Delvist | Seneste platformshændelser vises uden audit-metadata; søgning og filtrering mangler. |
+| ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. |
 | ADM-07 | Analysejob og worker | Delvist | Aggregeret kø-/workerstatus og seneste fejl vises; jobliste, retries, lease og genkørsel mangler. |
 | ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
 | ADM-09 | E-maillevering | Delvist | Mailserver, afsender og mailskabeloner kan konfigureres i `/admin/mail`; samlet overvågning af outbox, retries og fejlsøgning mangler. |
