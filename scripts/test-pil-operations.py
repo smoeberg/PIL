@@ -40,9 +40,9 @@ with patch.object(
 ) as query:
     queue_problems = monitor.inspect_mail_queues(Path("/srv/pil"), 900)
     assert queue_problems == [
-        "invitation mail: 2 dead letter(s)",
-        "invitation mail: 1 expired processing lease(s)",
-        "invitation mail: oldest due message is 1200s old (threshold 900s)",
+        "invitation mail: dead letters present",
+        "invitation mail: expired processing lease(s) present",
+        "invitation mail: oldest due message exceeds 900s",
     ]
     command = query.call_args.args[0]
     assert command[:5] == ["docker", "compose", "-f", "/srv/pil/docker-compose.yml", "exec"]
