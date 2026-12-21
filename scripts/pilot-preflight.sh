@@ -71,8 +71,8 @@ else
   )
   for key in "${required_secrets[@]}"; do
     value="$(sed -n "s/^${key}=//p" "$ROOT_DIR/.env" | head -n 1)"
-        value="${value%\"}"
-        value="${value#\"}"
+    value="${value%\"}"
+    value="${value#\"}"
     if [[ -z "$value" || "$value" == *GENERER_* ]]; then
       fail "$key is missing, empty, or still an example placeholder"
     else
