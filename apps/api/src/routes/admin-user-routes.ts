@@ -72,7 +72,30 @@ export function registerAdminUserRoutes(app: FastifyInstance, deps: { prisma: Pr
         select: { id: true, displayName: true, email: true, role: true, status: true },
       }),
     ]);
-    return { users, total, page, pageSize: 50 };
+    const usersWithMemberships = await Promise.all(users.map(async (user) => {
+      const memberships = await prisma.membership.findMany({
+        where: { userId: user.id },
+        orderBy: [{ active: "desc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          role: true,
+          active: true,
+          organization: { select: { id: true, name: true, kind: true } },
+        },
+      });
+      return {
+        ...user,
+        memberships: memberships.map((membership) => ({
+          id: membership.id,
+          role: membership.role,
+          active: membership.active,
+          organization: membership.organization
+            ? { id: membership.organization.id, name: membership.organization.name, kind: membership.organization.kind }
+            : null,
+        })),
+      };
+    }));
+    return { users: usersWithMemberships, total, page, pageSize: 50 };
   });
 
   app.patch("/admin/users/:userId/status", {
