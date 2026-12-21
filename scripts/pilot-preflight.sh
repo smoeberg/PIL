@@ -14,9 +14,9 @@ done
 
 errors=0
 checks=0
-pass() { printf 'PASS  %s\\n' "$1"; checks=$((checks + 1)); }
-fail() { printf 'FAIL  %s\\n' "$1" >&2; errors=$((errors + 1)); }
-info() { printf 'INFO  %s\\n' "$1"; }
+pass() { printf 'PASS  %s\n' "$1"; checks=$((checks + 1)); }
+fail() { printf 'FAIL  %s\n' "$1" >&2; errors=$((errors + 1)); }
+info() { printf 'INFO  %s\n' "$1"; }
 
 echo "PIL Ubuntu pilot preflight (read-only)"
 echo "Repository: $ROOT_DIR"
@@ -71,8 +71,8 @@ else
   )
   for key in "${required_secrets[@]}"; do
     value="$(sed -n "s/^${key}=//p" "$ROOT_DIR/.env" | head -n 1)"
-    value="${value%\\\"}"
-    value="${value#\\\"}"
+        value="${value%\"}"
+        value="${value%\"}"
     if [[ -z "$value" || "$value" == *GENERER_* ]]; then
       fail "$key is missing, empty, or still an example placeholder"
     else
@@ -133,9 +133,9 @@ fi
 
 echo
 if (( errors > 0 )); then
-  printf 'PREFLIGHT FAILED: %d check(s) failed; %d passed. No services were started or changed.\\n' "$errors" "$checks" >&2
+  printf 'PREFLIGHT FAILED: %d check(s) failed; %d passed. No services were started or changed.\n' "$errors" "$checks" >&2
   exit 1
 fi
 
-printf 'PREFLIGHT PASSED: %d checks passed. This is not a production or GDPR approval.\\n' "$checks"
+printf 'PREFLIGHT PASSED: %d checks passed. This is not a production or GDPR approval.\n' "$checks"
 echo "No containers, volumes, firewall rules, systemd units, or external services were changed."
