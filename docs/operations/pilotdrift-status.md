@@ -8,11 +8,11 @@
 | --- | --- | --- |
 | Applikation | Docker Compose med PostgreSQL 17, API, web, Muse/PM2S-runtime og workers | CI-app-image checks på Ubuntu 22.04 og 24.04 er bestået. Det er ikke en fysisk installation på enhver Ubuntu-server. |
 | Ubuntu-installation | `scripts/install-ubuntu.sh`; Docker Engine, Compose, .env bootstrap og service-start | Ren CI-accept på Ubuntu 22.04/24.04 amd64 er bestået. ARM64 og andre versioner er ikke del af den verificerede matrix. |
-| Database og filer | Named volumes `pil-postgres-data` og `pil-filer`; lokal privat fillagring og S3-adapter | S3-adapterens verifikation er kode, ikke bevis for en valgt produktionskonto. Aktiv S3-bucket er ikke inkluderet i backup/restore; se `s3-object-storage-recovery.md`. |
+| Database og filer | Named volumes `pil-postgres-data` og `pil-filer`; lokal privat fillagring og S3-adapter | CI har bestået S3 roundtrip og cross-host backup/restore med RustFS. Ingen konkret produktionskonto eller bucket er valgt/verificeret; en installationsspecifik restore-øvelse mangler. |
 | Health | API `/health` og databaseafhængig `/ready`; Compose healthchecks | Backup health-check og systemd-installationsscript findes. Ekstern alarmmodtager/vagtplan er ikke konfigureret af PIL. |
 | Retention af applikationsdata | `retention-worker` og eksisterende retention-indstillinger | Standardinterval og standard for lyddata skal vurderes mod organisationens godkendte slettepolitik. |
-| E-mail | Invitations-workers, kø-/retry-konfiguration og mailadministration | Ingen valgt mailleverandør eller dokumenteret end-to-end leveringsaccept for et konkret domæne. |
-| Krypteret backup | Age-kryptering af database og filarkiv | CI tester kryptering med syntetiske data. Produktionsnøgler skal oprettes og opbevares separat. |
+| E-mail | Invitations-workers, kø-/retry-konfiguration, dead-letter-/stuck-queue-alarm og mailadministration | Køalarmer er implementeret. Ingen valgt mailleverandør eller dokumenteret end-to-end leveringsaccept for et konkret domæne; bounce/complaint og inbox placement er ikke verificeret. |
+| Krypteret backup | Age-kryptering af PostgreSQL, lokalt filarkiv og aktivt S3-objektarkiv (når S3 er aktiveret) | CI tester kryptering med syntetiske data og cross-host restore. Produktionsnøgler skal oprettes og opbevares separat; konkret produktionsrestore mangler. |
 | Off-site-upload | `scripts/backup-offsite-compose.sh`, rclone, byte-verifikation og daglig systemd-timer | CI tester upload mod lokal rclone mirror. Ingen konkret produktionsdestination eller konto er valgt/verificeret. |
 | Backup health | `scripts/check-offsite-backup.sh` og fire daglige systemd-kørsler | Script og timer-installation er testet i CI. Den faktiske timer skal installeres og kobles til organisationens alarmsetup. |
 | Backup retention | `scripts/retain-offsite-backups.sh`; 30 daglige dage, 12 månedlige måneder, nyeste punkt altid | Dry-run, slettebeskyttelse og timer-installation har CI-tests. Faktisk serverinstallation og juridisk godkendelse mangler. |
@@ -45,7 +45,7 @@ Organisationens eksisterende overvågning skal alarmere ved fejlede services ell
 ## 3. Backup- og restoreaccept
 
 CI har verificeret følgende med syntetiske data:
-- Kryptering af database- og filbackup.
+- Kryptering af database-, lokal fil- og S3-objektbackup (når S3 er aktiveret).
 - Upload til en separat testdestination og byte-verifikation.
 - Restore på en uafhængig Ubuntu-runner.
 - Freshness-/checksum-check.
@@ -78,8 +78,8 @@ En godkendt restore-øvelse skal udføres på en separat Ubuntu-host fra den val
 - [ ] Dokumentér ansvarlig, tidspunkt, resultat og afvigelser.
 
 ### Overvågning og hændelser
-- [ ] Kobl backup-, health- og retention-services til organisationens eksisterende alarmmodtagere.
-- [ ] Alarmér på utilgængelig API/database, stoppede workers, gentagne mailfejl, fejlet retention og disk-/lagerkapacitet.
+- [ ] Kobl backup-, health- og retention-services samt mailkø-alarmer til organisationens eksisterende alarmmodtagere.
+- [ ] Verificér alarmer for utilgængelig API/database, stoppede workers, dead-letter-/stuck mailkøer, fejlet retention og disk-/lagerkapacitet på den faktiske server.
 - [ ] Fastlæg logretention, logadgang og procedure ved persondatabrud.
 - [ ] Afklar driftslogning af AI-kald i den tekniske AI-forhåndsvurdering.
 
