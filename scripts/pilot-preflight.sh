@@ -14,16 +14,16 @@ done
 
 errors=0
 checks=0
-pass() { printf 'PASS  %s\n' "$1"; checks=$((checks + 1)); }
-fail() { printf 'FAIL  %s\n' "$1" >&2; errors=$((errors + 1)); }
-info() { printf 'INFO  %s\n' "$1"; }
+pass() { printf 'PASS  %s\\n' "$1"; checks=$((checks + 1)); }
+fail() { printf 'FAIL  %s\\n' "$1" >&2; errors=$((errors + 1)); }
+info() { printf 'INFO  %s\\n' "$1"; }
 
 echo "PIL Ubuntu pilot preflight (read-only)"
 echo "Repository: $ROOT_DIR"
 echo
 
 if [[ -r /etc/os-release ]]; then
-  # shellcheck disable=SC1091
+  # shellcheck source=/dev/null
   source /etc/os-release
   if [[ "${ID:-}" == ubuntu && ( "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" ) ]]; then
     pass "Supported Ubuntu release: $VERSION_ID"
@@ -48,7 +48,9 @@ for command_name in docker openssl curl; do
   fi
 done
 
-if [[ ! -f "$ROOT_DIR/.env" ]]; then
+if [[ -L "$ROOT_DIR/.env" ]]; then
+  fail ".env must be a regular file, not a symlink"
+elif [[ ! -f "$ROOT_DIR/.env" ]]; then
   fail ".env is missing; create and configure it before preflight"
 else
   pass ".env exists"
@@ -69,8 +71,8 @@ else
   )
   for key in "${required_secrets[@]}"; do
     value="$(sed -n "s/^${key}=//p" "$ROOT_DIR/.env" | head -n 1)"
-    value="${value%\"}"
-    value="${value#\"}"
+    value="${value%\\\"}"
+    value="${value#\\\"}"
     if [[ -z "$value" || "$value" == *GENERER_* ]]; then
       fail "$key is missing, empty, or still an example placeholder"
     else
@@ -92,10 +94,10 @@ if command -v docker >/dev/null 2>&1; then
     fail "Docker Compose plugin is unavailable"
   fi
 
-  if [[ -f "$ROOT_DIR/.env" ]] && docker compose config --quiet; then
+  if [[ -f "$ROOT_DIR/.env" && ! -L "$ROOT_DIR/.env" ]] && docker compose config --quiet; then
     pass "Docker Compose configuration validates"
   else
-    fail "Docker Compose configuration is invalid (or .env is missing)"
+    fail "Docker Compose configuration is invalid (or .env is missing/unsafe)"
   fi
 
   if (( check_stack == 1 )); then
@@ -131,9 +133,9 @@ fi
 
 echo
 if (( errors > 0 )); then
-  printf 'PREFLIGHT FAILED: %d check(s) failed; %d passed. No services were started or changed.\n' "$errors" "$checks" >&2
+  printf 'PREFLIGHT FAILED: %d check(s) failed; %d passed. No services were started or changed.\\n' "$errors" "$checks" >&2
   exit 1
 fi
 
-printf 'PREFLIGHT PASSED: %d checks passed. This is not a production or GDPR approval.\n' "$checks"
+printf 'PREFLIGHT PASSED: %d checks passed. This is not a production or GDPR approval.\\n' "$checks"
 echo "No containers, volumes, firewall rules, systemd units, or external services were changed."
