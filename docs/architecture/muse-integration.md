@@ -2,6 +2,12 @@
 
 **Status pr. 2026-12-21:** Transkun V2 og PM2S findes som isolerede Python-runtimes. Transkun-runtime eksponerer MIDI-events med rå CRF-intervalmarginaler og segmentproveniens; evaluator og syntetiske tests findes. Det er teknisk implementering – ikke empirisk validering. Der er endnu ikke dokumenteret benchmark på virkelige klaveroptagelser, uafhængig ground truth eller kalibreret confidence. Workerens nuværende pipeline afstår derfor bevidst fra musikalske observationer.
 
+## Pilotstyring
+
+- Golden Path og acceptance criteria: [docs/pilot/golden-path-acceptance.md](../pilot/golden-path-acceptance.md).
+- Muse benchmark og go/no-go: [docs/pilot/muse-go-no-go.md](../pilot/muse-go-no-go.md).
+- Samlet færdiggørelsesbacklog: [docs/pilot/PILOT-FINISHING-BACKLOG.md](../pilot/PILOT-FINISHING-BACKLOG.md).
+
 ## Problemstilling
 
 PIL har en implementeret job-/bridge-/worker-kontrakt og isolerede Muse-runtimekomponenter. Workerens Muse-pipeline er koblet til runtime-kontrakterne, men den fælles sammenligning/alignment afstår, når Transkun ikke leverer valideret note-confidence. Den kontrollerede abstention er den forventede sikkerhedsadfærd – ikke dokumentation for, at lydanalyse er produktionsklar. Et Compose-E2E-forløb verificerer netop, at den nuværende pipeline ikke udsender observationer eller AI-fortolkninger.
