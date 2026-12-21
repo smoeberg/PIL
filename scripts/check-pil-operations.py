@@ -110,11 +110,11 @@ SELECT json_build_object(
         expired_leases = int(queue.get("expiredLeases", 0))
         oldest_age = int(queue.get("oldestPendingAgeSeconds", 0))
         if dead_letters:
-            problems.append(f"{label}: {dead_letters} dead letter(s)")
+            problems.append(f"{label}: dead letters present")
         if expired_leases:
-            problems.append(f"{label}: {expired_leases} expired processing lease(s)")
+            problems.append(f"{label}: expired processing lease(s) present")
         if oldest_age > age_threshold_seconds:
-            problems.append(f"{label}: oldest due message is {oldest_age}s old (threshold {age_threshold_seconds}s)")
+            problems.append(f"{label}: oldest due message exceeds {age_threshold_seconds}s")
     return problems
 
 
