@@ -4,11 +4,19 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+check_stack=0
+for arg in "$@"; do
+  case "$arg" in
+    --check-stack) check_stack=1 ;;
+    *) echo "Unknown option: $arg" >&2; echo "Usage: $0 [--check-stack]" >&2; exit 2 ;;
+  esac
+done
+
 errors=0
 checks=0
-pass() { printf 'PASS  %s\n' "$1"; checks=$((checks + 1)); }
-fail() { printf 'FAIL  %s\n' "$1" >&2; errors=$((errors + 1)); }
-info() { printf 'INFO  %s\n' "$1"; }
+pass() { printf 'PASS  %s\\n' "$1"; checks=$((checks + 1)); }
+fail() { printf 'FAIL  %s\\n' "$1" >&2; errors=$((errors + 1)); }
+info() { printf 'INFO  %s\\n' "$1"; }
 
 echo "PIL Ubuntu pilot preflight (read-only)"
 echo "Repository: $ROOT_DIR"
@@ -89,6 +97,29 @@ if command -v docker >/dev/null 2>&1; then
   else
     fail "Docker Compose configuration is invalid (or .env is missing)"
   fi
+
+  if (( check_stack == 1 )); then
+    services=(
+      postgres api web worker muse-runtime pm2s-runtime
+      retention-worker invitation-mailer organization-invitation-mailer
+    )
+    for service in "${services[@]}"; do
+      container_id="$(docker compose ps -q "$service" | head -n 1)"
+      if [[ -z "$container_id" ]]; then
+        fail "Compose service has no container: $service"
+        continue
+      fi
+      state="$(docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' "$container_id" 2>/dev/null)" || {
+        fail "Cannot inspect Compose service: $service"
+        continue
+      }
+      if [[ "$state" == "running healthy" ]]; then
+        pass "Compose service is running and healthy: $service"
+      else
+        fail "Compose service is not healthy: $service ($state)"
+      fi
+    done
+  fi
 fi
 
 if command -v free >/dev/null 2>&1; then
@@ -100,9 +131,9 @@ fi
 
 echo
 if (( errors > 0 )); then
-  printf 'PREFLIGHT FAILED: %d check(s) failed; %d passed. No services were started or changed.\n' "$errors" "$checks" >&2
+  printf 'PREFLIGHT FAILED: %d check(s) failed; %d passed. No services were started or changed.\\n' "$errors" "$checks" >&2
   exit 1
 fi
 
-printf 'PREFLIGHT PASSED: %d checks passed. This is not a production or GDPR approval.\n' "$checks"
+printf 'PREFLIGHT PASSED: %d checks passed. This is not a production or GDPR approval.\\n' "$checks"
 echo "No containers, volumes, firewall rules, systemd units, or external services were changed."
