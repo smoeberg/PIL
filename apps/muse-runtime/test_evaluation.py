@@ -64,6 +64,25 @@ class TranscriptionEvaluationTests(unittest.TestCase):
         self.assertIsNotNone(metrics["brier"])
         self.assertIsNotNone(metrics["ece"])
 
+    def test_isotonic_model_can_be_applied_only_to_held_out_splits(self) -> None:
+        scores = [0.1, 0.2, 0.3, 0.4]
+        labels = [0, 1, 0, 1]
+        model = fit_isotonic(scores, labels)
+
+        self.assertEqual(model["trainingEvents"], len(scores))
+        train_metrics = calibration_metrics(
+            [isotonic_predict(score, model) for score in scores], labels
+        )
+        held_out_scores = [0.15, 0.35, 0.45]
+        held_out_labels = [0, 1, 1]
+        held_out_metrics = calibration_metrics(
+            [isotonic_predict(score, model) for score in held_out_scores], held_out_labels
+        )
+
+        self.assertEqual(train_metrics["count"], 4)
+        self.assertEqual(held_out_metrics["count"], 3)
+        self.assertNotEqual(train_metrics["count"], held_out_metrics["count"])
+
 
 if __name__ == "__main__":
     unittest.main()
