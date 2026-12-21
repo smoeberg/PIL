@@ -48,9 +48,17 @@ sudo bash scripts/pilot-preflight.sh
 
 Kontrollen er read-only. Den kontrollerer Ubuntu-version/arkitektur, nødvendige værktøjer, Docker-daemon/Compose, `.env`-rettigheder, de seks påkrævede secrets og Compose-konfigurationen. Den viser også RAM- og diskplads som information; den godkender ikke hardwarekapacitet eller kommunens driftskrav.
 
+Når PIL-stakken er startet, kan du også kontrollere alle ni Compose-services uden at starte, stoppe eller genstarte noget:
+
+```bash
+sudo bash scripts/pilot-preflight.sh --check-stack
+```
+
+Denne udvidede kontrol kræver, at alle ni services allerede har en container og rapporterer `running healthy`. Den er en øjebliksmåling; den erstatter ikke løbende overvågning eller den fulde ventende kontrol i `verify-compose-stack.sh`.
+
 Preflight starter eller stopper ikke containere, ændrer ikke volumes, firewall, systemd eller eksterne tjenester. Den kræver, at `.env` allerede er oprettet og konfigureret. Ret alle `FAIL`-punkter før fortsættelse.
 
-Når preflight er bestået, kontrollér den faktiske stack:
+Når preflight er bestået, kontrollér den fulde stack og service-til-service-forbindelser:
 
 ```bash
 sudo bash scripts/verify-compose-stack.sh

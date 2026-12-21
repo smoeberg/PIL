@@ -25,9 +25,18 @@ mkdir -p "$tmp/bin"
 cat > "$tmp/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-case "${1:-} ${2:-}" in
-  "info ") exit 0 ;;
-  "compose version"|"compose config") exit 0 ;;
+case "$*" in
+  "info") exit 0 ;;
+  "compose version"|"compose config --quiet") exit 0 ;;
+  "compose ps -q "*)
+    service="${4:-}"
+    if [[ "${PREFLIGHT_MISSING_SERVICE:-}" != "$service" ]]; then
+      echo "fake-container-id"
+    fi
+    ;;
+  "inspect --format "*)
+    echo "${PREFLIGHT_CONTAINER_STATE:-running healthy}"
+    ;;
   *) echo "Unexpected docker invocation: $*" >&2; exit 2 ;;
 esac
 MOCK
@@ -49,6 +58,25 @@ ENV
 write_valid_env
 bash "$repo_root/scripts/pilot-preflight.sh" > "$tmp/pass.log"
 grep -Fq "PREFLIGHT PASSED" "$tmp/pass.log"
+
+# Optional runtime inspection must pass for a healthy nine-service stack.
+bash "$repo_root/scripts/pilot-preflight.sh" --check-stack > "$tmp/stack-pass.log"
+grep -Fq "Compose service is running and healthy: postgres" "$tmp/stack-pass.log"
+grep -Fq "PREFLIGHT PASSED" "$tmp/stack-pass.log"
+
+# A missing service must fail, without attempting to start or change it.
+if PREFLIGHT_MISSING_SERVICE=worker bash "$repo_root/scripts/pilot-preflight.sh" --check-stack > "$tmp/stack-fail.log" 2>&1; then
+  echo "Expected stack preflight to reject a missing worker container." >&2
+  exit 1
+fi
+grep -Fq "Compose service has no container: worker" "$tmp/stack-fail.log"
+
+# An unhealthy service must fail.
+if PREFLIGHT_CONTAINER_STATE="running unhealthy" bash "$repo_root/scripts/pilot-preflight.sh" --check-stack > "$tmp/unhealthy.log" 2>&1; then
+  echo "Expected stack preflight to reject an unhealthy container." >&2
+  exit 1
+fi
+grep -Fq "Compose service is not healthy: postgres (running unhealthy)" "$tmp/unhealthy.log"
 
 # Missing/placeholder secrets must fail before any deployment action.
 sed -i 's/^JWT_SECRET=.*/JWT_SECRET=GENERER_EN_LANG_HEX_NOEGLE/' "$repo_root/.env"
