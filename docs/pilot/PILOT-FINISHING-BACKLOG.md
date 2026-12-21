@@ -6,6 +6,8 @@
 **Styrende princip:** ingen nye store features uden for denne backlog, før Muse har bestået den empiriske gate i fase 2.
 **Status:** backlog/specifikation; opgaverne er ikke i sig selv dokumentation for, at acceptance criteria er opfyldt.
 
+**Fase 1 status:** acceptance- og go/no-go-dokumenter er udarbejdet i PR'en for PIL-001–003. Faglig godkendelse af observationstyper og numeriske tærskler udestår; fase 1 er derfor ikke lukket alene ved dokumentationsarbejdet.
+
 ## Kendt udgangspunkt
 
 Allerede implementeret:
