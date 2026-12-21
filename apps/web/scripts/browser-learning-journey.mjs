@@ -207,6 +207,8 @@ try {
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
+  assert.equal(await page.locator("#progression").count(), 1, "Student progression navigation must always have a target.");
+  console.log("PASS student progression navigation always has a target");
   await assertResponsiveAndKeyboard(page, "Student portal");
   await page.getByRole("heading", { name: "Analysefeedback fra din lærer" }).waitFor();
   await page.getByText("Prøv at holde pulsen jævnt gennem hele takten.", { exact: true }).waitFor();

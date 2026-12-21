@@ -471,7 +471,8 @@ export default function StudentPage(){
     onFinishSession={(assignmentId)=>void finishSession(assignmentId)}
     onReflectionChange={(assignmentId,value)=>setReflectionDrafts(current=>({...current,[assignmentId]:value}))}
    />}
-    {progression&&progression.areaProgress.length>0&&<section className="panel" id="progression" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
+   <section className="panel" id="progression" style={{marginTop:16}}>
+    {progression&&progression.areaProgress.length>0 ? <><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
      {progressionSummary&&<div className="student-focus-grid">
       <div className="student-focus-card"><span className="student-focus-kicker">DET ARBEJDER DU MED NU</span>
        {progressionSummary.activeGoals.length>0?progressionSummary.activeGoals.map(item=><div className="student-focus-goal" key={item.id}><strong>{item.goal.title}</strong><span>{item.area.title}</span>{item.goal.description&&<p>{item.goal.description}</p>}{item.assignment?<Link href="#mine-lektier" className="text-link">Øveopgave: {item.assignment.title} ↗</Link>:<small>Din lærer har endnu ikke knyttet en øveopgave til målet.</small>}</div>):<p className="task-desc">Din lærer har ikke valgt et aktivt fokusområde endnu.</p>}
@@ -481,7 +482,8 @@ export default function StudentPage(){
       </div>
      </div>}
      <div className="goal-list" style={{marginTop:18}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
-    </section>}
+    </> : <div className="empty-state">Der er endnu ikke godkendte mål at vise.</div>}
+   </section>
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
      const session=activeSessionFor(a.id);
