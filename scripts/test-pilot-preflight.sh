@@ -43,8 +43,8 @@ chmod +x "$tmp/bin/docker"
 cat > "$tmp/bin/stat" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ "${PREFLIGHT_ENV_OWNER:-}" != "" && "${*: -1}" == "$repo_root/.env" && "$1" == "-c" && "$2" == "%u:%g" ]]; then
-  echo "$PREFLIGHT_ENV_OWNER"
+if [[ "${*: -1}" == "$repo_root/.env" && "$1" == "-c" && "$2" == "%u:%g" ]]; then
+  echo "${PREFLIGHT_ENV_OWNER:-0:0}"
   exit 0
 fi
 exec /usr/bin/stat "$@"
