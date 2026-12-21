@@ -75,7 +75,7 @@ export default function AdminHome() {
   if (loading) return <main className="main-area"><p>Henter platformsoverblik…</p></main>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1120 }}>
+    <main className="main-area pil-admin-page" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div><p className="eyebrow">PIL PLATFORM</p><h1>Platformsoverblik</h1><p className="page-sub">Samlet indgang til brugere, e-mail og den tekniske drift.</p></div>
         <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 600, cursor: "pointer" }}>{refreshing ? "Opdaterer…" : "Opdatér status"}</button>

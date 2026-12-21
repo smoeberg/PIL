@@ -86,3 +86,8 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .organization-admin-page .organization-member-row .student-info>div{min-width:0}
   .organization-admin-page .organization-member-row select{max-width:100%}
 }
+
+@media(max-width:580px){
+  .pil-admin-page .page-head{flex-wrap:wrap}
+  .pil-admin-page .page-head>div{min-width:0}
+}
