@@ -52,7 +52,11 @@ export default function OrganizationInvitations({ organizationId }: { organizati
       });
       setEmail("");
       setNotice("Invitationen er oprettet og lagt i e-mailkøen.");
-      await load();
+      try {
+        await load();
+      } catch {
+        setError("Invitationen er oprettet, men listen kunne ikke opdateres. Genindlæs siden.");
+      }
     } catch {
       setError("Invitationen kunne ikke oprettes. Kontrollér e-mailen, og se om der allerede findes en aktiv invitation.");
     } finally {
@@ -67,7 +71,11 @@ export default function OrganizationInvitations({ organizationId }: { organizati
     try {
       await apiFetch(`/organization-admin/invitations/${id}/revoke`, { method: "POST" });
       setNotice("Invitationen er tilbagekaldt.");
-      await load();
+      try {
+        await load();
+      } catch {
+        setError("Invitationen er tilbagekaldt, men listen kunne ikke opdateres. Genindlæs siden.");
+      }
     } catch {
       setError("Invitationen kunne ikke tilbagekaldes. Den kan allerede være accepteret eller udløbet.");
     } finally {
