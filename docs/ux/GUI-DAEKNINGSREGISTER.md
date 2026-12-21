@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `78311adf8c428ae17218ca80a871d189fd166d54` (efter merged PR #248). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `6a858f36b5a9754d1b4b18f60a5986045897638d` (efter merged PR #250). Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 110 webtests og 175 API-tests med embedded PostgreSQL. Learning journey bestod separat; den samlede `test:browser`-kørsel stoppede i browseraccept ved en uafhængig organisation-admin-overflow ved 390 px (`document:459, body:459`), som ikke er ændret i dette slice. `test:browser:real:analysis` er desuden kørt mod loopback-API, reel PostgreSQL og lokal fillager uden route-mocks, inklusive 413/retry med en ny mindre fil, outsider-/beslutningsadgang og analysejobstatus efter reload. `test:browser:real:account` er kørt mod loopback-API/web, embedded PostgreSQL og lokal fillager og verificerer GUI-sletning, login-notice, cookie, relation, elevdata, fillager, audit og adgang efter sletning. Journal-P0 tilføjer atomisk post/audit, dublet-409, negative rolletests og reel PostgreSQL-retention med metadata-only audit. PR #228’s kontraktmæssige null-sikkerhed er merged. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 114 webtests og 178 API-tests med embedded PostgreSQL. Learning journey bestod separat for dette slice, herunder elevportalens mobil overflow-kontrol; den samlede `test:browser`-kørsel stoppede i browseraccept ved en uafhængig organisation-admin-overflow ved 390 px (`document:459, body:459`), som ikke er ændret i dette slice. `test:browser:real:analysis` er desuden kørt mod loopback-API, reel PostgreSQL og lokal fillager uden route-mocks, inklusive 413/retry med en ny mindre fil, outsider-/beslutningsadgang og analysejobstatus efter reload. `test:browser:real:account` er kørt mod loopback-API/web, embedded PostgreSQL og lokal fillager og verificerer GUI-sletning, login-notice, cookie, relation, elevdata, fillager, audit og adgang efter sletning. Journal-P0 tilføjer atomisk post/audit, dublet-409, negative rolletests og reel PostgreSQL-retention med metadata-only audit. PR #228’s kontraktmæssige null-sikkerhed er merged. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–25 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 26; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -79,8 +79,8 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
 | STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
 | STU-22 | Upload eksisterende lydfil | Findes – kode, API/database- og real browser-tests | Fil kræves, før asset oprettes; uploadfejl vises ærligt, og retry genbruger samme asset. En ny valgt mindre fil bruges ved retry efter 413, og identiske bytes er idempotente mens en ændret fil afvises. Det er kontrolleret mod reel PostgreSQL, lokal fillager og det reale browser → API-flow. Mobil-/browserkompatibilitet, netværksafbrudt retry og filer tæt på grænsen mangler fortsat accept. |
-| STU-23 | Optagelsesbibliotek | Delvist | Afspilning og delingsstatus findes; sortering, filtrering, sletning og retentionvisning mangler. |
-| STU-24 | Delingskontrol for lyd | Delvist | Deling vælges ved upload; efterfølgende ændring, tilbagekaldelse og tydelig bekræftelse mangler. |
+| STU-23 | Optagelsesbibliotek | Findes – kode, API/database- og GUI-tests | Eleven kan se egne optagelser med afspilning, sortering efter dato/varighed, filter på lektie og delingsstatus samt retentiondato. Sletning kræver bekræftelse og fjerner fil, metadata og tilknyttede analysejobs; feedback beholdes uden lydreference. Mobil-/browseraccept af det samlede bibliotek mangler fortsat. |
+| STU-24 | Delingskontrol for lyd | Findes – kode, API/database- og GUI-tests | Eleven kan ændre deling efter upload og tilbagekalde den med eksplicit bekræftelse. API’et tillader kun ejeren at ændre scope; ny deling kræver en aktiv lektierelation, mens tilbagekaldelse også virker efter relationsophør. Rå analysedata eksponeres ikke. |
 | STU-25 | Analysejobstatus | Findes – genindlæsning verificeret | Elevens egne analysejobs indlæses ved reload via `/student/analysis-jobs` og vises som kø, kører, gennemført eller fejlede. Rå observationer og ikke-godkendte fortolkninger eksponeres ikke; live-opdatering er fortsat et separat forbedringspunkt. |
 | STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. Aktuel elev-GUI viser analysejobbets status, men ikke observationer eller fortolkninger. |
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
@@ -228,7 +228,7 @@ Et punkt må først ændres til **Findes – verificeret**, når alle relevante 
 2. Udvid det reale analyse-/upload-flow med former underviser, netværksafbrudt retry og filer tæt på størrelsesgrænsen; 413/retry og outsideradgang er allerede verificeret.
 
 ### P1 – komplette kerneflows
-3. Færdiggør lydbibliotek med deling, sletning og retention; elevens analysejobstatus ved reload er nu verificeret.
+3. Lydbibliotek med deling, sletning og retention er nu verificeret i dette slice.
 4. Opdatér elevens relationer og journalens fejl-/tomtilstande; ret organisationsinvitationernes mutationsfejl.
 5. Udvid browseraccept af hele lærer→elev→analyse→feedback-forløbet og fejlscenarier.
 
@@ -516,7 +516,7 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/api test:browser:real:account` – reel browser → API → embedded PostgreSQL-/lokal-fillager-flow bestået med isolerede fixtures og oprydning.
 
 
-## 26. Aktuel status – elevens analysejobstatus ved reload (P1)
+## 26. Historik – elevens analysejobstatus ved reload (P1)
 
 **Baseline:** `main` ved `78311adf8c428ae17218ca80a871d189fd166d54` (efter merged PR #248). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
 
@@ -534,3 +534,23 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `node scripts/browser-learning-journey.mjs` – bestået separat, herunder elevportalens responsive kontrol.
 - `pnpm --filter @pil/web test:browser` – stoppet i browseraccept ved en uafhængig organisation-admin-overflow ved 390 px (`document:459, body:459`); fejlen er ikke forårsaget af dette slice.
 - `pnpm --filter @pil/web test:browser:real:analysis` – reel browser → API → PostgreSQL-flow bestået, herunder analysejobstatus efter reload og godkendt feedback uden rå analysedata.
+
+
+## 27. Aktuel status – elevens lydbibliotek og delingskontrol (P1)
+
+**Baseline:** `main` ved `6a858f36b5a9754d1b4b18f60a5986045897638d` (efter merged PR #250). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Elevportalen viser kun elevens egne optagelser i biblioteket og holder reference-lyd adskilt fra elevens egne optagelser.
+- Biblioteket har sortering efter nyeste/ældste og varighed samt filter på lektie og delingsstatus. Retentiondato vises for hvert aktiv.
+- Eleven kan ændre deling efter upload og tilbagekalde den med eksplicit bekræftelse. API’et kontrollerer ejerskab og kræver en aktiv lektierelation for ny deling; tilbagekaldelse til `PRIVATE` er også tilladt efter relationsophør.
+- Sletning kræver bekræftelse. API’et fjerner filen i det private lager, sletter metadata og tilknyttede analysejobs og efterlader feedback uden lydreference. Begge handlinger auditlogges.
+- Mobil-/browseraccept af det samlede bibliotek og netværksfejl under delings-/sletningshandlinger mangler fortsat fuld accept.
+
+### Verifikation af dette slice
+
+- Målrettede API- og GUI-tests – bestået, herunder ejerregler, deling/tilbagekaldelse, filter/sortering, retention og sletningsbekræftelse.
+- `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL, herunder reel Prisma-kaskade og fillagersletning.
+- `pnpm --filter @pil/web test` – 114 bestået i 23 testfiler.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `node scripts/browser-learning-journey.mjs` – bestået, herunder mobil overflow-kontrol ved 390 px og upload-retry.
+- `pnpm --filter @pil/web test:browser` – stoppet i browseraccept ved den uafhængige organisation-admin-overflow ved 390 px (`document:459, body:459` i `browser-acceptance.mjs:214`); fejlen er ikke forårsaget af dette slice.

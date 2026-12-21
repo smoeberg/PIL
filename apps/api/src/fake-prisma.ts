@@ -1417,11 +1417,35 @@ export function createFakePrisma() {
           assignment: assignment ? { ...assignment, relationship: relationships[assignment.relationshipId] } : null,
         };
       },
-      update: async ({ where, data }: { where: { id: string }; data: { storageKey?: string; checksum?: string } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { storageKey?: string; checksum?: string; sharingScope?: string } }) => {
         const asset = audioAssets.find((item) => item.id === where.id);
         if (!asset) throw new Error("Record not found");
         if (data.storageKey !== undefined) asset.storageKey = data.storageKey;
         if (data.checksum !== undefined) asset.checksum = data.checksum;
+        if (data.sharingScope !== undefined) asset.sharingScope = data.sharingScope;
+        return { ...asset };
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        const index = audioAssets.findIndex((item) => item.id === where.id);
+        if (index === -1) throw new Error("Record not found");
+        const [asset] = audioAssets.splice(index, 1);
+        const jobIds = analysisJobs.filter((job) => job.audioAssetId === asset.id).map((job) => job.id);
+        const interpretationIds = interpretations.filter((item) => jobIds.includes(item.jobId)).map((item) => item.id);
+        for (let i = observations.length - 1; i >= 0; i -= 1) {
+          if (jobIds.includes(observations[i].jobId)) observations.splice(i, 1);
+        }
+        for (let i = interpretations.length - 1; i >= 0; i -= 1) {
+          if (jobIds.includes(interpretations[i].jobId)) interpretations.splice(i, 1);
+        }
+        for (let i = analysisJobs.length - 1; i >= 0; i -= 1) {
+          if (jobIds.includes(analysisJobs[i].id)) analysisJobs.splice(i, 1);
+        }
+        for (const item of feedback) {
+          if (item.audioAssetId === asset.id) item.audioAssetId = null;
+        }
+        for (const item of empiricalEvents) {
+          if (item.interpretationId && interpretationIds.includes(item.interpretationId)) item.interpretationId = null;
+        }
         return { ...asset };
       },
       deleteMany: async ({ where }: { where: { uploaderId: string } }) => {
