@@ -118,7 +118,9 @@ MIDI, reports note precision/recall/F1, false/missing notes and onset/offset
 errors, and evaluates the conservative minimum raw interval marginal as a
 diagnostic feature. If the training split has enough events and both
 correct/incorrect examples, it fits isotonic regression on **train only** and
-reports held-out validation/test Brier score and ECE. `metricDefinitions` and
+reports held-out validation/test Brier score and ECE. No isotonic metrics or
+calibrated bootstrap intervals are emitted for `train`; `calibrationProtocol`
+records the held-out evaluation split contract. `metricDefinitions` and
 `calibrationLabelCounts` keep transcription matches separate from calibration
 labels. Reports include `byLevel`, `byRecordingDevice` and `byNoiseCondition`
 (the optional `noise` field falls back to `room`). Uncertainty intervals use a

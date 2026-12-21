@@ -27,8 +27,10 @@ A performer/session group must occur in exactly one split. The test split is loc
 - median offset error;
 - raw CRF evidence coverage;
 - diagnostic Brier/ECE for the raw marginal feature;
-- held-out isotonic calibration, evaluation-only;
+- held-out isotonic calibration, evaluation-only, reported only on validation/test;
 - performer-cluster bootstrap 95% intervals for note metrics, evidence coverage and calibration diagnostics.
+
+No isotonic metrics or calibrated bootstrap intervals are emitted for `train`. `calibrationProtocol` records `fitSplit: train`, `evaluationSplits: [validation, test]`, and the exclusion of training metrics from calibration evaluation. Raw marginal Brier/ECE remains a diagnostic, not activated confidence.
 
 The bootstrap resamples complete performer `group_id` clusters with replacement. Recordings from the same performer stay together; individual notes are never treated as independent sampling units. Fewer than two performers yields `insufficient-performers` and null interval bounds rather than a misleading zero-width interval.
 

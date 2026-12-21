@@ -230,8 +230,18 @@ class EvaluationReportTests(unittest.TestCase):
         self.assertEqual(fit.call_args.args[1], [0, 1])
         self.assertEqual(output["calibration"]["fitSplit"], "train")
         self.assertEqual(output["calibration"]["trainingEvents"], 2)
+        self.assertEqual(output["calibrationProtocol"]["fitSplit"], "train")
+        self.assertEqual(output["calibrationProtocol"]["evaluationSplits"], ["validation", "test"])
+        self.assertTrue(output["calibrationProtocol"]["trainingMetricsExcludedFromCalibrationEvaluation"])
+        self.assertNotIn("isotonicCalibrationEvaluationOnly", output["splits"]["train"])
         self.assertIn("isotonicCalibrationEvaluationOnly", output["splits"]["validation"])
         self.assertIn("isotonicCalibrationEvaluationOnly", output["splits"]["test"])
+        train_bootstrap_metrics = output["splits"]["train"]["performerClusterBootstrap95"]["metrics"]
+        held_out_bootstrap_metrics = output["splits"]["validation"]["performerClusterBootstrap95"]["metrics"]
+        self.assertNotIn("calibratedBrier", train_bootstrap_metrics)
+        self.assertNotIn("calibratedEce", train_bootstrap_metrics)
+        self.assertIn("calibratedBrier", held_out_bootstrap_metrics)
+        self.assertIn("calibratedEce", held_out_bootstrap_metrics)
 
     def test_validation_and_test_cannot_rescue_insufficient_training_data(self) -> None:
         with patch("evaluate_transcriptions.fit_isotonic") as fit:

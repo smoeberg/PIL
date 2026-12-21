@@ -510,13 +510,20 @@ def _summarize_recordings(
         },
         "rawMarginalAsProbabilityDiagnosticOnly": calibration_metrics(scores, labels),
     }
-    if calibration_model is not None:
-        calibrated = [isotonic_predict(score, calibration_model) for score in scores]
+    split = ordered[0]["split"] if ordered else None
+    evaluation_model = calibration_model if split in {"validation", "test"} else None
+    if evaluation_model is not None:
+        calibrated = [isotonic_predict(score, evaluation_model) for score in scores]
         report["isotonicCalibrationEvaluationOnly"] = calibration_metrics(calibrated, labels)
+    selected_bootstrap_metrics = tuple(
+        metric
+        for metric in bootstrap_metrics
+        if evaluation_model is not None or metric not in {"calibratedBrier", "calibratedEce"}
+    )
     report["performerClusterBootstrap95"] = performer_cluster_bootstrap(
         ordered,
-        metrics=bootstrap_metrics,
-        calibration_model=calibration_model,
+        metrics=selected_bootstrap_metrics,
+        calibration_model=evaluation_model,
         seed=bootstrap_seed,
         iterations=bootstrap_iterations,
     )
@@ -607,6 +614,11 @@ def build_evaluation_report(
         "confidenceActivated": False,
         "calibrationStatus": calibration_status,
         "calibration": calibration_info,
+        "calibrationProtocol": {
+            "fitSplit": "train",
+            "evaluationSplits": ["validation", "test"],
+            "trainingMetricsExcludedFromCalibrationEvaluation": True,
+        },
         "manifestSha256": manifest_sha256,
         "dataset": {
             "recordings": len(ordered),
@@ -637,6 +649,7 @@ def build_evaluation_report(
         "limitations": [
             "Raw CRF marginals are diagnostic model features, not calibrated note confidence.",
             "The isotonic mapping is evaluation-only and is never loaded by the production worker.",
+            "Calibration is fitted on train and evaluated only on held-out validation/test events.",
             "Use independent recordings and keep train, validation and test splits disjoint.",
             "Performer-cluster intervals describe sampling uncertainty, not musical validity.",
             "Incomplete runtime metadata means the run is not fully reproducible.",
@@ -751,6 +764,8 @@ def main() -> None:
             "schema": "pil.transkun-isotonic-calibration",
             "version": 1,
             "status": "evaluation-only-not-activated",
+            "fitSplit": "train",
+            "evaluationSplits": ["validation", "test"],
             "evaluatorVersion": EVALUATOR_VERSION,
             "manifestSha256": manifest_sha256,
             "runtime": output["runtime"],
