@@ -240,7 +240,11 @@ export default function StudentPage(){
     durationSec:recordingDuration?Number(recordingDuration):undefined,
     sharingScope:recordingScope,
    },micReady?micBlob:recordingFile);
-   setAudioAssets(current=>[created,...current]);
+   const assignment=myAssignments?.find(item=>item.id===recordingAssignmentId);
+   setAudioAssets(current=>[{
+    ...created,
+    assignment:created.assignment??(assignment?{id:assignment.id,title:assignment.title}:null),
+   },...current]);
    setRecordingFile(null);
    setRecordingDuration("");
    discardMicRecording();

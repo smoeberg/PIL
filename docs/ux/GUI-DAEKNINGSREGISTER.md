@@ -228,8 +228,9 @@ Et punkt må først ændres til **Findes – verificeret**, når alle relevante 
 2. Udvid det reale analyse-/upload-flow med former underviser, netværksafbrudt retry og filer tæt på størrelsesgrænsen; 413/retry og outsideradgang er allerede verificeret.
 
 ### P1 – komplette kerneflows
-3. Opdatér elevens relationer og journalens fejl-/tomtilstande; ret organisationsinvitationernes mutationsfejl. Lydbibliotek med deling, sletning og retention er nu verificeret i dette slice.
-4. Udvid browseraccept af hele lærer→elev→analyse→feedback-forløbet og fejlscenarier.
+3. Lydbibliotek med deling, sletning og retention er nu verificeret i dette slice.
+4. Opdatér elevens relationer og journalens fejl-/tomtilstande; ret organisationsinvitationernes mutationsfejl.
+5. Udvid browseraccept af hele lærer→elev→analyse→feedback-forløbet og fejlscenarier.
 
 ### P2 – arbejdspladser og platformadministration
 6. Gør lærerens elevprofil til et samlet arbejdsområde og færdiggør lektie-/repertoireflow.
