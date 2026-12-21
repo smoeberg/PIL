@@ -40,6 +40,16 @@ case "$*" in
 esac
 MOCK
 chmod +x "$tmp/bin/docker"
+cat > "$tmp/bin/stat" <<'MOCK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+if [[ "${PREFLIGHT_ENV_OWNER:-}" != "" && "${*: -1}" == "$repo_root/.env" && "$1" == "-c" && "$2" == "%u:%g" ]]; then
+  echo "$PREFLIGHT_ENV_OWNER"
+  exit 0
+fi
+exec /usr/bin/stat "$@"
+MOCK
+chmod +x "$tmp/bin/stat"
 export PATH="$tmp/bin:$PATH"
 
 write_valid_env() {
@@ -93,6 +103,14 @@ if bash "$repo_root/scripts/pilot-preflight.sh" > "$tmp/permissions.log" 2>&1; t
   exit 1
 fi
 grep -Fq ".env must not be readable or writable by group/others" "$tmp/permissions.log"
+
+# A non-root-owned .env must be rejected before secrets or Compose are read.
+write_valid_env
+if PREFLIGHT_ENV_OWNER=1000:1000 bash "$repo_root/scripts/pilot-preflight.sh" > "$tmp/owner.log" 2>&1; then
+  echo "Expected preflight to reject a non-root-owned .env." >&2
+  exit 1
+fi
+grep -Fq ".env must be owned by root:root (actual owner: 1000:1000)" "$tmp/owner.log"
 
 # A symlink must be rejected before Compose can read its target.
 rm -f "$repo_root/.env"
