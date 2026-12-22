@@ -4728,3 +4728,128 @@ test("scheduled lessons are restricted to the active teacher and the related stu
 
   await app.close();
 });
+
+
+test("historical access grants are visible only to their student and teacher, and only the student can approve or revoke", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const studentToken = await login(app, emails.student);
+  const teacherToken = await login(app, emails.teacher);
+  const outsiderToken = await login(app, emails.outsider);
+  const now = new Date("2026-12-22T08:00:00.000Z");
+  const studentGrantId = "10101010-1010-4010-8010-101010101010";
+  const otherStudentGrantId = "20202020-2020-4020-8020-202020202020";
+  const otherTeacherGrantId = "30303030-3030-4030-8030-303030303030";
+
+  state.accessGrants.push(
+    { id: studentGrantId, studentId: ids.student, teacherId: ids.teacher, status: "PENDING", createdAt: now, updatedAt: now },
+    { id: otherStudentGrantId, studentId: ids.outsider, teacherId: ids.teacher, status: "GRANTED", createdAt: now, updatedAt: now },
+    { id: otherTeacherGrantId, studentId: ids.student, teacherId: ids.outsider, status: "PENDING", createdAt: now, updatedAt: now },
+  );
+
+  const unauthenticated = await app.inject({ method: "GET", url: "/access-grants" });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const studentList = await app.inject({
+    method: "GET",
+    url: "/access-grants",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentList.statusCode, 200);
+  assert.deepEqual(
+    studentList.json().map((grant: { id: string }) => grant.id).sort(),
+    [studentGrantId, otherTeacherGrantId].sort(),
+  );
+
+  const teacherList = await app.inject({
+    method: "GET",
+    url: "/access-grants",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherList.statusCode, 200);
+  assert.deepEqual(
+    teacherList.json().map((grant: { id: string }) => grant.id).sort(),
+    [studentGrantId, otherStudentGrantId].sort(),
+  );
+
+  const outsiderList = await app.inject({
+    method: "GET",
+    url: "/access-grants",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderList.statusCode, 200);
+  assert.deepEqual(
+    outsiderList.json().map((grant: { id: string }) => grant.id).sort(),
+    [otherStudentGrantId, otherTeacherGrantId].sort(),
+  );
+
+  const teacherCannotApprove = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/approve`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherCannotApprove.statusCode, 404);
+
+  const outsiderCannotApprove = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/approve`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderCannotApprove.statusCode, 404);
+
+  const approved = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/approve`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(approved.statusCode, 200);
+  assert.equal(approved.json().status, "GRANTED");
+
+  const duplicateApproval = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/approve`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(duplicateApproval.statusCode, 409);
+
+  const teacherCannotRevoke = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/revoke`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherCannotRevoke.statusCode, 404);
+
+  const outsiderCannotRevoke = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/revoke`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderCannotRevoke.statusCode, 404);
+
+  const revoked = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/revoke`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(revoked.statusCode, 200);
+  assert.equal(revoked.json().status, "REVOKED");
+
+  const duplicateRevocation = await app.inject({
+    method: "POST",
+    url: `/access-grants/${studentGrantId}/revoke`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(duplicateRevocation.statusCode, 409);
+
+  assert.deepEqual(
+    state.auditEvents.filter((event) => event.resourceId === studentGrantId).map((event) => event.action),
+    ["history_access.granted", "history_access.revoked"],
+  );
+  assert.ok(
+    state.auditEvents
+      .filter((event) => event.resourceId === studentGrantId)
+      .every((event) => event.actorId === ids.student),
+  );
+
+  await app.close();
+});
