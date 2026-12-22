@@ -37,7 +37,7 @@ pil_create_root_env_file() {
     echo "Missing regular .env.example file: $example" >&2
     return 1
   }
-  pil_validate_root_env_parent "$path"
+  pil_validate_root_env_parent "$path" || return 1
   example_owner="$(stat -c '%u' -- "$example")"
   example_mode="$(stat -c '%a' -- "$example")"
   trusted_owner="${SUDO_UID:-0}"
@@ -58,7 +58,7 @@ pil_secure_root_env_file() {
     echo "Refusing unsafe .env path (must be a regular, non-symlink file): $path" >&2
     return 1
   fi
-  pil_validate_root_env_parent "$path"
+  pil_validate_root_env_parent "$path" || return 1
 
   chown root:root -- "$path"
   chmod 600 -- "$path"
