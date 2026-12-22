@@ -298,6 +298,7 @@ test("runOnce markerer jobbet som FAILED uden Muse-motor, forslag kræver musika
   assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
   const job = state.jobs[0];
   assert.equal(job.status, "FAILED");
+  assert.equal(job.phase, "FAILED");
   assert.match(job.error ?? "", /Muse-motoren er ikke koblet på/);
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
