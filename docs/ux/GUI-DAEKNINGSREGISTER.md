@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `10dc2841d4b927e6da8face321029a416937f954`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `d0fed5ce5458cb080fe7243306bcd9d4bd761ecf`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller og entydig statusvisning i elevportalen. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 179 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning og afvist lærerinvitation ved refresh-fejl. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–31; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–32; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -63,7 +63,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-04 | Progressionshistorik/tidslinje | Delvist | Eleven kan se ændringer over tid og hvem der traf afgørelsen. |
 | STU-05 | Lærer og aktiv relation | Findes | Aktiv lærer og relationens status fremgår. |
 | STU-06 | Modtage og acceptere lærerinvitation | Findes | Invitationens afsender og konsekvenser er tydelige. |
-| STU-07 | Afvise invitation | Findes – PR #134 | Eleven kan afvise invitation uden at aktivere relationen; afvisningen registreres særskilt og auditeres. Browseraccepttest afventer. |
+| STU-07 | Afvise invitation | Findes – PR #134, browseraccept af refresh-fejl | Eleven kan afvise invitation uden at aktivere relationen; afvisningen registreres særskilt og auditeres. Browseraccept verificerer bekræftelse/annullering og at den gemte DECLINED-status beholdes lokalt, hvis relation-refresh fejler. |
 | STU-08 | Afslutte aktiv lærerrelation | Findes | Bekræftelse, konsekvens og historikbevarelse forklares. |
 | STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
 | STU-10 | Historik over tidligere lærere | Delvist | Eleven kan se tidligere relationer og tilknyttede undervisningsforløb. |
@@ -198,7 +198,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `f6d754c5a592528917c9eb55e9d65ada209b433b`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `d0fed5ce5458cb080fe7243306bcd9d4bd761ecf`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
 2. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
@@ -622,3 +622,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder entydig notice og note-status.
+
+
+## 32. Aktuel status – elevens afvisning af lærerinvitation (P1)
+
+**Baseline:** `main` ved `d0fed5ce5458cb080fe7243306bcd9d4bd761ecf`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `declineInvite` anvender nu det returnerede `DECLINED`-relationship lokalt, før relationlisten genindlæses. Hvis refresh fejler, vises derfor **“Invitationen er afvist, men listen kunne ikke opdateres. Genindlæs siden.”** i stedet for en falsk afvisningsfejl.
+- Invitationsboksen fjernes lokalt efter den gemte afvisning, og der oprettes ingen aktiv lærerrelation. Bekræftelse og annullering er også browseraccepttestet.
+- De eksisterende API-tests dækker `DECLINED` og audit-hændelsen `relationship.declined`; browsertesten bruger route-mocks og ændrer ikke API’ets rettighedsmodel.
+
+### Verifikation af dette slice
+
+- Regressionstesten fejlede før rettelsen med timeout på den forkerte fejlbesked og bestod efter lokal opdatering af den gemte afvisning.
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 179 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder afvist invitation ved refresh-fejl.
