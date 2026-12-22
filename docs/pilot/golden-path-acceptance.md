@@ -25,8 +25,9 @@
 4. **Analysejob**
    - API opretter AudioAnalysisJob knyttet til optagelsen, opgavens PieceVersion og den fastlåste elev-score-revision (studentScoreLayerRevisionId).
    - Worker claimer jobbet via bridge, henter lyd og score-snapshot gennem bridge og registrerer runtime-/engine-version.
-   - Persistente jobstatusser er aktuelt PENDING, RUNNING, COMPLETED og FAILED; lease/attempt styrer recovery.
-   - ABSTAINED er endnu ikke en separat persistensstatus. I den nuværende Compose Muse E2E-test afsluttes det syntetiske job som COMPLETED, men med nul observationer og nul AI-fortolkninger. UI må derfor ikke oversætte COMPLETED til "musikalsk analyse bestået".
+   - Persistente jobstatusser er PENDING, RUNNING, COMPLETED og FAILED; en separat phase beskriver pipeline-trinnet: QUEUED → RUNNING → TRANSCRIBING → ALIGNING → ANALYZING → COMPLETED/FAILED, med RETRYING og ABSTAINED som eksplicitte udfald.
+   - ABSTAINED er fortsat en analysefase, ikke en terminal database-status: jobstatus bliver COMPLETED, mens phase=ABSTAINED gør teknisk completion og musikalsk evidensstatus entydigt forskellige. UI må derfor ikke oversætte COMPLETED til "musikalsk analyse bestået".
+   - En reclaim nulstiller phase til QUEUED; maksimal forsøgsgrænse ender i FAILED.
 
 5. **Muse og evidens**
    - Muse-pipelinen kalder Transkun og PM2S runtimekomponenter.
