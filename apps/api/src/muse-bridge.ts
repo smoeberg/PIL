@@ -24,11 +24,15 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     const stale = { status: "RUNNING" as const, leaseUntil: { lt: now } };
     await prisma.audioAnalysisJob.updateMany({
       where: { ...stale, attempts: { lt: maxAttempts } },
-      data: { status: "PENDING", leaseUntil: null },
+      data: { status: "PENDING", phase: "QUEUED", leaseUntil: null },
     });
     await prisma.audioAnalysisJob.updateMany({
       where: { ...stale, attempts: { gte: maxAttempts } },
-      data: { status: "FAILED", error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.` },
+      data: {
+        status: "FAILED",
+        phase: "FAILED",
+        error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.`,
+      },
     });
   };
 
@@ -68,6 +72,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           engineName: true,
           engineVersion: true,
           status: true,
+          phase: true,
           attempts: true,
           leaseUntil: true,
           createdAt: true,
@@ -86,6 +91,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         where: { id: request.params.id, status: "PENDING" },
         data: {
           status: "RUNNING",
+          phase: "RUNNING",
           attempts: { increment: 1 },
           leaseUntil: new Date(Date.now() + leaseSeconds * 1000),
         },
