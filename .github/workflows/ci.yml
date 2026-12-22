@@ -232,3 +232,29 @@ jobs:
             ${{ runner.temp }}/pil-api.log
             ${{ runner.temp }}/pil-web.log
           if-no-files-found: ignore
+
+  ubuntu-install-contract:
+    name: Ubuntu ${{ matrix.ubuntu }} install contract
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["22.04", "24.04"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate installer and preflight shell syntax
+        run: |
+          bash -n \\
+            scripts/install-ubuntu.sh \\
+            scripts/pilot-preflight.sh \\
+            scripts/lib/secure-root-env.sh \\
+            scripts/lib/secure-root-file.sh \\
+            scripts/test-secure-root-env.sh \\
+            scripts/test-secure-root-file.sh \\
+            scripts/test-pilot-preflight.sh
+      - name: Test root-owned secret file guard
+        run: sudo bash scripts/test-secure-root-file.sh
+      - name: Test root-owned environment guard
+        run: sudo bash scripts/test-secure-root-env.sh
+      - name: Test read-only pilot preflight contract
+        run: bash scripts/test-pilot-preflight.sh
