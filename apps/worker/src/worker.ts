@@ -43,6 +43,7 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       continue;
     }
     try {
+      await bridge.setPhase(job.id, "TRANSCRIBING");
       const audio = await bridge.downloadAudio(job.id);
       if (audio.byteLength === 0) {
         throw new Error("Lydfilen er tom.");
@@ -55,16 +56,19 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
           "Muse-motoren er ikke koblet på – jobbet kan ikke behandles evidensbaseret (se docs/architecture/muse-integration.md).",
         );
       }
+      await bridge.setPhase(job.id, "ALIGNING");
       const scoreSnapshot = await bridge.getScoreSnapshot(job.id);
       if (scoreSnapshot.jobId !== job.id) {
         throw new Error("Bridge score snapshot tilhører et andet analysejob.");
       }
+      await bridge.setPhase(job.id, "ANALYZING");
       const observations = await options.muse.analyze({ audio, scoreSnapshot });
 
       let observationIds: string[] = [];
       if (observations.length === 0) {
         // A successful analysis may still be inconclusive. Complete it as an abstention:
         // never ask Mistral to invent guidance when Muse supplied no validated evidence.
+        await bridge.setPhase(job.id, "ABSTAINED");
         await bridge.completeJob(job.id);
         completed += 1;
         log?.(`Job ${job.id} afsluttet uden forslag: Muse fandt ingen validerede observationer og afstod.`);
@@ -95,11 +99,14 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
         confidence: suggestion.confidence,
         observationIds: observationIds.length > 0 ? observationIds : undefined,
       });
+      await bridge.setPhase(job.id, "COMPLETED");
       await bridge.completeJob(job.id);
       completed += 1;
       log?.(`Job ${job.id} færdigt med ${observationIds.length} observation(er).`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      await bridge.setPhase(job.id, "RETRYING").catch(() => undefined);
+      await bridge.setPhase(job.id, "FAILED").catch(() => undefined);
       failed += 1;
       log?.(`Job ${job.id} fejlede: ${message}`);
       await bridge.failJob(job.id, message).catch(() => undefined);

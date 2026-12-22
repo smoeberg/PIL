@@ -43,7 +43,16 @@ function stubBridge(state: StubState): Promise<Server> {
         state.claimCount.set(job.id, count);
         if (job.status !== "PENDING") return send(409, { error: "Analysis job is not claimable." });
         job.status = "RUNNING";
-        return send(200, { id: job.id, status: job.status });
+        job.phase = "RUNNING";
+        return send(200, { id: job.id, status: job.status, phase: job.phase });
+      }
+      if (request.method === "PATCH" && parts.length === 4 && parts[3] === "phase") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as { phase: string };
+        if (job.status !== "RUNNING") return send(409, { error: "Analysis job must be RUNNING." });
+        job.phase = body.phase;
+        return send(200, { id: job.id, status: job.status, phase: job.phase });
       }
       if (request.method === "GET" && parts.length === 4 && parts[3] === "score-snapshot") {
         return send(200, state.scoreSnapshot);
@@ -181,6 +190,7 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
         engineName: "muse",
         engineVersion: "0.1",
         status: "PENDING",
+        phase: "QUEUED",
         createdAt: new Date().toISOString(),
       },
     ],
@@ -236,6 +246,7 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
   const job = state.jobs[0];
   assert.equal(job.status, "COMPLETED");
+  assert.equal(job.phase, "COMPLETED");
   assert.equal(state.claimCount.get(job.id), 1);
   assert.deepEqual(receivedSnapshot, state.scoreSnapshot);
   assert.equal(receivedSnapshot?.studentLayerRevision, 3);
@@ -258,6 +269,7 @@ test("runOnce markerer jobbet som FAILED uden Muse-motor, forslag kræver musika
         engineName: "muse",
         engineVersion: "0.1",
         status: "PENDING",
+        phase: "QUEUED",
         createdAt: new Date().toISOString(),
       },
     ],
@@ -286,6 +298,7 @@ test("runOnce markerer jobbet som FAILED uden Muse-motor, forslag kræver musika
   assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
   const job = state.jobs[0];
   assert.equal(job.status, "FAILED");
+  assert.equal(job.phase, "FAILED");
   assert.match(job.error ?? "", /Muse-motoren er ikke koblet på/);
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
@@ -301,6 +314,7 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
         engineName: "muse",
         engineVersion: "0.1",
         status: "PENDING",
+        phase: "QUEUED",
         createdAt: new Date().toISOString(),
       },
       {
@@ -309,6 +323,7 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
         engineName: "muse",
         engineVersion: "0.1",
         status: "RUNNING",
+        phase: "RUNNING",
         createdAt: new Date().toISOString(),
       },
     ],
@@ -362,6 +377,7 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
       engineName: "muse",
       engineVersion: "0.1",
       status: "PENDING",
+      phase: "QUEUED",
       createdAt: new Date().toISOString(),
     }],
     audio: new Map([[assetId(5), Buffer.from("optagelsesdata")]]),
@@ -389,6 +405,7 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   });
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
   assert.equal(state.jobs[0].status, "COMPLETED");
+  assert.equal(state.jobs[0].phase, "ABSTAINED");
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
   await new Promise((resolve) => server.close(resolve));
@@ -403,6 +420,7 @@ test("integrated worker flow calls both runtime HTTP endpoints and completes as 
       engineName: "muse",
       engineVersion: "0.1",
       status: "PENDING",
+      phase: "QUEUED",
       createdAt: new Date().toISOString(),
     }],
     audio: new Map([[assetId(6), Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00])]]),
@@ -524,6 +542,7 @@ test("integrated worker flow calls both runtime HTTP endpoints and completes as 
     const result = await runOnce({ bridge, adapter: null, muse });
     assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
     assert.equal(state.jobs[0].status, "COMPLETED");
+    assert.equal(state.jobs[0].phase, "ABSTAINED");
     assert.equal(state.claimCount.get(jobId(6)), 1);
     assert.deepEqual(runtimeCalls, ["/v1/transcribe", "/v1/context"]);
     assert.equal(state.observations.size, 0);

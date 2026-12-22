@@ -118,6 +118,18 @@ enum AnalysisJobStatus {
   FAILED
 }
 
+enum AnalysisJobPhase {
+  QUEUED
+  RUNNING
+  TRANSCRIBING
+  ALIGNING
+  ANALYZING
+  RETRYING
+  ABSTAINED
+  COMPLETED
+  FAILED
+}
+
 enum InterpretationStatus {
   SUGGESTED
   ACCEPTED
@@ -723,6 +735,7 @@ model AudioAnalysisJob {
   engineName                  String?
   engineVersion               String?
   status                      AnalysisJobStatus     @default(PENDING)
+  phase                       AnalysisJobPhase      @default(QUEUED)
   error                       String?
   attempts                    Int                   @default(0)
   leaseUntil                  DateTime?
