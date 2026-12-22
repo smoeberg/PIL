@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `f6d754c5a592528917c9eb55e9d65ada209b433b`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `578e0c2a180a5159955c853c20e4a4498339f273`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol og live-opdatering af elevens analysejobstatus uden reload via den sikre projektion. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus og elevens delings-/sletningskontroller i lydbiblioteket. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–29; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–30; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -79,8 +79,8 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-20 | Private elevnoter | Findes | Noter kan oprettes, redigeres og slettes; de forbliver private. |
 | STU-21 | Browseroptagelse af klaverspil | Findes – browserfunktion implementeret, accepttest afventer | Eleven kan optage direkte i understøttede browsere via `MediaRecorder`/mikrofonadgang. Mobil-/browserkompatibilitet, afbrudt optagelse og tilladelsesafslag skal stadig accepttestes. |
 | STU-22 | Upload eksisterende lydfil | Findes – kode, API/database- og real browser-tests | Fil kræves, før asset oprettes; uploadfejl vises ærligt, og retry genbruger samme asset. En ny valgt mindre fil bruges ved retry efter 413, og identiske bytes er idempotente mens en ændret fil afvises. Det er kontrolleret mod reel PostgreSQL, lokal fillager og det reale browser → API-flow. Mobil-/browserkompatibilitet, netværksafbrudt retry og filer tæt på grænsen mangler fortsat accept. |
-| STU-23 | Optagelsesbibliotek | Findes – kode, API/database- og GUI-tests | Eleven kan se egne optagelser med afspilning, sortering efter dato/varighed, filter på lektie og delingsstatus samt retentiondato. Sletning kræver bekræftelse og fjerner fil, metadata og tilknyttede analysejobs; feedback beholdes uden lydreference. Mobil-/browseraccept af det samlede bibliotek mangler fortsat. |
-| STU-24 | Delingskontrol for lyd | Findes – kode, API/database- og GUI-tests | Eleven kan ændre deling efter upload og tilbagekalde den med eksplicit bekræftelse. API’et tillader kun ejeren at ændre scope; ny deling kræver en aktiv lektierelation, mens tilbagekaldelse også virker efter relationsophør. Rå analysedata eksponeres ikke. |
+| STU-23 | Optagelsesbibliotek | Findes – kode, API/database-, GUI- og browser-tests | Eleven kan se egne optagelser med afspilning, sortering efter dato/varighed, filter på lektie og delingsstatus samt retentiondato. Sletning kræver bekræftelse og fjerner fil, metadata og tilknyttede analysejobs; feedback beholdes uden lydreference. Browser learning journey verificerer bekræftet sletning og tomtilstand med route-mocks; fuld reel API/database-E2E for hele biblioteket mangler fortsat. |
+| STU-24 | Delingskontrol for lyd | Findes – kode, API/database-, GUI- og browser-tests | Eleven kan ændre deling efter upload og tilbagekalde den med eksplicit bekræftelse. Browser learning journey verificerer deling til aktiv lærer og tilbagekaldelse til PRIVATE med route-mocks. API’et tillader kun ejeren at ændre scope; ny deling kræver en aktiv lektierelation, mens tilbagekaldelse også virker efter relationsophør. Fulde negative rettighedsscenarier og reel API/databaseaccept mangler fortsat. Rå analysedata eksponeres ikke. |
 | STU-25 | Analysejobstatus | Findes – genindlæsning og live polling verificeret | Elevens egne analysejobs indlæses via `/student/analysis-jobs` og vises som kø, kører, gennemført eller fejlede. Aktive PENDING/RUNNING-job opdateres live hvert 5. sekund, mens terminale statusser stopper pollingen. Rå observationer og ikke-godkendte fortolkninger eksponeres ikke. |
 | STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. Aktuel elev-GUI viser analysejobbets status, men ikke observationer eller fortolkninger. |
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
@@ -587,3 +587,20 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder live status uden reload og mobil overflow-kontrol.
+
+
+## 30. Aktuel status – elevens lydbibliotekskontroller (P1)
+
+**Baseline:** `main` ved `578e0c2a180a5159955c853c20e4a4498339f273`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browser learning journey dækker nu hele elevens kontrollerede lydflow: upload, live analysejobstatus, deling til den aktive lærer, tilbagekaldelse til PRIVATE og sletning efter eksplicit bekræftelse.
+- Sletningsflowet kontrollerer også tomtilstanden efter at optagelsen er fjernet. API-kaldene er route-mocks, så browseraccepten verificerer GUI og klientstate; eksisterende enhedstests dækker bekræftelse og fejltilstande, mens reel API/databaseaccept for hele biblioteket fortsat mangler.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web exec node scripts/browser-learning-journey.mjs` – bestået med loopback Next.js og Playwright, herunder deling, tilbagekaldelse og bekræftet sletning.
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder deling, tilbagekaldelse og bekræftet sletning.

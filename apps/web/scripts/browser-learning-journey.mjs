@@ -40,6 +40,8 @@ let audioAsset = null;
 let analysisStatus = "PENDING";
 let audioAssetCreations = 0;
 let audioUploadAttempts = 0;
+let sharingUpdates = 0;
+let audioDeletions = 0;
 let role = "TEACHER";
 let browser;
 
@@ -182,6 +184,17 @@ try {
       };
       return json(route, 201, audioAsset);
     }
+    if (/^\/audio-assets\/[^/]+$/.test(path) && method === "PATCH") {
+      const body = request.postDataJSON();
+      sharingUpdates += 1;
+      audioAsset = { ...audioAsset, sharingScope: body.sharingScope };
+      return json(route, 200, audioAsset);
+    }
+    if (/^\/audio-assets\/[^/]+$/.test(path) && method === "DELETE") {
+      audioDeletions += 1;
+      audioAsset = null;
+      return json(route, 200, {});
+    }
     if (/^\/audio-assets\/[^/]+\/file$/.test(path) && method === "POST") {
       audioUploadAttempts += 1;
       if (audioUploadAttempts === 1) return json(route, 500, { error: "Simuleret uploadfejl" });
@@ -315,6 +328,30 @@ try {
   analysisStatus = "COMPLETED";
   await recordingPanel.getByText("Analyse gennemført", { exact: true }).first().waitFor({ timeout: 10_000 });
   console.log("PASS student analysis status updates live from the safe projection without reload");
+
+  const audioItem = recordingPanel.locator(`[data-asset-id="${audioAsset.id}"]`);
+  const sharingSelect = audioItem.getByLabel("Deling for Øv G-dur skala");
+  await sharingSelect.selectOption("TEACHER");
+  await audioItem.getByRole("button", { name: "Bekræft delingsændring" }).click();
+  await page.getByText("Delingsindstillingen er gemt.", { exact: true }).first().waitFor();
+  assert.equal(audioAsset.sharingScope, "TEACHER");
+  assert.equal(sharingUpdates, 1);
+  console.log("PASS student shares an own recording with the active teacher after confirmation");
+
+  await sharingSelect.selectOption("PRIVATE");
+  await audioItem.getByRole("button", { name: "Ja, tilbagekald deling" }).click();
+  await page.getByText("Delingen er tilbagekaldt – lærerens adgang er fjernet.", { exact: true }).first().waitFor();
+  assert.equal(audioAsset.sharingScope, "PRIVATE");
+  assert.equal(sharingUpdates, 2);
+  console.log("PASS student revokes recording sharing after confirmation");
+
+  await audioItem.getByRole("button", { name: "Slet optagelse" }).click();
+  await audioItem.getByRole("button", { name: "Ja, slet optagelse" }).click();
+  await page.getByText("Optagelsen, filen og tilknyttede analysejobs er slettet.", { exact: true }).first().waitFor();
+  assert.equal(audioAsset, null);
+  assert.equal(audioDeletions, 1);
+  await recordingPanel.getByText("Ingen optagelser endnu – registrér din første øveoptagelse her.", { exact: true }).waitFor();
+  console.log("PASS student deletes an own recording only after confirmation");
 
   const accountPanel = page.locator("#konto");
   await accountPanel.waitFor({ state: "visible" });
