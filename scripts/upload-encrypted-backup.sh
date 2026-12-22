@@ -16,17 +16,20 @@ if ! command -v rclone >/dev/null 2>&1; then
   exit 2
 fi
 
-for name in pil-db.dump.age pil-files.tar.gz.age SHA256SUMS.age; do
+required_artifacts=(pil-db.dump.age pil-files.tar.gz.age SHA256SUMS.age)
+include_args=(--include "pil-db.dump.age" --include "pil-files.tar.gz.age" --include "SHA256SUMS.age")
+if [[ -e "$backup_dir/pil-s3-objects.tar.gz.age" ]]; then
+  required_artifacts+=(pil-s3-objects.tar.gz.age)
+  include_args+=(--include "pil-s3-objects.tar.gz.age")
+fi
+for name in "${required_artifacts[@]}"; do
   [[ -s "$backup_dir/$name" ]] || { echo "Missing or empty encrypted backup artifact: $backup_dir/$name" >&2; exit 1; }
 done
 (cd "$backup_dir" && sha256sum --check SHA256SUMS.age)
 
 backup_name="$(basename "$backup_dir")"
 target="${destination%/}/$backup_name"
-rclone copy "$backup_dir" "$target" \
-  --include "pil-db.dump.age" \
-  --include "pil-files.tar.gz.age" \
-  --include "SHA256SUMS.age" \
+rclone copy "$backup_dir" "$target" "${include_args[@]}" \
   --immutable \
   --retries 3 \
   --low-level-retries 10
