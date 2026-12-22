@@ -4,6 +4,7 @@ export type BridgeJob = {
   engineName: string | null;
   engineVersion: string | null;
   status: string;
+  phase: string;
   createdAt: string;
 };
 
@@ -18,6 +19,17 @@ export type BridgeScoreSnapshot = {
   measures: unknown[];
   baseScoreEvents: unknown[];
 };
+
+export type BridgeJobPhase =
+  | "QUEUED"
+  | "RUNNING"
+  | "TRANSCRIBING"
+  | "ALIGNING"
+  | "ANALYZING"
+  | "RETRYING"
+  | "ABSTAINED"
+  | "COMPLETED"
+  | "FAILED";
 
 export type BridgeObservationInput = {
   kind: string;
@@ -37,6 +49,7 @@ export type BridgeInterpretationInput = {
 export type BridgeClient = {
   listPendingJobs(): Promise<BridgeJob[]>;
   claimJob(id: string): Promise<void>;
+  setPhase(id: string, phase: BridgeJobPhase): Promise<void>;
   downloadAudio(id: string): Promise<Buffer>; 
   getScoreSnapshot(id: string): Promise<BridgeScoreSnapshot>;
   postObservations(id: string, observations: BridgeObservationInput[]): Promise<string[]>;
@@ -93,6 +106,9 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     },
     async claimJob(id) {
       await requireOk("POST", `/bridge/analysis-jobs/${id}/claim`);
+    },
+    async setPhase(id, phase) {
+      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/phase`, { phase });
     },
     async downloadAudio(id) {
       const result = await request("GET", `/bridge/analysis-jobs/${id}/audio`);
