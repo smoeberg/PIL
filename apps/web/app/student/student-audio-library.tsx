@@ -31,6 +31,18 @@ const analysisStatusLabels: Record<AnalysisJobStatus["status"], string> = {
   FAILED: "Analyse fejlede",
 };
 
+const analysisPhaseLabels: Record<AnalysisJobStatus["phase"], string> = {
+  QUEUED: "I kø",
+  RUNNING: "Starter",
+  TRANSCRIBING: "Transskriberer",
+  ALIGNING: "Matcher mod noder",
+  ANALYZING: "Analyserer",
+  RETRYING: "Prøver igen",
+  ABSTAINED: "Afventer sikker evidens",
+  COMPLETED: "Færdig",
+  FAILED: "Fejlet",
+};
+
 function formatRetention(value: string | null) {
   if (!value) return "Ingen retentionfrist registreret";
   return `Slettes automatisk ${new Date(value).toLocaleDateString("da-DK")}`;
@@ -153,7 +165,7 @@ export default function StudentAudioLibrary({
           <small style={{ display: "block", marginTop: 5 }}>{formatRetention(asset.retentionUntil)}</small>
         </div>
         <div className="student-audio-actions">
-          {job && <span className="mini-tag">{analysisStatusLabels[job.status] ?? job.status}</span>}
+          {job && <span className="mini-tag">{analysisPhaseLabels[job.phase] ?? analysisStatusLabels[job.status] ?? job.status}</span>}
           <span className="mini-tag">{sharingLabels[asset.sharingScope]}</span>
           {asset.checksum && <button type="button" className="text-link" onClick={() => onPlay(asset)}>{playingId === asset.id ? "Stop ■" : "Afspil ▶"}</button>}
           {asset.kind === "STUDENT_RECORDING" && !job && analysisJobs && !analysisJobsError && <button type="button" className="text-link" onClick={() => onStartAnalysis(asset)}>Start analyse ↗</button>}
