@@ -119,6 +119,36 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     },
   );
 
+  app.patch<{ Params: { id: string } }>(
+    "/bridge/analysis-jobs/:id/phase",
+    { preHandler: [requireBridgeKey], schema: { ...updateJobPhaseSchema, params: jobIdParams } },
+    async (request, reply) => {
+      const body = request.body as { phase: AnalysisJobPhase };
+      const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
+      if (!job) return reply.code(404).send({ error: "Analysis job not found." });
+      if (job.status === "COMPLETED" || job.status === "FAILED") {
+        return reply.code(409).send({ error: "Analysis job is already finished." });
+      }
+      if (job.status !== "RUNNING") {
+        return reply.code(409).send({ error: "Analysis job must be RUNNING before its phase can advance." });
+      }
+      const updated = await prisma.audioAnalysisJob.update({
+        where: { id: job.id },
+        data: { phase: body.phase },
+      });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: null,
+          action: `analysis_job.phase.${body.phase.toLowerCase()}`,
+          resource: "AudioAnalysisJob",
+          resourceId: job.id,
+          metadata: { phase: body.phase },
+        },
+      });
+      return { id: updated.id, status: updated.status, phase: updated.phase, updatedAt: updated.updatedAt };
+    },
+  );
+
   app.get<{ Params: { id: string } }>(
     "/bridge/analysis-jobs/:id/score-snapshot",
     { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
@@ -227,7 +257,12 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       }
       const updated = await prisma.audioAnalysisJob.update({
         where: { id: job.id },
-        data: { status: body.status, error: body.status === "FAILED" ? body.error : null, leaseUntil: null },
+        data: {
+          status: body.status,
+          phase: body.status === "COMPLETED" ? "COMPLETED" : "FAILED",
+          error: body.status === "FAILED" ? body.error : null,
+          leaseUntil: null,
+        },
       });
       await prisma.auditEvent.create({
         data: {
@@ -343,6 +378,30 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     },
   );
 }
+
+type AnalysisJobPhase =
+  | "QUEUED"
+  | "RUNNING"
+  | "TRANSCRIBING"
+  | "ALIGNING"
+  | "ANALYZING"
+  | "RETRYING"
+  | "ABSTAINED"
+  | "COMPLETED"
+  | "FAILED";
+
+const updateJobPhaseSchema = {
+  body: {
+    type: "object",
+    required: ["phase"],
+    additionalProperties: false,
+    properties: {
+      phase: {
+        enum: ["QUEUED", "RUNNING", "TRANSCRIBING", "ALIGNING", "ANALYZING", "RETRYING", "ABSTAINED", "COMPLETED", "FAILED"],
+      },
+    },
+  },
+} as const;
 
 const listBridgeJobsSchema = {
   querystring: {
