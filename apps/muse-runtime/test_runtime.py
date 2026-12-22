@@ -75,20 +75,20 @@ class RuntimeSerializationTests(unittest.TestCase):
         instrument = pretty_midi.Instrument(program=0)
         instrument.notes.extend([
             pretty_midi.Note(velocity=80, pitch=60, start=1.000, end=1.500),
-            pretty_midi.Note(velocity=80, pitch=60, start=1.020, end=1.520),
+            pretty_midi.Note(velocity=80, pitch=60, start=1.010, end=1.510),
         ])
         midi.instruments.append(instrument)
         evidence = [
             {
                 "pitch": 60,
-                "startSeconds": 1.010,
-                "endSeconds": 1.510,
+                "startSeconds": 1.004,
+                "endSeconds": 1.504,
                 "sourceIntervals": [{"segmentIndex": 0, "rawMarginal": 0.91}],
             },
             {
                 "pitch": 60,
-                "startSeconds": 1.011,
-                "endSeconds": 1.511,
+                "startSeconds": 1.006,
+                "endSeconds": 1.506,
                 "sourceIntervals": [{"segmentIndex": 1, "rawMarginal": 0.72}],
             },
         ]
