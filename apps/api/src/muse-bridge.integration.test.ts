@@ -246,8 +246,10 @@ test("Golden Path uses teacher/student API routes through recording, abstention,
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
   let assignmentId: string | undefined;
   let audioAssetId: string | undefined;
+  let feedbackId: string | undefined;
 
   const cleanup = async () => {
+    if (feedbackId) await prisma.feedback.deleteMany({ where: { id: feedbackId } });
     if (audioAssetId) await prisma.audioAsset.deleteMany({ where: { id: audioAssetId } });
     if (assignmentId) await prisma.assignment.deleteMany({ where: { id: assignmentId } });
     await prisma.teachingRelationship.deleteMany({ where: { id: goldenPathIds.relationship } });
@@ -441,7 +443,7 @@ test("Golden Path uses teacher/student API routes through recording, abstention,
       },
     });
     assert.equal(draft.statusCode, 201, draft.body);
-    const feedbackId = draft.json().id as string;
+    feedbackId = draft.json().id as string;
     assert.equal(draft.json().source, "TEACHER");
 
     const share = await app.inject({
