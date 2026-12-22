@@ -529,6 +529,87 @@ try {
   await teacherJournalPage.getByText("Undervisning · Arbejdede med frasering.").waitFor();
   console.log("PASS teacher records a structured lesson entry in the student profile");
 
+  const calendarPage = await browser.newPage();
+  calendarPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let calendarLessons = [{
+    id: "lesson-cancel",
+    relationshipId: "relationship-1",
+    startsAt: "2027-01-10T10:00:00.000Z",
+    endsAt: "2027-01-10T11:00:00.000Z",
+    timeZone: "Europe/Copenhagen",
+    status: "SCHEDULED",
+    title: "Aflyst lektion",
+    relationship: { id: "relationship-1", student: { id: "student-1", displayName: "Test Elev" } },
+    assignments: [],
+  }];
+  let lessonCreatePayload = null;
+  const lessonStatusPayloads = [];
+  await calendarPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [],
+        teacherOf: [{ relationshipId: "relationship-1", student: { id: "student-1", displayName: "Test Elev" } }],
+        studentOf: [],
+      });
+    }
+    if (path === "/lessons" && method === "GET") return fulfillJson(route, 200, calendarLessons);
+    if (path === "/lessons" && method === "POST") {
+      lessonCreatePayload = request.postDataJSON();
+      const lesson = {
+        id: "lesson-new",
+        ...lessonCreatePayload,
+        status: "SCHEDULED",
+        relationship: { id: "relationship-1", student: { id: "student-1", displayName: "Test Elev" } },
+        assignments: [],
+      };
+      calendarLessons = [...calendarLessons, lesson];
+      return fulfillJson(route, 201, lesson);
+    }
+    const statusMatch = path.match(/^\/lessons\/([^/]+)$/);
+    if (statusMatch && method === "PATCH") {
+      const body = request.postDataJSON();
+      lessonStatusPayloads.push({ id: statusMatch[1], ...body });
+      calendarLessons = calendarLessons.map((lesson) => lesson.id === statusMatch[1] ? { ...lesson, ...body } : lesson);
+      return fulfillJson(route, 200, calendarLessons.find((lesson) => lesson.id === statusMatch[1]));
+    }
+    if (["/pieces", "/assignments", "/practice-sessions", "/relationships", "/feedback", "/audio-assets", "/teacher/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/teacher\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked calendar request: ${method} ${path}` });
+  });
+  await calendarPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const calendarPanel = calendarPage.locator("#kalender");
+  await calendarPanel.getByRole("heading", { name: "Undervisningskalender" }).waitFor();
+  const cancelLesson = calendarPanel.locator(".activity-item").filter({ hasText: "Aflyst lektion" });
+  await cancelLesson.getByRole("button", { name: "Aflys", exact: true }).click();
+  await calendarPage.getByText("Lektionen er aflyst.", { exact: true }).waitFor();
+  assert.deepEqual(lessonStatusPayloads[0], { id: "lesson-cancel", status: "CANCELLED" });
+  await cancelLesson.getByRole("button", { name: "Aflys", exact: true }).waitFor({ state: "detached" });
+  console.log("PASS teacher cancels a scheduled lesson through the calendar GUI");
+
+  const dateInputs = calendarPanel.locator('input[type="datetime-local"]');
+  await dateInputs.nth(0).fill("2027-02-01T10:00");
+  await dateInputs.nth(1).fill("2027-02-01T11:00");
+  await calendarPanel.getByPlaceholder("Fx klaverlektion – rytme og frasering").fill("Rytme og frasering");
+  await calendarPanel.getByRole("button", { name: /Planlæg undervisning/ }).click();
+  await calendarPage.getByText("Undervisningstiden er oprettet.", { exact: true }).waitFor();
+  assert.equal(lessonCreatePayload.relationshipId, "relationship-1");
+  assert.equal(lessonCreatePayload.title, "Rytme og frasering");
+  assert.ok(Date.parse(lessonCreatePayload.startsAt) < Date.parse(lessonCreatePayload.endsAt));
+  const newLesson = calendarPanel.locator(".activity-item").filter({ hasText: "Rytme og frasering" });
+  await newLesson.waitFor();
+  await newLesson.getByRole("button", { name: "Markér gennemført" }).click();
+  await calendarPage.getByText("Lektionen er markeret som gennemført.", { exact: true }).waitFor();
+  assert.deepEqual(lessonStatusPayloads[1], { id: "lesson-new", status: "COMPLETED" });
+  await newLesson.getByRole("button", { name: "Markér gennemført" }).waitFor({ state: "detached" });
+  console.log("PASS teacher creates and completes a lesson through the calendar GUI");
+  await calendarPage.close();
+
   const adminPage = await browser.newPage();
   adminPage.on("pageerror", (error) => pageErrors.push(error.message));
   let operationsCalls = 0;
