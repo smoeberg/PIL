@@ -78,9 +78,10 @@ Mistral-adapteren skal:
 
 ## Fejltilstande og jobrobusthed
 
-- Jobstatusser: `PENDING → RUNNING → COMPLETED | FAILED`. Skrivning af resultater kræver `RUNNING`.
-- **Lease:** claim sætter `attempts` +1 og en lease (`ANALYSIS_LEASE_SECONDS`, standard 900 s). Udløber leasen (worker gået ned), sendes jobbet tilbage til `PENDING` af broens recovery-sweep.
-- **Forsøgsgrænse:** efter `ANALYSIS_MAX_ATTEMPTS` (standard 3) mislykkede forsøg markeres jobbet `FAILED` med tydelig fejlbesked.
+- Persistente jobstatusser er fortsat `PENDING → RUNNING → COMPLETED | FAILED`; et separat `phase`-felt gør pipeline-stadier observerbare: `QUEUED → RUNNING → TRANSCRIBING → ALIGNING → ANALYZING → COMPLETED | FAILED`, med `RETRYING` og `ABSTAINED` som eksplicitte faser.
+- **Abstention:** Muse kan afslutte teknisk som `COMPLETED` med `phase=ABSTAINED`; det er ikke det samme som valideret musikalsk analyse.
+- **Lease:** claim sætter `attempts` +1, `phase=RUNNING` og en lease (`ANALYSIS_LEASE_SECONDS`, standard 900 s). Udløber leasen (worker gået ned), sendes jobbet tilbage til `PENDING` med `phase=QUEUED` af broens recovery-sweep.
+- **Forsøgsgrænse:** efter `ANALYSIS_MAX_ATTEMPTS` (standard 3) markeres jobbet `FAILED` og `phase=FAILED` med tydelig fejlbesked.
 - **Idempotens:** ved reclaim (forsøg > 1) sletter broen joblets hidtidige observationer og `SUGGESTED`-fortolkninger, så gentaget behandling ikke duplikerer fund. Menneskelige beslutninger (`ACCEPTED`/`ADJUSTED`/`REJECTED`) slettes aldrig.
 - Workerens `FAILED`-markering ved fejl skal indeholde en fejlbesked, der gør jobbet muligt at køre forfra.
 
