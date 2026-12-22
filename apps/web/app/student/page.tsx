@@ -370,10 +370,15 @@ export default function StudentPage(){
  async function declineInvite(){
   if(!pendingInvite)return;
   try{
-   await declineRelationship(pendingInvite.id);
-   await fetchRelationships().then(setRelationships);
+   const updated=await declineRelationship(pendingInvite.id);
+   setRelationships(current=>current.map(item=>item.id===updated.id?updated:item));
    setConfirmDeclineInvite(false);
    setApiNote("Invitationen er afvist. Der er ikke oprettet en aktiv undervisningsrelation.");
+   try{
+    await fetchRelationships().then(setRelationships);
+   }catch{
+    setApiNote("Invitationen er afvist, men listen kunne ikke opdateres. Genindlæs siden.");
+   }
   }catch{setApiNote("Kunne ikke afvise invitationen. Opdatér siden, og prøv igen.");}
  }
  async function finishRelationship(){

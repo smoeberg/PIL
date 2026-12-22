@@ -11,7 +11,12 @@ if (!modulePath) {
 const require = createRequire(import.meta.url);
 const { chromium } = require(modulePath);
 
+function fulfillJson(route, status, body) {
+  return route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+}
+
 const baseUrl = process.env.PIL_BROWSER_BASE_URL ?? "http://127.0.0.1:3100";
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const server = spawn(
   "pnpm",
   ["exec", "next", "start", "--hostname", "127.0.0.1", "--port", "3100"],
@@ -155,6 +160,58 @@ try {
   }
   console.log("PASS PIL admin pages redirect authenticated non-admin users to their own portal");
   await adminAccessPage.close();
+
+  const invitationPage = await browser.newPage();
+  invitationPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let declineCalls = 0;
+  const pendingRelationship = {
+    id: "invitation-1",
+    teacherId: "teacher-1",
+    studentId: "student-1",
+    status: "PENDING",
+    teacher: { id: "teacher-1", displayName: "Test Lærer", email: "teacher@example.test" },
+    student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+  };
+  let relationships = [pendingRelationship];
+  await invitationPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-1", displayName: "Test Elev", email: "elev@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/relationships" && method === "GET") {
+      if (declineCalls > 0) return fulfillJson(route, 500, { error: "refresh failed" });
+      return fulfillJson(route, 200, relationships);
+    }
+    if (path === "/relationships/invitation-1/decline" && method === "POST") {
+      declineCalls += 1;
+      relationships = [{ ...pendingRelationship, status: "DECLINED", endsAt: new Date().toISOString() }];
+      return fulfillJson(route, 200, relationships[0]);
+    }
+    if (["/assignments", "/practice-sessions", "/access-grants", "/notes", "/feedback", "/audio-assets", "/student/analysis-jobs", "/lessons"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked invitation API request: ${method} ${path}` });
+  });
+  await invitationPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await invitationPage.getByRole("heading", { name: "Invitation til undervisning" }).waitFor();
+  await invitationPage.getByRole("button", { name: "Afvis invitation", exact: true }).click();
+  await invitationPage.getByRole("button", { name: "Annullér", exact: true }).click();
+  assert.equal(declineCalls, 0);
+  await invitationPage.getByRole("button", { name: "Afvis invitation", exact: true }).click();
+  await invitationPage.getByRole("button", { name: "Ja, afvis invitation", exact: true }).click();
+  await invitationPage.getByText("Invitationen er afvist, men listen kunne ikke opdateres. Genindlæs siden.", { exact: true }).waitFor();
+  assert.equal(declineCalls, 1);
+  assert.equal(await invitationPage.getByRole("heading", { name: "Invitation til undervisning" }).count(), 0);
+  assert.equal(await invitationPage.getByRole("heading", { name: "Din lærer", exact: true }).count(), 0);
+  assert.equal(await invitationPage.getByText(/Kunne ikke afvise invitationen/).count(), 0);
+  console.log("PASS student keeps a saved invitation decline when relationship refresh fails");
+  await invitationPage.close();
 
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
