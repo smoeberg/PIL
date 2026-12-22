@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `d0fed5ce5458cb080fe7243306bcd9d4bd761ecf`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `fa68272d5ebc9d4be0ddc00e237cecff4549957b`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 179 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning og afvist lærerinvitation ved refresh-fejl. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 179 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, afvist lærerinvitation og organisationsinvitationer. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–32; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–33; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -140,7 +140,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | ORG-01 | Organisationsdashboard | Findes – kode | Organisationsafgrænset oversigt viser egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Øvrige profil- og administrationshandlinger er delvise. |
 | ORG-02 | Organisationsprofil | Delvist | Organisationsadministrator kan ændre organisationens navn; kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
-| ORG-03 | Invitere medlemmer | Findes – organisationsinvitationer implementeret | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Invitationen er afgrænset til egen organisation. |
+| ORG-03 | Invitere medlemmer | Findes – kode, API- og browser-tests | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Browseraccept verificerer oprettelse med rolle og QUEUED-mailstatus samt tilbagekaldelse til REVOKED med route-mocks. Invitationen er afgrænset til egen organisation; fuld reel API/databaseaccept mangler fortsat. |
 | ORG-04 | Medlemsoversigt | Findes – kode og enhedstest | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Navn/e-mail-søgning samt filtre for medlemsrolle og kontostatus findes. Rolleændring hører under ORG-05. |
 | ORG-05 | Medlemsroller | Findes – kode og browseraccept | Rolleændring og fraknytning findes med auditspor. Aktiv undervisningsrelation og organisationens sidste aktive administrator blokeres. |
 | ORG-06 | Læreradministration | Delvist | Invitationsbaseret tilknytning og fraknytning findes; samlet flow for eksisterende brugere og adgangsgrænser skal accepttestes. |
@@ -198,7 +198,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `d0fed5ce5458cb080fe7243306bcd9d4bd761ecf`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `fa68272d5ebc9d4be0ddc00e237cecff4549957b`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
 2. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
@@ -640,3 +640,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 179 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder afvist invitation ved refresh-fejl.
+
+
+## 33. Aktuel status – organisationsinvitationer i browseraccept (P1)
+
+**Baseline:** `main` ved `fa68272d5ebc9d4be0ddc00e237cecff4549957b`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept dækker organisationsadministratorens fulde invitationshandling: opret en STUDENT-invitation, kontroller rolle og `QUEUED`-mailstatus i listen, og tilbagekald derefter den afventende invitation.
+- Efter tilbagekaldelse vises `REVOKED`, og handlingen **Tilbagekald** fjernes. API-kaldene er route-mocks; eksisterende enhedstests dækker også refresh-fejl, mens fuld reel API/databaseaccept fortsat mangler.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 179 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder organisationsinvitation oprettelse og tilbagekaldelse.
