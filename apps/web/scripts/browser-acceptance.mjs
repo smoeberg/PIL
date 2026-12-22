@@ -219,6 +219,9 @@ try {
   let roleChangePayload = null;
   let auditContainsRoleChange = false;
   let memberWasRemoved = false;
+  let organizationInvitations = [];
+  let invitationPayload = null;
+  let invitationRevokeCalls = 0;
   await organizationPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -286,6 +289,36 @@ try {
       body: JSON.stringify({ membership: { id: "membership-student", userId: "member-user", role: "STUDENT", active: true } }),
     });
   });
+  await organizationPage.route("**/organization-admin/invitations*", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const path = new URL(request.url()).pathname;
+    if (path === "/organization-admin/invitations" && method === "GET") {
+      return fulfillJson(route, 200, { invitations: organizationInvitations });
+    }
+    if (path === "/organization-admin/invitations" && method === "POST") {
+      invitationPayload = request.postDataJSON();
+      const invitation = {
+        id: "org-invitation-1",
+        email: invitationPayload.email,
+        role: invitationPayload.role,
+        status: "PENDING",
+        expiresAt: "2026-12-31T10:00:00.000Z",
+        createdAt: "2026-12-20T10:00:00.000Z",
+        acceptedAt: null,
+        emailDelivery: { status: "QUEUED", attempts: 0, sentAt: null },
+      };
+      organizationInvitations = [invitation];
+      return fulfillJson(route, 201, { invitation, delivery: "QUEUED" });
+    }
+    return fulfillJson(route, 404, { error: `Unmocked organization invitation request: ${method} ${path}` });
+  });
+  await organizationPage.route("**/organization-admin/invitations/*/revoke", async (route) => {
+    if (route.request().method() !== "POST") return fulfillJson(route, 405, { error: "Method not allowed" });
+    invitationRevokeCalls += 1;
+    organizationInvitations = organizationInvitations.map((invitation) => ({ ...invitation, status: "REVOKED" }));
+    return fulfillJson(route, 200, { status: "REVOKED" });
+  });
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
   await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal", pageErrors);
@@ -303,6 +336,22 @@ try {
   await organizationPage.getByText("Test Underviser", { exact: true }).waitFor({ state: "detached" });
   assert.equal(memberWasRemoved, true);
   console.log("PASS organization administrator can detach a member through the audited DELETE flow");
+
+  const invitationPanel = organizationPage.locator("section[aria-labelledby='invitation-heading-org-1']");
+  await invitationPanel.getByLabel("E-mailadresse").fill("new-member@example.test");
+  await invitationPanel.locator("select").selectOption("STUDENT");
+  await invitationPanel.getByRole("button", { name: "Send invitation" }).click();
+  await organizationPage.getByText("Invitationen er oprettet og lagt i e-mailkøen.", { exact: true }).waitFor();
+  assert.deepEqual(invitationPayload, { organizationId: "org-1", email: "new-member@example.test", role: "STUDENT" });
+  await invitationPanel.getByText("new-member@example.test", { exact: true }).waitFor();
+  await invitationPanel.getByText(/E-mail: QUEUED/).waitFor();
+  console.log("PASS organization administrator creates an invitation with role and queued email status");
+  await invitationPanel.getByRole("button", { name: "Tilbagekald" }).click();
+  await organizationPage.getByText("Invitationen er tilbagekaldt.", { exact: true }).waitFor();
+  assert.equal(invitationRevokeCalls, 1);
+  await invitationPanel.getByRole("button", { name: "Tilbagekald" }).waitFor({ state: "detached" });
+  await invitationPanel.getByText("REVOKED", { exact: true }).waitFor();
+  console.log("PASS organization administrator revokes a pending invitation");
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => {
