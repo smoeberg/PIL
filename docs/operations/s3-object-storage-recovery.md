@@ -75,3 +75,17 @@ DNS, TLS, SMTP og applikationshemmeligheder kræver deres egne kontrollerede rec
 Implementeringen og den automatiserede cross-host accepttest er bestået. Før en konkret installation godkendes til produktion, skal driftsansvarlig gennemføre og registrere en restore-øvelse med installationens egne krypterede backup-artefakter, recovery-nøgler, separat tom destination-bucket og gendannelsescredentials. Kontrollen skal omfatte database-referencer, hentning af lyd- og nodefiler gennem PIL's storage interface samt dokumenteret adgangskontrol. CI-resultater erstatter ikke denne installationsspecifikke øvelse.
 
 Der vælges ikke leverandør, region, bucket-provider eller hostingudbyder her. PIL skal fortsat kunne flyttes mellem kompatible S3-implementeringer og almindelige Ubuntu-servere.
+
+
+## 6. Automatiseret komplet cross-host recovery
+
+Ubuntu-workflowet `.github/workflows/ubuntu-cross-host-restore.yml` tester nu alle tre datalag i samme recovery-forløb:
+
+1. Kilde-runneren starter en isoleret RustFS-instans og konfigurerer PIL med en særskilt kildebucket.
+2. Workflowet opretter et syntetisk S3-objekt gennem PIL's S3-adapter og gemmer objektets oprindelige storage key og SHA-256 i en database-proberegistrering. Der oprettes også en separat database-markør og en fil i det lokale fillager.
+3. PIL's faktiske krypterede Compose-backup køres. Database, lokalt fillager og S3-objektarkiv overføres som krypteret artifact til en anden Ubuntu-runner. Den eksisterende lokale rclone-mirrorkontrol verificerer samtidig den krypterede off-site-kopi.
+4. Destinationsrunneren starter en separat RustFS-instans med en anden, tom bucket og andre bucket-navne/endpoint-konfigurationer end kildens.
+5. Den almindelige krypterede restore-procedure gendanner S3-objekterne før databasen og det lokale fillager.
+6. Accepttesten kontrollerer database-markøren, filindholdet, databasepostens oprindelige S3-key og SHA-256 samt de faktiske hentede bytes fra destinationsbucket.
+
+Testen bruger kun syntetiske data og kortlivede testnøgler. Den vælger ingen produktionsleverandør og ændrer ikke produktionsdata. Den dokumenterer teknisk cross-host recovery i CI; den erstatter fortsat ikke en restore-øvelse med en installations egne credentials, nøgler og backup.
