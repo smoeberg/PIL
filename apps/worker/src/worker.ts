@@ -99,12 +99,14 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
         confidence: suggestion.confidence,
         observationIds: observationIds.length > 0 ? observationIds : undefined,
       });
+      await bridge.setPhase(job.id, "COMPLETED");
       await bridge.completeJob(job.id);
       completed += 1;
       log?.(`Job ${job.id} færdigt med ${observationIds.length} observation(er).`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await bridge.setPhase(job.id, "RETRYING").catch(() => undefined);
+      await bridge.setPhase(job.id, "FAILED").catch(() => undefined);
       failed += 1;
       log?.(`Job ${job.id} fejlede: ${message}`);
       await bridge.failJob(job.id, message).catch(() => undefined);
