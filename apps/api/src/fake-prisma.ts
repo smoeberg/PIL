@@ -1135,13 +1135,30 @@ export function createFakePrisma() {
         );
         return row ? grantView(row) : null;
       },
-      findMany: async ({ where, orderBy }: { where?: { studentId?: string; teacherId?: string; status?: string }; orderBy?: { updatedAt?: string } } = {}) => {
+      findMany: async ({
+        where,
+        orderBy,
+      }: {
+        where?: {
+          studentId?: string;
+          teacherId?: string;
+          status?: string;
+          OR?: { studentId?: string; teacherId?: string }[];
+        };
+        orderBy?: { updatedAt?: string };
+      } = {}) => {
         return accessGrants
           .filter(
             (grant) =>
               (!where?.studentId || grant.studentId === where.studentId) &&
               (!where?.teacherId || grant.teacherId === where.teacherId) &&
-              (!where?.status || grant.status === where.status),
+              (!where?.status || grant.status === where.status) &&
+              (!where?.OR ||
+                where.OR.some(
+                  (clause) =>
+                    (!clause.studentId || grant.studentId === clause.studentId) &&
+                    (!clause.teacherId || grant.teacherId === clause.teacherId),
+                )),
           )
           .sort((a, b) =>
             orderBy?.updatedAt === "desc" ? b.updatedAt.getTime() - a.updatedAt.getTime() : a.updatedAt.getTime() - b.updatedAt.getTime(),
