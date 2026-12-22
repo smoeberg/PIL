@@ -6,8 +6,8 @@ import { ANALYSIS_JOB_POLL_INTERVAL_MS, useStudentAnalysisJobs } from "../app/st
 vi.mock("../lib/auth", () => ({ fetchStudentAnalysisJobStatuses: vi.fn() }));
 
 const fetchStatuses = vi.mocked(fetchStudentAnalysisJobStatuses);
-const runningJob = { id: "job-1", audioAssetId: "asset-1", status: "RUNNING", phase: "ANALYZING" as const };
-const completedJob = { id: "job-1", audioAssetId: "asset-1", status: "COMPLETED", phase: "COMPLETED" as const };
+const runningJob = { id: "job-1", audioAssetId: "asset-1", status: "RUNNING" as const, phase: "ANALYZING" as const };
+const completedJob = { id: "job-1", audioAssetId: "asset-1", status: "COMPLETED" as const, phase: "COMPLETED" as const };
 
 beforeEach(() => {
   vi.useFakeTimers();
