@@ -43,7 +43,16 @@ function stubBridge(state: StubState): Promise<Server> {
         state.claimCount.set(job.id, count);
         if (job.status !== "PENDING") return send(409, { error: "Analysis job is not claimable." });
         job.status = "RUNNING";
-        return send(200, { id: job.id, status: job.status });
+        job.phase = "RUNNING";
+        return send(200, { id: job.id, status: job.status, phase: job.phase });
+      }
+      if (request.method === "PATCH" && parts.length === 4 && parts[3] === "phase") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as { phase: string };
+        if (job.status !== "RUNNING") return send(409, { error: "Analysis job must be RUNNING." });
+        job.phase = body.phase;
+        return send(200, { id: job.id, status: job.status, phase: job.phase });
       }
       if (request.method === "GET" && parts.length === 4 && parts[3] === "score-snapshot") {
         return send(200, state.scoreSnapshot);
@@ -181,6 +190,7 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
         engineName: "muse",
         engineVersion: "0.1",
         status: "PENDING",
+        phase: "QUEUED",
         createdAt: new Date().toISOString(),
       },
     ],
@@ -258,6 +268,7 @@ test("runOnce markerer jobbet som FAILED uden Muse-motor, forslag kræver musika
         engineName: "muse",
         engineVersion: "0.1",
         status: "PENDING",
+        phase: "QUEUED",
         createdAt: new Date().toISOString(),
       },
     ],
@@ -301,6 +312,7 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
         engineName: "muse",
         engineVersion: "0.1",
         status: "PENDING",
+        phase: "QUEUED",
         createdAt: new Date().toISOString(),
       },
       {
@@ -309,6 +321,7 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
         engineName: "muse",
         engineVersion: "0.1",
         status: "RUNNING",
+        phase: "RUNNING",
         createdAt: new Date().toISOString(),
       },
     ],
@@ -362,6 +375,7 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
       engineName: "muse",
       engineVersion: "0.1",
       status: "PENDING",
+      phase: "QUEUED",
       createdAt: new Date().toISOString(),
     }],
     audio: new Map([[assetId(5), Buffer.from("optagelsesdata")]]),
@@ -403,6 +417,7 @@ test("integrated worker flow calls both runtime HTTP endpoints and completes as 
       engineName: "muse",
       engineVersion: "0.1",
       status: "PENDING",
+      phase: "QUEUED",
       createdAt: new Date().toISOString(),
     }],
     audio: new Map([[assetId(6), Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00, 0x00, 0x00])]]),
