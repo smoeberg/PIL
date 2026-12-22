@@ -151,7 +151,7 @@ jobs:
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
             find "$RUNNER_TEMP/pil-cross-host-backup" \
-              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\\n'
+              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
             echo "Expected exactly one encrypted backup directory for off-site verification." >&2
@@ -255,7 +255,7 @@ jobs:
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
             find "$RUNNER_TEMP/pil-cross-host-backup" \
-              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\\n'
+              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
             echo "Expected exactly one timestamped encrypted backup directory." >&2
