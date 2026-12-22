@@ -36,6 +36,7 @@ const pieceVersion = { id: ids.version, version: 1, piece: { id: ids.piece, titl
 let assignment = null;
 let session = null;
 let feedback = [];
+let notes = [];
 let audioAsset = null;
 let analysisStatus = "PENDING";
 let audioAssetCreations = 0;
@@ -201,7 +202,13 @@ try {
       return json(route, 200, { id: audioAsset.id, checksum: "sha256-test", byteSize: 5 });
     }
     if (path === "/practice-sessions" && method === "GET") return json(route, 200, session ? [session] : []);
-    if (path === "/notes" && method === "GET") return json(route, 200, []);
+    if (path === "/notes" && method === "GET") return json(route, 200, notes);
+    if (path === "/notes" && method === "POST") {
+      const body = request.postDataJSON();
+      const note = { id: "note-1", content: body.content, assignment: null, createdAt: new Date().toISOString() };
+      notes = [note, ...notes];
+      return json(route, 201, note);
+    }
     if (path === "/access-grants" && method === "GET") return json(route, 200, []);
     if (/^\/teacher\/students\/[^/]+\/progression$/.test(path) || /^\/students\/[^/]+\/progression$/.test(path)) return json(route, 404, { error: "No progression fixture." });
     if (path === "/student/analysis-jobs" && method === "GET") {
@@ -257,7 +264,7 @@ try {
   await page.getByText("Prøv at holde pulsen jævnt gennem hele takten.", { exact: true }).waitFor();
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
-  await page.locator("span.status-text").filter({ hasText: /Øvesessionen er startet/ }).waitFor();
+  await page.locator("#mine-lektier").getByText(/Øvesessionen er startet/).waitFor();
   const stepCheckbox = page.locator('#mine-lektier input.task-check').first();
   const progressResponsePromise = page.waitForResponse(response =>
     response.url().includes(`/practice-sessions/${ids.session}/progress`) &&
@@ -270,7 +277,7 @@ try {
   assert.equal(session.progress.some(item => item.stepId === ids.step && item.completed), true);
   await page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill("Jeg kan spille skalaen mere jævnt nu.");
   await page.locator("#mine-lektier").getByRole("button", { name: "Gem refleksion", exact: true }).click();
-  await page.locator("span.status-text").filter({ hasText: "Din refleksion er gemt i databasen." }).waitFor();
+  await page.locator("#mine-lektier").getByText("Din refleksion er gemt i databasen.", { exact: true }).waitFor();
   assert.equal(session.reflection, "Jeg kan spille skalaen mere jævnt nu.");
   assert.equal(session.progress[0].completed, true);
   const endSessionResponsePromise = page.waitForResponse(response =>
@@ -334,6 +341,7 @@ try {
   await sharingSelect.selectOption("TEACHER");
   await audioItem.getByRole("button", { name: "Bekræft delingsændring" }).click();
   await page.getByText("Delingsindstillingen er gemt.", { exact: true }).first().waitFor();
+  assert.equal(await page.getByText("Delingsindstillingen er gemt.", { exact: true }).count(), 1, "A student action notice must be rendered only once.");
   assert.equal(audioAsset.sharingScope, "TEACHER");
   assert.equal(sharingUpdates, 1);
   console.log("PASS student shares an own recording with the active teacher after confirmation");
@@ -352,6 +360,14 @@ try {
   assert.equal(audioDeletions, 1);
   await recordingPanel.getByText("Ingen optagelser endnu – registrér din første øveoptagelse her.", { exact: true }).waitFor();
   console.log("PASS student deletes an own recording only after confirmation");
+
+  await page.getByPlaceholder("Skriv en lille note til dig selv...").fill("Husk at øve langsomt.");
+  await page.getByRole("button", { name: "Gem note", exact: true }).click();
+  await page.getByText("Noten er gemt i databasen.", { exact: true }).first().waitFor();
+  assert.equal(await page.getByText("Noten er gemt i databasen.", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#mine-lektier").getByText("Noten er gemt i databasen.", { exact: true }).count(), 0);
+  await page.getByText("Husk at øve langsomt.", { exact: true }).first().waitFor();
+  console.log("PASS student note status stays in the notes area");
 
   const accountPanel = page.locator("#konto");
   await accountPanel.waitFor({ state: "visible" });
