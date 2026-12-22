@@ -159,6 +159,7 @@ export type TeacherAnalysisInterpretation = {
 export type TeacherAnalysisJob = {
   id: string;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  phase: AnalysisJobPhase;
   engineName: string | null;
   engineVersion: string | null;
   createdAt: string;
@@ -182,6 +183,7 @@ export type TeacherAnalysisJob = {
 export type StudentApprovedAnalysis = {
   id: string;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  phase: AnalysisJobPhase;
   createdAt: string;
   audioAsset: {
     id: string;
@@ -208,7 +210,18 @@ export type AnalysisJob = {
   createdAt: string;
 };
 
-export type AnalysisJobStatus = Pick<AnalysisJob, "id" | "audioAssetId" | "status">;
+export type AnalysisJobPhase =
+  | "QUEUED"
+  | "RUNNING"
+  | "TRANSCRIBING"
+  | "ALIGNING"
+  | "ANALYZING"
+  | "RETRYING"
+  | "ABSTAINED"
+  | "COMPLETED"
+  | "FAILED";
+
+export type AnalysisJobStatus = Pick<AnalysisJob, "id" | "audioAssetId" | "status" | "phase">;
 
 export type ScoreCorrectionInput = {
   id: string;
