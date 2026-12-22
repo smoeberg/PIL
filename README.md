@@ -135,7 +135,7 @@ Scriptet kræver `API_PORT`-serveren (som standard port 4100 – justér `BASE` 
 
 ## Reel browser-E2E for analyse og upload
 
-`test:browser:real:analysis` kører elevens GUI-upload, idempotens, oversize-413 med retry på en ny valgt mindre fil, rå og outsider-adgang, lærerens godkendelse, elevens godkendte feedback og analysejobstatus efter reload mod en kørende API og reel PostgreSQL uden route-mocks. Kør det kun mod en lokal testdatabase, da scriptet opretter en lektie, to optagelser og et analysejob. Det kræver seedede demobbrugere, dev-login, en loopback-only API- og webserver samt `MUSE_BRIDGE_API_KEY` og `PLAYWRIGHT_MODULE_PATH`:
+`test:browser:real:analysis` kører elevens GUI-upload, idempotens, oversize-413 med retry på en ny valgt mindre fil, rå og outsider-adgang, lærerens godkendelse, elevens godkendte feedback og analysejobstatus efter reload mod en kørende API og reel PostgreSQL uden route-mocks. Elevportalen opdaterer desuden aktive analysejobstatusser live hvert 5. sekund via samme sikre projektion; browser learning journey verificerer skiftet fra kørende til gennemført uden reload med route-mocks. Kør det kun mod en lokal testdatabase, da scriptet opretter en lektie, to optagelser og et analysejob. Det kræver seedede demobbrugere, dev-login, en loopback-only API- og webserver samt `MUSE_BRIDGE_API_KEY` og `PLAYWRIGHT_MODULE_PATH`:
 
 ```bash
 export PLAYWRIGHT_MODULE_PATH="/sti/til/playwright"

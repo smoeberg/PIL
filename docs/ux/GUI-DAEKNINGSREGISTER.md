@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `6448480cc4b3fbb255ef408d86c6131c757b3479`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `f6d754c5a592528917c9eb55e9d65ada209b433b`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 124 webtests i 25 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod separat for dette slice, herunder mobil overflow-kontrol samt de nye admin-redirects og tilbage-links. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol og live-opdatering af elevens analysejobstatus uden reload via den sikre projektion. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–28; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–29; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -81,7 +81,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-22 | Upload eksisterende lydfil | Findes – kode, API/database- og real browser-tests | Fil kræves, før asset oprettes; uploadfejl vises ærligt, og retry genbruger samme asset. En ny valgt mindre fil bruges ved retry efter 413, og identiske bytes er idempotente mens en ændret fil afvises. Det er kontrolleret mod reel PostgreSQL, lokal fillager og det reale browser → API-flow. Mobil-/browserkompatibilitet, netværksafbrudt retry og filer tæt på grænsen mangler fortsat accept. |
 | STU-23 | Optagelsesbibliotek | Findes – kode, API/database- og GUI-tests | Eleven kan se egne optagelser med afspilning, sortering efter dato/varighed, filter på lektie og delingsstatus samt retentiondato. Sletning kræver bekræftelse og fjerner fil, metadata og tilknyttede analysejobs; feedback beholdes uden lydreference. Mobil-/browseraccept af det samlede bibliotek mangler fortsat. |
 | STU-24 | Delingskontrol for lyd | Findes – kode, API/database- og GUI-tests | Eleven kan ændre deling efter upload og tilbagekalde den med eksplicit bekræftelse. API’et tillader kun ejeren at ændre scope; ny deling kræver en aktiv lektierelation, mens tilbagekaldelse også virker efter relationsophør. Rå analysedata eksponeres ikke. |
-| STU-25 | Analysejobstatus | Findes – genindlæsning verificeret | Elevens egne analysejobs indlæses ved reload via `/student/analysis-jobs` og vises som kø, kører, gennemført eller fejlede. Rå observationer og ikke-godkendte fortolkninger eksponeres ikke; live-opdatering er fortsat et separat forbedringspunkt. |
+| STU-25 | Analysejobstatus | Findes – genindlæsning og live polling verificeret | Elevens egne analysejobs indlæses via `/student/analysis-jobs` og vises som kø, kører, gennemført eller fejlede. Aktive PENDING/RUNNING-job opdateres live hvert 5. sekund, mens terminale statusser stopper pollingen. Rå observationer og ikke-godkendte fortolkninger eksponeres ikke. |
 | STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. Aktuel elev-GUI viser analysejobbets status, men ikke observationer eller fortolkninger. |
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
 | STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
@@ -198,13 +198,10 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `6448480cc4b3fbb255ef408d86c6131c757b3479`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `f6d754c5a592528917c9eb55e9d65ada209b433b`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
-1. Elevens `#progression`-anker findes kun, når progression og mål findes; navigationen skal altid have et gyldigt mål.
-2. Elevens analysejobstatus opdateres ved genindlæsning, men ikke live; live-opdatering er fortsat et separat forbedringspunkt.
-3. Organisationsinvitationer kan vise fejl efter en allerede gemt mutation, fordi mutation og refresh fejls sammen.
-4. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
-5. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
+1. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
+2. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
 
 ## 10. Fælles acceptkrav for at lukke et registerpunkt
 
@@ -572,3 +569,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web build` – bestået.
 - `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder de nye admin-navigationstests og mobil overflow-kontrol.
 - `node scripts/browser-learning-journey.mjs` – bestået separat med loopback Next.js og Playwright.
+
+
+## 29. Aktuel status – elevens live analysejobstatus (P1)
+
+**Baseline:** `main` ved `f6d754c5a592528917c9eb55e9d65ada209b433b`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `useStudentAnalysisJobs` samler elevens sikre analysejobstatus i én hook og bruges af elevportalen. Den henter via `fetchStudentAnalysisJobStatuses()`, som kun mapper job-id, audioAssetId og status fra `/student/analysis-jobs`.
+- PENDING- og RUNNING-job polles hvert 5. sekund. COMPLETED og FAILED stopper pollingen, mens en fejlet polling retries og rydder fejlen ved næste succes. Hooken rydder timere og afbryder sene svar ved deaktivering eller unmount.
+- Nystartede jobs og sletning af optagelser opdaterer samme statusstate. Rå observationer og ikke-godkendte fortolkninger eksponeres ikke; godkendt analysefeedback forbliver en separat visning.
+- Browser learning journey verificerer med route-mocks, at status skifter fra **Analyse kører** til **Analyse gennemført** uden reload. Hook-tests dækker aktiv polling, stop ved terminal status, retry efter netværksfejl, nystartede jobs, sletning og deaktiveret portal.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder live status uden reload og mobil overflow-kontrol.

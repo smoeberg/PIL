@@ -36,7 +36,6 @@ import {
   fetchPracticeSessions,
   fetchRelationships,
   fetchStudentProgression,
-  fetchStudentAnalysisJobStatuses,
   postAnalysisJob,
   patchNote,
   postNote,
@@ -47,7 +46,6 @@ import {
   updateSessionReflectionSharing,
   endPracticeSession,
   type AccessGrant,
-  type AnalysisJobStatus,
   type Assignment,
   type AudioAsset,
   type Feedback,
@@ -61,6 +59,7 @@ import { AudioUploadSession } from "../../lib/audio-upload";
 import { acceptRelationship, declineRelationship, endRelationship } from "../../lib/auth";
 import { buildStudentProgressionSummary } from "./progression-summary";
 import { buildStudentHistory } from "./student-history";
+import { useStudentAnalysisJobs } from "./use-student-analysis-jobs";
 
 const statusLabels: Record<string, string> = {
   NOT_STARTED: "Ikke påbegyndt",
@@ -107,8 +106,6 @@ export default function StudentPage(){
  const micTimerRef=useRef<ReturnType<typeof setInterval>|null>(null);
  const micStreamRef=useRef<MediaStream|null>(null);
  const micSecondsRef=useRef(0);
- const [analysisJobs,setAnalysisJobs]=useState<AnalysisJobStatus[]|null>(null);
- const [analysisJobsError,setAnalysisJobsError]=useState(false);
  const [playingId,setPlayingId]=useState<string|null>(null);
  const [relationships,setRelationships]=useState<Relationship[]>([]);
  const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
@@ -125,12 +122,11 @@ export default function StudentPage(){
  };
 
  const gate=useRoleGate("student");
+ const {jobs:analysisJobs,error:analysisJobsError,addJob:addAnalysisJob,removeJobsForAsset:removeAnalysisJobsForAsset}=useStudentAnalysisJobs(Boolean(gate.me));
 
  useEffect(()=>{
   if(!gate.me)return;
   const data=gate.me;
-  setAnalysisJobs(null);
-  setAnalysisJobsError(false);
   apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
   fetchPracticeSessions().then(setSessions).catch(()=>{});
   fetchRelationships().then(setRelationships).catch(()=>{});
@@ -142,7 +138,6 @@ export default function StudentPage(){
     fetchNotes().then(setNotes).catch(()=>{}),
     fetchFeedback().then(setFeedbackList).catch(()=>{}),
     fetchAudioAssets().then(setAudioAssets).catch(()=>{}),
-    fetchStudentAnalysisJobStatuses().then(setAnalysisJobs).catch(()=>setAnalysisJobsError(true)),
    ]);
   };
   void loadProfile();
@@ -261,8 +256,7 @@ export default function StudentPage(){
  async function startAnalysis(asset:AudioAsset){
   try{
    const job=await postAnalysisJob(asset.id,{engineName:"Pil analyse"});
-   setAnalysisJobs(current=>[job,...(current??[])]);
-   setAnalysisJobsError(false);
+   addAnalysisJob(job);
    setApiNote("Analysen er startet – den ligger i kø hos Pils analysemotor.");
   }catch{setApiNote("Kunne ikke starte analysen.");}
  }
@@ -275,7 +269,7 @@ export default function StudentPage(){
  async function removeAudio(asset:AudioAsset){
   await deleteAudioAsset(asset.id);
   setAudioAssets(current=>current.filter(item=>item.id!==asset.id));
-  setAnalysisJobs(current=>current?.filter(job=>job.audioAssetId!==asset.id)??current);
+  removeAnalysisJobsForAsset(asset.id);
   setFeedbackList(current=>current.map(item=>item.audioAsset?.id===asset.id?{...item,audioAsset:null}:item));
   if(playingId===asset.id)stopPlayback();
   setApiNote("Optagelsen, filen og tilknyttede analysejobs er slettet.");

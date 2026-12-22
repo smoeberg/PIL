@@ -37,6 +37,7 @@ let assignment = null;
 let session = null;
 let feedback = [];
 let audioAsset = null;
+let analysisStatus = "PENDING";
 let audioAssetCreations = 0;
 let audioUploadAttempts = 0;
 let role = "TEACHER";
@@ -158,7 +159,7 @@ try {
       feedback = [item, ...feedback];
       return json(route, 201, item);
     }
-    if (path === "/audio-assets" && method === "GET") return json(route, 200, []);
+    if (path === "/audio-assets" && method === "GET") return json(route, 200, audioAsset ? [audioAsset] : []);
     if (path === "/audio-assets" && method === "POST") {
       audioAssetCreations += 1;
       audioAsset = {
@@ -190,13 +191,24 @@ try {
     if (path === "/notes" && method === "GET") return json(route, 200, []);
     if (path === "/access-grants" && method === "GET") return json(route, 200, []);
     if (/^\/teacher\/students\/[^/]+\/progression$/.test(path) || /^\/students\/[^/]+\/progression$/.test(path)) return json(route, 404, { error: "No progression fixture." });
-    if (path === "/student/analysis-jobs" && method === "GET") return json(route, 200, role === "STUDENT" ? [{
-      id: "approved-analysis-1",
-      status: "COMPLETED",
-      createdAt: "2026-12-17T10:00:00.000Z",
-      audioAsset: { id: "recording-1", assignmentId: ids.assignment, format: "audio/webm", durationSec: 42, createdAt: "2026-12-17T09:00:00.000Z", assignment: { id: ids.assignment, title: assignment?.title ?? "Øv G-dur skala" } },
-      interpretations: [{ id: "interpretation-1", content: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", createdAt: "2026-12-17T10:00:00.000Z" }],
-    }] : []);
+    if (path === "/student/analysis-jobs" && method === "GET") {
+      if (role !== "STUDENT") return json(route, 200, []);
+      const approvedJob = {
+        id: "approved-analysis-1",
+        status: "COMPLETED",
+        createdAt: "2026-12-17T10:00:00.000Z",
+        audioAsset: { id: "recording-1", assignmentId: ids.assignment, format: "audio/webm", durationSec: 42, createdAt: "2026-12-17T09:00:00.000Z", assignment: { id: ids.assignment, title: assignment?.title ?? "Øv G-dur skala" } },
+        interpretations: [{ id: "interpretation-1", content: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", createdAt: "2026-12-17T10:00:00.000Z" }],
+      };
+      const liveJob = audioAsset ? {
+        id: "live-analysis-1",
+        status: analysisStatus,
+        createdAt: "2026-12-17T10:00:00.000Z",
+        audioAsset: { id: audioAsset.id, assignmentId: ids.assignment, format: audioAsset.format, durationSec: audioAsset.durationSec, createdAt: audioAsset.createdAt, assignment: audioAsset.assignment },
+        interpretations: [],
+      } : null;
+      return json(route, 200, liveJob ? [approvedJob, liveJob] : [approvedJob]);
+    }
     if (path === "/teacher/analysis-jobs" && method === "GET") return json(route, 200, []);
     return json(route, 404, { error: `Unmocked browser-acceptance API request: ${method} ${path}` });
   });
@@ -296,6 +308,13 @@ try {
   assert.equal(audioAssetCreations, 1);
   assert.equal(audioUploadAttempts, 2);
   console.log("PASS student upload requires a file and retries the same asset after failure");
+
+  analysisStatus = "RUNNING";
+  await page.reload({ waitUntil: "networkidle" });
+  await recordingPanel.getByText("Analyse kører", { exact: true }).first().waitFor();
+  analysisStatus = "COMPLETED";
+  await recordingPanel.getByText("Analyse gennemført", { exact: true }).first().waitFor({ timeout: 10_000 });
+  console.log("PASS student analysis status updates live from the safe projection without reload");
 
   const accountPanel = page.locator("#konto");
   await accountPanel.waitFor({ state: "visible" });
