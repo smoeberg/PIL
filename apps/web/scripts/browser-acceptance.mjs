@@ -498,6 +498,10 @@ try {
   const studentId = "00000000-0000-4000-8000-000000000022";
   const journalEntries = [];
   let journalPostPayload = null;
+  let privateNotes = [];
+  let privateNotePayload = null;
+  let privateNotePatchPayload = null;
+  let privateNoteDeleteCalls = 0;
   const analysisDecisionPayloads = [];
   const analysisJobs = [
     { id: "job-accept", suggestion: "Godkend dette forslag." },
@@ -589,7 +593,41 @@ try {
     analysisDecisionPayloads.push({ jobId, interpretationId, ...body });
     return fulfillJson(route, 200, interpretation);
   });
-  await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/teacher/students/*/notes", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    if (method === "GET") return fulfillJson(route, 200, privateNotes);
+    if (method === "POST") {
+      const body = request.postDataJSON();
+      privateNotePayload = body;
+      const note = {
+        id: "private-note-1",
+        content: body.content,
+        createdAt: "2026-12-17T12:30:00.000Z",
+        updatedAt: "2026-12-17T12:30:00.000Z",
+      };
+      privateNotes = [note];
+      return fulfillJson(route, 201, note);
+    }
+    return fulfillJson(route, 405, { error: "Method not allowed" });
+  });
+  await teacherJournalPage.route("**/teacher/notes/private-note-1", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    if (method === "PATCH") {
+      const body = request.postDataJSON();
+      privateNotePatchPayload = body;
+      const note = { ...privateNotes[0], content: body.content, updatedAt: "2026-12-17T12:35:00.000Z" };
+      privateNotes = [note];
+      return fulfillJson(route, 200, note);
+    }
+    if (method === "DELETE") {
+      privateNoteDeleteCalls += 1;
+      privateNotes = [];
+      return fulfillJson(route, 200, {});
+    }
+    return fulfillJson(route, 405, { error: "Method not allowed" });
+  });
   await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
     if (route.request().method() === "POST") {
       journalPostPayload = route.request().postDataJSON();
@@ -662,6 +700,31 @@ try {
   await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).waitFor();
   await teacherJournalPage.getByText("Undervisning · Arbejdede med frasering.").waitFor();
   console.log("PASS teacher records a structured lesson entry in the student profile");
+
+  const privateNotesPanel = teacherJournalPage.locator("section[aria-labelledby='private-teaching-notes-title']");
+  await privateNotesPanel.getByText("Du har endnu ikke skrevet private noter til denne elev.", { exact: true }).waitFor();
+  await teacherJournalPage.locator("#teacher-private-note").fill("Første private note");
+  await teacherJournalPage.getByRole("button", { name: "Gem privat note", exact: true }).click();
+  await privateNotesPanel.getByText("Første private note", { exact: true }).waitFor();
+  assert.deepEqual(privateNotePayload, { content: "Første private note" });
+  console.log("PASS teacher creates a private teaching note in the student profile");
+
+  await privateNotesPanel.getByRole("button", { name: "Rediger", exact: true }).click();
+  await teacherJournalPage.locator("#teacher-private-note").fill("Opdateret privat note");
+  await teacherJournalPage.getByRole("button", { name: "Gem ændring", exact: true }).click();
+  await privateNotesPanel.getByText("Opdateret privat note", { exact: true }).waitFor();
+  assert.deepEqual(privateNotePatchPayload, { content: "Opdateret privat note" });
+  console.log("PASS teacher edits a private teaching note in the student profile");
+
+  teacherJournalPage.once("dialog", (dialog) => dialog.dismiss());
+  await privateNotesPanel.getByRole("button", { name: "Slet", exact: true }).click();
+  await privateNotesPanel.getByText("Opdateret privat note", { exact: true }).waitFor();
+  assert.equal(privateNoteDeleteCalls, 0);
+  teacherJournalPage.once("dialog", (dialog) => dialog.accept());
+  await privateNotesPanel.getByRole("button", { name: "Slet", exact: true }).click();
+  await privateNotesPanel.getByText("Du har endnu ikke skrevet private noter til denne elev.", { exact: true }).waitFor();
+  assert.equal(privateNoteDeleteCalls, 1);
+  console.log("PASS teacher deletes a private teaching note only after confirmation");
 
   const calendarPage = await browser.newPage();
   calendarPage.on("pageerror", (error) => pageErrors.push(error.message));
