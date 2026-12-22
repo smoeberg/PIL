@@ -35,7 +35,7 @@ class RuntimeSerializationTests(unittest.TestCase):
             "raw-crf-marginals-not-calibrated",
         )
 
-    def test_serialization_maps_raw_crf_evidence_by_pitch_and_timing(self):
+    def test_serialization_maps_unambiguous_raw_crf_evidence_by_pitch_and_timing(self):
         midi = pretty_midi.PrettyMIDI()
         instrument = pretty_midi.Instrument(program=0)
         instrument.notes.extend([
@@ -69,6 +69,75 @@ class RuntimeSerializationTests(unittest.TestCase):
         self.assertEqual(result["events"][1]["rawCrfEvidence"][0]["rawMarginal"], 0.74)
         self.assertEqual(result["confidence"], None)
         self.assertEqual(result["confidenceStatus"], "raw-crf-marginals-not-calibrated")
+
+    def test_ambiguous_repeated_pitch_events_abstain_instead_of_greedy_mismatch(self):
+        midi = pretty_midi.PrettyMIDI()
+        instrument = pretty_midi.Instrument(program=0)
+        instrument.notes.extend([
+            pretty_midi.Note(velocity=80, pitch=60, start=1.000, end=1.500),
+            pretty_midi.Note(velocity=80, pitch=60, start=1.010, end=1.510),
+        ])
+        midi.instruments.append(instrument)
+        evidence = [
+            {
+                "pitch": 60,
+                "startSeconds": 1.004,
+                "endSeconds": 1.504,
+                "sourceIntervals": [{"segmentIndex": 0, "rawMarginal": 0.91}],
+            },
+            {
+                "pitch": 60,
+                "startSeconds": 1.006,
+                "endSeconds": 1.506,
+                "sourceIntervals": [{"segmentIndex": 1, "rawMarginal": 0.72}],
+            },
+        ]
+
+        result = serialize_midi(midi, evidence)
+
+        self.assertEqual(len(result["events"]), 2)
+        self.assertTrue(all(event["rawCrfEvidence"] == [] for event in result["events"]))
+        self.assertTrue(all(event["rawCrfEvidenceStatus"] == "unavailable" for event in result["events"]))
+
+    def test_one_evidence_item_matching_two_notes_is_not_attached_to_either(self):
+        midi = pretty_midi.PrettyMIDI()
+        first = pretty_midi.Instrument(program=0)
+        second = pretty_midi.Instrument(program=40)
+        first.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5))
+        second.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5))
+        midi.instruments.extend([first, second])
+        evidence = [{
+            "pitch": 60,
+            "startSeconds": 1.0,
+            "endSeconds": 1.5,
+            "sourceIntervals": [{"segmentIndex": 0, "rawMarginal": 0.9}],
+        }]
+
+        result = serialize_midi(midi, evidence)
+
+        self.assertEqual(len(result["events"]), 2)
+        self.assertTrue(all(event["rawCrfEvidence"] == [] for event in result["events"]))
+
+    def test_non_finite_evidence_timestamps_are_ignored(self):
+        midi = pretty_midi.PrettyMIDI()
+        instrument = pretty_midi.Instrument(program=0)
+        instrument.notes.append(pretty_midi.Note(velocity=80, pitch=60, start=1.0, end=1.5))
+        midi.instruments.append(instrument)
+        evidence = [{
+            "pitch": 60,
+            "startSeconds": float("nan"),
+            "endSeconds": 1.5,
+            "sourceIntervals": [{"rawMarginal": 0.99}],
+        }]
+
+        result = serialize_midi(midi, evidence)
+
+        self.assertEqual(result["events"][0]["rawCrfEvidence"], [])
+
+    def test_invalid_matching_tolerance_is_rejected(self):
+        midi = pretty_midi.PrettyMIDI()
+        with self.assertRaisesRegex(ValueError, "finite and non-negative"):
+            map_crf_evidence(midi, [], float("nan"))
 
     def test_unmatched_raw_crf_evidence_is_not_attached_to_a_different_note(self):
         midi = pretty_midi.PrettyMIDI()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import secrets
 import subprocess
@@ -31,35 +32,58 @@ def map_crf_evidence(
     evidence: list[dict[str, Any]],
     tolerance_seconds: float = 0.03,
 ) -> dict[tuple[int, int], list[dict[str, Any]]]:
-    """Match sidecar evidence to parsed MIDI notes without relying on list order."""
-    remaining = list(evidence)
-    mapped: dict[tuple[int, int], list[dict[str, Any]]] = {}
-    for instrument_index, instrument in enumerate(midi.instruments):
-        for note_index, note in enumerate(instrument.notes):
-            candidates = [
-                (index, item)
-                for index, item in enumerate(remaining)
-                if item.get("pitch") == note.pitch
-                and isinstance(item.get("startSeconds"), (int, float))
-                and isinstance(item.get("endSeconds"), (int, float))
-            ]
-            if not candidates:
+    """Attach evidence only where pitch/timing identifies one unique event pair.
+
+    Ambiguous candidate groups are deliberately left unmapped. A greedy nearest
+    match can silently swap evidence between repeated notes of the same pitch,
+    particularly when MIDI serialization slightly changes event boundaries.
+    """
+    if not math.isfinite(tolerance_seconds) or tolerance_seconds < 0:
+        raise ValueError("Evidence matching tolerance must be finite and non-negative.")
+
+    notes = [
+        (instrument_index, note_index, note)
+        for instrument_index, instrument in enumerate(midi.instruments)
+        for note_index, note in enumerate(instrument.notes)
+    ]
+    candidates_by_note: dict[tuple[int, int], list[int]] = {}
+    notes_by_evidence: dict[int, list[tuple[int, int]]] = {}
+
+    for instrument_index, note_index, note in notes:
+        note_key = (instrument_index, note_index)
+        candidates: list[int] = []
+        for evidence_index, item in enumerate(evidence):
+            if item.get("pitch") != note.pitch:
                 continue
-            index, candidate = min(
-                candidates,
-                key=lambda pair: (
-                    abs(float(pair[1]["startSeconds"]) - note.start)
-                    + abs(float(pair[1]["endSeconds"]) - note.end),
-                    pair[0],
-                ),
-            )
-            distance = (
-                abs(float(candidate["startSeconds"]) - note.start)
-                + abs(float(candidate["endSeconds"]) - note.end)
-            )
+            start = item.get("startSeconds")
+            end = item.get("endSeconds")
+            if (
+                isinstance(start, bool)
+                or isinstance(end, bool)
+                or not isinstance(start, (int, float))
+                or not isinstance(end, (int, float))
+                or not math.isfinite(float(start))
+                or not math.isfinite(float(end))
+            ):
+                continue
+            distance = abs(float(start) - note.start) + abs(float(end) - note.end)
             if distance <= tolerance_seconds:
-                mapped[(instrument_index, note_index)] = candidate.get("sourceIntervals", [])
-                remaining.pop(index)
+                candidates.append(evidence_index)
+                notes_by_evidence.setdefault(evidence_index, []).append(note_key)
+        candidates_by_note[note_key] = candidates
+
+    mapped: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for note_key, candidates in candidates_by_note.items():
+        # Require a one-to-one candidate in both directions. If either the MIDI
+        # note or the sidecar item has multiple plausible partners, abstain.
+        if len(candidates) != 1:
+            continue
+        evidence_index = candidates[0]
+        if len(notes_by_evidence.get(evidence_index, [])) != 1:
+            continue
+        source_intervals = evidence[evidence_index].get("sourceIntervals")
+        if isinstance(source_intervals, list) and source_intervals:
+            mapped[note_key] = source_intervals
     return mapped
 
 
