@@ -716,6 +716,119 @@ try {
   console.log("PASS teacher creates and completes a lesson through the calendar GUI");
   await calendarPage.close();
 
+  const homeworkPage = await browser.newPage();
+  homeworkPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let homeworkLesson = {
+    id: "lesson-homework",
+    relationshipId: "relationship-1",
+    startsAt: "2027-02-03T10:00:00.000Z",
+    endsAt: "2027-02-03T11:00:00.000Z",
+    timeZone: "Europe/Copenhagen",
+    status: "SCHEDULED",
+    title: "Lektieundervisning",
+    relationship: { id: "relationship-1", student: { id: "student-1", displayName: "Test Elev" } },
+    assignments: [],
+  };
+  let homeworkAssignments = [{
+    id: "assignment-existing",
+    title: "Eksisterende skalaøvelse",
+    instructions: null,
+    dueAt: null,
+    relationship: { id: "relationship-1" },
+    lessonId: null,
+    pieceVersion: null,
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  }];
+  const homeworkPieces = [{
+    id: "piece-1",
+    title: "Lille vals",
+    composer: "Dansk komponist",
+    versions: [{ id: "piece-version-1", version: 2 }],
+  }];
+  let homeworkCreatePayload = null;
+  let homeworkLinkPayload = null;
+  await homeworkPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [],
+        teacherOf: [{ relationshipId: "relationship-1", student: { id: "student-1", displayName: "Test Elev" } }],
+        studentOf: [],
+      });
+    }
+    if (path === "/lessons" && method === "GET") return fulfillJson(route, 200, [homeworkLesson]);
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, homeworkAssignments);
+    if (path === "/pieces" && method === "GET") return fulfillJson(route, 200, homeworkPieces);
+    if (path === "/assignments" && method === "POST") {
+      const body = request.postDataJSON();
+      homeworkCreatePayload = body;
+      const assignment = {
+        id: "assignment-new",
+        title: body.title,
+        instructions: body.instructions ?? null,
+        dueAt: null,
+        relationship: { id: body.relationshipId },
+        lessonId: body.lessonId,
+        pieceVersion: null,
+        levelGoal: null,
+        passages: [],
+        steps: body.steps ?? [],
+      };
+      homeworkAssignments = [...homeworkAssignments, assignment];
+      homeworkLesson = { ...homeworkLesson, assignments: [...homeworkLesson.assignments, assignment] };
+      return fulfillJson(route, 201, assignment);
+    }
+    if (path === "/assignments/assignment-existing" && method === "PATCH") {
+      const body = request.postDataJSON();
+      homeworkLinkPayload = body;
+      const assignment = homeworkAssignments.find((item) => item.id === "assignment-existing");
+      const linkedAssignment = { ...assignment, lessonId: body.lessonId };
+      homeworkAssignments = homeworkAssignments.map((item) => item.id === assignment.id ? linkedAssignment : item);
+      homeworkLesson = { ...homeworkLesson, assignments: [...homeworkLesson.assignments, linkedAssignment] };
+      return fulfillJson(route, 200, linkedAssignment);
+    }
+    if (["/practice-sessions", "/relationships", "/feedback", "/audio-assets", "/teacher/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/teacher\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked calendar homework request: ${method} ${path}` });
+  });
+  await homeworkPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const homeworkPanel = homeworkPage.locator("#kalender");
+  await homeworkPanel.getByRole("heading", { name: "Undervisningskalender" }).waitFor();
+  const homeworkLessonPanel = homeworkPanel.locator(".activity-item").filter({ hasText: "Lektieundervisning" });
+  await homeworkLessonPanel.waitFor();
+  await homeworkLessonPanel.getByLabel("Stykke til lektie for Test Elev").selectOption("piece-version-1");
+  await homeworkLessonPanel.getByPlaceholder("Fx Øv takt 1–8").fill("Øv takt 1–8");
+  const homeworkTextareas = homeworkLessonPanel.locator("textarea");
+  await homeworkTextareas.nth(0).fill("Spil langsomt og jævnt.");
+  await homeworkTextareas.nth(1).fill("Højre hånd\nBegge hænder");
+  await homeworkLessonPanel.getByRole("button", { name: /Opret lektie til lektionen/ }).click();
+  await homeworkPage.getByText("Lektien er oprettet og knyttet til undervisningstiden.", { exact: true }).waitFor();
+  assert.deepEqual(homeworkCreatePayload, {
+    relationshipId: "relationship-1",
+    lessonId: "lesson-homework",
+    pieceVersionId: "piece-version-1",
+    title: "Øv takt 1–8",
+    instructions: "Spil langsomt og jævnt.",
+    steps: [{ title: "Højre hånd" }, { title: "Begge hænder" }],
+  });
+  await homeworkLessonPanel.getByText("Lektier: Øv takt 1–8", { exact: true }).waitFor();
+  console.log("PASS teacher creates homework directly on a scheduled lesson through the calendar GUI");
+
+  await homeworkLessonPanel.getByLabel("Vælg lektie til Test Elev").selectOption("assignment-existing");
+  await homeworkLessonPanel.getByRole("button", { name: "Knyt lektie", exact: true }).click();
+  await homeworkPage.getByText("Lektien er knyttet til undervisningstiden.", { exact: true }).waitFor();
+  assert.deepEqual(homeworkLinkPayload, { lessonId: "lesson-homework" });
+  await homeworkLessonPanel.getByText(/Lektier: .*Eksisterende skalaøvelse/).waitFor();
+  console.log("PASS teacher links an existing homework to a scheduled lesson through the calendar GUI");
+  await homeworkPage.close();
+
   const adminPage = await browser.newPage();
   adminPage.on("pageerror", (error) => pageErrors.push(error.message));
   let operationsCalls = 0;
