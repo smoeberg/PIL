@@ -364,6 +364,43 @@ try {
   const studentId = "00000000-0000-4000-8000-000000000022";
   const journalEntries = [];
   let journalPostPayload = null;
+  const analysisDecisionPayloads = [];
+  const analysisJobs = [
+    { id: "job-accept", suggestion: "Godkend dette forslag." },
+    { id: "job-adjust", suggestion: "Juster dette forslag." },
+    { id: "job-reject", suggestion: "Afvis dette forslag." },
+  ].map(({ id, suggestion }) => ({
+    id,
+    status: "COMPLETED",
+    engineName: "muse",
+    engineVersion: "0.1",
+    createdAt: "2026-12-17T10:00:00.000Z",
+    audioAsset: {
+      id: `asset-${id}`,
+      kind: "STUDENT_RECORDING",
+      assignmentId: "assignment-1",
+      format: "audio/webm",
+      durationSec: 30,
+      createdAt: "2026-12-17T09:00:00.000Z",
+      assignment: {
+        id: "assignment-1",
+        title: "Test-etude",
+        relationship: { student: { id: studentId, displayName: "Test Elev" } },
+      },
+    },
+    observations: [],
+    interpretations: [{
+      id: `interp-${id}`,
+      suggestion,
+      adjustedSuggestion: null,
+      status: "SUGGESTED",
+      confidence: 0.8,
+      modelVersion: "test-model",
+      promptVersion: "test-prompt",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      observations: [],
+    }],
+  }));
   await teacherJournalPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -402,9 +439,22 @@ try {
   }));
   await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/audio-assets", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
-  await teacherJournalPage.route("**/teacher/analysis-jobs", (route) => route.fulfill({
-    status: 200, contentType: "application/json", body: "[]",
-  }));
+  await teacherJournalPage.route("**/teacher/analysis-jobs", (route) => fulfillJson(route, 200, analysisJobs));
+  await teacherJournalPage.route("**/analysis-jobs/*/interpretations/*/decision", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return fulfillJson(route, 405, { error: "Method not allowed" });
+    const match = new URL(request.url()).pathname.match(/^\/analysis-jobs\/([^/]+)\/interpretations\/([^/]+)\/decision$/);
+    if (!match) return fulfillJson(route, 404, { error: "Unknown decision route" });
+    const [, jobId, interpretationId] = match;
+    const body = request.postDataJSON();
+    const job = analysisJobs.find((item) => item.id === jobId);
+    const interpretation = job?.interpretations.find((item) => item.id === interpretationId);
+    if (!job || !interpretation) return fulfillJson(route, 404, { error: "Unknown analysis interpretation" });
+    interpretation.status = body.status;
+    if (body.status === "ADJUSTED") interpretation.adjustedSuggestion = body.adjustedText;
+    analysisDecisionPayloads.push({ jobId, interpretationId, ...body });
+    return fulfillJson(route, 200, interpretation);
+  });
   await teacherJournalPage.route("**/teacher/students/*/notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
     if (route.request().method() === "POST") {
@@ -435,6 +485,34 @@ try {
   assert.equal(new URL(teacherJournalPage.url()).pathname, "/teacher");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor({ state: "visible" });
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal", pageErrors);
+  const analysisPanel = teacherJournalPage.locator("#ai-analyse");
+  await analysisPanel.getByRole("heading", { name: "Elevoptagelser og AI-analyser" }).waitFor();
+  const acceptJob = analysisPanel.locator(".analysis-job").filter({ hasText: "Godkend dette forslag." });
+  await acceptJob.getByRole("button", { name: "Godkend forslag" }).click();
+  await teacherJournalPage.getByText("Forslaget er godkendt.", { exact: true }).waitFor();
+  assert.deepEqual(analysisDecisionPayloads[0], { jobId: "job-accept", interpretationId: "interp-job-accept", status: "ACCEPTED" });
+  await acceptJob.getByText("Endeligt besluttet.", { exact: true }).waitFor();
+  console.log("PASS teacher approves an AI suggestion through the analysis GUI");
+
+  const adjustJob = analysisPanel.locator(".analysis-job").filter({ hasText: "Juster dette forslag." });
+  await adjustJob.getByLabel("Faglig justering").fill(" ");
+  await adjustJob.getByRole("button", { name: "Gem justering" }).click();
+  await teacherJournalPage.getByText("Skriv den faglige justering, før du gemmer.", { exact: true }).waitFor();
+  assert.equal(analysisDecisionPayloads.length, 1);
+  await adjustJob.getByLabel("Faglig justering").fill("Spil passagen langsommere.");
+  await adjustJob.getByRole("button", { name: "Gem justering" }).click();
+  await teacherJournalPage.getByText("Din justering er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(analysisDecisionPayloads[1], { jobId: "job-adjust", interpretationId: "interp-job-adjust", status: "ADJUSTED", adjustedText: "Spil passagen langsommere." });
+  await adjustJob.locator(".analysis-adjusted").waitFor();
+  console.log("PASS teacher validates and saves an adjusted AI suggestion");
+
+  const rejectJob = analysisPanel.locator(".analysis-job").filter({ hasText: "Afvis dette forslag." });
+  await rejectJob.getByRole("button", { name: "Afvis forslag" }).click();
+  await teacherJournalPage.getByText("Forslaget er afvist.", { exact: true }).waitFor();
+  assert.deepEqual(analysisDecisionPayloads[2], { jobId: "job-reject", interpretationId: "interp-job-reject", status: "REJECTED" });
+  await rejectJob.getByText("Endeligt besluttet.", { exact: true }).waitFor();
+  console.log("PASS teacher rejects an AI suggestion through the analysis GUI");
+
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
   await teacherJournalPage.getByLabel("Gennemført undervisningstid").selectOption("00000000-0000-4000-8000-000000000077");
