@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `fa68272d5ebc9d4be0ddc00e237cecff4549957b`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `ae0e1344771e8b0f843e1defdb696ba19af6dfa3`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 179 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, afvist lærerinvitation og organisationsinvitationer. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og lærerens AI-beslutninger. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–33; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–34; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -126,7 +126,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-28 | Feedback | Findes | Lærer kan skrive, tidsfæste, kladde og udgive feedback. |
 | TCH-29 | Progressionsvurdering | Findes | Lærer kan ændre målstatus og foretage eksplicit niveaubeslutning. |
 | TCH-30 | AI-forslag og evidensgennemgang | Findes – kode; validering afventer issue #57 | Analyse-review viser observationer, kilder, konfidens og fortolkninger for læreren. Det beviser ikke musikalsk validering, og elevvisning af rå data må ikke åbnes. |
-| TCH-31 | Acceptér/ret/afvis AI-forslag | Findes – kode, API- og real analyse-E2E; GUI-beslutninger afventer | Læreren kan godkende, justere og afvise forslag. Rå detail er forbeholdt aktiv underviser, og eleven kan kun afvise egne forslag. Det reale flow verificerer rå-adgang og elevens godkendte feedback; selve lærerens GUI-beslutninger og elevens samlede adgangsgrænse skal fortsat accepttestes. |
+| TCH-31 | Acceptér/ret/afvis AI-forslag | Findes – kode, API-, real analyse-E2E og browser-tests | Læreren kan godkende, justere og afvise forslag. Browseraccept verificerer alle tre beslutninger samt validering af tom justering med route-mocks. Rå detail er forbeholdt aktiv underviser, og eleven kan kun afvise egne forslag. Det reale flow verificerer rå-adgang og elevens godkendte feedback; fuld reel GUI→API→databaseaccept for alle beslutningstyper mangler fortsat. |
 | TCH-32 | Bed om mere evidens | Delvist | Lærer kan anmode om ny optagelse eller anden dokumentation og følge op. |
 | TCH-33 | Lærerens egne læringsmål/materialer | Mangler | Lærer kan oprette lokale mål/øvelser uden at ændre det fælles katalog. |
 | TCH-34 | Elevkommunikation og notifikationer | Delvist | Feedback findes; samlet indbakke og opfølgningsflow mangler. |
@@ -198,7 +198,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 
 ## 9. Kendte konkrete GUI-/dokumentationsproblemer
 
-Disse punkter er kontrolleret mod baseline `fa68272d5ebc9d4be0ddc00e237cecff4549957b`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
+Disse punkter er kontrolleret mod baseline `ae0e1344771e8b0f843e1defdb696ba19af6dfa3`; historiske CI-fejl er adskilt fra de aktuelle lokale testresultater.
 
 1. Lærersiden er fortsat én lang side; elevprofilen skal gøres til et samlet arbejdsområde uden at blande private og delte data.
 2. Den tidligere CI-log viste 404 og `TypeError: Cannot read properties of undefined (reading 'slice')` i lærerportalen, efterfulgt af timeout i journalflowet. Fejlen kunne ikke reproduceres på merged main `f85db0b`: browseraccept og learning journey bestod lokalt, og den separate reale journal-E2E bestod. Browseraccept bruger dog fortsat mocks i flere portalflows, så vedvarende reel API/database-dækning er fortsat nødvendig.
@@ -656,3 +656,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 179 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder organisationsinvitation oprettelse og tilbagekaldelse.
+
+
+## 34. Aktuel status – lærerens AI-beslutninger i browseraccept (P1)
+
+**Baseline:** `main` ved `ae0e1344771e8b0f843e1defdb696ba19af6dfa3`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept dækker lærerens tre beslutninger i analysevisningen: **Godkend forslag**, **Gem justering** og **Afvis forslag**. Beslutningspayloads og de lukkede statusvisninger kontrolleres efter genindlæsning.
+- En tom faglig justering afvises lokalt uden API-kald, før den gyldige justeringstekst gemmes. API-kaldene er route-mocks; rå analysedata forbliver forbeholdt lærerens visning, mens elevens sikre projektion er uændret.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 180 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder godkendelse, justering og afvisning af AI-forslag.
