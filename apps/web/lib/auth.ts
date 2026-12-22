@@ -207,6 +207,7 @@ export type AnalysisJob = {
   engineName: string | null;
   engineVersion: string | null;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  phase: AnalysisJobPhase;
   createdAt: string;
 };
 
