@@ -16,7 +16,7 @@ describe("StudentApprovedAnalysis", () => {
   beforeEach(() => {
     fetchAnalyses.mockResolvedValue([{
       id: "job-1",
-      status: "COMPLETED",
+      status: "COMPLETED", phase: "COMPLETED",
       createdAt: "2026-12-17T10:00:00.000Z",
       audioAsset: {
         id: "audio-1",
