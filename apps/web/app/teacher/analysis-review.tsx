@@ -5,6 +5,17 @@ import { decideTeacherInterpretation, fetchAudioAssetFile, fetchTeacherAnalysisJ
 
 type Filter = "ALL" | "PENDING" | "COMPLETED" | "DECIDED";
 const jobLabels: Record<TeacherAnalysisJob["status"], string> = { PENDING: "Afventer", RUNNING: "Analyseres", COMPLETED: "Analyse klar", FAILED: "Fejlet" };
+const phaseLabels: Record<TeacherAnalysisJob["phase"], string> = {
+  QUEUED: "I kø",
+  RUNNING: "Starter",
+  TRANSCRIBING: "Transskriberer",
+  ALIGNING: "Matcher mod noder",
+  ANALYZING: "Analyserer",
+  RETRYING: "Prøver igen",
+  ABSTAINED: "Afstod – mangler sikker evidens",
+  COMPLETED: "Færdig",
+  FAILED: "Fejlet",
+};
 const decisionLabels: Record<TeacherAnalysisInterpretation["status"], string> = { SUGGESTED: "Afventer faglig vurdering", ACCEPTED: "Godkendt", ADJUSTED: "Justeret af underviser", REJECTED: "Afvist" };
 
 function confidence(value: number | null) {
@@ -85,9 +96,10 @@ export default function TeacherAnalysisReview() {
           const assignment = job.audioAsset.assignment;
           const student = assignment?.relationship?.student;
           return <article className="analysis-job" key={job.id}>
-            <div className="analysis-job-heading"><div><h3>{student?.displayName ?? "Elev"} <span>· {assignment?.title ?? "Lektie"}</span></h3><p>{job.audioAsset.durationSec ? `${Math.floor(job.audioAsset.durationSec / 60)}:${String(job.audioAsset.durationSec % 60).padStart(2,"0")} min. · ` : ""}{new Date(job.createdAt).toLocaleString("da-DK")} · {jobLabels[job.status]}</p></div><span className={`analysis-status analysis-status-${job.status.toLowerCase()}`}>{jobLabels[job.status]}</span></div>
+            <div className="analysis-job-heading"><div><h3>{student?.displayName ?? "Elev"} <span>· {assignment?.title ?? "Lektie"}</span></h3><p>{job.audioAsset.durationSec ? `${Math.floor(job.audioAsset.durationSec / 60)}:${String(job.audioAsset.durationSec % 60).padStart(2,"0")} min. · ` : ""}{new Date(job.createdAt).toLocaleString("da-DK")} · {phaseLabels[job.phase] ?? jobLabels[job.status]}</p></div><span className={`analysis-status analysis-status-${job.status.toLowerCase()}`}>{jobLabels[job.status]}</span></div>
             <div className="analysis-audio-control"><button className="secondary-small" type="button" disabled={audioLoading === job.id} onClick={() => void loadAudio(job)}>{audioLoading === job.id ? "Henter optagelse…" : audioSources[job.audioAsset.id] ? "Opdatér lydafspiller" : "Hent elevoptagelse"}</button>{audioSources[job.audioAsset.id] && <audio controls preload="metadata" src={audioSources[job.audioAsset.id]}>Din browser understøtter ikke lydafspilning.</audio>}</div>
-            {job.status === "PENDING" || job.status === "RUNNING" ? <p className="task-desc">Analysen er ikke færdig endnu.</p> : null}
+            {job.status === "PENDING" || job.status === "RUNNING" ? <p className="task-desc">Analysefase: {phaseLabels[job.phase] ?? job.phase}.</p> : null}
+            {job.phase === "ABSTAINED" && <p className="task-desc">Pil har afstået fra at konkludere, fordi evidensen ikke er tilstrækkelig sikker. Der sendes ikke automatisk feedback til eleven.</p>}
             {job.status === "FAILED" && <p className="analysis-review-message">Analysen kunne ikke gennemføres.</p>}
             {job.observations.length > 0 && <details className="analysis-observations"><summary>Se {job.observations.length} registrerede observationer</summary>
               {job.observations.map((observation) => <div className="analysis-observation" key={observation.id}><strong>{observation.kind}</strong><span>{confidence(observation.confidence)}</span><pre>{observation.payload == null ? "Ingen detaljer." : typeof observation.payload === "string" ? observation.payload : JSON.stringify(observation.payload, null, 2)}</pre></div>)}
