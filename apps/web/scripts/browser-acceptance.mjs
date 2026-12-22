@@ -128,6 +128,112 @@ try {
   assert.equal(await emailInputs.nth(0).getAttribute("required"), "");
   console.log("PASS login page renders login and teacher-registration forms");
 
+  const roleLandingPage = await browser.newPage();
+  roleLandingPage.on("pageerror", (error) => pageErrors.push(error.message));
+  const apiOrigin = new URL(apiUrl).origin;
+  let roleLandingMe = null;
+  let roleLandingToken = 0;
+  const makeRoleLandingMe = (role, memberships = []) => ({
+    user: { id: `role-${role}`, displayName: `Test ${role}`, email: `${role.toLowerCase()}@example.test`, role },
+    memberships,
+    teacherOf: [],
+    studentOf: [],
+  });
+  await roleLandingPage.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== apiOrigin) return route.continue();
+    const method = request.method();
+    if (url.pathname === "/auth/magic-link" && method === "POST") {
+      roleLandingToken += 1;
+      return fulfillJson(route, 202, {
+        status: "accepted",
+        devLink: `${baseUrl}/login/magisk?token=role-${roleLandingToken}`,
+      });
+    }
+    if (url.pathname === "/auth/magic-link/verify" && method === "POST") {
+      return fulfillJson(route, 200, {});
+    }
+    if (url.pathname === "/auth/dev-login" && method === "POST") {
+      return fulfillJson(route, 200, {});
+    }
+    if (url.pathname === "/me" && method === "GET") {
+      return fulfillJson(route, 200, roleLandingMe);
+    }
+    if (url.pathname === "/admin/operations" && method === "GET") {
+      return fulfillJson(route, 200, {
+        generatedAt: "2026-12-22T12:00:00.000Z",
+        workers: [],
+        analysis: { pending: 0, running: 0, completed: 0, failed: 0, expiredLeases: 0 },
+        invitationMail: { pending: 0, processing: 0, sent: 0, failed: 0, deadLetters: 0, expiredLeases: 0 },
+        organizationInvitationMail: { pending: 0, processing: 0, sent: 0, failed: 0, deadLetters: 0, expiredLeases: 0 },
+      });
+    }
+    if (url.pathname === "/organization-admin/overview" && method === "GET") {
+      return fulfillJson(route, 200, { organizations: [] });
+    }
+    if (url.pathname === "/organization-admin/audit" && method === "GET") {
+      return fulfillJson(route, 200, { events: [] });
+    }
+    if (url.pathname === "/levels" && method === "GET") {
+      return fulfillJson(route, 200, { levels: [] });
+    }
+    if (method === "GET") return fulfillJson(route, 200, []);
+    return fulfillJson(route, 404, { error: `Unmocked role landing request: ${method} ${url.pathname}` });
+  });
+
+  const roleLandingCases = [
+    { role: "PIL_ADMIN", memberships: [], expected: "/admin" },
+    {
+      role: "TEACHER",
+      memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }],
+      expected: "/organization-admin",
+    },
+    { role: "TEACHER", memberships: [], expected: "/teacher" },
+    { role: "STUDENT", memberships: [], expected: "/student" },
+    { role: "ORGANIZATION_ADMIN", memberships: [], expected: "/" },
+    { role: "UNKNOWN_ROLE", memberships: [], expected: "/" },
+  ];
+  for (const testCase of roleLandingCases) {
+    roleLandingMe = makeRoleLandingMe(testCase.role, testCase.memberships);
+    await roleLandingPage.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
+    await roleLandingPage.locator('input[type="email"]').nth(0).fill(`${testCase.role.toLowerCase()}@example.test`);
+    await roleLandingPage.getByRole("button", { name: "Send login-link", exact: true }).click();
+    await roleLandingPage.getByRole("link", { name: "Åbn login-linket her (kun i udvikling)" }).click();
+    await roleLandingPage.waitForURL((url) => url.pathname === testCase.expected, { timeout: 15_000 });
+    assert.equal(new URL(roleLandingPage.url()).pathname, testCase.expected);
+    console.log(`PASS ${testCase.role} magic-link login lands on ${testCase.expected}`);
+  }
+
+  for (const testCase of [
+    { role: "TEACHER", button: "Lærer · Maria", expected: "/teacher" },
+    { role: "STUDENT", button: "Elev · Alma", expected: "/student" },
+  ]) {
+    roleLandingMe = makeRoleLandingMe(testCase.role);
+    await roleLandingPage.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
+    await roleLandingPage.getByRole("button", { name: testCase.button, exact: true }).click();
+    await roleLandingPage.waitForURL((url) => url.pathname === testCase.expected, { timeout: 15_000 });
+    console.log(`PASS ${testCase.role} dev-login lands on ${testCase.expected}`);
+  }
+
+  for (const testCase of [
+    { role: "PIL_ADMIN", memberships: [], source: "/teacher", expected: "/admin" },
+    {
+      role: "TEACHER",
+      memberships: [{ organizationId: "org-1", role: "ORGANIZATION_ADMIN", active: true }],
+      source: "/student",
+      expected: "/organization-admin",
+    },
+    { role: "TEACHER", memberships: [], source: "/student", expected: "/teacher" },
+    { role: "STUDENT", memberships: [], source: "/teacher", expected: "/student" },
+  ]) {
+    roleLandingMe = makeRoleLandingMe(testCase.role, testCase.memberships);
+    await roleLandingPage.goto(`${baseUrl}${testCase.source}`, { waitUntil: "domcontentloaded" });
+    await roleLandingPage.waitForURL((url) => url.pathname === testCase.expected, { timeout: 15_000 });
+    console.log(`PASS ${testCase.role} portal gate redirects ${testCase.source} to ${testCase.expected}`);
+  }
+  await roleLandingPage.close();
+
   const protectedPage = await browser.newPage();
   protectedPage.on("pageerror", (error) => pageErrors.push(error.message));
   await protectedPage.route("**/me", (route) =>
