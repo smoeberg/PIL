@@ -413,6 +413,7 @@ export function registerAudioRoutes(
         select: {
           id: true,
           status: true,
+          phase: true,
           createdAt: true,
           audioAsset: {
             select: {
