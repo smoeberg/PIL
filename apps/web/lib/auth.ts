@@ -652,7 +652,7 @@ export async function fetchStudentApprovedAnalyses(): Promise<StudentApprovedAna
 
 export async function fetchStudentAnalysisJobStatuses(): Promise<AnalysisJobStatus[]> {
   const jobs = await fetchStudentApprovedAnalyses();
-  return jobs.map((job) => ({ id: job.id, audioAssetId: job.audioAsset.id, status: job.status }));
+  return jobs.map((job) => ({ id: job.id, audioAssetId: job.audioAsset.id, status: job.status, phase: job.phase }));
 }
 
 export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {
