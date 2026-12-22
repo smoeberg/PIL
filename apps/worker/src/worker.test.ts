@@ -246,6 +246,7 @@ test("runOnce kører hele forløbet: claim, lyd, adapter, observationer, fortolk
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
   const job = state.jobs[0];
   assert.equal(job.status, "COMPLETED");
+  assert.equal(job.phase, "COMPLETED");
   assert.equal(state.claimCount.get(job.id), 1);
   assert.deepEqual(receivedSnapshot, state.scoreSnapshot);
   assert.equal(receivedSnapshot?.studentLayerRevision, 3);
@@ -403,6 +404,7 @@ test("runOnce afslutter uden forslag når Muse afstår uden validerede observati
   });
   assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
   assert.equal(state.jobs[0].status, "COMPLETED");
+  assert.equal(state.jobs[0].phase, "ABSTAINED");
   assert.equal(state.observations.size, 0);
   assert.equal(state.interpretations.length, 0);
   await new Promise((resolve) => server.close(resolve));
@@ -539,6 +541,7 @@ test("integrated worker flow calls both runtime HTTP endpoints and completes as 
     const result = await runOnce({ bridge, adapter: null, muse });
     assert.deepEqual(result, { seen: 1, completed: 1, failed: 0 });
     assert.equal(state.jobs[0].status, "COMPLETED");
+    assert.equal(state.jobs[0].phase, "ABSTAINED");
     assert.equal(state.claimCount.get(jobId(6)), 1);
     assert.deepEqual(runtimeCalls, ["/v1/transcribe", "/v1/context"]);
     assert.equal(state.observations.size, 0);
