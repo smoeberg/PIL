@@ -324,6 +324,9 @@ try {
   let currentMemberRole = "TEACHER";
   let roleChangePayload = null;
   let auditContainsRoleChange = false;
+  let organizationName = "Musikskolen Test";
+  let organizationNamePayload = null;
+  let auditContainsNameChange = false;
   let memberWasRemoved = false;
   let organizationInvitations = [];
   let invitationPayload = null;
@@ -344,7 +347,7 @@ try {
     body: JSON.stringify({
       organizations: [{
         id: "org-1",
-        name: "Musikskolen Test",
+        name: organizationName,
         kind: "MUSIC_SCHOOL",
         counts: { members: 2, teachers: currentMemberRole === "TEACHER" ? 1 : 0, students: currentMemberRole === "STUDENT" ? 1 : 0, activeTeachingRelationships: 0, pendingInvitations: 0 },
         members: memberWasRemoved ? [{
@@ -370,15 +373,32 @@ try {
     status: 200,
     contentType: "application/json",
     body: JSON.stringify({
-      events: auditContainsRoleChange ? [{
-        id: "audit-role-1",
-        action: "organization.member_role_changed",
-        occurredAt: "2026-12-17T07:00:00.000Z",
-        resourceId: "membership-teacher",
-        actor: { displayName: "Org Admin", email: "admin@example.test" },
-      }] : [],
+      events: [
+        ...(auditContainsRoleChange ? [{
+          id: "audit-role-1",
+          action: "organization.member_role_changed",
+          occurredAt: "2026-12-17T07:00:00.000Z",
+          resourceId: "membership-teacher",
+          actor: { displayName: "Org Admin", email: "admin@example.test" },
+        }] : []),
+        ...(auditContainsNameChange ? [{
+          id: "audit-organization-1",
+          action: "organization.updated",
+          occurredAt: "2026-12-17T08:00:00.000Z",
+          resourceId: "org-1",
+          actor: { displayName: "Org Admin", email: "admin@example.test" },
+        }] : []),
+      ],
     }),
   }));
+  await organizationPage.route("**/organization-admin/organizations/org-1", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path !== "/organization-admin/organizations/org-1" || route.request().method() !== "PATCH") return route.continue();
+    organizationNamePayload = route.request().postDataJSON();
+    organizationName = organizationNamePayload.name;
+    auditContainsNameChange = true;
+    return fulfillJson(route, 200, { organization: { id: "org-1", name: organizationName } });
+  });
   await organizationPage.route("**/organization-admin/organizations/org-1/members/**", async (route) => {
     if (route.request().method() === "DELETE") {
       memberWasRemoved = true;
@@ -428,6 +448,14 @@ try {
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
   await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal", pageErrors);
+  const organizationNameInput = organizationPage.getByRole("textbox", { name: "Organisationsnavn for Musikskolen Test", exact: true });
+  await organizationNameInput.fill("Musikskolen Nyt Navn");
+  await organizationPage.getByRole("button", { name: "Gem navn", exact: true }).click();
+  await organizationPage.getByText("Navnet er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(organizationNamePayload, { name: "Musikskolen Nyt Navn" });
+  await organizationPage.getByRole("heading", { name: "Musikskolen Nyt Navn", exact: true }).waitFor();
+  await organizationPage.getByText("Organisationsprofil opdateret", { exact: true }).waitFor();
+  console.log("PASS organization administrator renames the organization and sees the audit event");
   const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
   await memberRoleSelect.selectOption("STUDENT");
   await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
