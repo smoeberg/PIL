@@ -244,13 +244,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate installer and preflight shell syntax
         run: |
-          bash -n \\
-            scripts/install-ubuntu.sh \\
-            scripts/pilot-preflight.sh \\
-            scripts/lib/secure-root-env.sh \\
-            scripts/lib/secure-root-file.sh \\
-            scripts/test-secure-root-env.sh \\
-            scripts/test-secure-root-file.sh \\
+          bash -n \
+            scripts/install-ubuntu.sh \
+            scripts/pilot-preflight.sh \
+            scripts/lib/secure-root-env.sh \
+            scripts/lib/secure-root-file.sh \
+            scripts/test-secure-root-env.sh \
+            scripts/test-secure-root-file.sh \
             scripts/test-pilot-preflight.sh
       - name: Test root-owned secret file guard
         run: sudo bash scripts/test-secure-root-file.sh
