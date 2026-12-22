@@ -28,9 +28,11 @@ event back to the decoded Transkun CRF intervals is unambiguous. Every source
 interval records its segment index, CRF track, frame boundaries, and raw
 inclusion marginal. If Transkun merges an incomplete note across segment
 boundaries, the final event retains the list of contributing source intervals;
-the values are not averaged or collapsed. MIDI matching uses pitch and timing,
-not array order, and unmatched evidence is omitted rather than attached to the
-wrong note.
+the values are not averaged or collapsed. MIDI matching uses pitch and timing, not array order. Evidence is attached only
+when the candidate is unique in both directions: one sidecar item for one MIDI
+note and one MIDI note for that sidecar item. Repeated same-pitch notes or any
+other ambiguous candidate group are left without evidence rather than resolved
+with a greedy nearest-match heuristic.
 
 ## Safety and limitations
 
