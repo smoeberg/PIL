@@ -8,6 +8,7 @@ import { buildServer } from "./app.js";
 import { createLocalSourceStorage } from "./source-storage.js";
 
 process.env.JWT_SECRET ??= "muse-bridge-integration-test-secret";
+process.env.DEV_LOGIN_ENABLED = "true";
 
 const ids = {
   teacher: "a1818181-1818-4181-8181-181818181818",
@@ -208,6 +209,278 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
       payload: { status: "COMPLETED" },
     });
     assert.equal(duplicateCompletion.statusCode, 409);
+  } finally {
+    try {
+      await cleanup();
+    } finally {
+      if (app) await app.close();
+      else await prisma.$disconnect();
+      if (storedKey) await storage.remove(storedKey).catch(() => undefined);
+      await rm(storageDir, { recursive: true, force: true });
+    }
+  }
+});
+
+
+const goldenPathIds = {
+  teacher: "b1818181-1818-4181-8181-181818181818",
+  student: "b2828282-2828-4282-8282-282828282828",
+  outsider: "b2929292-2929-4292-8292-292929292929",
+  relationship: "b3838383-3838-4383-8383-383838383838",
+  piece: "b4848484-4848-4484-8484-484848484848",
+  pieceVersion: "b5858585-5858-4585-8585-585858585858",
+};
+
+test("Golden Path uses teacher/student API routes through recording, abstention, review and shared feedback", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set.");
+    return;
+  }
+
+  const prisma = new PrismaClient();
+  const storageDir = await mkdtemp(join(tmpdir(), "pil-golden-path-"));
+  const storage = createLocalSourceStorage(storageDir);
+  const audio = Buffer.from("synthetic-golden-path-audio-fixture");
+  let storedKey: string | undefined;
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let assignmentId: string | undefined;
+  let audioAssetId: string | undefined;
+  let feedbackId: string | undefined;
+
+  const cleanup = async () => {
+    if (feedbackId) await prisma.feedback.deleteMany({ where: { id: feedbackId } });
+    if (audioAssetId) await prisma.audioAsset.deleteMany({ where: { id: audioAssetId } });
+    if (assignmentId) await prisma.assignment.deleteMany({ where: { id: assignmentId } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: goldenPathIds.relationship } });
+    await prisma.piece.deleteMany({ where: { id: goldenPathIds.piece } });
+    await prisma.user.deleteMany({ where: { id: { in: [goldenPathIds.teacher, goldenPathIds.student, goldenPathIds.outsider] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.create({ data: { id: goldenPathIds.teacher, displayName: "Golden Path teacher", email: "golden-teacher@integration.test", role: "TEACHER" } });
+    await prisma.user.create({ data: { id: goldenPathIds.student, displayName: "Golden Path student", email: "golden-student@integration.test", role: "STUDENT" } });
+    await prisma.user.create({ data: { id: goldenPathIds.outsider, displayName: "Unrelated teacher", email: "golden-outsider@integration.test", role: "TEACHER" } });
+    await prisma.teachingRelationship.create({
+      data: { id: goldenPathIds.relationship, teacherId: goldenPathIds.teacher, studentId: goldenPathIds.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({
+      data: {
+        id: goldenPathIds.piece,
+        title: "Golden Path synthetic piece",
+        createdById: goldenPathIds.teacher,
+        versions: { create: { id: goldenPathIds.pieceVersion, version: 1, sourceKind: "MUSICXML" } },
+      },
+    });
+    await prisma.musicStructure.create({
+      data: {
+        pieceVersionId: goldenPathIds.pieceVersion,
+        measures: [{
+          id: "golden-measure-1",
+          partId: "P1",
+          index: 0,
+          sourceNumber: "1",
+          duration: { numerator: 1, denominator: 1 },
+          staffIds: ["staff-1"],
+          voiceIds: ["voice-1"],
+          noteCount: 1,
+        }],
+        events: [{
+          id: "golden-event-1",
+          partId: "P1",
+          measureId: "golden-measure-1",
+          staffId: "staff-1",
+          voiceId: "voice-1",
+          onset: { numerator: 0, denominator: 1 },
+          duration: { numerator: 1, denominator: 4 },
+          pitch: { step: "C", alter: 0, octave: 4 },
+          isRest: false,
+          isGrace: false,
+          isChordTone: false,
+          tieStart: false,
+          tieStop: false,
+        }],
+      },
+    });
+
+    app = await buildServer({
+      prisma,
+      museBridgeApiKey: "golden-path-bridge-key",
+      audioStorage: storage,
+    });
+
+    const login = async (email: string) => {
+      const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+      assert.equal(response.statusCode, 200);
+      return response.json().token as string;
+    };
+    const teacherToken = await login("golden-teacher@integration.test");
+    const studentToken = await login("golden-student@integration.test");
+    const outsiderToken = await login("golden-outsider@integration.test");
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+    // Teacher creates the assignment through the public API, including its versioned passage anchor.
+    const assignmentResponse = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: auth(teacherToken),
+      payload: {
+        relationshipId: goldenPathIds.relationship,
+        pieceVersionId: goldenPathIds.pieceVersion,
+        title: "Øv første takt",
+        instructions: "Spil roligt og lyt til anslaget.",
+        passages: [{
+          anchor: {
+            schema: "pil.musical-anchor",
+            version: 1,
+            pieceVersionId: goldenPathIds.pieceVersion,
+            selection: { type: "point", start: { measureId: "golden-measure-1" } },
+          },
+          instruction: "Gentag første takt.",
+        }],
+      },
+    });
+    assert.equal(assignmentResponse.statusCode, 201, assignmentResponse.body);
+    assignmentId = assignmentResponse.json().id as string;
+    assert.equal(assignmentResponse.json().passages.length, 1);
+
+    const studentAssignments = await app.inject({ method: "GET", url: "/assignments", headers: auth(studentToken) });
+    assert.equal(studentAssignments.statusCode, 200);
+    assert.ok(studentAssignments.json().some((assignment: { id: string }) => assignment.id === assignmentId));
+
+    // Student creates a recording asset through the API. The storage adapter stores the synthetic bytes.
+    const assetResponse = await app.inject({
+      method: "POST",
+      url: "/audio-assets",
+      headers: auth(studentToken),
+      payload: {
+        kind: "STUDENT_RECORDING",
+        assignmentId,
+        pieceVersionId: goldenPathIds.pieceVersion,
+        format: "audio/webm",
+        durationSec: 8,
+        sharingScope: "ASSIGNMENT",
+      },
+    });
+    assert.equal(assetResponse.statusCode, 201, assetResponse.body);
+    audioAssetId = assetResponse.json().id as string;
+    assert.equal(assetResponse.json().storageKey, undefined, "Storage keys must never be exposed to the browser.");
+    const stored = await storage.put(audio);
+    storedKey = stored.key;
+    await prisma.audioAsset.update({
+      where: { id: audioAssetId },
+      data: { storageKey: stored.key, checksum: stored.checksum },
+    });
+
+    const startAnalysis = await app.inject({
+      method: "POST",
+      url: `/audio-assets/${audioAssetId}/analysis-jobs`,
+      headers: auth(studentToken),
+      payload: { engineName: "Muse", engineVersion: "golden-path-abstention-fixture" },
+    });
+    assert.equal(startAnalysis.statusCode, 202, startAnalysis.body);
+    const jobId = startAnalysis.json().id as string;
+    assert.equal(startAnalysis.json().status, "PENDING");
+    assert.ok(startAnalysis.json().studentScoreLayerRevisionId);
+
+    // Teacher can review the shared recording/job; an unrelated teacher cannot.
+    const teacherQueue = await app.inject({ method: "GET", url: "/teacher/analysis-jobs", headers: auth(teacherToken) });
+    assert.equal(teacherQueue.statusCode, 200);
+    assert.ok(teacherQueue.json().some((job: { id: string }) => job.id === jobId));
+    const outsiderRead = await app.inject({ method: "GET", url: `/analysis-jobs/${jobId}`, headers: auth(outsiderToken) });
+    assert.equal(outsiderRead.statusCode, 403);
+
+    // Worker claims and reads the real API job, score snapshot and audio bytes.
+    const bridgeHeaders = { "x-api-key": "golden-path-bridge-key" };
+    const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
+    assert.equal(claim.statusCode, 200);
+    const snapshot = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/score-snapshot`, headers: bridgeHeaders });
+    assert.equal(snapshot.statusCode, 200);
+    assert.equal(snapshot.json().basePieceVersionId, goldenPathIds.pieceVersion);
+    const download = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/audio`, headers: bridgeHeaders });
+    assert.equal(download.statusCode, 200);
+    assert.deepEqual(download.rawPayload, audio);
+
+    // Current Muse safety gate: abstain. A technically completed job has no musical observations or AI suggestions.
+    const complete = await app.inject({
+      method: "PATCH",
+      url: `/bridge/analysis-jobs/${jobId}/status`,
+      headers: bridgeHeaders,
+      payload: { status: "COMPLETED" },
+    });
+    assert.equal(complete.statusCode, 200);
+    assert.equal(await prisma.analysisObservation.count({ where: { jobId } }), 0);
+    assert.equal(await prisma.aIInterpretation.count({ where: { jobId } }), 0);
+
+    const teacherReview = await app.inject({ method: "GET", url: `/analysis-jobs/${jobId}`, headers: auth(teacherToken) });
+    assert.equal(teacherReview.statusCode, 200);
+    assert.equal(teacherReview.json().status, "COMPLETED");
+    assert.equal(teacherReview.json().observations.length, 0);
+    assert.equal(teacherReview.json().interpretations.length, 0);
+
+    const studentAnalysis = await app.inject({ method: "GET", url: "/student/analysis-jobs", headers: auth(studentToken) });
+    assert.equal(studentAnalysis.statusCode, 200);
+    const studentJob = studentAnalysis.json().find((job: { id: string }) => job.id === jobId);
+    assert.ok(studentJob);
+    assert.deepEqual(studentJob.interpretations, [], "Student projection must hide all unreviewed/absent AI suggestions.");
+
+    // Teacher supplies and explicitly shares human-authored feedback after reviewing abstention.
+    const draft = await app.inject({
+      method: "POST",
+      url: `/assignments/${assignmentId}/feedback`,
+      headers: auth(teacherToken),
+      payload: {
+        content: "Fint arbejde. Gentag første takt langsomt og hold en jævn puls.",
+        status: "DRAFT",
+        audioAssetId,
+        anchor: {
+          schema: "pil.musical-anchor",
+          version: 1,
+          pieceVersionId: goldenPathIds.pieceVersion,
+          selection: { type: "point", start: { measureId: "golden-measure-1" } },
+        },
+      },
+    });
+    assert.equal(draft.statusCode, 201, draft.body);
+    feedbackId = draft.json().id as string;
+    assert.equal(draft.json().source, "TEACHER");
+
+    const share = await app.inject({
+      method: "PATCH",
+      url: `/feedback/${feedbackId}`,
+      headers: auth(teacherToken),
+      payload: { status: "SHARED" },
+    });
+    assert.equal(share.statusCode, 200);
+    assert.equal(share.json().status, "SHARED");
+
+    const studentFeedback = await app.inject({ method: "GET", url: "/feedback", headers: auth(studentToken) });
+    assert.equal(studentFeedback.statusCode, 200);
+    const visibleFeedback = studentFeedback.json().find((feedback: { id: string }) => feedback.id === feedbackId);
+    assert.ok(visibleFeedback);
+    assert.equal(visibleFeedback.content, "Fint arbejde. Gentag første takt langsomt og hold en jævn puls.");
+    assert.equal(visibleFeedback.source, "TEACHER");
+
+    const privateDraftAttempt = await app.inject({
+      method: "POST",
+      url: `/assignments/${assignmentId}/feedback`,
+      headers: auth(studentToken),
+      payload: { content: "Student cannot author teacher feedback." },
+    });
+    assert.equal(privateDraftAttempt.statusCode, 403);
+
+    const auditActions = await prisma.auditEvent.findMany({
+      where: { resourceId: { in: [assignmentId, audioAssetId, jobId, feedbackId] } },
+      select: { action: true },
+    });
+    const actions = new Set(auditActions.map((event) => event.action));
+    assert.ok(actions.has("assignment.created"));
+    assert.ok(actions.has("audio_asset.created"));
+    assert.ok(actions.has("audio_analysis_job.created"));
+    assert.ok(actions.has("analysis_job.completed"));
+    assert.ok(actions.has("teacher_feedback.created"));
+    assert.ok(actions.has("teacher_feedback.published"));
   } finally {
     try {
       await cleanup();
