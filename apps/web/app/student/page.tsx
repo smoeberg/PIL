@@ -77,6 +77,7 @@ export default function StudentPage(){
  const [sessions,setSessions]=useState<PracticeSession[]>([]);
  const [reflectionDrafts,setReflectionDrafts]=useState<Record<string,string>>({});
  const [apiNote,setApiNote]=useState<string|null>(null);
+ const [noteStatus,setNoteStatus]=useState<string|null>(null);
  const [me,setMe]=useState<Me|null>(null);
  const [progression,setProgression]=useState<StudentProgression|null|undefined>(undefined);
  const [notes,setNotes]=useState<Note[]>([]);
@@ -280,8 +281,8 @@ export default function StudentPage(){
    const created=await postNote(noteText.trim());
    setNotes(current=>[created,...current]);
    setNoteText("");
-   setApiNote("Noten er gemt i databasen.");
-  }catch{setApiNote("Kunne ikke gemme noten i API'et.");}
+   setNoteStatus("Noten er gemt i databasen.");
+  }catch{setNoteStatus("Kunne ikke gemme noten i API'et.");}
  }
  async function saveNoteEdit(noteId:string){
   if(!noteDraft.trim())return;
@@ -289,15 +290,15 @@ export default function StudentPage(){
    const updated=await patchNote(noteId,{content:noteDraft.trim()});
    setNotes(current=>current.map(n=>n.id===noteId?updated:n));
    setEditingNoteId(null);setNoteDraft("");
-   setApiNote("Noten er opdateret.");
-  }catch{setApiNote("Kunne ikke opdatere noten.");}
+   setNoteStatus("Noten er opdateret.");
+  }catch{setNoteStatus("Kunne ikke opdatere noten.");}
  }
  async function removeNote(noteId:string){
   try{
    await deleteNote(noteId);
    setNotes(current=>current.filter(n=>n.id!==noteId));
-   setApiNote("Noten er slettet.");
-  }catch{setApiNote("Kunne ikke slette noten.");}
+   setNoteStatus("Noten er slettet.");
+  }catch{setNoteStatus("Kunne ikke slette noten.");}
  }
  function activeSessionFor(assignmentId:string){
   return sessions.find(s=>s.assignmentId===assignmentId&&!s.endedAt);
@@ -583,7 +584,7 @@ export default function StudentPage(){
    </section>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
-    <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{apiNote&&<span className="status-text">{apiNote}</span>}</div>
+    <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{noteStatus&&<span className="status-text">{noteStatus}</span>}</div>
     {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}>
      {editingNoteId===n.id
       ?<span style={{display:"flex",gap:8,flex:1}}><input value={noteDraft} onChange={e=>setNoteDraft(e.target.value)} style={{flex:1}}/><button className="text-link" onClick={()=>void saveNoteEdit(n.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingNoteId(null);setNoteDraft("");}}>Annuller</button></span>

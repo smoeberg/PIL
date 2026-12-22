@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `578e0c2a180a5159955c853c20e4a4498339f273`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `10dc2841d4b927e6da8face321029a416937f954`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus og elevens delings-/sletningskontroller i lydbiblioteket. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 178 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller og entydig statusvisning i elevportalen. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–30; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–31; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -46,7 +46,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
 | COM-08 | Responsiv mobiloplevelse | Delvist – automatiseret kontrol | Automatiseret overflow- og fokuskontrol findes på udvalgte portaler; fuld mobil- og skærmlæser-QA mangler. |
 | COM-09 | Tilgængelighed | Delvist – automatiseret kontrol | Tastatur og første fokus er kontrolleret på udvalgte portaler; skærmlæser, kontrast og komplet WCAG-gennemgang mangler. |
-| COM-10 | Fejl-, tom- og indlæsningstilstande | Delvist | Alle lister og handlinger har tydelige loading-, empty-, success- og error-tilstande. |
+| COM-10 | Fejl-, tom- og indlæsningstilstande | Delvist – elevstatus browseraccepttestet | Alle lister og handlinger har tydelige loading-, empty-, success- og error-tilstande. Elevportalen viser fælles handling-notices kun én gang og holder note-specifik status adskilt; browser learning journey verificerer begge dele med route-mocks. Øvrige portaler og fulde fejlscenarier mangler fortsat fuld accept. |
 | COM-11 | Sprog og terminologi | Delvist | Dansk terminologi er konsekvent og forståelig for børn, forældre og lærere. |
 | COM-12 | Hjælp og onboarding | Mangler | Nye elever/lærere får kontekstuel hjælp og kan gennemføre første opsætning. |
 | COM-13 | Samtykke, privatliv og datadeling | Delvist | Brugeren kan forstå, hvilke data der deles, med hvem, til hvilket formål og hvordan adgang tilbagekaldes. |
@@ -604,3 +604,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder deling, tilbagekaldelse og bekræftet sletning.
+
+
+## 31. Aktuel status – entydig statusvisning i elevportalen (P1)
+
+**Baseline:** `main` ved `10dc2841d4b927e6da8face321029a416937f954`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Elevportalen har adskilt den fælles `apiNote` fra en ny `noteStatus`. Fælles handlinger som deling, upload og sessionsændringer renderes derfor kun én gang ved lektieområdet, mens note-specifikke succes- og fejlbeskeder kun vises ved private noter.
+- Browser learning journey kræver én synlig notice for en delingshandling og verificerer desuden, at en gemt note ikke efterlader en note-besked ved lektierne. Sessionens start- og refleksionsnotices bruger den fælles statusplacering.
+
+### Verifikation af dette slice
+
+- Regressionstesten fejlede før rettelsen med to identiske notices og bestod efter adskillelsen.
+- `pnpm --filter @pil/web exec node scripts/browser-learning-journey.mjs` – bestået med loopback Next.js og Playwright, herunder entydig notice og note-status.
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 178 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder entydig notice og note-status.
