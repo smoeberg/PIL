@@ -33,6 +33,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
       - name: Install age
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Install rclone for local off-site mirror acceptance
@@ -50,7 +58,76 @@ jobs:
         run: sudo bash scripts/install-ubuntu.sh
       - name: Give the CI operator access to the generated test environment
         run: sudo chown "$(id -u):$(id -g)" .env
-      - name: Create synthetic database and file markers
+      - name: Start isolated source S3 service and configure PIL
+        env:
+          S3_BUCKET: pil-cross-host-source
+          S3_ACCESS_KEY_ID: pil-integration
+          S3_SECRET_ACCESS_KEY: pil-integration-secret
+          S3_REGION: eu-north-1
+        run: |
+          set -Eeuo pipefail
+          docker run -d --name pil-s3-rustfs \
+            -p 9000:9000 \
+            -e RUSTFS_ACCESS_KEY="$S3_ACCESS_KEY_ID" \
+            -e RUSTFS_SECRET_KEY="$S3_SECRET_ACCESS_KEY" \
+            -e RUSTFS_REGION="$S3_REGION" \
+            -e RUSTFS_CHECK_UPDATE=false \
+            rustfs/rustfs:1.0.0 /data
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:9000/health/ready >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          if [[ "$ready" != "1" ]]; then docker logs pil-s3-rustfs; exit 1; fi
+          network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(docker compose ps -q api)")"
+          docker network connect "$network" pil-s3-rustfs
+          cat >> .env <<EOF
+          S3_BUCKET=$S3_BUCKET
+          S3_ENDPOINT=http://pil-s3-rustfs:9000
+          S3_REGION=$S3_REGION
+          S3_ACCESS_KEY_ID=$S3_ACCESS_KEY_ID
+          S3_SECRET_ACCESS_KEY=$S3_SECRET_ACCESS_KEY
+          EOF
+          docker compose up -d --force-recreate api retention-worker
+      - name: Verify source S3 bucket and seed a database-linked object
+        env:
+          S3_ENDPOINT: http://127.0.0.1:9000
+          S3_REGION: eu-north-1
+          S3_BUCKET: pil-cross-host-source
+          S3_ACCESS_KEY_ID: pil-integration
+          S3_SECRET_ACCESS_KEY: pil-integration-secret
+        run: |
+          set -Eeuo pipefail
+          pnpm --filter @pil/api exec tsx src/verify-s3.ts
+          docker compose exec -T postgres psql -U pil -d pil -v ON_ERROR_STOP=1 -c "
+            CREATE TABLE pil_cross_host_s3_probe (
+              id text PRIMARY KEY,
+              storage_key text NOT NULL,
+              sha256 text NOT NULL
+            );
+          "
+          probe="$(docker compose exec -T api node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { createS3SourceStorage } from "./apps/api/dist/s3-storage.js";
+            const storage = createS3SourceStorage({
+              endpoint: process.env.S3_ENDPOINT,
+              region: process.env.S3_REGION,
+              bucket: process.env.S3_BUCKET,
+              accessKeyId: process.env.S3_ACCESS_KEY_ID,
+              secretAccessKey: process.env.S3_SECRET_ACCESS_KEY
+            });
+            const bytes = Buffer.from("PIL complete cross-host S3 recovery fixture v1");
+            const stored = await storage.put(bytes);
+            console.log(JSON.stringify({ key: stored.key, sha256: createHash("sha256").update(bytes).digest("hex") }));
+          ')"
+          key="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).key)' "$probe")"
+          sha="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).sha256)' "$probe")"
+          docker compose exec -T postgres psql -U pil -d pil -v ON_ERROR_STOP=1 -c "
+            INSERT INTO pil_cross_host_s3_probe (id, storage_key, sha256)
+            VALUES ('s3-cross-host-restore', '$key', '$sha');
+          "
+          echo "Created S3 object $key and linked it from the source database."
+      - name: Create synthetic database and local file markers
         run: |
           set -Eeuo pipefail
           docker compose exec -T postgres psql -U pil -d pil -v ON_ERROR_STOP=1 -c "
@@ -74,7 +151,7 @@ jobs:
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
             find "$RUNNER_TEMP/pil-cross-host-backup" \
-              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\n'
+              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
             echo "Expected exactly one encrypted backup directory for off-site verification." >&2
@@ -96,12 +173,25 @@ jobs:
           path: ${{ runner.temp }}/pil-test-identity.txt
           if-no-files-found: error
           retention-days: 1
+      - name: Stop source test services
+        if: always()
+        run: |
+          sudo docker compose down -v || true
+          docker rm -f pil-s3-rustfs >/dev/null 2>&1 || true
 
   restore-on-independent-host:
     needs: create-source-backup
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
       - name: Install age
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Download encrypted source-host backup
@@ -113,20 +203,59 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: pil-cross-host-test-identity
-          path: ${{ runner.temp }}/pil-test-identity
+          path: ${{ runner.temp }}/pil-cross-host-test-identity
       - name: Install a separate fresh PIL destination
         run: sudo bash scripts/install-ubuntu.sh
       - name: Give the CI operator access to the generated test environment
         run: sudo chown "$(id -u):$(id -g)" .env
+      - name: Start isolated destination S3 service and configure PIL
+        env:
+          S3_BUCKET: pil-cross-host-destination
+          S3_ACCESS_KEY_ID: pil-integration
+          S3_SECRET_ACCESS_KEY: pil-integration-secret
+          S3_REGION: eu-north-1
+        run: |
+          set -Eeuo pipefail
+          docker run -d --name pil-s3-rustfs \
+            -p 9000:9000 \
+            -e RUSTFS_ACCESS_KEY="$S3_ACCESS_KEY_ID" \
+            -e RUSTFS_SECRET_KEY="$S3_SECRET_ACCESS_KEY" \
+            -e RUSTFS_REGION="$S3_REGION" \
+            -e RUSTFS_CHECK_UPDATE=false \
+            rustfs/rustfs:1.0.0 /data
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:9000/health/ready >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          if [[ "$ready" != "1" ]]; then docker logs pil-s3-rustfs; exit 1; fi
+          network="$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(docker compose ps -q api)")"
+          docker network connect "$network" pil-s3-rustfs
+          cat >> .env <<EOF
+          S3_BUCKET=$S3_BUCKET
+          S3_ENDPOINT=http://pil-s3-rustfs:9000
+          S3_REGION=$S3_REGION
+          S3_ACCESS_KEY_ID=$S3_ACCESS_KEY_ID
+          S3_SECRET_ACCESS_KEY=$S3_SECRET_ACCESS_KEY
+          EOF
+          docker compose up -d --force-recreate api retention-worker
+      - name: Verify the destination S3 bucket is available and empty
+        env:
+          S3_ENDPOINT: http://127.0.0.1:9000
+          S3_REGION: eu-north-1
+          S3_BUCKET: pil-cross-host-destination
+          S3_ACCESS_KEY_ID: pil-integration
+          S3_SECRET_ACCESS_KEY: pil-integration-secret
+        run: pnpm --filter @pil/api exec tsx src/verify-s3.ts
       - name: Restore encrypted source backup onto the independent destination
         env:
           PIL_RESTORE_CONFIRM: RESTORE-PIL
-          PIL_BACKUP_AGE_IDENTITY_FILE: ${{ runner.temp }}/pil-test-identity/pil-test-identity.txt
+          PIL_BACKUP_AGE_IDENTITY_FILE: ${{ runner.temp }}/pil-cross-host-test-identity/pil-test-identity.txt
         run: |
           set -Eeuo pipefail
           mapfile -t backup_dirs < <(
             find "$RUNNER_TEMP/pil-cross-host-backup" \
-              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\n'
+              -mindepth 2 -maxdepth 2 -type f -name SHA256SUMS.age -printf '%h\\n'
           )
           if (("${#backup_dirs[@]}" != 1)); then
             echo "Expected exactly one timestamped encrypted backup directory." >&2
@@ -134,14 +263,35 @@ jobs:
             exit 1
           fi
           bash scripts/restore-encrypted-compose.sh "${backup_dirs[0]}"
-      - name: Verify database and file markers survived encrypted host transfer
+      - name: Verify database, local file and S3 object survived together
         run: |
           set -Eeuo pipefail
           payload="$(docker compose exec -T postgres psql -U pil -d pil -Atc "SELECT payload FROM pil_cross_host_restore_probe WHERE id = 'cross-host-restore'")"
           [[ "$payload" == "restored-from-independent-source-host" ]]
           file_payload="$(docker compose run --rm --no-deps -T --entrypoint sh api -ec 'cat /data/cross-host-restore/probe.txt')"
           [[ "$file_payload" == "restored-file-from-independent-source-host" ]]
-          echo "Encrypted independent-host database and file markers verified."
-      - name: Stop destination stack
+          s3_probe="$(docker compose exec -T postgres psql -U pil -d pil -At -F '|' -c "SELECT storage_key, sha256 FROM pil_cross_host_s3_probe WHERE id = 's3-cross-host-restore'")"
+          IFS='|' read -r key expected_sha <<<"$s3_probe"
+          [[ -n "$key" && "$expected_sha" =~ ^[0-9a-f]{64}$ ]]
+          docker compose exec -T -e EXPECTED_KEY="$key" -e EXPECTED_SHA="$expected_sha" api node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { createS3SourceStorage } from "./apps/api/dist/s3-storage.js";
+            const storage = createS3SourceStorage({
+              endpoint: process.env.S3_ENDPOINT,
+              region: process.env.S3_REGION,
+              bucket: process.env.S3_BUCKET,
+              accessKeyId: process.env.S3_ACCESS_KEY_ID,
+              secretAccessKey: process.env.S3_SECRET_ACCESS_KEY
+            });
+            const bytes = await storage.get(process.env.EXPECTED_KEY);
+            const actual = createHash("sha256").update(bytes).digest("hex");
+            if (actual !== process.env.EXPECTED_SHA) throw new Error("Restored S3 object does not match the database checksum.");
+            if (bytes.toString() !== "PIL complete cross-host S3 recovery fixture v1") throw new Error("Restored S3 object payload mismatch.");
+            console.log("Restored database-linked S3 key and bytes verified.");
+          '
+          echo "Database, local file volume and S3 object were restored and verified together."
+      - name: Stop destination test services
         if: always()
-        run: sudo docker compose down -v || true
+        run: |
+          sudo docker compose down -v || true
+          docker rm -f pil-s3-rustfs >/dev/null 2>&1 || true
