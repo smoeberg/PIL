@@ -144,6 +144,7 @@ export function registerAudioRoutes(
         select: {
           id: true,
           kind: true,
+          status: true,
           uploaderId: true,
           assignmentId: true,
           pieceVersionId: true,
@@ -337,6 +338,17 @@ export function registerAudioRoutes(
       }
       if (asset.kind !== "STUDENT_RECORDING") {
         return reply.code(409).send({ error: "Only student recordings can be analyzed." });
+      }
+      if (asset.status !== "UPLOADED" || !asset.storageKey) {
+        return reply.code(409).send({ error: "The recording must be uploaded before analysis can start." });
+      }
+      const activeJob = await prisma.audioAnalysisJob.findFirst({
+        where: { audioAssetId: asset.id, status: { in: ["PENDING", "RUNNING"] } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, status: true, phase: true },
+      });
+      if (activeJob) {
+        return reply.code(409).send({ error: "This recording already has an active analysis job.", jobId: activeJob.id, status: activeJob.status, phase: activeJob.phase });
       }
       const snapshot = await prisma.$transaction(async (tx) => {
         if (!asset.assignmentId) {
@@ -662,7 +674,7 @@ export function registerAudioRoutes(
       const stored = await audioStorage.put(bytes);
       const updated = await prisma.audioAsset.update({
         where: { id: asset.id },
-        data: { storageKey: stored.key, checksum: stored.checksum },
+        data: { storageKey: stored.key, checksum: stored.checksum, status: "UPLOADED" },
       });
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "audio_asset.uploaded", resource: "AudioAsset", resourceId: asset.id },
