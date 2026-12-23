@@ -9,7 +9,7 @@
 PIL has substantial operational building blocks in the repository. The following are implemented in code and have automated coverage in the repository's CI workflows:
 
 - Compose-based application health checks for the nine long-running services.
-- Host-level disk and mail-outbox monitoring with deduplicated webhook incidents and recovery notifications.
+- Host-level filesystem byte/inode and mail-outbox monitoring with deduplicated webhook incidents and recovery notifications.
 - PostgreSQL, local file-volume and optional S3 object backup.
 - Encrypted off-site backup upload through age and rclone.
 - Remote backup freshness and encrypted-artifact checksum verification.
@@ -24,7 +24,7 @@ PIL has substantial operational building blocks in the repository. The following
 | Area | Repository evidence | Status | Remaining acceptance |
 |---|---|---|---|
 | Application services | `docker-compose.yml`; health endpoints and healthchecks for PostgreSQL, API, Muse/PM2S runtimes, workers, mailers and web | Implemented; CI-covered | Install on the selected Ubuntu host and verify all services remain healthy after reboot and deployment. |
-| Host monitoring | `scripts/check-pil-operations.py`; `scripts/install-pil-operations-health-timer.sh`; `docs/operations/application-health-monitoring.md` | Implemented; CI-covered | Install the five-minute timer on the real host and verify alert and recovery delivery. Disk usage is measured on the filesystem containing the checkout, not necessarily Docker's data-root or every mounted filesystem. |
+| Host monitoring | `scripts/check-pil-operations.py`; `scripts/install-pil-operations-health-timer.sh`; `docs/operations/application-health-monitoring.md` | Implemented; CI-covered | Install the five-minute timer on the real host and verify alert and recovery delivery. The monitor covers the checkout filesystem and Docker data-root; additional relevant mounted filesystems must be configured explicitly. |
 | Mail queue monitoring | Same host monitor; checks dead letters, expired processing leases and old due messages for both invitation outboxes | Implemented; CI-covered | Verify alert delivery and queue recovery on the live deployment. This does not prove SMTP inbox delivery, bounce handling or inbox placement. |
 | Database and local-file backup | `scripts/backup-compose.sh`, `scripts/restore-compose.sh`, `scripts/test-compose-restore.sh` | Implemented; CI-covered | Run and record a restore exercise using the actual deployment's backup, on an isolated destination. |
 | S3 object backup | Encrypted object archive and restore support; `docs/operations/s3-object-storage-recovery.md` | Implemented; RustFS/CI-covered | Verify against the chosen S3-compatible service and credentials; restore into a separate empty bucket. |
@@ -47,7 +47,7 @@ The normal encrypted backup deliberately excludes `.env`, private age identities
 
 ### Monitoring
 
-The Compose monitor is a host-local timer, not an external uptime monitor. It checks container health, mail queue conditions and repository-filesystem disk use. The backup health timer checks freshness and checksums. Neither is a substitute for an actual restore exercise or end-to-end user journey.
+The Compose monitor is a host-local timer, not an external uptime monitor. It checks container health, mail queue conditions, filesystem byte capacity and inode capacity on the checkout, Docker data-root and explicitly configured mount paths. The backup health timer checks freshness and checksums. Neither is a substitute for an actual restore exercise or end-to-end user journey.
 
 Webhook delivery is a dependency: without a configured HTTPS webhook, external incident notification is not available. The systemd units log failures, but that is not an independent notification channel.
 
