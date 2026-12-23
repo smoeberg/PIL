@@ -104,8 +104,8 @@ try:
             usage = type("Usage", (), {"used": 20, "total": 100})()
             with patch.object(monitor, "compose_services", return_value=unhealthy), \
                  patch.object(monitor, "inspect_mail_queues", return_value=[]), \
-                 patch.object(monitor.shutil, "disk_usage", return_value=usage):
-                assert monitor.main() == 1
+                 patch.object(monitor, "monitored_storage_paths", return_value=([Path(directory)], [])), \
+                 patch.object(monitor, "inspect_storage", return_value=([], ["storage test summary"])):                assert monitor.main() == 1
                 assert not state.exists()
 
                 os.environ["PIL_BACKUP_ALERT_WEBHOOK_URL"] = f"http://127.0.0.1:{server.server_port}/hook"
