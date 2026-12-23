@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Prisma, type PrismaClient } from "@pil/database";
 import type { SourceStorage } from "./source-storage.js";
+import { canTransitionAnalysisJobPhase, type AnalysisJobPhase } from "./analysis-job-phase.js";
 
 export type MuseBridgeOptions = {
   prisma: PrismaClient;
@@ -137,6 +138,11 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       }
       if (job.status !== "RUNNING") {
         return reply.code(409).send({ error: "Analysis job must be RUNNING before its phase can advance." });
+      }
+      if (!canTransitionAnalysisJobPhase(job.phase as AnalysisJobPhase, body.phase)) {
+        return reply.code(409).send({
+          error: `Invalid analysis phase transition: ${job.phase} -> ${body.phase}.`,
+        });
       }
       const updated = await prisma.audioAnalysisJob.update({
         where: { id: job.id },
@@ -384,17 +390,6 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     },
   );
 }
-
-type AnalysisJobPhase =
-  | "QUEUED"
-  | "RUNNING"
-  | "TRANSCRIBING"
-  | "ALIGNING"
-  | "ANALYZING"
-  | "RETRYING"
-  | "ABSTAINED"
-  | "COMPLETED"
-  | "FAILED";
 
 const updateJobPhaseSchema = {
   body: {
