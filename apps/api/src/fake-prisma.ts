@@ -185,7 +185,7 @@ export function createFakePrisma() {
   }));
 
   const users: Record<string, UserRow> = {};
-  const organizations: { id: string; name: string; kind: string; createdAt: Date }[] = [];
+  const organizations: { id: string; name: string; kind: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null; createdAt: Date }[] = [];
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
   const invitationEmailOutbox: InvitationOutboxRow[] = [];
@@ -560,7 +560,7 @@ export function createFakePrisma() {
 
     organization: {
       create: async ({ data }: { data: { id?: string; name: string; kind: string } }) => {
-        const row = { id: data.id ?? crypto.randomUUID(), name: data.name, kind: data.kind, createdAt: new Date() };
+        const row = { id: data.id ?? crypto.randomUUID(), name: data.name, kind: data.kind, contactPerson: null, contactEmail: null, contactPhone: null, createdAt: new Date() };
         organizations.push(row);
         return { ...row };
       },
@@ -576,10 +576,10 @@ export function createFakePrisma() {
         const search = where?.name?.contains?.toLocaleLowerCase();
         return organizations.filter((item) => !search || item.name.toLocaleLowerCase().includes(search)).length;
       },
-      update: async ({ where, data, select }: { where: { id: string }; data: { name?: string }; select?: Record<string, boolean> }) => {
+      update: async ({ where, data, select }: { where: { id: string }; data: { name?: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null }; select?: Record<string, boolean> }) => {
         const row = organizations.find((item) => item.id === where.id);
         if (!row) throw new Error("Record not found");
-        if (data.name !== undefined) row.name = data.name;
+        Object.assign(row, data);
         return select ? Object.fromEntries(Object.keys(select).filter((key) => select[key]).map((key) => [key, row[key as keyof typeof row]])) : { ...row };
       },
     },
