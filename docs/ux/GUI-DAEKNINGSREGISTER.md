@@ -6,7 +6,7 @@
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter og organisationsmedlemmers søgning/filtrering og brugeradministrationens søgning/kontostatus. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–40; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–41; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -772,7 +772,7 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 ## 40. Aktuel status – organisationsprofilens kontaktoplysninger (ORG-02, P1)
 
-**Branch:** `gui/org-02-organization-contact-details-main`. Arbejdet er endnu ikke merged.
+**Status:** Implementeret og merged i PR #305 på `main` (merge commit `99ffe62a5697b06f286056188db98d1c3035e749`).
 
 - Organisationsadministratoren kan redigere kontaktperson, kontakt-e-mail og telefonnummer på organisationens profil. Felterne er valgfrie og kan nulstilles.
 - Kontaktoplysninger gemmes på `Organization` med en additiv Prisma-migration.
@@ -782,7 +782,7 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 ### Verifikation
 
-- Afventer CI på den opdaterede branch.
+- PR #305's obligatoriske CI blev gennemført før merge.
 
 
 ## 41. Aktuel status – brugeradministration i browseraccept (P1)
