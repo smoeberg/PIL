@@ -19,6 +19,7 @@ const assignment: Assignment = {
 
 const reference: AudioAsset = {
   id: "reference-1",
+  status: "UPLOADED",
   kind: "REFERENCE",
   uploaderId: "teacher-1",
   assignmentId: assignment.id,
