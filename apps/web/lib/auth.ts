@@ -159,6 +159,7 @@ export type TeacherAnalysisInterpretation = {
 export type TeacherAnalysisJob = {
   id: string;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  phase: AnalysisJobPhase;
   engineName: string | null;
   engineVersion: string | null;
   createdAt: string;
@@ -182,6 +183,7 @@ export type TeacherAnalysisJob = {
 export type StudentApprovedAnalysis = {
   id: string;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  phase: AnalysisJobPhase;
   createdAt: string;
   audioAsset: {
     id: string;
@@ -205,10 +207,22 @@ export type AnalysisJob = {
   engineName: string | null;
   engineVersion: string | null;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  phase: AnalysisJobPhase;
   createdAt: string;
 };
 
-export type AnalysisJobStatus = Pick<AnalysisJob, "id" | "audioAssetId" | "status">;
+export type AnalysisJobPhase =
+  | "QUEUED"
+  | "RUNNING"
+  | "TRANSCRIBING"
+  | "ALIGNING"
+  | "ANALYZING"
+  | "RETRYING"
+  | "ABSTAINED"
+  | "COMPLETED"
+  | "FAILED";
+
+export type AnalysisJobStatus = Pick<AnalysisJob, "id" | "audioAssetId" | "status" | "phase">;
 
 export type ScoreCorrectionInput = {
   id: string;
@@ -638,7 +652,7 @@ export async function fetchStudentApprovedAnalyses(): Promise<StudentApprovedAna
 
 export async function fetchStudentAnalysisJobStatuses(): Promise<AnalysisJobStatus[]> {
   const jobs = await fetchStudentApprovedAnalyses();
-  return jobs.map((job) => ({ id: job.id, audioAssetId: job.audioAsset.id, status: job.status }));
+  return jobs.map((job) => ({ id: job.id, audioAssetId: job.audioAsset.id, status: job.status, phase: job.phase }));
 }
 
 export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {

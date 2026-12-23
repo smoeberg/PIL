@@ -117,8 +117,8 @@ describe("StudentAudioLibrary", () => {
   });
 
   it("viser analysestatus og starter analyse uden at eksponere rå data", () => {
-    renderLibrary({ analysisJobs: [{ id: "job-1", audioAssetId: "asset-1", status: "COMPLETED" }] });
-    expect(screen.getByText("Analyse gennemført")).toBeTruthy();
+    renderLibrary({ analysisJobs: [{ id: "job-1", audioAssetId: "asset-1", status: "COMPLETED", phase: "COMPLETED" }] });
+    expect(screen.getByText("Færdig")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start analyse ↗" })).toBeNull();
     expect(screen.queryByText(/observations|payload|confidence/i)).toBeNull();
   });
