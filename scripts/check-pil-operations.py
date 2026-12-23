@@ -13,6 +13,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from pil_disk_monitor import inspect_storage, monitored_storage_paths
+
 EXPECTED_SERVICES = (
     "postgres",
     "api",
@@ -158,11 +160,15 @@ def main() -> int:
     state_path = Path(os.environ.get("PIL_OPERATIONS_MONITOR_STATE", "/var/lib/pil/operations-monitor.json"))
     threshold = int(os.environ.get("PIL_DISK_ALERT_THRESHOLD_PERCENT", "90"))
     mail_age_threshold = int(os.environ.get("PIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS", "900"))
+    inode_threshold = int(os.environ.get("PIL_INODE_ALERT_THRESHOLD_PERCENT", "90"))
     if not 1 <= threshold <= 100:
         print("PIL_DISK_ALERT_THRESHOLD_PERCENT must be between 1 and 100.", file=sys.stderr)
         return 2
     if not 60 <= mail_age_threshold <= 604800:
         print("PIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS must be between 60 and 604800.", file=sys.stderr)
+        return 2
+    if not 1 <= inode_threshold <= 100:
+        print("PIL_INODE_ALERT_THRESHOLD_PERCENT must be between 1 and 100.", file=sys.stderr)
         return 2
 
     try:
@@ -176,10 +182,10 @@ def main() -> int:
     except (OSError, subprocess.SubprocessError, RuntimeError) as error:
         incidents.append(f"mail queue health check failed: {error}")
 
-    usage = shutil.disk_usage(repo)
-    disk_percent = int(usage.used * 100 / usage.total) if usage.total else 100
-    if disk_percent >= threshold:
-        incidents.append(f"repository filesystem usage is {disk_percent}% (threshold {threshold}%)")
+    storage_paths, path_problems = monitored_storage_paths(repo)
+    storage_incidents, storage_summary = inspect_storage(storage_paths, threshold, inode_threshold)
+    incidents.extend(path_problems)
+    incidents.extend(storage_incidents)
 
     try:
         previous = json.loads(state_path.read_text(encoding="utf-8")).get("incidents", [])
@@ -207,7 +213,7 @@ def main() -> int:
     if incidents:
         print("PIL operations unhealthy: " + "; ".join(incidents), file=sys.stderr)
         return 1
-    print(f"PIL operations healthy; all {len(EXPECTED_SERVICES)} Compose services running/healthy; mail queues healthy; disk {disk_percent}%.")
+    print(f"PIL operations healthy; all {len(EXPECTED_SERVICES)} Compose services running/healthy; mail queues healthy; storage: {'; '.join(storage_summary)}.")
     return 0
 
 

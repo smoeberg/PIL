@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -104,7 +105,8 @@ try:
             usage = type("Usage", (), {"used": 20, "total": 100})()
             with patch.object(monitor, "compose_services", return_value=unhealthy), \
                  patch.object(monitor, "inspect_mail_queues", return_value=[]), \
-                 patch.object(monitor.shutil, "disk_usage", return_value=usage):
+                 patch.object(monitor, "monitored_storage_paths", return_value=([Path(directory)], [])), \
+                 patch.object(monitor, "inspect_storage", return_value=([], ["storage test summary"])):
                 assert monitor.main() == 1
                 assert not state.exists()
 
@@ -126,5 +128,7 @@ except RuntimeError as error:
     assert "HTTPS" in str(error)
 else:
     raise AssertionError("non-local HTTP webhook must be rejected")
+
+subprocess.run([sys.executable, str(Path(__file__).with_name("test-pil-disk-monitor.py"))], check=True)
 
 print("PIL operations monitor tests passed.")

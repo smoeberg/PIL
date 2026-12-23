@@ -2,7 +2,7 @@
 
 ## Scope
 
-This host-level check reuses the existing HTTPS webhook setting from the backup alert setup. It checks all nine long-running services declared in `docker-compose.yml` (database, API, both runtimes, workers, mailers and web) through Docker Compose health status, and checks disk usage on the filesystem containing the PIL checkout.
+This host-level check reuses the existing HTTPS webhook setting from the backup alert setup. It checks all nine long-running services declared in `docker-compose.yml` (database, API, both runtimes, workers, mailers and web) through Docker Compose health status. Storage monitoring covers the PIL checkout filesystem, Docker's reported data-root filesystem, and additional absolute paths explicitly configured by the operator. Both byte capacity and inode capacity are checked.
 
 It does not add a monitoring platform, database, GUI, or production auto-restart policy. Docker Compose remains responsible for its existing `restart: unless-stopped` behavior.
 
@@ -28,7 +28,14 @@ Optional setting in `/etc/pil/backup.env`:
 PIL_DISK_ALERT_THRESHOLD_PERCENT=90
 ```
 
-The default disk threshold is 90%. The check measures the filesystem containing the repository checkout, not every mounted filesystem or the Docker data-root if it is elsewhere.\n\nOptional mail queue threshold in the same file:\n\n```ini\nPIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS=900\n```\n\nThe default is 15 minutes; accepted values are 60 seconds through 7 days.
+The default disk threshold is 90%. Optional storage settings in the same file:
+
+```ini
+PIL_INODE_ALERT_THRESHOLD_PERCENT=90
+PIL_MONITOR_FILESYSTEM_PATHS=/srv/pil-data:/mnt/pil-archive
+```
+
+`PIL_MONITOR_FILESYSTEM_PATHS` is a path-separator-delimited list (`:` on Linux) of absolute directories on additional filesystems that matter to the deployment. Docker's data-root is discovered from `docker info`; it is not necessary to configure it separately. The monitor deduplicates paths on the same filesystem, and reports unavailable or inaccessible configured paths as incidents rather than silently skipping them. Do not list transient or optional mounts unless their absence should page the operator.\n\nOptional mail queue threshold in the same file:\n\n```ini\nPIL_MAIL_QUEUE_AGE_THRESHOLD_SECONDS=900\n```\n\nThe default is 15 minutes; accepted values are 60 seconds through 7 days.
 
 ## Alerts and recovery
 
@@ -50,5 +57,5 @@ An unhealthy result exits non-zero and is visible in the systemd journal. The ti
 
 - A healthy container healthcheck proves only the configured in-container probe succeeded; it does not prove end-user workflows or external SMTP delivery.
 - Queue alerting detects terminal failures, expired processing leases and old due messages. It does not verify external SMTP delivery, bounce handling, or inbox placement.
-- This is not a backup restore test, external uptime monitor, disk-capacity forecast, or GDPR/production approval.
+- Automatic discovery covers Docker's data-root and the checkout filesystem; other mounted filesystems must be listed explicitly in `PIL_MONITOR_FILESYSTEM_PATHS`. It intentionally does not scan every mount, since transient, container and system mounts would create noisy alerts.\n- This is not a backup restore test, external uptime monitor, disk-capacity forecast, or GDPR/production approval.
 - The timer must be installed and verified on the actual pilot host; CI only tests the script and installer behavior.
