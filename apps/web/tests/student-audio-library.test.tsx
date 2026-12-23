@@ -6,6 +6,7 @@ import type { AudioAsset } from "../lib/auth";
 function asset(overrides: Partial<AudioAsset> = {}): AudioAsset {
   return {
     id: "asset-1",
+    status: "UPLOADED",
     kind: "STUDENT_RECORDING",
     uploaderId: "student-1",
     assignmentId: "assignment-1",
@@ -123,3 +124,4 @@ describe("StudentAudioLibrary", () => {
     expect(screen.queryByText(/observations|payload|confidence/i)).toBeNull();
   });
 });
+
