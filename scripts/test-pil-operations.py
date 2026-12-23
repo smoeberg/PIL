@@ -106,7 +106,8 @@ try:
             with patch.object(monitor, "compose_services", return_value=unhealthy), \
                  patch.object(monitor, "inspect_mail_queues", return_value=[]), \
                  patch.object(monitor, "monitored_storage_paths", return_value=([Path(directory)], [])), \
-                 patch.object(monitor, "inspect_storage", return_value=([], ["storage test summary"])):\n                assert monitor.main() == 1
+                 patch.object(monitor, "inspect_storage", return_value=([], ["storage test summary"])):
+                assert monitor.main() == 1
                 assert not state.exists()
 
                 os.environ["PIL_BACKUP_ALERT_WEBHOOK_URL"] = f"http://127.0.0.1:{server.server_port}/hook"
@@ -128,4 +129,6 @@ except RuntimeError as error:
 else:
     raise AssertionError("non-local HTTP webhook must be rejected")
 
-subprocess.run([sys.executable, str(Path(__file__).with_name("test-pil-disk-monitor.py"))], check=True)\n\nprint("PIL operations monitor tests passed.")
+subprocess.run([sys.executable, str(Path(__file__).with_name("test-pil-disk-monitor.py"))], check=True)
+
+print("PIL operations monitor tests passed.")
