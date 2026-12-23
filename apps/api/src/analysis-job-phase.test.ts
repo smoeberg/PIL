@@ -26,6 +26,7 @@ test("allows the normal analysis pipeline", () => {
 });
 
 test("allows safe abstention and retry paths", () => {
+  assert.equal(canTransitionAnalysisJobPhase("RUNNING", "COMPLETED"), true);
   assert.equal(canTransitionAnalysisJobPhase("ANALYZING", "ABSTAINED"), true);
   assert.equal(canTransitionAnalysisJobPhase("ABSTAINED", "COMPLETED"), true);
   assert.equal(canTransitionAnalysisJobPhase("TRANSCRIBING", "RETRYING"), true);
