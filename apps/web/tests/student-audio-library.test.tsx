@@ -117,6 +117,14 @@ describe("StudentAudioLibrary", () => {
     expect(failing.onDelete).toHaveBeenCalledTimes(1);
   });
 
+  it("viser upload readiness og blokerer analyse for kladder", () => {
+    const draft = asset({ status: "DRAFT" });
+    const props = renderLibrary({ assets: [draft], analysisJobs: [] });
+    expect(screen.getByText("Afventer filupload")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start analyse ↗" })).toBeNull();
+    expect(props.onStartAnalysis).not.toHaveBeenCalled();
+  });
+
   it("viser analysestatus og starter analyse uden at eksponere rå data", () => {
     renderLibrary({ analysisJobs: [{ id: "job-1", audioAssetId: "asset-1", status: "COMPLETED", phase: "COMPLETED" }] });
     expect(screen.getByText("Færdig")).toBeTruthy();
