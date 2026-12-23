@@ -1084,6 +1084,105 @@ try {
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
   console.log("PASS PIL admin subpages link back to the admin dashboard");
 
+  const adminUsersPage = await browser.newPage();
+  adminUsersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let managedUsers = [
+    { id: "student-1", displayName: "Alma Elev", email: "alma@example.test", role: "STUDENT", status: "ACTIVE", memberships: [] },
+    {
+      id: "teacher-1",
+      displayName: "Maria Lærer",
+      email: "maria@example.test",
+      role: "TEACHER",
+      status: "DISABLED",
+      memberships: [{ id: "membership-1", role: "TEACHER", active: true, organization: { id: "org-1", name: "Musikskolen Test", kind: "MUSIC_SCHOOL" } }],
+    },
+  ];
+  const adminUserQueries = [];
+  const adminUserStatusPayloads = [];
+  await adminUsersPage.route("**/me", (route) => fulfillJson(route, 200, {
+    user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+    memberships: [],
+    teacherOf: [],
+    studentOf: [],
+  }));
+  await adminUsersPage.route(`${apiUrl}/admin/users/*/status`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const match = url.pathname.match(/^\/admin\/users\/([^/]+)\/status$/);
+    if (request.method() !== "PATCH" || !match) return fulfillJson(route, 405, { error: "Method not allowed" });
+    const body = request.postDataJSON();
+    const userId = match[1];
+    adminUserStatusPayloads.push({ id: userId, ...body });
+    managedUsers = managedUsers.map((user) => user.id === userId ? { ...user, status: body.status } : user);
+    return fulfillJson(route, 200, { user: managedUsers.find((user) => user.id === userId) });
+  });
+  await adminUsersPage.route(`${apiUrl}/admin/users*`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (request.method() !== "GET" || url.pathname !== "/admin/users") return route.continue();
+    adminUserQueries.push(url);
+    const query = url.searchParams.get("q")?.trim().toLocaleLowerCase("da-DK") ?? "";
+    const role = url.searchParams.get("role") ?? "ALL";
+    const status = url.searchParams.get("status") ?? "ALL";
+    const users = managedUsers.filter((user) => {
+      const matchesQuery = !query || [user.displayName, user.email].some((value) => value?.toLocaleLowerCase("da-DK").includes(query));
+      return matchesQuery && (role === "ALL" || user.role === role) && (status === "ALL" || user.status === status);
+    });
+    return fulfillJson(route, 200, { users, total: users.length, page: 1, pageSize: 50 });
+  });
+  await adminUsersPage.goto(`${baseUrl}/admin/users`, { waitUntil: "networkidle" });
+  await adminUsersPage.getByRole("heading", { name: "Brugeradministration" }).waitFor();
+  const userRows = adminUsersPage.locator("tbody tr");
+  const waitForUserRows = (count) => adminUsersPage.waitForFunction(
+    (expected) => document.querySelectorAll("tbody tr").length === expected,
+    count,
+  );
+  await waitForUserRows(2);
+  const userSearch = adminUsersPage.getByPlaceholder("Navn eller e-mailadresse");
+  const searchUsers = adminUsersPage.getByRole("button", { name: "Søg", exact: true });
+  await userSearch.fill("alma@example.test");
+  await searchUsers.click();
+  await waitForUserRows(1);
+  await userRows.filter({ hasText: "Alma Elev" }).waitFor();
+  assert.ok(adminUserQueries.some((url) => url.searchParams.get("q") === "alma@example.test"));
+  await userSearch.fill("no-such-user");
+  await searchUsers.click();
+  await adminUsersPage.getByText("Ingen brugere matcher søgningen.", { exact: true }).waitFor();
+  await userSearch.fill("");
+  await searchUsers.click();
+  await waitForUserRows(2);
+  const adminUserRoleFilter = adminUsersPage.locator("select").nth(0);
+  await adminUserRoleFilter.selectOption("STUDENT");
+  await waitForUserRows(1);
+  await userRows.filter({ hasText: "Alma Elev" }).waitFor();
+  assert.ok(adminUserQueries.some((url) => url.searchParams.get("role") === "STUDENT"));
+  await adminUserRoleFilter.selectOption("ALL");
+  await waitForUserRows(2);
+  const adminUserStatusFilter = adminUsersPage.locator("select").nth(1);
+  await adminUserStatusFilter.selectOption("DISABLED");
+  await waitForUserRows(1);
+  await userRows.filter({ hasText: "Maria Lærer" }).waitFor();
+  assert.ok(adminUserQueries.some((url) => url.searchParams.get("status") === "DISABLED"));
+  await adminUserStatusFilter.selectOption("ALL");
+  await waitForUserRows(2);
+  console.log("PASS PIL administrator searches and filters users by query, role and account status");
+
+  adminUsersPage.on("dialog", (dialog) => dialog.accept());
+  const almaRow = userRows.filter({ hasText: "Alma Elev" });
+  await almaRow.getByRole("button", { name: "Deaktivér", exact: true }).click();
+  await adminUsersPage.getByText("Brugerkontoen er deaktiveret.", { exact: true }).waitFor();
+  assert.deepEqual(adminUserStatusPayloads[0], { id: "student-1", status: "DISABLED" });
+  await almaRow.getByRole("button", { name: "Genaktivér", exact: true }).waitFor();
+  await almaRow.getByText("Deaktiveret", { exact: true }).waitFor();
+  console.log("PASS PIL administrator deactivates a user through the confirmed status flow");
+  await almaRow.getByRole("button", { name: "Genaktivér", exact: true }).click();
+  await adminUsersPage.getByText("Brugerkontoen er genaktiveret.", { exact: true }).waitFor();
+  assert.deepEqual(adminUserStatusPayloads[1], { id: "student-1", status: "ACTIVE" });
+  await almaRow.getByRole("button", { name: "Deaktivér", exact: true }).waitFor();
+  await almaRow.getByText("Aktiv", { exact: true }).waitFor();
+  console.log("PASS PIL administrator reactivates a user through the confirmed status flow");
+  await adminUsersPage.close();
+
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");
 } finally {
