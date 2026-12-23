@@ -11,13 +11,14 @@ def monitored_storage_paths(repo: Path) -> tuple[list[Path], list[str]]:
     """Return unique existing paths for the checkout, Docker data-root and explicit mounts."""
     paths: list[Path] = [repo]
     problems: list[str] = []
-    result = subprocess.run(
-        ["docker", "info", "--format", "{{.DockerRootDir}}"],
-        cwd=repo, text=True, capture_output=True, check=False, timeout=15,
-    )
-    if result.returncode == 0 and result.stdout.strip():
-        paths.append(Path(result.stdout.strip()))
-    elif result.returncode != 0:
+    try:
+        result = subprocess.run(
+            ["docker", "info", "--format", "{{.DockerRootDir}}"],
+            cwd=repo, text=True, capture_output=True, check=False, timeout=15,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            paths.append(Path(result.stdout.strip()))
+    except (OSError, subprocess.SubprocessError):
         # Compose health checking already reports daemon failures. Avoid duplicate alerts.
         pass
 
@@ -56,7 +57,11 @@ def inspect_storage(paths: list[Path], disk_threshold: int, inode_threshold: int
         except OSError:
             incidents.append(f"storage path inaccessible: {path}")
             continue
-        device = path.stat().st_dev
+        try:
+            device = path.stat().st_dev
+        except OSError:
+            incidents.append(f"storage path inaccessible: {path}")
+            continue
         if device in checked_devices:
             continue
         checked_devices.add(device)
