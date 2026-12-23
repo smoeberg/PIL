@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `400c0a3337cd651d1adc0e6c470fbca1e25552b2`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `0fd85ec311ce0a1b1d333dedcb6086ed1b9b86eb`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring og lærerens private undervisningsnoter. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter og organisationsmedlemmers søgning/filtrering. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–39; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–40; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -141,7 +141,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ORG-01 | Organisationsdashboard | Findes – kode | Organisationsafgrænset oversigt viser egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Øvrige profil- og administrationshandlinger er delvise. |
 | ORG-02 | Organisationsprofil | Delvist – navneændring browseraccepttestet | Organisationsadministrator kan ændre organisationens navn; browseraccept verificerer PATCH-payload, det opdaterede navn og audit hændelsen med route-mocks. Kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
 | ORG-03 | Invitere medlemmer | Findes – kode, API- og browser-tests | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Browseraccept verificerer oprettelse med rolle og QUEUED-mailstatus samt tilbagekaldelse til REVOKED med route-mocks. Invitationen er afgrænset til egen organisation; fuld reel API/databaseaccept mangler fortsat. |
-| ORG-04 | Medlemsoversigt | Findes – kode og enhedstest | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Navn/e-mail-søgning samt filtre for medlemsrolle og kontostatus findes. Rolleændring hører under ORG-05. |
+| ORG-04 | Medlemsoversigt | Findes – kode, enhedstest og browseraccept | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Browseraccept verificerer navn/e-mail-søgning, tomt søgeresultat samt filtre for medlemsrolle og kontostatus med route-mocks. Rolleændring hører under ORG-05. |
 | ORG-05 | Medlemsroller | Findes – kode og browseraccept | Rolleændring og fraknytning findes med auditspor. Aktiv undervisningsrelation og organisationens sidste aktive administrator blokeres. |
 | ORG-06 | Læreradministration | Delvist | Invitationsbaseret tilknytning og fraknytning findes; samlet flow for eksisterende brugere og adgangsgrænser skal accepttestes. |
 | ORG-07 | Elevadministration | Delvist | Invitationsbaseret tilknytning og fraknytning findes; organisatorisk tilhørsforhold giver ikke automatisk adgang til privat elevindhold. |
@@ -752,3 +752,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 180 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder private undervisningsnoter.
+
+
+## 40. Aktuel status – organisationsmedlemmer i browseraccept (P1)
+
+**Baseline:** `main` ved `0fd85ec311ce0a1b1d333dedcb6086ed1b9b86eb`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept søger på medlems e-mail, kontrollerer tomtilstanden ved et uden match og nulstiller søgningen.
+- Filtrering efter medlemsrolle og kontostatus kontrolleres med både matchende og tomme resultater. API-kaldene er route-mocks; der er ikke ændret produktionskode i dette slice.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 180 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder organisationsmedlemmers søgning og filtrering.

@@ -464,6 +464,37 @@ try {
   assert.equal(await memberRoleSelect.inputValue(), "STUDENT");
   await organizationPage.getByText("Medlemsrolle ændret").waitFor();
   console.log("PASS organization administrator changes a membership role and sees the audit event");
+  const memberRows = organizationPage.locator(".organization-member-row");
+  const memberSearch = organizationPage.getByLabel("Søg medlemmer på navn eller e-mail", { exact: true });
+  const noMembersMessage = organizationPage.getByText("Ingen medlemmer matcher søgningen og filtrene.", { exact: true });
+  const waitForMemberRows = (count) => organizationPage.waitForFunction(
+    (expected) => document.querySelectorAll(".organization-member-row").length === expected,
+    count,
+  );
+  await memberSearch.fill("teacher@example.test");
+  await memberRows.filter({ hasText: "Test Underviser" }).waitFor();
+  await waitForMemberRows(1);
+  await memberSearch.fill("no-such-member");
+  await noMembersMessage.waitFor();
+  await waitForMemberRows(0);
+  await memberSearch.fill("");
+  await waitForMemberRows(2);
+  const memberRoleFilter = organizationPage.getByLabel("Filtrér medlemmer efter rolle", { exact: true });
+  await memberRoleFilter.selectOption("STUDENT");
+  await waitForMemberRows(1);
+  await memberRows.filter({ hasText: "Test Underviser" }).waitFor();
+  await memberRoleFilter.selectOption("TEACHER");
+  await noMembersMessage.waitFor();
+  await waitForMemberRows(0);
+  await memberRoleFilter.selectOption("ALL");
+  await waitForMemberRows(2);
+  const memberStatusFilter = organizationPage.getByLabel("Filtrér medlemmer efter kontostatus", { exact: true });
+  await memberStatusFilter.selectOption("INACTIVE");
+  await noMembersMessage.waitFor();
+  await waitForMemberRows(0);
+  await memberStatusFilter.selectOption("ACTIVE");
+  await waitForMemberRows(2);
+  console.log("PASS organization administrator searches and filters members by email, role and account status");
   organizationPage.on("dialog", (dialog) => dialog.accept());
   const teacherMemberRow = organizationPage.locator(".student-row").filter({ hasText: "Test Underviser" });
   await teacherMemberRow.getByRole("button", { name: "Fraknyt medlem" }).click();
