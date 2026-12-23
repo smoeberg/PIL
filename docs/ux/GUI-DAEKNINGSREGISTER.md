@@ -752,3 +752,17 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 180 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder private undervisningsnoter.
+
+
+## 40. Aktuel status – organisationsprofilens kontaktoplysninger (ORG-02, P1)
+
+**Branch:** `gui/org-02-organization-contact-details`. Arbejdet er endnu ikke merged.
+
+- Organisationsadministratoren kan redigere kontaktperson, kontakt-e-mail og telefonnummer på organisationens profil. Felterne er valgfrie og kan nulstilles.
+- Kontaktoplysninger gemmes på `Organization` med en bagudkompatibel Prisma-migration. Den eksisterende navneændring bevarer sin separate PATCH-payload.
+- API'et returnerer kontaktfelterne i organisationsoversigten, validerer e-mailformat og feltlængder, afviser tomme PATCH-payloads og logger ændrede felter i `organization.updated`.
+- Adgangen er fortsat afgrænset til aktive organisationsadministrator-medlemskaber for den konkrete organisation. ORG-11 (databeskyttelsesopsætning) er ikke en del af dette slice.
+
+### Verifikation af dette slice
+
+- Implementeret på branch; automatiske kontroller og browseracceptance afventer CI.
