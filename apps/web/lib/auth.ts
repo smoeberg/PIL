@@ -118,6 +118,7 @@ export type Feedback = {
 
 export type AudioAsset = {
   id: string;
+  status: "DRAFT" | "UPLOADED";
   kind: "REFERENCE" | "STUDENT_RECORDING";
   uploaderId: string;
   assignmentId: string | null;
