@@ -139,7 +139,8 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (job.status !== "RUNNING") {
         return reply.code(409).send({ error: "Analysis job must be RUNNING before its phase can advance." });
       }
-      if (!canTransitionAnalysisJobPhase(job.phase as AnalysisJobPhase, body.phase)) {
+      const currentPhase = (job.phase ?? "RUNNING") as AnalysisJobPhase;
+      if (!canTransitionAnalysisJobPhase(currentPhase, body.phase)) {
         return reply.code(409).send({
           error: `Invalid analysis phase transition: ${job.phase} -> ${body.phase}.`,
         });
@@ -267,8 +268,9 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (body.status === "FAILED" && !body.error) {
         return reply.code(400).send({ error: "A failed analysis job requires an error description." });
       }
+      const currentPhase = (job.phase ?? "RUNNING") as AnalysisJobPhase;
       const targetPhase: AnalysisJobPhase = body.status === "COMPLETED" ? "COMPLETED" : "FAILED";
-      if (!canTransitionAnalysisJobPhase(job.phase as AnalysisJobPhase, targetPhase)) {
+      if (!canTransitionAnalysisJobPhase(currentPhase, targetPhase)) {
         return reply.code(409).send({
           error: `Invalid analysis phase transition: ${job.phase} -> ${targetPhase}.`,
         });
