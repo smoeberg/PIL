@@ -14,7 +14,7 @@ export type AnalysisJobPhase = (typeof ANALYSIS_JOB_PHASES)[number];
 
 const transitions: Record<AnalysisJobPhase, readonly AnalysisJobPhase[]> = {
   QUEUED: ["RUNNING"],
-  RUNNING: ["TRANSCRIBING", "RETRYING", "FAILED"],
+  RUNNING: ["TRANSCRIBING", "COMPLETED", "RETRYING", "FAILED"],
   TRANSCRIBING: ["ALIGNING", "RETRYING", "FAILED"],
   ALIGNING: ["ANALYZING", "RETRYING", "FAILED"],
   ANALYZING: ["ABSTAINED", "COMPLETED", "RETRYING", "FAILED"],
