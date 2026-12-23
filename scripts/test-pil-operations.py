@@ -127,4 +127,4 @@ except RuntimeError as error:
 else:
     raise AssertionError("non-local HTTP webhook must be rejected")
 
-print("PIL operations monitor tests passed.")
+subprocess.run([sys.executable, str(Path(__file__).with_name("test-pil-disk-monitor.py"))], check=True)\n\nprint("PIL operations monitor tests passed.")
