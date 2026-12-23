@@ -27,6 +27,9 @@ type OrganizationOverview = {
   id: string;
   name: string;
   kind: string;
+  contactPerson: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
   counts: {
     members: number;
     teachers: number;
@@ -59,7 +62,10 @@ export default function OrganizationAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [auditByOrganization, setAuditByOrganization] = useState<Record<string, OrganizationAuditEvent[]>>({});
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
+  const [contactDrafts, setContactDrafts] = useState<Record<string, { contactPerson: string; contactEmail: string; contactPhone: string }>>({});
   const [savingOrganizationId, setSavingOrganizationId] = useState<string | null>(null);
+  const [savingContactOrganizationId, setSavingContactOrganizationId] = useState<string | null>(null);
+  const [savedContactOrganizationId, setSavedContactOrganizationId] = useState<string | null>(null);
   const [savedOrganizationId, setSavedOrganizationId] = useState<string | null>(null);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberRoleFilter, setMemberRoleFilter] = useState<"ALL" | OrganizationMember["role"]>("ALL");
@@ -84,6 +90,11 @@ export default function OrganizationAdminPage() {
         if (!cancelled) {
           setOrganizations(result.organizations);
           setNameDrafts(Object.fromEntries(result.organizations.map((organization) => [organization.id, organization.name])));
+          setContactDrafts(Object.fromEntries(result.organizations.map((organization) => [organization.id, {
+            contactPerson: organization.contactPerson ?? "",
+            contactEmail: organization.contactEmail ?? "",
+            contactPhone: organization.contactPhone ?? "",
+          }])));
         }
         const auditResults = await Promise.all(result.organizations.map(async (organization) => {
           try {
@@ -110,6 +121,14 @@ export default function OrganizationAdminPage() {
     setNameDrafts((current) => ({
       ...current,
       ...Object.fromEntries(result.organizations.map((organization) => [organization.id, organization.name])),
+    }));
+    setContactDrafts((current) => ({
+      ...current,
+      ...Object.fromEntries(result.organizations.map((organization) => [organization.id, {
+        contactPerson: organization.contactPerson ?? "",
+        contactEmail: organization.contactEmail ?? "",
+        contactPhone: organization.contactPhone ?? "",
+      }])),
     }));
     const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(
       `/organization-admin/audit?organizationId=${encodeURIComponent(organizationId)}`,
@@ -148,6 +167,52 @@ export default function OrganizationAdminPage() {
       setError("Organisationsnavnet kunne ikke gemmes. Kontrollér din adgang, og prøv igen.");
     } finally {
       setSavingOrganizationId(null);
+    }
+  }
+
+  async function saveOrganizationContact(organizationId: string) {
+    const draft = contactDrafts[organizationId] ?? { contactPerson: "", contactEmail: "", contactPhone: "" };
+    setSavingContactOrganizationId(organizationId);
+    setSavedContactOrganizationId(null);
+    setError(null);
+    try {
+      const result = await apiFetch<{ organization: OrganizationOverview }>(
+        `/organization-admin/organizations/${encodeURIComponent(organizationId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            contactPerson: draft.contactPerson.trim() || null,
+            contactEmail: draft.contactEmail.trim() || null,
+            contactPhone: draft.contactPhone.trim() || null,
+          }),
+        },
+      );
+      setOrganizations((current) => current.map((organization) =>
+        organization.id === organizationId ? {
+          ...organization,
+          contactPerson: result.organization.contactPerson,
+          contactEmail: result.organization.contactEmail,
+          contactPhone: result.organization.contactPhone,
+        } : organization,
+      ));
+      setContactDrafts((current) => ({ ...current, [organizationId]: {
+        contactPerson: result.organization.contactPerson ?? "",
+        contactEmail: result.organization.contactEmail ?? "",
+        contactPhone: result.organization.contactPhone ?? "",
+      } }));
+      try {
+        const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(
+          `/organization-admin/audit?organizationId=${encodeURIComponent(organizationId)}`,
+        );
+        setAuditByOrganization((current) => ({ ...current, [organizationId]: audit.events }));
+      } catch {
+        // Kontaktoplysningerne er gemt; auditlisten kan genindlæses separat.
+      }
+      setSavedContactOrganizationId(organizationId);
+    } catch {
+      setError("Organisationens kontaktoplysninger kunne ikke gemmes. Kontrollér e-mailadressen, og prøv igen.");
+    } finally {
+      setSavingContactOrganizationId(null);
     }
   }
 
@@ -200,6 +265,58 @@ export default function OrganizationAdminPage() {
                   {savingOrganizationId === organization.id ? "Gemmer…" : "Gem navn"}
                 </button>
                 {savedOrganizationId === organization.id && <span role="status" className="student-meta">Navnet er gemt.</span>}
+              </form>
+              <form
+                onSubmit={(event) => { event.preventDefault(); void saveOrganizationContact(organization.id); }}
+                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8, marginTop: 12, maxWidth: 760 }}
+              >
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="stat-label">Kontaktperson</span>
+                  <input
+                    aria-label={"Kontaktperson for " + organization.name}
+                    maxLength={120}
+                    value={contactDrafts[organization.id]?.contactPerson ?? organization.contactPerson ?? ""}
+                    onChange={(event) => setContactDrafts((current) => ({ ...current, [organization.id]: {
+                      contactPerson: event.target.value,
+                      contactEmail: current[organization.id]?.contactEmail ?? organization.contactEmail ?? "",
+                      contactPhone: current[organization.id]?.contactPhone ?? organization.contactPhone ?? "",
+                    } }))}
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="stat-label">Kontakt-e-mail</span>
+                  <input
+                    type="email"
+                    aria-label={"Kontakt-e-mail for " + organization.name}
+                    maxLength={254}
+                    value={contactDrafts[organization.id]?.contactEmail ?? organization.contactEmail ?? ""}
+                    onChange={(event) => setContactDrafts((current) => ({ ...current, [organization.id]: {
+                      contactPerson: current[organization.id]?.contactPerson ?? organization.contactPerson ?? "",
+                      contactEmail: event.target.value,
+                      contactPhone: current[organization.id]?.contactPhone ?? organization.contactPhone ?? "",
+                    } }))}
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4 }}>
+                  <span className="stat-label">Telefon</span>
+                  <input
+                    type="tel"
+                    aria-label={"Telefon for " + organization.name}
+                    maxLength={40}
+                    value={contactDrafts[organization.id]?.contactPhone ?? organization.contactPhone ?? ""}
+                    onChange={(event) => setContactDrafts((current) => ({ ...current, [organization.id]: {
+                      contactPerson: current[organization.id]?.contactPerson ?? organization.contactPerson ?? "",
+                      contactEmail: current[organization.id]?.contactEmail ?? organization.contactEmail ?? "",
+                      contactPhone: event.target.value,
+                    } }))}
+                  />
+                </label>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button type="submit" disabled={savingContactOrganizationId === organization.id}>
+                    {savingContactOrganizationId === organization.id ? "Gemmer…" : "Gem kontaktoplysninger"}
+                  </button>
+                  {savedContactOrganizationId === organization.id && <span role="status" className="student-meta">Kontaktoplysningerne er gemt.</span>}
+                </div>
               </form>
             </div>
             <span className="mini-tag">{organization.counts.members} medlemmer</span>
