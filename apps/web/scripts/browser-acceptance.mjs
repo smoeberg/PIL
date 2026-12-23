@@ -326,6 +326,8 @@ try {
   let auditContainsRoleChange = false;
   let organizationName = "Musikskolen Test";
   let organizationNamePayload = null;
+  let organizationContactPayload = null;
+  let organizationContact = { contactPerson: null, contactEmail: null, contactPhone: null };
   let auditContainsNameChange = false;
   let memberWasRemoved = false;
   let organizationInvitations = [];
@@ -349,6 +351,7 @@ try {
         id: "org-1",
         name: organizationName,
         kind: "MUSIC_SCHOOL",
+        ...organizationContact,
         counts: { members: 2, teachers: currentMemberRole === "TEACHER" ? 1 : 0, students: currentMemberRole === "STUDENT" ? 1 : 0, activeTeachingRelationships: 0, pendingInvitations: 0 },
         members: memberWasRemoved ? [{
           id: "membership-admin",
@@ -392,12 +395,18 @@ try {
     }),
   }));
   await organizationPage.route("**/organization-admin/organizations/org-1", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path !== "/organization-admin/organizations/org-1" || route.request().method() !== "PATCH") return route.continue();
-    organizationNamePayload = route.request().postDataJSON();
-    organizationName = organizationNamePayload.name;
-    auditContainsNameChange = true;
-    return fulfillJson(route, 200, { organization: { id: "org-1", name: organizationName } });
+    const requestPath = new URL(route.request().url()).pathname;
+    if (requestPath !== "/organization-admin/organizations/org-1" || route.request().method() !== "PATCH") return route.continue();
+    const payload = route.request().postDataJSON();
+    if (Object.hasOwn(payload, "name")) {
+      organizationNamePayload = payload;
+      organizationName = payload.name;
+      auditContainsNameChange = true;
+      return fulfillJson(route, 200, { organization: { id: "org-1", name: organizationName, kind: "MUSIC_SCHOOL", ...organizationContact } });
+    }
+    organizationContactPayload = payload;
+    organizationContact = { contactPerson: payload.contactPerson, contactEmail: payload.contactEmail, contactPhone: payload.contactPhone };
+    return fulfillJson(route, 200, { organization: { id: "org-1", name: organizationName, kind: "MUSIC_SCHOOL", ...organizationContact } });
   });
   await organizationPage.route("**/organization-admin/organizations/org-1/members/**", async (route) => {
     if (route.request().method() === "DELETE") {
@@ -456,6 +465,13 @@ try {
   await organizationPage.getByRole("heading", { name: "Musikskolen Nyt Navn", exact: true }).waitFor();
   await organizationPage.getByText("Organisationsprofil opdateret", { exact: true }).waitFor();
   console.log("PASS organization administrator renames the organization and sees the audit event");
+  await organizationPage.getByRole("textbox", { name: "Kontaktperson for Musikskolen Nyt Navn" }).fill("Anna Jensen");
+  await organizationPage.getByRole("textbox", { name: "Kontakt-e-mail for Musikskolen Nyt Navn" }).fill("anna@example.dk");
+  await organizationPage.getByRole("textbox", { name: "Telefon for Musikskolen Nyt Navn" }).fill("12 34 56 78");
+  await organizationPage.getByRole("button", { name: "Gem kontaktoplysninger" }).click();
+  await organizationPage.getByText("Kontaktoplysningerne er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(organizationContactPayload, { contactPerson: "Anna Jensen", contactEmail: "anna@example.dk", contactPhone: "12 34 56 78" });
+  console.log("PASS organization administrator updates contact person, e-mail and phone");
   const memberRoleSelect = organizationPage.getByRole("combobox", { name: "Rolle for Test Underviser" });
   await memberRoleSelect.selectOption("STUDENT");
   await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();

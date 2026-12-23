@@ -91,3 +91,13 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .pil-admin-page .page-head{flex-wrap:wrap}
   .pil-admin-page .page-head>div{min-width:0}
 }
+
+
+/* Keep organization profile forms shrinkable inside the panel-head flex layout. */
+.organization-admin-page .panel-head>div:first-child{min-width:0;flex:1}
+.organization-admin-page .panel-head form{width:100%;max-width:100%;min-width:0}
+.organization-admin-page .panel-head form input{width:100%;max-width:100%;min-width:0}
+@media(max-width:580px){
+  .organization-admin-page .panel-head{align-items:flex-start}
+  .organization-admin-page .panel-head>div:first-child{width:100%}
+}

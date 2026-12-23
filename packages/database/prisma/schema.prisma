@@ -232,6 +232,9 @@ model Organization {
   id            String                 @id @default(uuid()) @db.Uuid
   name          String
   kind          String
+  contactPerson String?
+  contactEmail  String?
+  contactPhone  String?
   createdAt     DateTime               @default(now())
   memberships   Membership[]
   relationships TeachingRelationship[]
