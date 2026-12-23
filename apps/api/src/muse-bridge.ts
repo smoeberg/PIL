@@ -267,6 +267,12 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (body.status === "FAILED" && !body.error) {
         return reply.code(400).send({ error: "A failed analysis job requires an error description." });
       }
+      const targetPhase: AnalysisJobPhase = body.status === "COMPLETED" ? "COMPLETED" : "FAILED";
+      if (!canTransitionAnalysisJobPhase(job.phase as AnalysisJobPhase, targetPhase)) {
+        return reply.code(409).send({
+          error: `Invalid analysis phase transition: ${job.phase} -> ${targetPhase}.`,
+        });
+      }
       const updated = await prisma.audioAnalysisJob.update({
         where: { id: job.id },
         data: {
