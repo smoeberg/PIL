@@ -4138,6 +4138,46 @@ test("organization administrators can update only their own organization profile
   assert.equal(updated.statusCode, 200);
   assert.equal(updated.json().organization.name, "Musikskolen Syd");
   assert.equal(state.organizations.find((item) => item.id === ids.organization)?.name, "Musikskolen Syd");
+
+  const contactUpdate = await app.inject({
+    method: "PATCH",
+    url: "/organization-admin/organizations/" + ids.organization,
+    headers: { authorization: "Bearer " + adminToken },
+    payload: { contactPerson: "  Anna Jensen  ", contactEmail: " anna@example.dk ", contactPhone: " 12 34 56 78 " },
+  });
+  assert.equal(contactUpdate.statusCode, 200);
+  assert.deepEqual({
+    contactPerson: contactUpdate.json().organization.contactPerson,
+    contactEmail: contactUpdate.json().organization.contactEmail,
+    contactPhone: contactUpdate.json().organization.contactPhone,
+  }, { contactPerson: "Anna Jensen", contactEmail: "anna@example.dk", contactPhone: "12 34 56 78" });
+  assert.equal(state.organizations.find((item) => item.id === ids.organization)?.contactEmail, "anna@example.dk");
+
+  const clearContact = await app.inject({
+    method: "PATCH",
+    url: "/organization-admin/organizations/" + ids.organization,
+    headers: { authorization: "Bearer " + adminToken },
+    payload: { contactPhone: "   " },
+  });
+  assert.equal(clearContact.statusCode, 200);
+  assert.equal(clearContact.json().organization.contactPhone, null);
+
+  const invalidContactEmail = await app.inject({
+    method: "PATCH",
+    url: "/organization-admin/organizations/" + ids.organization,
+    headers: { authorization: "Bearer " + adminToken },
+    payload: { contactEmail: "not-an-email" },
+  });
+  assert.equal(invalidContactEmail.statusCode, 400);
+
+  const emptyUpdate = await app.inject({
+    method: "PATCH",
+    url: "/organization-admin/organizations/" + ids.organization,
+    headers: { authorization: "Bearer " + adminToken },
+    payload: {},
+  });
+  assert.equal(emptyUpdate.statusCode, 400);
+
   const audit = await app.inject({ method: "GET", url: "/organization-admin/audit?organizationId=" + ids.organization, headers: { authorization: "Bearer " + adminToken } });
   assert.equal(audit.statusCode, 200);
   assert.equal(audit.json().events.some((event: { action: string }) => event.action === "organization.updated"), true);
