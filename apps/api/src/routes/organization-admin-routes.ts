@@ -9,7 +9,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
     // Den globale konto-/portalrolle må ikke give eller fjerne denne adgang.
     const memberships = await prisma.membership.findMany({
       where: { userId: request.user.sub, role: "ORGANIZATION_ADMIN", active: true },
-      select: { organizationId: true, organization: { select: { id: true, name: true, kind: true } } },
+      select: { organizationId: true, organization: { select: { id: true, name: true, kind: true, contactPerson: true, contactEmail: true, contactPhone: true } } },
       orderBy: { createdAt: "asc" },
     });
     if (memberships.length === 0) {
@@ -47,6 +47,9 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
         id: membership.organization.id,
         name: membership.organization.name,
         kind: membership.organization.kind,
+        contactPerson: membership.organization.contactPerson,
+        contactEmail: membership.organization.contactEmail,
+        contactPhone: membership.organization.contactPhone,
         counts: {
           members: members.length,
           teachers: teacherCount,
@@ -149,7 +152,10 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
   );
 
 
-  app.patch<{ Params: { organizationId: string }; Body: { name: string } }>(
+  app.patch<{
+    Params: { organizationId: string };
+    Body: { name?: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null };
+  }>(
     "/organization-admin/organizations/:organizationId",
     {
       preHandler: [app.authenticate],
@@ -159,8 +165,13 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
           properties: { organizationId: { type: "string", format: "uuid" } },
         },
         body: {
-          type: "object", required: ["name"], additionalProperties: false,
-          properties: { name: { type: "string", minLength: 1, maxLength: 120 } },
+          type: "object", minProperties: 1, additionalProperties: false,
+          properties: {
+            name: { type: "string", minLength: 1, maxLength: 120 },
+            contactPerson: { anyOf: [{ type: "string", maxLength: 120 }, { type: "null" }] },
+            contactEmail: { anyOf: [{ type: "string", format: "email", maxLength: 254 }, { type: "null" }] },
+            contactPhone: { anyOf: [{ type: "string", maxLength: 40 }, { type: "null" }] },
+          },
         },
       },
     },
@@ -170,14 +181,27 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
       const membership = adminMemberships.find((item) => item.organizationId === request.params.organizationId);
       if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
 
-      const name = request.body.name.trim();
-      if (!name) return reply.code(400).send({ error: "Organisationsnavnet må ikke være tomt." });
+      const data: { name?: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null } = {};
+      const changedFields: string[] = [];
+      if (request.body.name !== undefined) {
+        const name = request.body.name.trim();
+        if (!name) return reply.code(400).send({ error: "Organisationsnavnet må ikke være tomt." });
+        data.name = name;
+        changedFields.push("name");
+      }
+      for (const field of ["contactPerson", "contactEmail", "contactPhone"] as const) {
+        if (request.body[field] !== undefined) {
+          const value = request.body[field];
+          data[field] = typeof value === "string" && value.trim() ? value.trim() : null;
+          changedFields.push(field);
+        }
+      }
 
       return prisma.$transaction(async (tx) => {
         const organization = await tx.organization.update({
           where: { id: membership.organizationId },
-          data: { name },
-          select: { id: true, name: true, kind: true },
+          data,
+          select: { id: true, name: true, kind: true, contactPerson: true, contactEmail: true, contactPhone: true },
         });
         await tx.auditEvent.create({
           data: {
@@ -185,7 +209,7 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
             action: "organization.updated",
             resource: "Organization",
             resourceId: organization.id,
-            metadata: { changedFields: ["name"] },
+            metadata: { changedFields },
           },
         });
         return { organization };
