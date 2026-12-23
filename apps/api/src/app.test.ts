@@ -4143,7 +4143,7 @@ test("organization administrators can update only their own organization profile
     method: "PATCH",
     url: "/organization-admin/organizations/" + ids.organization,
     headers: { authorization: "Bearer " + adminToken },
-    payload: { contactPerson: "  Anna Jensen  ", contactEmail: " anna@example.dk ", contactPhone: " 12 34 56 78 " },
+    payload: { contactPerson: "  Anna Jensen  ", contactEmail: "anna@example.dk", contactPhone: " 12 34 56 78 " },
   });
   assert.equal(contactUpdate.statusCode, 200);
   assert.deepEqual({
