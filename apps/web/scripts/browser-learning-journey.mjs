@@ -167,7 +167,11 @@ try {
     }
     if (path === "/pieces" && method === "GET") return json(route, 200, [{ id: ids.piece, title: "Test-etude", composer: "Testkomponist", versions: [{ id: ids.version, version: 1 }] }]);
     if (path === "/relationships" && method === "GET") return json(route, 200, [relationship]);
-    if (path === "/practice-sessions" && method === "GET") return json(route, 200, session ? [session] : []);
+    if (path === "/practice-sessions" && method === "GET") {
+      if (!session) return json(route, 200, []);
+      const canReadReflection = role === "STUDENT" || session.reflectionShared;
+      return json(route, 200, [{ ...session, reflection: canReadReflection ? session.reflection : null }]);
+    }
     if (path === "/practice-sessions" && method === "POST") {
       assert.equal(request.postDataJSON().assignmentId, ids.assignment);
       session = { id: ids.session, assignmentId: ids.assignment, studentId: ids.student, startedAt: new Date().toISOString(), endedAt: null, reflection: null, reflectionShared: false, progress: [], assignment: { steps: assignment.steps } };
@@ -229,7 +233,11 @@ try {
       if (audioUploadAttempts === 1) return json(route, 500, { error: "Simuleret uploadfejl" });
       return json(route, 200, { id: audioAsset.id, checksum: "sha256-test", byteSize: 5 });
     }
-    if (path === "/practice-sessions" && method === "GET") return json(route, 200, session ? [session] : []);
+    if (path === "/practice-sessions" && method === "GET") {
+      if (!session) return json(route, 200, []);
+      const canReadReflection = role === "STUDENT" || session.reflectionShared;
+      return json(route, 200, [{ ...session, reflection: canReadReflection ? session.reflection : null }]);
+    }
     if (path === "/notes" && method === "GET") return json(route, 200, notes);
     if (path === "/notes" && method === "POST") {
       const body = request.postDataJSON();
@@ -319,6 +327,37 @@ try {
   await page.locator("#historik").getByText("Du afsluttede: Øv G-dur skala", { exact: true }).waitFor({ timeout: 10_000 });
   await page.locator("#historik").getByText(/1 af 2 trin gennemført/).waitFor();
   console.log("PASS student completes a practice step, saves a reflection and ends the session");
+
+  const reflectionSharingPanel = page.locator("#refleksionsdeling");
+  await reflectionSharingPanel.getByRole("button", { name: "Del med min lærer", exact: true }).click();
+  await page.getByText("Refleksionen er delt med din nuværende lærer.", { exact: true }).waitFor();
+  assert.equal(session.reflectionShared, true);
+  await reflectionSharingPanel.getByText("Delt med din nuværende lærer", { exact: true }).waitFor();
+  console.log("PASS student shares a reflection with the active teacher");
+
+  role = "TEACHER";
+  await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Vis profil" }).click();
+  await page.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  await page.getByText(/Elevens delte refleksion:/).first().waitFor();
+  console.log("PASS teacher sees the explicitly shared reflection in the student profile");
+  await page.getByLabel("Elevprofil: Test Elev").getByRole("button", { name: "Luk profil" }).click();
+
+  role = "STUDENT";
+  await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await reflectionSharingPanel.getByRole("button", { name: "Tilbagekald deling", exact: true }).click();
+  await page.getByText("Delingen af refleksionen er tilbagekaldt.", { exact: true }).waitFor();
+  assert.equal(session.reflectionShared, false);
+  await reflectionSharingPanel.getByText("Privat – kun synlig for dig", { exact: true }).waitFor();
+  console.log("PASS student revokes reflection sharing");
+
+  role = "TEACHER";
+  await page.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Vis profil" }).click();
+  await page.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  assert.equal(await page.getByText(/Elevens delte refleksion:/).count(), 0);
+  console.log("PASS teacher cannot see the reflection after sharing is revoked");
+  await page.getByLabel("Elevprofil: Test Elev").getByRole("button", { name: "Luk profil" }).click();
 
   // Teacher shares feedback; the student can see only the shared feedback after reloading.
   role = "TEACHER";
