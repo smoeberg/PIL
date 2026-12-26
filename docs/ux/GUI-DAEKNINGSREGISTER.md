@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `0fd85ec311ce0a1b1d333dedcb6086ed1b9b86eb`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `99ffe62a5697b06f286056188db98d1c3035e749`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter og organisationsmedlemmers søgning/filtrering. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter og organisationsmedlemmers søgning/filtrering og brugeradministrationens søgning/kontostatus. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–40; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–41; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -160,7 +160,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
 | ADM-01 | PIL-admin dashboard | Findes – kode og browseraccept | `/admin` samler links til bruger-, e-mail- og driftsadministration og viser aggregeret worker-/køstatus fra `/admin/operations`. Øvrige driftskontroller mangler fortsat. |
-| ADM-02 | Brugeradministration | Delvist | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Kontosletning og den fulde livscyklus efter politik mangler. |
+| ADM-02 | Brugeradministration | Delvist – browseraccepttestet | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Browseraccept verificerer søgeparametre, rolle-/statusfiltre, tomtilstand samt bekræftet deaktivering/genaktivering med route-mocks. Kontosletning og den fulde livscyklus efter politik mangler. |
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
 | ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
@@ -772,7 +772,7 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 ## 40. Aktuel status – organisationsprofilens kontaktoplysninger (ORG-02, P1)
 
-**Branch:** `gui/org-02-organization-contact-details-main`. Arbejdet er endnu ikke merged.
+**Status:** Implementeret og merged i PR #305 på `main` (merge commit `99ffe62a5697b06f286056188db98d1c3035e749`).
 
 - Organisationsadministratoren kan redigere kontaktperson, kontakt-e-mail og telefonnummer på organisationens profil. Felterne er valgfrie og kan nulstilles.
 - Kontaktoplysninger gemmes på `Organization` med en additiv Prisma-migration.
@@ -782,4 +782,20 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 ### Verifikation
 
-- Afventer CI på den opdaterede branch.
+- PR #305's obligatoriske CI blev gennemført før merge.
+
+
+## 41. Aktuel status – brugeradministration i browseraccept (P1)
+
+**Baseline:** `main` ved `99ffe62a5697b06f286056188db98d1c3035e749`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept søger på navn/e-mail og kontrollerer `q`-parameteren samt tomtilstanden ved et uden match.
+- Rolle- og kontostatusfiltre kontrolleres via deres API-parametre. Deaktivering og genaktivering verificeres med bekræftelse, PATCH-payloads og den synlige kontostatus. API-kaldene er route-mocks; der er ikke ændret produktionskode i dette slice.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 129 bestået i 26 filer.
+- `CI=true pnpm --filter @pil/api test` – 180 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder brugeradministrationens søgning, filtre og kontostatus.
