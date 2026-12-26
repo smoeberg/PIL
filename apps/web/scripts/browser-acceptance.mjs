@@ -333,6 +333,7 @@ try {
   let organizationInvitations = [];
   let invitationPayload = null;
   let invitationRevokeCalls = 0;
+  let invitationRevokeShouldFail = false;
   await organizationPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -451,6 +452,7 @@ try {
   await organizationPage.route("**/organization-admin/invitations/*/revoke", async (route) => {
     if (route.request().method() !== "POST") return fulfillJson(route, 405, { error: "Method not allowed" });
     invitationRevokeCalls += 1;
+    if (invitationRevokeShouldFail) return fulfillJson(route, 500, { error: "Simuleret tilbagekaldelsesfejl" });
     organizationInvitations = organizationInvitations.map((invitation) => ({ ...invitation, status: "REVOKED" }));
     return fulfillJson(route, 200, { status: "REVOKED" });
   });
@@ -533,6 +535,19 @@ try {
   await invitationPanel.getByRole("button", { name: "Tilbagekald" }).waitFor({ state: "detached" });
   await invitationPanel.getByText("REVOKED", { exact: true }).waitFor();
   console.log("PASS organization administrator revokes a pending invitation");
+
+  await invitationPanel.getByLabel("E-mailadresse").fill("failing-member@example.test");
+  await invitationPanel.locator("select").selectOption("STUDENT");
+  await invitationPanel.getByRole("button", { name: "Send invitation" }).click();
+  await organizationPage.getByText("Invitationen er oprettet og lagt i e-mailkøen.", { exact: true }).waitFor();
+  invitationRevokeShouldFail = true;
+  await invitationPanel.getByRole("button", { name: "Tilbagekald" }).click();
+  await invitationPanel.getByText("Invitationen kunne ikke tilbagekaldes. Den kan allerede være accepteret eller udløbet.", { exact: true }).waitFor();
+  assert.equal(await invitationPanel.getByText("Invitationen er tilbagekaldt.", { exact: true }).count(), 0);
+  assert.equal(invitationRevokeCalls, 2);
+  await invitationPanel.getByText("PENDING", { exact: true }).waitFor();
+  await invitationPanel.getByRole("button", { name: "Tilbagekald" }).waitFor();
+  console.log("PASS organization administrator keeps a pending invitation when revoke fails");
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => {
