@@ -29,7 +29,7 @@ type CreateAnalysisJobBody = {
 };
 
 type InterpretationDecisionBody = {
-  status: "ACCEPTED" | "ADJUSTED" | "REJECTED";
+  status: "ACCEPTED" | "ADJUSTED" | "REJECTED" | "REQUEST_MORE_EVIDENCE";
   adjustedText?: string;
 };
 
