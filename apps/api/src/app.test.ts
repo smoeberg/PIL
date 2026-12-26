@@ -2388,7 +2388,8 @@ test("muse bridge requires a configured API key", async () => {
 
 test("muse bridge drives the analysis pipeline from job to accepted interpretation", async () => {
   const { prisma, state } = setupFake();
-  const app = await buildServer({ prisma, museBridgeApiKey: "muse-test-key" });
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
   const bridgeHeaders = { "x-api-key": "muse-test-key" };
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
@@ -2408,6 +2409,14 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 60, sharingScope: "TEACHER" },
   });
   const assetId = recording.json().id as string;
+  const audioBytes = Buffer.from("muse-analysis-pipeline-fixture");
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: audioBytes,
+  });
+  assert.equal(upload.statusCode, 200);
   const job = await app.inject({
     method: "POST",
     url: `/audio-assets/${assetId}/analysis-jobs`,
@@ -2486,8 +2495,8 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     url: `/bridge/analysis-jobs/${jobId}/audio`,
     headers: bridgeHeaders,
   });
-  assert.equal(audioForWorker.statusCode, 404);
-  assert.ok(audioForWorker.json().error.includes("No file"));
+  assert.equal(audioForWorker.statusCode, 200);
+  assert.equal(Buffer.compare(audioForWorker.rawPayload, audioBytes), 0);
 
   const observations = await app.inject({
     method: "POST",
@@ -2626,7 +2635,8 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
 
 test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun afvise, og justeringen gemmer teksten", async () => {
   const { prisma, state } = setupFake();
-  const app = await buildServer({ prisma, museBridgeApiKey: "muse-test-key" });
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
   const bridgeHeaders = { "x-api-key": "muse-test-key" };
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
@@ -2645,6 +2655,13 @@ test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 30, sharingScope: "TEACHER" },
   });
   const assetId = recording.json().id as string;
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("ai-suggestion-fixture"),
+  });
+  assert.equal(upload.statusCode, 200);
   const job = await app.inject({
     method: "POST",
     url: `/audio-assets/${assetId}/analysis-jobs`,
