@@ -588,7 +588,6 @@ export function registerAudioRoutes(
         select: { role: true },
       });
       const isTeacher = actor?.role === "TEACHER" && link?.status === "ACTIVE" && link.teacherId === request.user.sub;
-      const isUploader = assetForRule.uploaderId === request.user.sub;
       if (!isTeacher) {
         return reply.code(403).send({ error: "Kun elevens aktive underviser kan beslutte over et AI-forslag." });
       }
