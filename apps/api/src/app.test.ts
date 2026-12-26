@@ -2789,6 +2789,14 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(teacherRequestEvidence.statusCode, 200);
   assert.equal(teacherRequestEvidence.json().status, "REQUEST_MORE_EVIDENCE");
 
+  const blockedAiFeedback = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/feedback`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { content: "Må ikke deles endnu.", interpretationId: secondId },
+  });
+  assert.equal(blockedAiFeedback.statusCode, 409);
+
   const studentApprovedAnalyses = await app.inject({
     method: "GET",
     url: "/student/analysis-jobs",
