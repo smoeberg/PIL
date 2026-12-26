@@ -578,7 +578,7 @@ export function registerAudioRoutes(
       if (!canAccessAnalysisJob(interpretation.job.audioAsset, request.user.sub)) {
         return reply.code(403).send({ error: "You are not allowed to access this analysis." });
       }
-      if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED") {
+      if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED" || interpretation.status === "REQUEST_MORE_EVIDENCE") {
         return reply.code(409).send({ error: "This interpretation is already finally decided." });
       }
       const assetForRule = interpretation.job.audioAsset;
@@ -589,14 +589,14 @@ export function registerAudioRoutes(
       });
       const isTeacher = actor?.role === "TEACHER" && link?.status === "ACTIVE" && link.teacherId === request.user.sub;
       const isUploader = assetForRule.uploaderId === request.user.sub;
-      if (body.status === "REJECTED" && !isTeacher && !isUploader) {
-        return reply.code(403).send({ error: "Kun uploaderen eller den aktive underviser kan afvise et AI-forslag." });
-      }
-      if (body.status !== "REJECTED" && !isTeacher) {
-        return reply.code(403).send({ error: "Kun elevens aktive underviser kan acceptere eller justere et AI-forslag." });
+      if (!isTeacher) {
+        return reply.code(403).send({ error: "Kun elevens aktive underviser kan beslutte over et AI-forslag." });
       }
       if (body.status === "ADJUSTED" && !body.adjustedText) {
         return reply.code(400).send({ error: "En justering kræver en justeret tekst (adjustedText)." });
+      }
+      if (body.status !== "ADJUSTED" && body.adjustedText !== undefined) {
+        return reply.code(400).send({ error: "adjustedText må kun bruges ved en ADJUSTED-beslutning." });
       }
       const updated = await prisma.$transaction(async (tx) => {
         const interpretationUpdate = await tx.aIInterpretation.update({
