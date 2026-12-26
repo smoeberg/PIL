@@ -1616,11 +1616,12 @@ export function createFakePrisma() {
         data,
       }: {
         where: { id: string };
-        data: { status?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
+        data: { status?: string; phase?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
       }) => {
         const job = analysisJobs.find((item) => item.id === where.id);
         if (!job) throw new Error("Record not found");
         if (data.status !== undefined) job.status = data.status;
+        if (data.phase !== undefined) job.phase = data.phase;
         if (data.error !== undefined) job.error = data.error;
         if (data.leaseUntil !== undefined) job.leaseUntil = data.leaseUntil;
         if (data.attempts !== undefined) {
@@ -1639,7 +1640,7 @@ export function createFakePrisma() {
           attempts?: { lt?: number; gte?: number };
           leaseUntil?: { lt?: Date };
         };
-        data: { status?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
+        data: { status?: string; phase?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
       }) => {
         const matches = analysisJobs.filter(
           (item) =>
