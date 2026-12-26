@@ -149,7 +149,7 @@ export type TeacherAnalysisInterpretation = {
   id: string;
   suggestion: string;
   adjustedSuggestion: string | null;
-  status: "SUGGESTED" | "ACCEPTED" | "ADJUSTED" | "REJECTED";
+  status: "SUGGESTED" | "ACCEPTED" | "ADJUSTED" | "REJECTED" | "REQUEST_MORE_EVIDENCE";
   confidence: number | null;
   modelVersion: string | null;
   promptVersion: string | null;
