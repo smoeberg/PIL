@@ -516,6 +516,9 @@ export function registerAssignmentRoutes(
         if (!interpretation || interpretation.job.audioAsset?.assignmentId !== assignment.id) {
           return reply.code(400).send({ error: "AI interpretation does not belong to this assignment." });
         }
+        if (interpretation.status !== "ACCEPTED" && interpretation.status !== "ADJUSTED") {
+          return reply.code(409).send({ error: "AI feedback requires an accepted or adjusted teacher decision." });
+        }
         source = "AI_SUGGESTION";
       }
       if (body.audioAssetId !== undefined) {

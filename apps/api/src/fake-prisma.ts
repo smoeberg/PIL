@@ -1502,6 +1502,7 @@ export function createFakePrisma() {
         where,
         orderBy,
         take,
+        select,
       }: {
         where?: {
           status?: string | { in: string[] };
@@ -1513,6 +1514,13 @@ export function createFakePrisma() {
         };
         orderBy?: { createdAt: string };
         take?: number;
+        select?: {
+          interpretations?: {
+            where?: {
+              OR?: Array<{ status?: string; adjustedSuggestion?: { not?: null } }>;
+            };
+          };
+        };
       } = {}) => {
         const rows = analysisJobs.filter((job) => {
           const status = where?.status;
@@ -1550,7 +1558,21 @@ export function createFakePrisma() {
               } : null,
             } : null,
             observations: observations.filter((item) => item.jobId === job.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((item) => ({ ...item })),
-            interpretations: interpretations.filter((item) => item.jobId === job.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((item) => ({
+            interpretations: interpretations
+            .filter((item) => item.jobId === job.id)
+            .filter((item) => {
+              const interpretationFilter = (select as { interpretations?: { where?: { OR?: Array<{ status?: string; adjustedSuggestion?: { not?: null } }> } } } | undefined)?.interpretations?.where;
+              if (!interpretationFilter?.OR) return true;
+              return interpretationFilter.OR.some((condition) => {
+                if (condition.status === "ACCEPTED") return item.status === "ACCEPTED";
+                if (condition.status === "ADJUSTED") {
+                  return item.status === "ADJUSTED" && (condition.adjustedSuggestion?.not === null ? item.adjustedSuggestion !== null : true);
+                }
+                return false;
+              });
+            })
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+            .map((item) => ({
               ...item,
               observations: observations.filter((observation) => item.observationIds.includes(observation.id)).map((observation) => ({ ...observation })),
             })),

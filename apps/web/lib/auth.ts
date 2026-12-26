@@ -149,7 +149,7 @@ export type TeacherAnalysisInterpretation = {
   id: string;
   suggestion: string;
   adjustedSuggestion: string | null;
-  status: "SUGGESTED" | "ACCEPTED" | "ADJUSTED" | "REJECTED";
+  status: "SUGGESTED" | "ACCEPTED" | "ADJUSTED" | "REJECTED" | "REQUEST_MORE_EVIDENCE";
   confidence: number | null;
   modelVersion: string | null;
   promptVersion: string | null;
@@ -707,7 +707,7 @@ export async function decideScoreLayerProposal(
 export async function decideTeacherInterpretation(
   jobId: string,
   interpretationId: string,
-  input: { status: "ACCEPTED" | "ADJUSTED" | "REJECTED"; adjustedText?: string },
+  input: { status: "ACCEPTED" | "ADJUSTED" | "REJECTED" | "REQUEST_MORE_EVIDENCE"; adjustedText?: string },
 ): Promise<void> {
   await apiFetch(`/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`, {
     method: "POST",
