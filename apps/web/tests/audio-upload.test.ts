@@ -10,6 +10,7 @@ const input: AudioAssetInput = {
 
 const asset: AudioAsset = {
   id: "asset-1",
+  status: "DRAFT",
   kind: "STUDENT_RECORDING",
   uploaderId: "student-1",
   assignmentId: null,

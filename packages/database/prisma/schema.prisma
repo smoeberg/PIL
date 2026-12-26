@@ -105,6 +105,11 @@ enum AudioAssetKind {
   STUDENT_RECORDING
 }
 
+enum AudioAssetStatus {
+  DRAFT
+  UPLOADED
+}
+
 enum AudioSharingScope {
   PRIVATE
   TEACHER
@@ -707,6 +712,7 @@ model TeacherLessonRecord {
 model AudioAsset {
   id             String             @id @default(uuid()) @db.Uuid
   kind           AudioAssetKind
+  status         AudioAssetStatus  @default(DRAFT)
   uploaderId     String             @db.Uuid
   assignmentId   String?            @db.Uuid
   pieceVersionId String?            @db.Uuid

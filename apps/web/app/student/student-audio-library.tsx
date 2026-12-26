@@ -166,9 +166,10 @@ export default function StudentAudioLibrary({
         </div>
         <div className="student-audio-actions">
           {job && <span className="mini-tag">{analysisPhaseLabels[job.phase] ?? analysisStatusLabels[job.status] ?? job.status}</span>}
+          <span className="mini-tag">{asset.status === "UPLOADED" ? "Fil uploadet" : "Afventer filupload"}</span>
           <span className="mini-tag">{sharingLabels[asset.sharingScope]}</span>
           {asset.checksum && <button type="button" className="text-link" onClick={() => onPlay(asset)}>{playingId === asset.id ? "Stop ■" : "Afspil ▶"}</button>}
-          {asset.kind === "STUDENT_RECORDING" && !job && analysisJobs && !analysisJobsError && <button type="button" className="text-link" onClick={() => onStartAnalysis(asset)}>Start analyse ↗</button>}
+          {asset.kind === "STUDENT_RECORDING" && asset.status === "UPLOADED" && !job && analysisJobs && !analysisJobsError && <button type="button" className="text-link" onClick={() => onStartAnalysis(asset)}>Start analyse ↗</button>}
           <label>Deling for {assetTitle(asset)}
             <select
               aria-label={`Deling for ${assetTitle(asset)}`}

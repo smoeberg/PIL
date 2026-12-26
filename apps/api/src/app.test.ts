@@ -1865,7 +1865,6 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
     },
   });
   assert.equal(recording.statusCode, 201);
-
   const foreignAsset = await app.inject({
     method: "POST",
     url: "/audio-assets",
@@ -1907,6 +1906,13 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
   assert.equal(outsiderList.json().length, 0);
 
   const assetId = recording.json().id as string;
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("analysis-pipeline-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
 
   const foreignJob = await app.inject({
     method: "POST",
@@ -2216,6 +2222,13 @@ test("audio sharing scope is enforced for lists and analysis details", async () 
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
   });
   assert.equal(privateRecording.statusCode, 201);
+  const privateUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${privateRecording.json().id}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("private-analysis-fixture"),
+  });
+  assert.equal(privateUpload.statusCode, 200);
   const teacherPrivateList = await app.inject({
     method: "GET",
     url: "/audio-assets",
@@ -2245,6 +2258,13 @@ test("audio sharing scope is enforced for lists and analysis details", async () 
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "TEACHER" },
   });
   assert.equal(sharedRecording.statusCode, 201);
+  const sharedUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${sharedRecording.json().id}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("shared-analysis-fixture"),
+  });
+  assert.equal(sharedUpload.statusCode, 200);
   const teacherSharedList = await app.inject({
     method: "GET",
     url: "/audio-assets",
@@ -2368,7 +2388,8 @@ test("muse bridge requires a configured API key", async () => {
 
 test("muse bridge drives the analysis pipeline from job to accepted interpretation", async () => {
   const { prisma, state } = setupFake();
-  const app = await buildServer({ prisma, museBridgeApiKey: "muse-test-key" });
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
   const bridgeHeaders = { "x-api-key": "muse-test-key" };
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
@@ -2388,6 +2409,14 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 60, sharingScope: "TEACHER" },
   });
   const assetId = recording.json().id as string;
+  const audioBytes = Buffer.from("muse-analysis-pipeline-fixture");
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: audioBytes,
+  });
+  assert.equal(upload.statusCode, 200);
   const job = await app.inject({
     method: "POST",
     url: `/audio-assets/${assetId}/analysis-jobs`,
@@ -2466,8 +2495,8 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     url: `/bridge/analysis-jobs/${jobId}/audio`,
     headers: bridgeHeaders,
   });
-  assert.equal(audioForWorker.statusCode, 404);
-  assert.ok(audioForWorker.json().error.includes("No file"));
+  assert.equal(audioForWorker.statusCode, 200);
+  assert.equal(Buffer.compare(audioForWorker.rawPayload, audioBytes), 0);
 
   const observations = await app.inject({
     method: "POST",
@@ -2606,7 +2635,8 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
 
 test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun afvise, og justeringen gemmer teksten", async () => {
   const { prisma, state } = setupFake();
-  const app = await buildServer({ prisma, museBridgeApiKey: "muse-test-key" });
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
   const bridgeHeaders = { "x-api-key": "muse-test-key" };
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
@@ -2625,6 +2655,13 @@ test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 30, sharingScope: "TEACHER" },
   });
   const assetId = recording.json().id as string;
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("ai-suggestion-fixture"),
+  });
+  assert.equal(upload.statusCode, 200);
   const job = await app.inject({
     method: "POST",
     url: `/audio-assets/${assetId}/analysis-jobs`,
@@ -3413,6 +3450,7 @@ test("a user can delete their own account", async () => {
       durationSec: 30,
       checksum: null,
       storageKey: "11111111-1111-4111-8111-000000000001",
+    status: "UPLOADED",
       provenance: null,
       rightsStatus: "OWN",
       sharingScope: "PRIVATE",
@@ -3430,6 +3468,7 @@ test("a user can delete their own account", async () => {
       durationSec: 45,
       checksum: null,
       storageKey: "11111111-1111-4111-8111-000000000002",
+    status: "UPLOADED",
       provenance: null,
       rightsStatus: "OWN",
       sharingScope: "SHARED",
@@ -3944,12 +3983,12 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   state.audioAssets.push({
     id: assetId, kind: "STUDENT_RECORDING", uploaderId: ids.student, assignmentId,
     pieceVersionId: null, anchor: null, format: "audio/webm", durationSec: 42,
-    checksum: "sha256-test", storageKey: "private/storage/key", provenance: null,
+    checksum: "sha256-test", storageKey: "private/storage/key", status: "UPLOADED", provenance: null,
     rightsStatus: "OWN_WORK", sharingScope: "ASSIGNMENT", retentionUntil: null, createdAt,
   });
   state.analysisJobs.push({
     id: jobId, audioAssetId: assetId, basePieceVersionId: null, studentScoreLayerRevisionId: null,
-    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", error: null,
+    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", phase: "COMPLETED", error: null,
     attempts: 1, leaseUntil: null, createdAt, updatedAt: createdAt,
   });
   state.observations.push({
@@ -4503,6 +4542,7 @@ test("admin operations exposes bounded analysis job metadata without student or 
     durationSec: 31,
     checksum: "private-checksum",
     storageKey: "private-storage-key",
+    status: "UPLOADED",
     provenance: null,
     rightsStatus: "UNKNOWN",
     sharingScope: "PRIVATE",
@@ -4517,6 +4557,7 @@ test("admin operations exposes bounded analysis job metadata without student or 
     engineName: "muse",
     engineVersion: "1.2",
     status: "FAILED",
+    phase: "FAILED",
     error: "private analysis stack trace",
     attempts: 2,
     leaseUntil: null,
