@@ -2495,7 +2495,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     headers: bridgeHeaders,
   });
   assert.equal(audioForWorker.statusCode, 200);
-  assert.equal(audioForWorker.headers["content-type"], "application/octet-stream");
+  assert.equal(audioForWorker.headers["content-type"], "audio/webm");
   assert.equal(Buffer.compare(audioForWorker.rawPayload, Buffer.from("ai-suggestion-audio-fixture")), 0);
 
   const observations = await app.inject({
