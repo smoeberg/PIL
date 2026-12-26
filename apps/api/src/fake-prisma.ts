@@ -1652,6 +1652,7 @@ export function createFakePrisma() {
         );
         for (const job of matches) {
           if (data.status !== undefined) job.status = data.status;
+          if (data.phase !== undefined) job.phase = data.phase;
           if (data.error !== undefined) job.error = data.error;
           if (data.leaseUntil !== undefined) job.leaseUntil = data.leaseUntil;
           if (data.attempts !== undefined) {
