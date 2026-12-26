@@ -366,12 +366,14 @@ test("Golden Path uses teacher/student API routes through recording, abstention,
     assert.equal(assetResponse.statusCode, 201, assetResponse.body);
     audioAssetId = assetResponse.json().id as string;
     assert.equal(assetResponse.json().storageKey, undefined, "Storage keys must never be exposed to the browser.");
-    const stored = await storage.put(audio);
-    storedKey = stored.key;
-    await prisma.audioAsset.update({
-      where: { id: audioAssetId },
-      data: { storageKey: stored.key, checksum: stored.checksum },
+    const uploadResponse = await app.inject({
+      method: "POST",
+      url: `/audio-assets/${audioAssetId}/file`,
+      headers: { ...auth(studentToken), "content-type": "application/octet-stream" },
+      payload: audio,
     });
+    assert.equal(uploadResponse.statusCode, 200, uploadResponse.body);
+    storedKey = uploadResponse.json().storageKey as string;
 
     const startAnalysis = await app.inject({
       method: "POST",
