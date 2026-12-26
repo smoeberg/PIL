@@ -98,6 +98,7 @@ type AudioAssetRow = {
   provenance: string | null;
   rightsStatus: string;
   sharingScope: string;
+  status: "DRAFT" | "UPLOADED";
   retentionUntil: Date | null;
   createdAt: Date;
 };
@@ -109,6 +110,7 @@ type AnalysisJobRow = {
   engineName: string | null;
   engineVersion: string | null;
   status: string;
+  phase: string;
   error: string | null;
   attempts: number;
   leaseUntil: Date | null;
@@ -1378,6 +1380,7 @@ export function createFakePrisma() {
           provenance: data.provenance ?? null,
           rightsStatus: data.rightsStatus ?? "UNKNOWN",
           sharingScope: data.sharingScope ?? "PRIVATE",
+          status: data.status ?? (data.storageKey ? "UPLOADED" : "DRAFT"),
           retentionUntil: data.retentionUntil ?? null,
           createdAt: new Date(),
         };
@@ -1434,12 +1437,13 @@ export function createFakePrisma() {
           assignment: assignment ? { ...assignment, relationship: relationships[assignment.relationshipId] } : null,
         };
       },
-      update: async ({ where, data }: { where: { id: string }; data: { storageKey?: string; checksum?: string; sharingScope?: string } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { storageKey?: string; checksum?: string; sharingScope?: string; status?: "DRAFT" | "UPLOADED" } }) => {
         const asset = audioAssets.find((item) => item.id === where.id);
         if (!asset) throw new Error("Record not found");
         if (data.storageKey !== undefined) asset.storageKey = data.storageKey;
         if (data.checksum !== undefined) asset.checksum = data.checksum;
         if (data.sharingScope !== undefined) asset.sharingScope = data.sharingScope;
+        if (data.status !== undefined) asset.status = data.status;
         return { ...asset };
       },
       delete: async ({ where }: { where: { id: string } }) => {
@@ -1484,6 +1488,7 @@ export function createFakePrisma() {
           engineName: data.engineName ?? null,
           engineVersion: data.engineVersion ?? null,
           status: "PENDING",
+          phase: "QUEUED",
           error: null,
           attempts: 0,
           leaseUntil: null,
@@ -1558,10 +1563,15 @@ export function createFakePrisma() {
           (!where?.leaseUntil?.lt || (job.leaseUntil !== null && job.leaseUntil < where.leaseUntil.lt)),
         ).length,
       findFirst: async ({ where, orderBy }: {
-        where?: { status?: string };
+        where?: { status?: string; audioAssetId?: string; audioAsset?: unknown };
         orderBy?: { createdAt?: "asc" | "desc"; updatedAt?: "asc" | "desc" };
       }) => {
-        const rows = analysisJobs.filter((job) => !where?.status || job.status === where.status);
+        const rows = analysisJobs.filter((job) => {
+          if (where?.status && job.status !== where.status) return false;
+          if (where?.audioAssetId && job.audioAssetId !== where.audioAssetId) return false;
+          if (where?.audioAsset && typeof where.audioAsset === "object") return true;
+          return true;
+        });
         if (orderBy?.updatedAt) rows.sort((a, b) => orderBy.updatedAt === "asc"
           ? a.updatedAt.getTime() - b.updatedAt.getTime()
           : b.updatedAt.getTime() - a.updatedAt.getTime());
