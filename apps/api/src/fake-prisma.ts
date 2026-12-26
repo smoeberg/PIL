@@ -1514,6 +1514,13 @@ export function createFakePrisma() {
         };
         orderBy?: { createdAt: string };
         take?: number;
+        select?: {
+          interpretations?: {
+            where?: {
+              OR?: Array<{ status?: string; adjustedSuggestion?: { not?: null } }>;
+            };
+          };
+        };
       } = {}) => {
         const rows = analysisJobs.filter((job) => {
           const status = where?.status;
