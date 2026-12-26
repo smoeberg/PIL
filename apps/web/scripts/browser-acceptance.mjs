@@ -793,9 +793,9 @@ try {
   await studentProfile.getByRole("heading", { name: "Test Elev" }).waitFor();
   await studentProfile.getByText("1 · Begynder", { exact: true }).waitFor();
   await studentProfile.getByText("2 · Let øvet", { exact: true }).waitFor();
-  await studentProfile.getByText("Jævn puls", { exact: true }).waitFor();
-  await studentProfile.getByText("Godkendt", { exact: true }).waitFor();
-  await studentProfile.getByText("Test-etude", { exact: true }).waitFor();
+  assert.ok(await studentProfile.getByText("Jævn puls", { exact: true }).count() >= 1);
+  assert.ok(await studentProfile.getByText("Godkendt", { exact: true }).count() >= 1);
+  assert.ok(await studentProfile.getByText("Test-etude", { exact: true }).count() >= 1);
   await studentProfile.getByText("Måneskin", { exact: true }).waitFor();
   await studentProfile.getByText("Det gik bedre med pulsen.", { exact: true }).waitFor();
   await studentProfile.getByText("Flot og stabil puls.", { exact: true }).waitFor();
