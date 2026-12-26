@@ -1865,6 +1865,13 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
     },
   });
   assert.equal(recording.statusCode, 201);
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${recording.json().id}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("audio-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
 
   const foreignAsset = await app.inject({
     method: "POST",
@@ -2216,6 +2223,13 @@ test("audio sharing scope is enforced for lists and analysis details", async () 
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
   });
   assert.equal(privateRecording.statusCode, 201);
+  const privateUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${privateRecording.json().id}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("private-audio-fixture"),
+  });
+  assert.equal(privateUpload.statusCode, 200);
   const teacherPrivateList = await app.inject({
     method: "GET",
     url: "/audio-assets",
@@ -2245,6 +2259,13 @@ test("audio sharing scope is enforced for lists and analysis details", async () 
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "TEACHER" },
   });
   assert.equal(sharedRecording.statusCode, 201);
+  const sharedUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${sharedRecording.json().id}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("shared-audio-fixture"),
+  });
+  assert.equal(sharedUpload.statusCode, 200);
   const teacherSharedList = await app.inject({
     method: "GET",
     url: "/audio-assets",
@@ -2388,6 +2409,13 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 60, sharingScope: "TEACHER" },
   });
   const assetId = recording.json().id as string;
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("ai-suggestion-audio-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
   const job = await app.inject({
     method: "POST",
     url: `/audio-assets/${assetId}/analysis-jobs`,
