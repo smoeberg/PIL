@@ -4,9 +4,9 @@
 
 **Baseline:** `main` ved `99ffe62a5697b06f286056188db98d1c3035e749`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter og organisationsmedlemmers søgning/filtrering og brugeradministrationens søgning/kontostatus. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 129 webtests i 26 filer og 180 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter og organisationsmedlemmers søgning/filtrering og brugeradministrationens søgning/kontostatus og lærerens samlede elevprofil. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–41; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–42; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -98,7 +98,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | TCH-01 | Lærer-dashboard | Findes | Viser aktive elever, lektier, øveaktivitet og opmærksomhedspunkter. |
 | TCH-02 | Elevoversigt | Findes | Viser aktive elever og relevante statusser. |
-| TCH-03 | Individuel elevprofil | Findes – PR #118 | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccepttest mangler. |
+| TCH-03 | Individuel elevprofil | Findes – PR #118; browseraccepttestet | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, delte refleksioner, feedback og godkendt progressionshistorik. Browseraccept verificerer samlet visning med route-mocks; reel API/database-E2E og adgangsgrænser ved lærerskift mangler fortsat. |
 | TCH-04 | Elevens permanente læringsprofil | Delvist | Historik følger eleven på tværs af lærerskift og er ikke bundet til relationen. |
 | TCH-05 | Elevens læringshistorik | Delvist – PR #118 og #222 | Profilen viser godkendte progressionsbeslutninger, lektier, øvesessioner, refleksioner, feedback og undervisningsjournal. Fulde historikfiltre og adgang ved lærerskift mangler. |
 | TCH-06 | Tidligere lærerrelationer | Delvist | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere lærers private noter. |
@@ -799,3 +799,16 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 180 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder brugeradministrationens søgning, filtre og kontostatus.
+
+
+## 42. Aktuel status – samlet lærer-elevprofil (TCH-03, P1)
+
+**Baseline:** `main` ved `879580a4f7e5e148862d2168e51813be17cb752a`. Dette slice ændrer kun browseraccept og UX-register; ingen produktionskode eller API-adgangsregler ændres.
+
+- Browseraccept åbner profilen fra lærerens elevoversigt og kontrollerer aktuelt niveau, målniveau, godkendt læringsmål, lektie, node-/stykketitel, øvesessionens varighed og trinstatus, elevens delte refleksion samt lærerfeedback.
+- Testen kontrollerer også, at profilen kan lukkes og åbnes igen, før de eksisterende journal- og private note-flows gennemføres.
+- Data leveres via route-mocks. Reel API/database-E2E, adgang ved lærerskift og fuld historikfiltrering er fortsat åbne punkter.
+
+### Verifikation af dette slice
+
+- Afventer CI på PR fra denne baseline.
