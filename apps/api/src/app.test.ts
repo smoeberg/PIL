@@ -2494,8 +2494,9 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     url: `/bridge/analysis-jobs/${jobId}/audio`,
     headers: bridgeHeaders,
   });
-  assert.equal(audioForWorker.statusCode, 404);
-  assert.ok(audioForWorker.json().error.includes("No file"));
+  assert.equal(audioForWorker.statusCode, 200);
+  assert.equal(audioForWorker.headers["content-type"], "application/octet-stream");
+  assert.equal(Buffer.compare(audioForWorker.rawPayload, Buffer.from("ai-suggestion-audio-fixture")), 0);
 
   const observations = await app.inject({
     method: "POST",
