@@ -724,7 +724,7 @@ test("assignments can be linked to a level goal against a real database", async 
       areaId: area.id,
       code: "DB-SK1",
       title: "DB-m\u00e5l: spille C-dur skala",
-      position: 900,
+      position: 901,
     },
   });
   await prisma.studentLevelProfile.upsert({
