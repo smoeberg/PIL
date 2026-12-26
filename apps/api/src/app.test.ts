@@ -3946,12 +3946,12 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   state.audioAssets.push({
     id: assetId, kind: "STUDENT_RECORDING", uploaderId: ids.student, assignmentId,
     pieceVersionId: null, anchor: null, format: "audio/webm", durationSec: 42,
-    checksum: "sha256-test", storageKey: "private/storage/key", provenance: null,
+    checksum: "sha256-test", storageKey: "private/storage/key", status: "UPLOADED", provenance: null,
     rightsStatus: "OWN_WORK", sharingScope: "ASSIGNMENT", retentionUntil: null, createdAt,
   });
   state.analysisJobs.push({
     id: jobId, audioAssetId: assetId, basePieceVersionId: null, studentScoreLayerRevisionId: null,
-    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", error: null,
+    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", phase: "COMPLETED", error: null,
     attempts: 1, leaseUntil: null, createdAt, updatedAt: createdAt,
   });
   state.observations.push({
@@ -4520,6 +4520,7 @@ test("admin operations exposes bounded analysis job metadata without student or 
     engineName: "muse",
     engineVersion: "1.2",
     status: "FAILED",
+    phase: "FAILED",
     error: "private analysis stack trace",
     attempts: 2,
     leaseUntil: null,
