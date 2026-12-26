@@ -2789,6 +2789,14 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(teacherRequestEvidence.statusCode, 200);
   assert.equal(teacherRequestEvidence.json().status, "REQUEST_MORE_EVIDENCE");
 
+  const studentApprovedAnalyses = await app.inject({
+    method: "GET",
+    url: "/student/analysis-jobs",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentApprovedAnalyses.statusCode, 200);
+  assert.equal(studentApprovedAnalyses.json()[0].interpretations.length, 0);
+
   const repeatRequestEvidence = await app.inject({
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
