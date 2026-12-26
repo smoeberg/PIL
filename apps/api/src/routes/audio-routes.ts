@@ -88,7 +88,7 @@ const interpretationDecisionSchema = {
     required: ["status"],
     additionalProperties: false,
     properties: {
-      status: { enum: ["ACCEPTED", "ADJUSTED", "REJECTED"] },
+      status: { enum: ["ACCEPTED", "ADJUSTED", "REJECTED", "REQUEST_MORE_EVIDENCE"] },
       adjustedText: { type: "string", minLength: 1, maxLength: 4000 },
     },
   },
