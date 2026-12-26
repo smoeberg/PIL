@@ -1563,11 +1563,11 @@ export function createFakePrisma() {
           (!where?.leaseUntil?.lt || (job.leaseUntil !== null && job.leaseUntil < where.leaseUntil.lt)),
         ).length,
       findFirst: async ({ where, orderBy }: {
-        where?: { status?: string; audioAssetId?: string; audioAsset?: unknown };
+        where?: { status?: string | { in: string[] }; audioAssetId?: string; audioAsset?: unknown };
         orderBy?: { createdAt?: "asc" | "desc"; updatedAt?: "asc" | "desc" };
       }) => {
         const rows = analysisJobs.filter((job) => {
-          if (where?.status && job.status !== where.status) return false;
+          if (where?.status && (typeof where.status === "string" ? job.status !== where.status : !where.status.in.includes(job.status))) return false;
           if (where?.audioAssetId && job.audioAssetId !== where.audioAssetId) return false;
           if (where?.audioAsset && typeof where.audioAsset === "object") return true;
           return true;
