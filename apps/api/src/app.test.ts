@@ -2772,6 +2772,14 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   });
   assert.equal(studentReject.statusCode, 403);
 
+  const studentRequestEvidence = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(studentRequestEvidence.statusCode, 403);
+
   const teacherRequestEvidence = await app.inject({
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
@@ -2781,13 +2789,13 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(teacherRequestEvidence.statusCode, 200);
   assert.equal(teacherRequestEvidence.json().status, "REQUEST_MORE_EVIDENCE");
 
-  const studentRequestEvidence = await app.inject({
+  const repeatRequestEvidence = await app.inject({
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
-    headers: { authorization: `Bearer ${studentToken}` },
+    headers: { authorization: `Bearer ${teacherToken}` },
     payload: { status: "REQUEST_MORE_EVIDENCE" },
   });
-  assert.equal(studentRequestEvidence.statusCode, 409);
+  assert.equal(repeatRequestEvidence.statusCode, 409);
 
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
