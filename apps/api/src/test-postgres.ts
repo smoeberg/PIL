@@ -42,7 +42,8 @@ function findFreePort(): Promise<number> {
 async function main() {
   const env = { ...process.env };
   if (process.env.DATABASE_URL || process.env.CI !== "true") {
-    process.exit(await run("pnpm", testArgs, { cwd: apiDir, shell: true, env }));
+    process.exitCode = await run("pnpm", testArgs, { cwd: apiDir, shell: true, env });
+    return;
   }
 
   const port = await findFreePort();
@@ -79,7 +80,8 @@ async function main() {
     await pg.stop().catch(() => {});
     await rm(databaseDir, { recursive: true, force: true }).catch(() => {});
   }
-  process.exit(exitCode);
+  // Let Node drain asynchronous exit hooks after PostgreSQL and its temp files are cleaned up.
+  process.exitCode = exitCode;
 }
 
 await main();

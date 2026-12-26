@@ -98,7 +98,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | TCH-01 | Lærer-dashboard | Findes | Viser aktive elever, lektier, øveaktivitet og opmærksomhedspunkter. |
 | TCH-02 | Elevoversigt | Findes | Viser aktive elever og relevante statusser. |
-| TCH-03 | Individuel elevprofil | Findes – PR #118 | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccepttest mangler. |
+| TCH-03 | Individuel elevprofil | Findes – PR #118; browseraccept afventer CI | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, delte refleksioner, feedback og godkendt progressionshistorik. Browseraccept dækker den samlede visning med route-mocks; reel API/database-E2E og adgangsgrænser ved lærerskift mangler fortsat. |
 | TCH-04 | Elevens permanente læringsprofil | Delvist | Historik følger eleven på tværs af lærerskift og er ikke bundet til relationen. |
 | TCH-05 | Elevens læringshistorik | Delvist – PR #118 og #222 | Profilen viser godkendte progressionsbeslutninger, lektier, øvesessioner, refleksioner, feedback og undervisningsjournal. Fulde historikfiltre og adgang ved lærerskift mangler. |
 | TCH-06 | Tidligere lærerrelationer | Delvist | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere lærers private noter. |
@@ -847,3 +847,17 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 184 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder elevens kalenderændringer.
+
+
+## 45. Aktuel status – samlet lærer-elevprofil (TCH-03, P1)
+
+**Baseline:** `main` ved `caa934c0abced5720ca03b69550bfc5fd005aa4d`. Dette slice ændrer kun browseraccept, API-test-runnerens afslutning og UX-register; ingen produktionsfunktionalitet eller API-adgangsregler ændres.
+
+- Browseraccept åbner profilen fra lærerens elevoversigt og kontrollerer aktuelt niveau, målniveau, godkendt læringsmål, lektie, node-/stykketitel, øvesessionens varighed og trinstatus, elevens delte refleksion samt lærerfeedback.
+- Testen kontrollerer også, at profilen kan lukkes og åbnes igen før de eksisterende journal- og private note-flows.
+- Trinstatus kontrolleres som del af den samlede historikbeskrivelse, ikke som et selvstændigt tekstfelt.
+- Data leveres via route-mocks. Reel API/database-E2E, adgang ved lærerskift og fuld historikfiltrering er fortsat åbne punkter.
+
+### Verifikation af dette slice
+
+- Afventer CI på denne branch.
