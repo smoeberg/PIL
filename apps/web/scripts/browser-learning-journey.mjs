@@ -34,6 +34,7 @@ const relationship = {
 };
 const pieceVersion = { id: ids.version, version: 1, piece: { id: ids.piece, title: "Test-etude", composer: "Testkomponist" } };
 let assignment = null;
+let lessonStatus = "SCHEDULED";
 let session = null;
 let feedback = [];
 let notes = [];
@@ -147,11 +148,16 @@ try {
         startsAt: "2030-06-12T09:00:00.000Z",
         endsAt: "2030-06-12T10:00:00.000Z",
         timeZone: "Europe/Copenhagen",
-        status: "SCHEDULED",
+        status: lessonStatus,
         title: "Klaverlektion",
         relationship: { teacher: { displayName: "Test Lærer" } },
         assignments: [{ id: assignment.id, title: assignment.title, instructions: assignment.instructions, dueAt: "2030-06-12T08:00:00.000Z" }],
       }]);
+    }
+    if (path === "/lessons/lesson-1" && method === "PATCH") {
+      const body = request.postDataJSON();
+      lessonStatus = body.status;
+      return json(route, 200, { id: "lesson-1", status: lessonStatus });
     }
     if (path === "/assignments" && method === "GET") return json(route, 200, assignment ? [assignment] : []);
     if (path === "/assignments" && method === "POST") {
@@ -459,6 +465,31 @@ try {
   await accountPanel.getByText(/Vil du virkelig slette din konto/).waitFor();
   await accountPanel.getByRole("button", { name: "Annullér", exact: true }).click();
   console.log("PASS student account deletion requires confirmation and can be cancelled");
+
+  const setLessonStatus = async (status) => {
+    const responseStatus = await page.evaluate(async ({ url, status }) => {
+      const response = await fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      return response.status;
+    }, { url: `${apiUrl}/lessons/lesson-1`, status });
+    assert.equal(responseStatus, 200);
+    await page.reload({ waitUntil: "networkidle" });
+  };
+  role = "STUDENT";
+  await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  const studentCalendarPanel = page.locator("#undervisning");
+  await studentCalendarPanel.getByText("Klaverlektion · Test Lærer", { exact: true }).waitFor();
+  await setLessonStatus("CANCELLED");
+  await studentCalendarPanel.getByText("Du har ingen kommende undervisningstider endnu. Når din lærer planlægger en tid, vises den her.", { exact: true }).waitFor();
+  assert.equal(await studentCalendarPanel.getByText("Klaverlektion · Test Lærer", { exact: true }).count(), 0);
+  await setLessonStatus("SCHEDULED");
+  await studentCalendarPanel.getByText("Klaverlektion · Test Lærer", { exact: true }).waitFor();
+  await setLessonStatus("COMPLETED");
+  await studentCalendarPanel.getByText("Du har ingen kommende undervisningstider endnu. Når din lærer planlægger en tid, vises den her.", { exact: true }).waitFor();
+  console.log("PASS student calendar reflects cancelled and completed lessons after refresh");
 
   assert.deepEqual(errors, [], "Learning-journey pages must not throw uncaught browser errors.");
   console.log("PASS no uncaught browser JavaScript errors during the learning journey");
