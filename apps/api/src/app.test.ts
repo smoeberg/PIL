@@ -3445,6 +3445,7 @@ test("a user can delete their own account", async () => {
       provenance: null,
       rightsStatus: "OWN",
       sharingScope: "PRIVATE",
+      status: "UPLOADED",
       retentionUntil: new Date("2027-03-14T09:00:00Z"),
       createdAt: now,
     },
@@ -3974,7 +3975,7 @@ test("teacher analysis queue is private to the active teacher and omits storage 
     id: assetId, kind: "STUDENT_RECORDING", uploaderId: ids.student, assignmentId,
     pieceVersionId: null, anchor: null, format: "audio/webm", durationSec: 42,
     checksum: "sha256-test", storageKey: "private/storage/key", provenance: null,
-    rightsStatus: "OWN_WORK", sharingScope: "ASSIGNMENT", retentionUntil: null, createdAt,
+    rightsStatus: "OWN_WORK", sharingScope: "ASSIGNMENT", status: "UPLOADED", retentionUntil: null, createdAt,
   });
   state.analysisJobs.push({
     id: jobId, audioAssetId: assetId, basePieceVersionId: null, studentScoreLayerRevisionId: null,
@@ -4535,6 +4536,7 @@ test("admin operations exposes bounded analysis job metadata without student or 
     provenance: null,
     rightsStatus: "UNKNOWN",
     sharingScope: "PRIVATE",
+    status: "UPLOADED",
     retentionUntil,
     createdAt,
   });
@@ -4545,7 +4547,7 @@ test("admin operations exposes bounded analysis job metadata without student or 
     studentScoreLayerRevisionId: null,
     engineName: "muse",
     engineVersion: "1.2",
-    status: "FAILED",
+    status: "FAILED", phase: "FAILED",
     error: "private analysis stack trace",
     attempts: 2,
     leaseUntil: null,
