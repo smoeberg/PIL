@@ -596,11 +596,67 @@ try {
       studentOf: [],
     }),
   }));
+  const studentAssignment = {
+    id: "assignment-1",
+    title: "Test-etude",
+    instructions: "Arbejd med rolig frasering.",
+    relationship: { id: "00000000-0000-4000-8000-000000000011" },
+    pieceVersion: { id: "piece-version-1", piece: { title: "Måneskin", composer: "Beethoven" } },
+    levelGoal: { id: "goal-1", code: "G-01", title: "Jævn puls", area: { id: "area-1", code: "A-01", title: "Rytme" } },
+    passages: [],
+    steps: [{ id: "step-1", position: 1, title: "Spil langsomt", instruction: "Hold pulsen.", anchor: null }],
+  };
+  const studentProgression = {
+    id: "progression-1",
+    currentLevelId: "level-1",
+    targetLevelId: "level-2",
+    currentLevel: { number: 1, title: "Begynder", areas: [] },
+    targetLevel: { number: 2, title: "Let øvet", areas: [] },
+    areaProgress: [{
+      id: "area-progress-1",
+      status: "ACHIEVED",
+      updatedAt: "2026-12-17T10:00:00.000Z",
+      area: { id: "area-1", code: "A-01", title: "Rytme" },
+      goal: { id: "goal-1", code: "G-01", title: "Jævn puls", description: null },
+    }],
+    history: [{
+      id: "progression-event-1",
+      decision: "APPROVE_GOAL",
+      approvedStatus: "ACHIEVED",
+      createdAt: "2026-12-17T10:00:00.000Z",
+      goal: { title: "Jævn puls", area: { title: "Rytme" } },
+      fromLevel: null,
+      toLevel: null,
+    }],
+  };
+  const studentSession = {
+    id: "session-1",
+    assignmentId: "assignment-1",
+    studentId,
+    startedAt: "2026-12-18T10:00:00.000Z",
+    endedAt: "2026-12-18T10:20:00.000Z",
+    reflection: "Det gik bedre med pulsen.",
+    reflectionShared: true,
+    progress: [{ stepId: "step-1", completed: true }],
+    assignment: { steps: studentAssignment.steps },
+  };
+  const studentFeedback = [{
+    id: "feedback-1",
+    content: "Flot og stabil puls.",
+    status: "SHARED",
+    source: "TEACHER",
+    positionSec: null,
+    anchor: null,
+    createdAt: "2026-12-18T11:00:00.000Z",
+    assignment: { id: "assignment-1", title: "Test-etude" },
+    createdBy: { id: "teacher-user", displayName: "Test Lærer" },
+    audioAsset: null,
+  }];
   await teacherJournalPage.route("**/teacher/students/*/progression", (route) => route.fulfill({
-    status: 404, contentType: "application/json", body: JSON.stringify({ error: "No progression" }),
+    status: 200, contentType: "application/json", body: JSON.stringify({ progression: studentProgression }),
   }));
-  await teacherJournalPage.route("**/assignments", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
-  await teacherJournalPage.route("**/practice-sessions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/assignments", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([studentAssignment]) }));
+  await teacherJournalPage.route("**/practice-sessions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([studentSession]) }));
   await teacherJournalPage.route("**/pieces", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/relationships", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/lessons", (route) => route.fulfill({
@@ -622,7 +678,7 @@ try {
       assignments: [],
     }]),
   }));
-  await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await teacherJournalPage.route("**/feedback", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(studentFeedback) }));
   await teacherJournalPage.route("**/audio-assets", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await teacherJournalPage.route("**/teacher/analysis-jobs", (route) => fulfillJson(route, 200, analysisJobs));
   await teacherJournalPage.route("**/analysis-jobs/*/interpretations/*/decision", async (route) => {
@@ -695,9 +751,35 @@ try {
   const teacherMeResponse = teacherJournalPage.waitForResponse((response) =>
     new URL(response.url()).pathname.endsWith("/me"),
   );
+  // The teacher portal starts these requests asynchronously after /me. Wait
+  // for the profile's source data before opening it, otherwise the browser
+  // acceptance can inspect a valid but still-empty initial render.
+  const teacherAssignmentsResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/assignments",
+  );
+  const teacherPracticeSessionsResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/practice-sessions",
+  );
+  const teacherFeedbackResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/feedback",
+  );
+  const teacherProgressionResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/teacher/students/${studentId}/progression`,
+  );
   await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
   const meResponse = await teacherMeResponse;
   assert.equal(meResponse.status(), 200, "Teacher portal must resolve /me successfully before the journal flow.");
+  const profileDataResponses = await Promise.all([
+    teacherAssignmentsResponse,
+    teacherPracticeSessionsResponse,
+    teacherFeedbackResponse,
+    teacherProgressionResponse,
+  ]);
+  assert.deepEqual(
+    profileDataResponses.map((response) => response.status()),
+    [200, 200, 200, 200],
+    "Teacher student profile source data must load before the profile is opened.",
+  );
   // This acceptance flow verifies the teacher journal, not the sidebar.
   // Wait for the authenticated teacher's actual profile action, which proves
   // the role gate has populated the page with the mocked teacher relationship.
@@ -732,6 +814,24 @@ try {
   await rejectJob.getByText("Endeligt besluttet.", { exact: true }).waitFor();
   console.log("PASS teacher rejects an AI suggestion through the analysis GUI");
 
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
+  const studentProfile = teacherJournalPage.locator("section[aria-label='Elevprofil: Test Elev']");
+  await studentProfile.getByRole("heading", { name: "Test Elev" }).waitFor();
+  await studentProfile.getByText("1 · Begynder", { exact: true }).waitFor();
+  await studentProfile.getByText("2 · Let øvet", { exact: true }).waitFor();
+  assert.ok(await studentProfile.getByText("Jævn puls", { exact: true }).count() >= 1);
+  assert.ok(await studentProfile.getByText("Godkendt", { exact: true }).count() >= 1);
+  assert.ok(await studentProfile.getByText("Test-etude", { exact: true }).count() >= 1);
+  await studentProfile.getByText(/Måneskin/).waitFor();
+  await studentProfile.getByText(/Det gik bedre med pulsen\./).waitFor();
+  await studentProfile.getByText(/Flot og stabil puls\./).waitFor();
+  await studentProfile.getByText(/1 af 1 trin gennemført/).waitFor();
+  await studentProfile.getByText("20 min.", { exact: true }).waitFor();
+  await studentProfile.getByText("Lektier", { exact: true }).waitFor();
+  await studentProfile.getByText("Øvesessioner", { exact: true }).waitFor();
+  console.log("PASS teacher opens a consolidated student profile with approved progression, homework, shared practice reflection and feedback");
+  await studentProfile.getByRole("button", { name: "Luk profil" }).click();
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor();
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
   await teacherJournalPage.getByLabel("Gennemført undervisningstid").selectOption("00000000-0000-4000-8000-000000000077");
