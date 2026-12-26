@@ -2795,7 +2795,8 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     headers: { authorization: `Bearer ${studentToken}` },
   });
   assert.equal(studentApprovedAnalyses.statusCode, 200);
-  assert.equal(studentApprovedAnalyses.json()[0].interpretations.length, 0);
+  assert.equal(studentApprovedAnalyses.json()[0].interpretations.length, 1);
+  assert.ok(studentApprovedAnalyses.json().every((job: { interpretations: { status: string }[] }) => job.interpretations.every((item) => item.status === "ACCEPTED" || item.status === "ADJUSTED")));
 
   const repeatRequestEvidence = await app.inject({
     method: "POST",
