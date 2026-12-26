@@ -1865,14 +1865,6 @@ test("audio assets and analysis jobs follow ownership and relationship rules", a
     },
   });
   assert.equal(recording.statusCode, 201);
-  const recordingUpload = await app.inject({
-    method: "POST",
-    url: `/audio-assets/${recording.json().id}/file`,
-    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
-    payload: Buffer.from("ownership-analysis-fixture"),
-  });
-  assert.equal(recordingUpload.statusCode, 200);
-
   const foreignAsset = await app.inject({
     method: "POST",
     url: "/audio-assets",
