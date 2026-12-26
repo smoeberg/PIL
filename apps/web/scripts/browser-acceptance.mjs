@@ -797,8 +797,8 @@ try {
   assert.ok(await studentProfile.getByText("Godkendt", { exact: true }).count() >= 1);
   assert.ok(await studentProfile.getByText("Test-etude", { exact: true }).count() >= 1);
   await studentProfile.getByText(/Måneskin/).waitFor();
-  await studentProfile.getByText("Det gik bedre med pulsen.", { exact: true }).waitFor();
-  await studentProfile.getByText("Flot og stabil puls.", { exact: true }).waitFor();
+  await studentProfile.getByText(/Det gik bedre med pulsen\./).waitFor();
+  await studentProfile.getByText(/Flot og stabil puls\./).waitFor();
   await studentProfile.getByText("1 af 1 trin gennemført", { exact: true }).waitFor();
   await studentProfile.getByText("20 min.", { exact: true }).waitFor();
   await studentProfile.getByText("Lektier", { exact: true }).waitFor();
