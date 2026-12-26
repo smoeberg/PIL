@@ -1,4 +1,4 @@
-/* global process, fetch, AbortSignal, URL, console, window, document */
+/* global process, fetch, AbortSignal, URL, console, window, document, Blob, navigator */
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
@@ -96,6 +96,34 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.__micTrackStops = 0;
+    window.__denyMicrophone = false;
+    class MockMediaRecorder {
+      constructor() {
+        this.state = "inactive";
+        this.mimeType = "audio/webm;codecs=opus";
+        this.ondataavailable = null;
+        this.onstop = null;
+      }
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["audio"], { type: "audio/webm" }) });
+        this.onstop?.();
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: MockMediaRecorder });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          if (window.__denyMicrophone) throw new Error("Permission denied");
+          return { getTracks: () => [{ stop: () => { window.__micTrackStops += 1; } }] };
+        },
+      },
+    });
+  });
 
   await context.route(`${apiUrl}/**`, async route => {
     const request = route.request();
@@ -315,6 +343,23 @@ try {
 
   const recordingPanel = page.locator("#mine-optagelser");
   await recordingPanel.locator("select").first().selectOption(ids.assignment);
+  const startRecording = recordingPanel.locator("button").filter({ hasText: "Start optagelse" });
+  await startRecording.click();
+  const stopRecording = recordingPanel.locator("button").filter({ hasText: "Stop optagelse" });
+  await stopRecording.waitFor();
+  await stopRecording.click();
+  await recordingPanel.getByText(/Optagelse klar/).waitFor();
+  assert.equal(await page.evaluate(() => window.__micTrackStops), 1);
+  assert.equal(await recordingPanel.locator('input[placeholder="Udfyldes automatisk"]').inputValue(), "0");
+  await recordingPanel.locator("button").filter({ hasText: "Kassér" }).click();
+  await startRecording.waitFor();
+  assert.equal(await recordingPanel.getByText(/Optagelse klar/).count(), 0);
+  await page.evaluate(() => { window.__denyMicrophone = true; });
+  await startRecording.click();
+  await recordingPanel.getByText("Mikrofonen kunne ikke startes. Tjek browserens tilladelser.", { exact: true }).waitFor();
+  assert.equal(await recordingPanel.locator("button").filter({ hasText: "Stop optagelse" }).count(), 0);
+  assert.equal(audioAssetCreations, 0);
+  console.log("PASS student records, discards and handles microphone permission denial in the browser");
   await recordingPanel.getByRole("button", { name: "Upload optagelse", exact: true }).click();
   await recordingPanel.getByText("Vælg en lydfil eller optag med mikrofonen, før du gemmer.", { exact: true }).waitFor();
   assert.equal(audioAssetCreations, 0);
