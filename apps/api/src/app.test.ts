@@ -3979,7 +3979,7 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   });
   state.analysisJobs.push({
     id: jobId, audioAssetId: assetId, basePieceVersionId: null, studentScoreLayerRevisionId: null,
-    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", error: null,
+    engineName: "test-engine", engineVersion: "1", status: "COMPLETED", phase: "COMPLETED", error: null,
     attempts: 1, leaseUntil: null, createdAt, updatedAt: createdAt,
   });
   state.observations.push({
