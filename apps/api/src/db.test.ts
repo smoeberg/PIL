@@ -300,6 +300,13 @@ test("endpoints work against a real database", async (t) => {
     },
   });
   assert.equal(recording.statusCode, 201);
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${recording.json().id}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("db-endpoints-audio-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
 
   const assetList = await app.inject({
     method: "GET",
@@ -840,6 +847,13 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
   assert.equal(recording.statusCode, 201);
   const assetId = recording.json().id as string;
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("db-muse-audio-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
 
   const job = await app.inject({
     method: "POST",
@@ -967,6 +981,13 @@ test("analysis jobs recover from a crashed worker via lease and attempt limits",
   });
   assert.equal(recording.statusCode, 201);
   const assetId = recording.json().id as string;
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("db-lease-audio-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
 
   const job = await app.inject({
     method: "POST",
