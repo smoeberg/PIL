@@ -2633,7 +2633,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   await app.close();
 });
 
-test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun afvise, og justeringen gemmer teksten", async () => {
+test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback for eleven", async () => {
   const { prisma, state } = setupFake();
   const { storage } = memoryStorage();
   const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
@@ -2770,11 +2770,29 @@ test("kun underviseren kan acceptere eller justere et AI-forslag, eleven kan kun
     headers: { authorization: `Bearer ${studentToken}` },
     payload: { status: "REJECTED" },
   });
-  assert.equal(studentReject.statusCode, 200);
+  assert.equal(studentReject.statusCode, 403);
+
+  const teacherRequestEvidence = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(teacherRequestEvidence.statusCode, 200);
+  assert.equal(teacherRequestEvidence.json().status, "REQUEST_MORE_EVIDENCE");
+
+  const studentRequestEvidence = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(studentRequestEvidence.statusCode, 409);
 
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
   assert.ok(actions.includes("ai_interpretation.rejected"));
+  assert.ok(actions.includes("ai_interpretation.request_more_evidence"));
   const adjustedEvent = state.empiricalEvents.find((event) => event.action === "ai_interpretation.adjusted");
   assert.equal((adjustedEvent?.context as { adjusted?: boolean } | null)?.adjusted, true);
 
