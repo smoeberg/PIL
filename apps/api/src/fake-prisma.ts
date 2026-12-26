@@ -1502,6 +1502,7 @@ export function createFakePrisma() {
         where,
         orderBy,
         take,
+        select,
       }: {
         where?: {
           status?: string | { in: string[] };
@@ -1553,7 +1554,7 @@ export function createFakePrisma() {
             interpretations: interpretations
             .filter((item) => item.jobId === job.id)
             .filter((item) => {
-              const interpretationFilter = (where as { interpretations?: { where?: { OR?: Array<{ status?: string; adjustedSuggestion?: { not?: null } }> } } }).interpretations?.where;
+              const interpretationFilter = (select as { interpretations?: { where?: { OR?: Array<{ status?: string; adjustedSuggestion?: { not?: null } }> } } } | undefined)?.interpretations?.where;
               if (!interpretationFilter?.OR) return true;
               return interpretationFilter.OR.some((condition) => {
                 if (condition.status === "ACCEPTED") return item.status === "ACCEPTED";
