@@ -1061,8 +1061,8 @@ test("analysis jobs recover from a crashed worker via lease and attempt limits",
     headers: bridgeHeaders,
   });
   assert.equal(claim.statusCode, 200);
-  let leaseToken = claim.json().leaseToken as string;
-  let workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
+  const leaseToken = claim.json().leaseToken as string;
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
   let row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
   assert.equal(row?.attempts, 1);
   assert.ok(row?.leaseUntil);
