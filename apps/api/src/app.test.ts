@@ -5039,3 +5039,41 @@ test("historical access grants are visible only to their student and teacher, an
 
   await app.close();
 });
+
+
+test("teacher progress report is scoped to active students and exports minimal CSV data", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const report = await app.inject({
+    method: "GET",
+    url: "/teacher/reports/progress",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(report.statusCode, 200);
+  assert.equal(report.json().rows.length, 1);
+  assert.equal(report.json().rows[0].student.email, emails.student);
+
+  const csv = await app.inject({
+    method: "GET",
+    url: "/teacher/reports/progress.csv",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(csv.statusCode, 200);
+  assert.match(csv.headers["content-type"] ?? "", /text\/csv/);
+  assert.match(csv.body, /elev/);
+  assert.match(csv.body, /Alma Jensen/);
+  assert.doesNotMatch(csv.body, /feedbackindhold|observation|prompt/i);
+
+  const forbidden = await app.inject({
+    method: "GET",
+    url: "/teacher/reports/progress",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  assert.equal(state.relationships[ids.relationship].status, "ACTIVE");
+  await app.close();
+});
