@@ -1027,6 +1027,84 @@ try {
   assert.equal(privateNoteDeleteCalls, 1);
   console.log("PASS teacher deletes a private teaching note only after confirmation");
 
+  const referenceAudioPage = await browser.newPage();
+  referenceAudioPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let referenceAudioPayload = null;
+  let referenceAudioAssets = [];
+  const referenceAssignment = {
+    id: "assignment-reference",
+    title: "Referencelektie",
+    instructions: null,
+    relationship: { id: "relationship-reference" },
+    pieceVersion: null,
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  };
+  await referenceAudioPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [referenceAssignment]);
+    if (path === "/audio-assets" && method === "GET") return fulfillJson(route, 200, referenceAudioAssets);
+    if (path === "/audio-assets" && method === "POST") {
+      referenceAudioPayload = request.postDataJSON();
+      const created = {
+        id: "reference-asset-1",
+        ...referenceAudioPayload,
+        uploaderId: "teacher-user",
+        pieceVersionId: null,
+        anchor: null,
+        checksum: "checksum-1",
+        status: "UPLOADED",
+        retentionUntil: null,
+        createdAt: "2026-12-17T12:00:00.000Z",
+        assignment: { id: referenceAudioPayload.assignmentId, title: referenceAssignment.title },
+        pieceVersion: null,
+      };
+      referenceAudioAssets = [created];
+      return fulfillJson(route, 201, created);
+    }
+    if (["/lessons", "/pieces", "/practice-sessions", "/feedback", "/relationships", "/teacher/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/teacher\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked reference audio API request: ${method} ${path}` });
+  });
+  await referenceAudioPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const audioPanel = referenceAudioPage.locator("#lyd");
+  await audioPanel.getByRole("heading", { name: "Lyd og optagelser" }).waitFor();
+  await audioPanel.getByText("Ingen lyd registreret endnu.", { exact: true }).waitFor();
+  await audioPanel.locator("select").first().selectOption("assignment-reference");
+  await audioPanel.getByLabel("Kilde (proveniens)", { exact: true }).fill("Egen indspilning");
+  const rightsSelect = referenceAudioPage.getByLabel("Rettighedsstatus for reference-lyd", { exact: true });
+  assert.equal(await rightsSelect.inputValue(), "UNKNOWN");
+  await rightsSelect.selectOption("LICENSED");
+  await audioPanel.getByRole("button", { name: "Tilknyt reference-lyd" }).click();
+  await referenceAudioPage.getByText("Reference-lyden er tilknyttet lektien.", { exact: true }).waitFor();
+  assert.equal(await referenceAudioPage.getByText("Reference-lyden er tilknyttet lektien.", { exact: true }).count(), 1);
+  assert.deepEqual(referenceAudioPayload, {
+    kind: "REFERENCE",
+    assignmentId: "assignment-reference",
+    format: "audio/mpeg",
+    provenance: "Egen indspilning",
+    rightsStatus: "LICENSED",
+    sharingScope: "ASSIGNMENT",
+  });
+  const referenceAudioItem = audioPanel.locator(".goal-item").filter({ hasText: "Referencelektie" });
+  await referenceAudioItem.getByText("Licenseret", { exact: true }).waitFor();
+  await referenceAudioItem.getByText("Delt på lektien", { exact: true }).waitFor();
+  await referenceAudioItem.getByText(/Egen indspilning/).waitFor();
+  assert.equal(await rightsSelect.inputValue(), "UNKNOWN");
+  console.log("PASS teacher adds reference audio with provenance, rights status and assignment sharing");
+  await referenceAudioPage.close();
+
   const calendarPage = await browser.newPage();
   calendarPage.on("pageerror", (error) => pageErrors.push(error.message));
   let calendarLessons = [{

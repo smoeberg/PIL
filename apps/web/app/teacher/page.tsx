@@ -52,6 +52,12 @@ const audioKindLabels: Record<string, string> = {
   REFERENCE: "Reference",
   STUDENT_RECORDING: "Elevens optagelse",
 };
+const audioRightsLabels: Record<AudioAsset["rightsStatus"], string> = {
+  UNKNOWN: "Rettigheder ukendte",
+  OWN_WORK: "Eget værk",
+  LICENSED: "Licenseret",
+  THIRD_PARTY: "Tredjepartsrettighed",
+};
 
 function initialsOf(name:string|null){
   return (name??"").trim().split(/\s+/).map(part=>part[0]??"").join("").toUpperCase().slice(0,2)||"?";
@@ -72,6 +78,7 @@ export default function TeacherPage() {
   const [pieceUploading,setPieceUploading]=useState(false);
   const [stepsText,setStepsText]=useState("");
   const [apiNote,setApiNote]=useState<string|null>(null);
+  const [feedbackNote,setFeedbackNote]=useState<string|null>(null);
   const [progressions,setProgressions]=useState<Record<string,TeacherProgression|null>>({});
   const [feedbackList,setFeedbackList]=useState<Feedback[]>([]);
   const [feedbackAssignmentId,setFeedbackAssignmentId]=useState("");
@@ -97,6 +104,7 @@ export default function TeacherPage() {
   const [referenceAssignmentId,setReferenceAssignmentId]=useState("");
   const [referenceFormat,setReferenceFormat]=useState("audio/mpeg");
   const [referenceProvenance,setReferenceProvenance]=useState("");
+  const [referenceRightsStatus,setReferenceRightsStatus]=useState<AudioAsset["rightsStatus"]>("UNKNOWN");
   const [referenceScope,setReferenceScope]=useState<"TEACHER"|"ASSIGNMENT">("ASSIGNMENT");
   const [referenceFile,setReferenceFile]=useState<File|null>(null);
   const [playingId,setPlayingId]=useState<string|null>(null);
@@ -225,7 +233,7 @@ export default function TeacherPage() {
     let positionSec:number|undefined;
     if(asset&&feedbackStamp.trim()){
       const parsed=parseStamp(feedbackStamp);
-      if(parsed===null){setApiNote("Stedet skal skrives som mm:ss eller som sekunder.");return;}
+      if(parsed===null){setFeedbackNote("Stedet skal skrives som mm:ss eller som sekunder.");return;}
       positionSec=parsed;
     }
     const anchorOption=feedbackAnchorOptions.find(option=>option.key===feedbackAnchorKey);
@@ -238,8 +246,8 @@ export default function TeacherPage() {
       setFeedbackText("");
       setFeedbackStamp("");
       setFeedbackAnchorKey("");
-      setApiNote("Feedbacken er delt med eleven.");
-    }catch{setApiNote("Kunne ikke dele feedbacken.");}
+      setFeedbackNote("Feedbacken er delt med eleven.");
+    }catch{setFeedbackNote("Kunne ikke dele feedbacken.");}
   }
 
   function stopPlayback(){
@@ -279,12 +287,14 @@ export default function TeacherPage() {
         format:referenceFormat,
         durationSec:referenceFile?await probeAudioDuration(referenceFile):undefined,
         provenance:referenceProvenance.trim()||undefined,
+        rightsStatus:referenceRightsStatus,
         sharingScope:referenceScope,
       });
       if(referenceFile)await uploadAudioAssetFile(created.id,referenceFile);
       setAudioAssets(current=>[{...created,checksum:referenceFile?"uploadet":null},...current]);
       setReferenceFile(null);
       setReferenceProvenance("");
+      setReferenceRightsStatus("UNKNOWN");
       const fileInput=document.getElementById("reference-fil") as HTMLInputElement|null;
       if(fileInput)fileInput.value="";
       setApiNote(referenceFile?"Reference-lyden er uploadet og tilknyttet lektien.":"Reference-lyden er tilknyttet lektien.");
@@ -312,8 +322,8 @@ export default function TeacherPage() {
     try{
       const updated=await patchFeedback(id,{status:"SHARED"});
       setFeedbackList(current=>current.map(item=>item.id===id?updated:item));
-      setApiNote("Feedbacken er udgivet til eleven.");
-    }catch{setApiNote("Kunne ikke udgive feedbacken.");}
+      setFeedbackNote("Feedbacken er udgivet til eleven.");
+    }catch{setFeedbackNote("Kunne ikke udgive feedbacken.");}
   }
 
   async function createPiece(){
@@ -510,6 +520,7 @@ export default function TeacherPage() {
           <div className="goal-item" key={asset.id}>
             <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
             <span>
+              <span className="mini-tag" style={{marginRight:8}}>{audioRightsLabels[asset.rightsStatus]??asset.rightsStatus}</span>
               <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Privat":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
               {asset.checksum&&<button className="text-link" onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop ■":"Afspil ▶"}</button>}
             </span>
@@ -527,6 +538,14 @@ export default function TeacherPage() {
           </label>
           <label>Kilde (proveniens)
             <input value={referenceProvenance} onChange={e=>setReferenceProvenance(e.target.value)} placeholder="Fx egen indspilning eller udgiver"/>
+          </label>
+          <label>Rettighedsstatus
+            <select aria-label="Rettighedsstatus for reference-lyd" value={referenceRightsStatus} onChange={e=>setReferenceRightsStatus(e.target.value as AudioAsset["rightsStatus"])}>
+              <option value="UNKNOWN">Rettigheder ukendte</option>
+              <option value="OWN_WORK">Eget værk</option>
+              <option value="LICENSED">Licenseret</option>
+              <option value="THIRD_PARTY">Tredjepartsrettighed</option>
+            </select>
           </label>
           <label>Deling
             <select value={referenceScope} onChange={e=>setReferenceScope(e.target.value as "TEACHER"|"ASSIGNMENT")}>
@@ -587,7 +606,7 @@ export default function TeacherPage() {
           {feedbackAudioId&&<label>Sted (mm:ss)
             <span style={{display:"flex",gap:8,alignItems:"center"}}>
               <input value={feedbackStamp} onChange={e=>setFeedbackStamp(e.target.value)} placeholder="Fx 1:23"/>
-              <button className="text-link" type="button" onClick={()=>{const sec=audioRef.current?.currentTime;if(sec!=null)setFeedbackStamp(`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,"0")}`);else setApiNote("Afspil en optagelse først – så sætter knappen stedet fra afspilleren.");}}>Sæt fra afspilleren</button>
+              <button className="text-link" type="button" onClick={()=>{const sec=audioRef.current?.currentTime;if(sec!=null)setFeedbackStamp(`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,"0")}`);else setFeedbackNote("Afspil en optagelse først – så sætter knappen stedet fra afspilleren.");}}>Sæt fra afspilleren</button>
             </span>
           </label>}
           {feedbackAnchorOptions.length>0&&<label>Sted i noderne (valgfri)
@@ -599,7 +618,7 @@ export default function TeacherPage() {
           <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
         </div>
         {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=>{const fAsset=f.audioAsset?audioAssets.find(a=>a.id===f.audioAsset!.id):undefined;return <div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {formatRecordedSeconds(f.positionSec)}</small>}{anchorLabel(f.anchor)&&<small style={{opacity:0.7,marginLeft:6}}>📍 {anchorLabel(f.anchor)}</small>}</span><span>{fAsset&&f.positionSec!=null&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(fAsset,f.positionSec??0)}>Afspil fra {formatRecordedSeconds(f.positionSec)} ▶</button>}{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>;})}</div>}
-        {apiNote&&<p className="task-desc">{apiNote}</p>}
+        {feedbackNote&&<p className="task-desc">{feedbackNote}</p>}
       </section>}
 
       <div className="two-col">

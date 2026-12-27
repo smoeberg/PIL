@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `22b1e1101d078998353cc690352ad435a630c165`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `c75de75732f016f1289118c17781a27400a741e9`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og lektiedetaljer uden nodevisning. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; 187 bestod, og én eksisterende concurrency-test fejlede (se afsnit 57). Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry, lektiedetaljer uden nodevisning og reference-lyd med licens/proveniens. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–56; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–57; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -46,7 +46,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
 | COM-08 | Responsiv mobiloplevelse | Delvist – profilfiltre mobilaccepttestet | Automatiseret overflow- og fokuskontrol findes på udvalgte portaler, herunder elevprofilens historikfiltre ved 390, 768 og 1280 px. Fuld mobil- og skærmlæser-QA mangler fortsat. |
 | COM-09 | Tilgængelighed | Delvist – historikfiltre tastaturaccepttestet | Tastatur og første fokus er kontrolleret på udvalgte portaler, herunder Enter-aktivering og `aria-pressed` for elevprofilens historikfiltre. Skærmlæser, kontrast og komplet WCAG-gennemgang mangler fortsat. |
-| COM-10 | Fejl-, tom- og indlæsningstilstande | Delvist – udvidet browseraccept | Alle lister og handlinger har tydelige loading-, empty-, success- og error-tilstande. Elevportalen viser fælles handling-notices kun én gang og holder note-specifik status adskilt; browser learning journey verificerer begge dele med route-mocks. Organisationsbrowseraccept verificerer også, at en fejlet invitationstilbagekaldelse viser fejlen og bevarer `PENDING` uden falsk success-notice. Øvrige portaler og fulde fejlscenarier mangler fortsat fuld accept. |
+| COM-10 | Fejl-, tom- og indlæsningstilstande | Delvist – udvidet browseraccept | Alle lister og handlinger har tydelige loading-, empty-, success- og error-tilstande. Elevportalen viser fælles handling-notices kun én gang og holder note-specifik status adskilt; browser learning journey verificerer begge dele med route-mocks. Organisationsbrowseraccept verificerer også, at en fejlet invitationstilbagekaldelse viser fejlen og bevarer `PENDING` uden falsk success-notice. Lærerportalen adskiller feedback-notices fra den fælles `apiNote`, så lektie-/referencenotices ikke renderes to gange; browseraccept kontrollerer én reference-notice, og learning journey bevarer feedback-notice i `#progression`. Øvrige portaler og fulde fejlscenarier mangler fortsat fuld accept. |
 | COM-11 | Sprog og terminologi | Delvist | Dansk terminologi er konsekvent og forståelig for børn, forældre og lærere. |
 | COM-12 | Hjælp og onboarding | Mangler | Nye elever/lærere får kontekstuel hjælp og kan gennemføre første opsætning. |
 | COM-13 | Samtykke, privatliv og datadeling | Delvist | Brugeren kan forstå, hvilke data der deles, med hvem, til hvilket formål og hvordan adgang tilbagekaldes. |
@@ -114,7 +114,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-16 | Redigere repertoire og nodeversioner | Delvist | Metadata og versioner kan vedligeholdes uden at ændre historisk anvendt nodegrundlag. |
 | TCH-17 | Importere MusicXML/MXL | Delvist | GUI-flow til import, validering, fejlrapport og oprettelse af version. |
 | TCH-18 | PDF-import/OMR | Afklarer | Omfang og kvalitet fastlægges; må ikke antages som pilotkrav. |
-| TCH-19 | Licens og kildeproveniens | Delvist | Kilde, ophav, rettighedsstatus og tilladt anvendelse vises før deling. |
+| TCH-19 | Licens og kildeproveniens | Delvist – reference-lyd browseraccepttestet | Læreren kan angive kilde/proveniens og rettighedsstatus (`UNKNOWN`, `OWN_WORK`, `LICENSED`, `THIRD_PARTY`) før reference-lyd tilknyttes. Browseraccept verificerer standard `UNKNOWN`, POST med `LICENSED`, nulstilling til `UNKNOWN` og synlig licens/proveniens/deling i lydlisten. Øvrige repertoire-/licensflows og reel API/database-E2E mangler fortsat. |
 | TCH-20 | Oprette lektie | Findes | Kan vælge elev, nodeversion, mål, titel og øvetrin. |
 | TCH-21 | Komplet lektieeditor | Delvist | Kan angive passager, instruktion, hånd, tempo, fokus, reference-lyd og mål. |
 | TCH-22 | Redigere lektie | Delvist | Alle relevante felter kan redigeres med versions-/historikregler. |
@@ -1057,4 +1057,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder `PASS student sees assignment goal, instructions, score version, reference audio and practice steps`.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
+
+
+## 57. Aktuel status – licens og proveniens for reference-lyd (P1)
+
+**Baseline:** `main` ved `c75de75732f016f1289118c17781a27400a741e9` (efter merged PR #340). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Lærerens `#lyd`-formular har nu kilde/proveniens, en `Rettighedsstatus`-vælger med sikker standard `UNKNOWN` og delingsvalg. `AudioAssetInput` og POST-payloadet understøtter `rightsStatus`, som allerede findes i API’et. Lydlisten viser rettighedsstatus sammen med delingsstatus og proveniens.
+- Browseraccept verificerer tomtilstand, det præcise payload med `LICENSED`, synlig `Licenseret`/`Delt på lektien`/proveniens og nulstilling til `UNKNOWN` efter gemning. Den kontrollerer også, at success-noticen kun vises én gang.
+- Browseraccept afslørede, at samme `apiNote` blev renderet i både `#lektier-api` og `#progression`. Feedbackhandlinger bruger nu separat `feedbackNote` i `#progression`, mens øvrige lærerhandlinger bevarer `apiNote` i `#lektier-api`. Learning journey bekræfter begge placeringer. Der er ikke ændret API-kontrakt eller datamodel; reel filupload og fuld licens-E2E mangler fortsat.
+
+### Verifikation af dette slice
+
+- `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder `PASS teacher adds reference audio with provenance, rights status and assignment sharing`.
+- `pnpm --filter @pil/web test` – 140 bestået i 28 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 187 bestået og 1 fejlet ud af 188: `muse bridge drives an analysis job against a real database` (`apps/api/src/db.test.ts:969`, forventet `[200, 409]`, faktisk `[200, 200]`). Fejlen er i den eksisterende AI-concurrency-test og er ikke ændret i dette GUI-slice.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.

@@ -314,6 +314,7 @@ export type AudioAssetInput = {
   format: string;
   durationSec?: number;
   provenance?: string;
+  rightsStatus?: AudioAsset["rightsStatus"];
   sharingScope: "PRIVATE" | "TEACHER" | "ASSIGNMENT";
 };
 
