@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `caa934c0abced5720ca03b69550bfc5fd005aa4d`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `f1c722c3f6886b486d7db6fff4416d6af0d3d1cc`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 184 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling og elevens kalenderændringer. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 185 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer og organisationoprettelse i PIL-admin. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–45; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–46; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -162,7 +162,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ADM-01 | PIL-admin dashboard | Findes – kode og browseraccept | `/admin` samler links til bruger-, e-mail- og driftsadministration og viser aggregeret worker-/køstatus fra `/admin/operations`. Øvrige driftskontroller mangler fortsat. |
 | ADM-02 | Brugeradministration | Delvist – browseraccepttestet | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Browseraccept verificerer søgeparametre, rolle-/statusfiltre, tomtilstand samt bekræftet deaktivering/genaktivering med route-mocks. Kontosletning og den fulde livscyklus efter politik mangler. |
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
-| ADM-04 | Organisationer | Mangler | Opret, deaktivér og vedligehold organisationer. |
+| ADM-04 | Organisationer | Delvist – oprettelse browseraccepttestet | PIL-administratorer kan oprette en `MUSIC_SCHOOL` via `POST /admin/organizations` og en formular på `/admin/organizations`. Oprettelsen validerer og trimner navnet, opdaterer listen og logger `organization.created` atomisk. Deaktivering og vedligeholdelse mangler fortsat. |
 | ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
 | ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. |
 | ADM-07 | Analysejob og worker | Delvist | Aggregeret kø-/workerstatus og seneste fejl vises; jobliste, retries, lease og genkørsel mangler. |
@@ -863,3 +863,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 184 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder organisationsinvitationens fejltilstand.
+
+
+## 46. Aktuel status – opret organisation i PIL-admin (P1)
+
+**Baseline:** `main` ved `f1c722c3f6886b486d7db6fff4416d6af0d3d1cc`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `POST /admin/organizations` kræver en aktiv PIL-administrator, validerer `name` og `kind`, trimner navnet og opretter organisationen og `organization.created`-audit-hændelsen atomisk. Responsen indeholder kun organisationsmetadata, og auditloggen viser hændelsen som “Organisation oprettet”.
+- `/admin/organizations` har en oprettelsesformular med loading, fejl og success. Browseraccept kontrollerer navnetrimning, at den nye række vises efter refresh, og at en fejlet POST viser fejl uden at tilføje en række. Deaktivering og vedligeholdelse er fortsat uden for dette slice.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 130 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 185 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder organisationoprettelse og fejltilstand.

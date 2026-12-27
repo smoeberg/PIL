@@ -1214,6 +1214,57 @@ try {
   console.log("PASS PIL administrator reactivates a user through the confirmed status flow");
   await adminUsersPage.close();
 
+  const adminOrganizationsPage = await browser.newPage();
+  adminOrganizationsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let managedOrganizations = [{
+    id: "org-existing", name: "Musikskolen Test", kind: "MUSIC_SCHOOL", createdAt: "2026-12-01T10:00:00.000Z",
+    counts: { members: 0, teachers: 0, students: 0, activeRelationships: 0, pendingInvitations: 0 },
+  }];
+  let createOrganizationPayload = null;
+  let createOrganizationShouldFail = false;
+  await adminOrganizationsPage.route("**/me", (route) => fulfillJson(route, 200, {
+    user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+    memberships: [], teacherOf: [], studentOf: [],
+  }));
+  await adminOrganizationsPage.route(`${apiUrl}/admin/organizations*`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname !== "/admin/organizations") return route.continue();
+    if (request.method() === "GET") {
+      return fulfillJson(route, 200, { organizations: managedOrganizations, total: managedOrganizations.length, page: 1, pageSize: 50 });
+    }
+    if (request.method() === "POST") {
+      const body = request.postDataJSON();
+      createOrganizationPayload = body;
+      if (createOrganizationShouldFail) return fulfillJson(route, 500, { error: "Simuleret oprettelsesfejl" });
+      const organization = {
+        id: "org-new", name: body.name.trim(), kind: body.kind, createdAt: "2026-12-23T10:00:00.000Z",
+        counts: { members: 0, teachers: 0, students: 0, activeRelationships: 0, pendingInvitations: 0 },
+      };
+      managedOrganizations = [...managedOrganizations, organization];
+      return fulfillJson(route, 201, { organization: { id: organization.id, name: organization.name, kind: organization.kind, createdAt: organization.createdAt } });
+    }
+    return fulfillJson(route, 405, { error: "Method not allowed" });
+  });
+  await adminOrganizationsPage.goto(`${baseUrl}/admin/organizations`, { waitUntil: "networkidle" });
+  await adminOrganizationsPage.getByRole("heading", { name: "Organisationsadministration" }).waitFor();
+  const createOrganizationForm = adminOrganizationsPage.locator('form[aria-label="Opret organisation"]');
+  await createOrganizationForm.getByLabel("Organisationsnavn").fill("  Musikskolen Ny  ");
+  await createOrganizationForm.getByRole("button", { name: "Opret organisation" }).click();
+  await adminOrganizationsPage.getByText("Organisationen Musikskolen Ny er oprettet.", { exact: true }).waitFor();
+  assert.deepEqual(createOrganizationPayload, { name: "Musikskolen Ny", kind: "MUSIC_SCHOOL" });
+  await adminOrganizationsPage.getByRole("row").filter({ hasText: "Musikskolen Ny" }).waitFor();
+  assert.equal(managedOrganizations.length, 2);
+  console.log("PASS PIL administrator creates an organization and refreshes the list");
+
+  await createOrganizationForm.getByLabel("Organisationsnavn").fill("Fejl");
+  createOrganizationShouldFail = true;
+  await createOrganizationForm.getByRole("button", { name: "Opret organisation" }).click();
+  await adminOrganizationsPage.getByText("Organisationen kunne ikke oprettes. Kontrollér navnet, og prøv igen.", { exact: true }).waitFor();
+  assert.equal(managedOrganizations.length, 2);
+  console.log("PASS PIL administrator sees an organization creation error without adding a row");
+  await adminOrganizationsPage.close();
+
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");
 } finally {

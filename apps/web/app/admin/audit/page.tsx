@@ -18,6 +18,7 @@ const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff
 const actionLabels: Record<string, string> = {
   "admin.user.disabled": "Brugerkonto deaktiveret",
   "admin.user.enabled": "Brugerkonto genaktiveret",
+  "organization.created": "Organisation oprettet",
   "organization.member_role_changed": "Organisationsrolle ændret",
   "relationship.invited": "Undervisningsrelation inviteret",
   "relationship.accepted": "Undervisningsrelation accepteret",
