@@ -907,6 +907,15 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(interpretation.statusCode, 201);
   const interpretationId = interpretation.json().id as string;
 
+  const concurrentInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest" },
+  });
+  assert.equal(concurrentInterpretation.statusCode, 201);
+  const concurrentId = concurrentInterpretation.json().id as string;
+
   const completed = await app.inject({
     method: "PATCH",
     url: `/bridge/analysis-jobs/${jobId}/status`,
@@ -925,14 +934,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(decision.json().status, "ADJUSTED");
   assert.equal(decision.json().adjustedSuggestion, "Øv overgangen i halv tempo med metronom.");
 
-  const concurrentInterpretation = await app.inject({
-    method: "POST",
-    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
-    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest" },
-  });
-  assert.equal(concurrentInterpretation.statusCode, 201);
-  const concurrentId = concurrentInterpretation.json().id as string;
+
   const concurrentDecisionUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;
   const unrelatedDecision = await app.inject({
     method: "POST",
