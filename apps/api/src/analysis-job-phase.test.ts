@@ -28,7 +28,7 @@ test("allows the normal analysis pipeline", () => {
 test("allows safe abstention and retry paths", () => {
   assert.equal(canTransitionAnalysisJobPhase("RUNNING", "COMPLETED"), true);
   assert.equal(canTransitionAnalysisJobPhase("ANALYZING", "ABSTAINED"), true);
-  assert.equal(canTransitionAnalysisJobPhase("ABSTAINED", "COMPLETED"), true);
+  assert.equal(canTransitionAnalysisJobPhase("ABSTAINED", "COMPLETED"), false);
   assert.equal(canTransitionAnalysisJobPhase("TRANSCRIBING", "RETRYING"), true);
   assert.equal(canTransitionAnalysisJobPhase("RETRYING", "FAILED"), true);
 });
@@ -51,6 +51,7 @@ test("rejects illegal phase jumps", () => {
 });
 
 test("terminal phases have no outgoing transitions", () => {
+  assert.deepEqual(allowedAnalysisJobPhaseTransitions("ABSTAINED"), []);
   assert.deepEqual(allowedAnalysisJobPhaseTransitions("COMPLETED"), []);
   assert.deepEqual(allowedAnalysisJobPhaseTransitions("FAILED"), []);
 });
