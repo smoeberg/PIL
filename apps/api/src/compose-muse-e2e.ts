@@ -151,7 +151,6 @@ async function seedApiFixture() {
     body: wavFixture(),
   });
   assert.equal(upload.response.status, 200, JSON.stringify(upload.body));
-  const stored = await prisma.audioAsset.findUniqueOrThrow({ where: { id: assetId }, select: { storageKey: true } });
 
   const start = await request(`/audio-assets/${assetId}/analysis-jobs`, {
     method: "POST",
