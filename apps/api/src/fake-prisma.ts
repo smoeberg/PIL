@@ -1774,6 +1774,19 @@ export function createFakePrisma() {
         if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
         return { ...row, observations: [] };
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; status?: string };
+        data: { status: string; adjustedSuggestion?: string };
+      }) => {
+        const row = interpretations.find((item) => item.id === where.id && (where.status === undefined || item.status === where.status));
+        if (!row) return { count: 0 };
+        row.status = data.status;
+        if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
+        return { count: 1 };
+      },
       deleteMany: async ({ where }: { where: { jobId: string; status: string } }) => {
         const before = interpretations.length;
         for (let index = interpretations.length - 1; index >= 0; index -= 1) {
