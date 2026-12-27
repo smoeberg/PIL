@@ -58,7 +58,7 @@ import {
 import { AudioUploadSession } from "../../lib/audio-upload";
 import { acceptRelationship, declineRelationship, endRelationship } from "../../lib/auth";
 import { buildStudentProgressionSummary } from "./progression-summary";
-import { buildStudentHistory } from "./student-history";
+import { buildPreviousTeacherHistory, buildStudentHistory } from "./student-history";
 import { useStudentAnalysisJobs } from "./use-student-analysis-jobs";
 
 const statusLabels: Record<string, string> = {
@@ -415,6 +415,7 @@ export default function StudentPage(){
  const planDone=planSteps.filter(item=>item.checked).length;
  const progressionSummary=useMemo(()=>progression?buildStudentProgressionSummary(progression,myAssignments):null,[progression,myAssignments]);
  const studentHistory=useMemo(()=>buildStudentHistory({sessions,progressionEvents:progression?.history??[],feedback:feedbackList,notes,assignments:myAssignments??[]}),[sessions,progression,feedbackList,notes,myAssignments]);
+ const previousTeacherHistory=useMemo(()=>buildPreviousTeacherHistory({relationships,assignments:myAssignments}),[relationships,myAssignments]);
  return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
     { href: "#ovecoach", label: "Øvecoach", icon: "♫" },
@@ -441,6 +442,16 @@ export default function StudentPage(){
     <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
     {confirmEndRelId===activeTeacherRel.id?<><button className="text-link" onClick={()=>void finishRelationship()}>Ja, afslut</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(activeTeacherRel.id)}>Afslut relation</button>}</div>
     <p className="task-desc">Afslut kun relationen, hvis du skifter lærer. En ny lærer inviterer dig via din e-mail, og din historik følger dig (ADR 0007).</p>
+   </section>}
+   {previousTeacherHistory.length>0&&<section className="panel" id="tidligere-laerere" style={{marginTop:16}}>
+    <div className="panel-head"><div><h2 className="panel-title">Tidligere lærere</h2><p className="panel-hint">Afsluttede undervisningsforløb og deres tilknyttede lektier.</p></div></div>
+    <div className="goal-list">{previousTeacherHistory.map(item=><div className="goal-item" key={item.relationshipId} style={{alignItems:"flex-start"}}>
+     <div style={{flex:1}}>
+      <strong>{item.teacherName}</strong>
+      <small style={{display:"block",opacity:0.7}}>{item.startsAt?new Date(item.startsAt).toLocaleDateString("da-DK"):"Ukendt start"} – {item.endsAt?new Date(item.endsAt).toLocaleDateString("da-DK"):"Afsluttet"}</small>
+      {item.assignments.length>0?<div style={{marginTop:5}}>{item.assignments.map(assignment=><span className="mini-tag" key={assignment.id} style={{marginRight:6,marginTop:4}}>{assignment.title}</span>)}</div>:<p className="task-desc">Ingen tilknyttede lektier registreret.</p>}
+     </div>
+    </div>)}</div>
    </section>}
    {me&&accessGrants.length>0&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Adgang til din historik</h2><p className="panel-hint">En ny lærer beder om adgang til dine tidligere lektier og optagelser. Du bestemmer (ADR 0007).</p></div></div>

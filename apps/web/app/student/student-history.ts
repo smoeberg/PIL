@@ -1,4 +1,4 @@
-import type { Assignment, Feedback, Note, PracticeSession, StudentProgressionEvent } from "../../lib/auth";
+import type { Assignment, Feedback, Note, PracticeSession, Relationship, StudentProgressionEvent } from "../../lib/auth";
 
 export type StudentHistoryKind = "practice" | "progression" | "feedback" | "note";
 
@@ -93,4 +93,26 @@ export function buildStudentHistory(input: HistoryInput): StudentHistoryEvent[] 
   return events
     .filter((event) => Number.isFinite(Date.parse(event.occurredAt)))
     .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.id.localeCompare(right.id));
+}
+
+export function buildPreviousTeacherHistory(input: {
+  relationships: Relationship[];
+  assignments: Pick<Assignment, "id" | "title" | "relationship">[] | null;
+}) {
+  const assignmentsByRelationship = new Map<string, { id: string; title: string }[]>();
+  for (const assignment of input.assignments ?? []) {
+    const related = assignmentsByRelationship.get(assignment.relationship.id) ?? [];
+    related.push({ id: assignment.id, title: assignment.title });
+    assignmentsByRelationship.set(assignment.relationship.id, related);
+  }
+
+  return input.relationships
+    .filter((relationship) => relationship.status === "ENDED")
+    .map((relationship) => ({
+      relationshipId: relationship.id,
+      teacherName: relationship.teacher.displayName ?? relationship.teacher.email ?? "Ukendt lærer",
+      startsAt: relationship.startsAt,
+      endsAt: relationship.endsAt,
+      assignments: assignmentsByRelationship.get(relationship.id) ?? [],
+    }));
 }

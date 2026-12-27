@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Feedback, Note, PracticeSession, StudentProgressionEvent } from "../lib/auth";
-import { buildStudentHistory } from "../app/student/student-history";
+import type { Assignment, Feedback, Note, PracticeSession, Relationship, StudentProgressionEvent } from "../lib/auth";
+import { buildPreviousTeacherHistory, buildStudentHistory } from "../app/student/student-history";
 
 describe("buildStudentHistory", () => {
   it("samler sessioner, godkendt progression, delt feedback og private noter i datoorden", () => {
@@ -94,5 +94,77 @@ describe("buildStudentHistory", () => {
       assignments: [],
     });
     expect(events).toEqual([]);
+  });
+});
+
+describe("buildPreviousTeacherHistory", () => {
+  it("grupperer kun afsluttede relationer med deres egne lektier", () => {
+    const relationships = [
+      {
+        id: "relationship-active",
+        status: "ACTIVE",
+        startsAt: "2026-09-01T00:00:00.000Z",
+        endsAt: null,
+        teacher: { id: "teacher-current", displayName: "Nuværende Lærer", email: "current@example.test" },
+      },
+      {
+        id: "relationship-ended",
+        status: "ENDED",
+        startsAt: "2026-01-01T00:00:00.000Z",
+        endsAt: "2026-06-01T00:00:00.000Z",
+        teacher: { id: "teacher-old", displayName: "Tidligere Lærer", email: "old@example.test" },
+      },
+      {
+        id: "relationship-declined",
+        status: "DECLINED",
+        startsAt: null,
+        endsAt: "2026-07-01T00:00:00.000Z",
+        teacher: { id: "teacher-declined", displayName: "Afvist Lærer", email: "declined@example.test" },
+      },
+      {
+        id: "relationship-revoked",
+        status: "REVOKED",
+        startsAt: null,
+        endsAt: "2026-08-01T00:00:00.000Z",
+        teacher: { id: "teacher-revoked", displayName: "Tidligere Lærer 2", email: "revoked@example.test" },
+      },
+    ] as unknown as Relationship[];
+    const assignments = [
+      { id: "assignment-active", title: "Nuværende lektie", relationship: { id: "relationship-active" } },
+      { id: "assignment-old-1", title: "Tidligere vals", relationship: { id: "relationship-ended" } },
+      { id: "assignment-old-2", title: "Tidligere etude", relationship: { id: "relationship-ended" } },
+      { id: "assignment-declined", title: "Afvist lektie", relationship: { id: "relationship-declined" } },
+    ] as unknown as Assignment[];
+
+    const history = buildPreviousTeacherHistory({ relationships, assignments });
+
+    expect(history).toEqual([{
+      relationshipId: "relationship-ended",
+      teacherName: "Tidligere Lærer",
+      startsAt: "2026-01-01T00:00:00.000Z",
+      endsAt: "2026-06-01T00:00:00.000Z",
+      assignments: [
+        { id: "assignment-old-1", title: "Tidligere vals" },
+        { id: "assignment-old-2", title: "Tidligere etude" },
+      ],
+    }]);
+  });
+
+  it("beholder afsluttede relationer uden lektier og bruger e-mail som navn", () => {
+    const relationships = [{
+      id: "relationship-ended",
+      status: "ENDED",
+      startsAt: null,
+      endsAt: null,
+      teacher: { id: "teacher-old", displayName: null, email: "old@example.test" },
+    }] as unknown as Relationship[];
+
+    expect(buildPreviousTeacherHistory({ relationships, assignments: null })).toEqual([{
+      relationshipId: "relationship-ended",
+      teacherName: "old@example.test",
+      startsAt: null,
+      endsAt: null,
+      assignments: [],
+    }]);
   });
 });
