@@ -98,11 +98,6 @@ test("endpoints work against a real database", async (t) => {
     update: { email: emails.student, role: "STUDENT" },
     create: { id: ids.student, displayName: "Testelev", email: emails.student, role: "STUDENT" },
   });
-  await prisma.user.upsert({
-    where: { id: ids.unrelatedTeacher },
-    update: { email: emails.unrelatedTeacher, role: "TEACHER" },
-    create: { id: ids.unrelatedTeacher, displayName: "Anden l\u00e6rer", email: emails.unrelatedTeacher, role: "TEACHER" },
-  });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
     update: { status: "ACTIVE" },
