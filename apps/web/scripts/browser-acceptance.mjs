@@ -676,6 +676,7 @@ try {
   const studentId = "00000000-0000-4000-8000-000000000022";
   const journalEntries = [];
   let journalPostPayload = null;
+  let journalPostShouldFail = false;
   let privateNotes = [];
   let privateNotePayload = null;
   let privateNotePatchPayload = null;
@@ -810,6 +811,10 @@ try {
   await teacherJournalPage.route("**/teacher/students/*/journal", async (route) => {
     if (route.request().method() === "POST") {
       journalPostPayload = route.request().postDataJSON();
+      if (journalPostShouldFail) {
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "save failed" }) });
+        return;
+      }
       const entry = {
         id: "journal-entry-1",
         ...journalPostPayload,
@@ -873,11 +878,21 @@ try {
 
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  await teacherJournalPage.getByText("Der er endnu ingen undervisningsregistreringer.", { exact: true }).waitFor();
   await teacherJournalPage.getByLabel("Gennemført undervisningstid").selectOption("00000000-0000-4000-8000-000000000077");
   await teacherJournalPage.getByLabel("Opsummering").fill("Arbejdede med frasering.");
   await teacherJournalPage.getByLabel("Faglige observationer").fill("Tempoet var stabilt.");
   await teacherJournalPage.getByLabel("Aftaler").fill("Øv langsomt med metronom.");
   await teacherJournalPage.getByLabel("Næste skridt").fill("Følg op på frasering.");
+  journalPostShouldFail = true;
+  await teacherJournalPage.getByRole("button", { name: "Registrér undervisning" }).click();
+  await teacherJournalPage.getByText("Registreringen kunne ikke gemmes. Kontrollér din aktive elevrelation, og prøv igen.", { exact: true }).waitFor();
+  assert.equal(await teacherJournalPage.getByLabel("Gennemført undervisningstid").inputValue(), "00000000-0000-4000-8000-000000000077");
+  assert.equal(await teacherJournalPage.getByLabel("Opsummering").inputValue(), "Arbejdede med frasering.");
+  assert.equal(await teacherJournalPage.getByText("Undervisningen er registreret i journalen.", { exact: true }).count(), 0);
+  assert.equal(await teacherJournalPage.getByText("Der er endnu ingen undervisningsregistreringer.", { exact: true }).count(), 1);
+  console.log("PASS teacher keeps the journal draft and empty state when saving fails");
+  journalPostShouldFail = false;
   await teacherJournalPage.getByRole("button", { name: "Registrér undervisning" }).click();
   await teacherJournalPage.getByText("Undervisningen er registreret i journalen.").waitFor();
   assert.equal(journalPostPayload.scheduledLessonId, "00000000-0000-4000-8000-000000000077");
