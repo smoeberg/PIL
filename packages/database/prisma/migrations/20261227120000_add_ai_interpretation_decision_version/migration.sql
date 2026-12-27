@@ -1,0 +1,2 @@
+ALTER TABLE "AIInterpretation"
+ADD COLUMN "decisionVersion" INTEGER NOT NULL DEFAULT 0;
