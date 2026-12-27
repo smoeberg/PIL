@@ -583,6 +583,7 @@ try {
     { id: "job-accept", suggestion: "Godkend dette forslag." },
     { id: "job-adjust", suggestion: "Juster dette forslag." },
     { id: "job-reject", suggestion: "Afvis dette forslag." },
+    { id: "job-evidence", suggestion: "Bed om mere evidens." },
   ].map(({ id, suggestion }) => ({
     id,
     status: "COMPLETED",
@@ -760,6 +761,13 @@ try {
   assert.deepEqual(analysisDecisionPayloads[2], { jobId: "job-reject", interpretationId: "interp-job-reject", status: "REJECTED" });
   await rejectJob.getByText("Endeligt besluttet.", { exact: true }).waitFor();
   console.log("PASS teacher rejects an AI suggestion through the analysis GUI");
+
+  const evidenceJob = analysisPanel.locator(".analysis-job").filter({ hasText: "Bed om mere evidens." });
+  await evidenceJob.getByRole("button", { name: "Bed om mere evidens" }).click();
+  await teacherJournalPage.getByText("Der er anmodet om mere evidens. Der sendes ikke feedback til eleven.", { exact: true }).waitFor();
+  assert.deepEqual(analysisDecisionPayloads[3], { jobId: "job-evidence", interpretationId: "interp-job-evidence", status: "REQUEST_MORE_EVIDENCE" });
+  await evidenceJob.getByText("Afventer mere evidens; ingen elevfeedback er sendt.", { exact: true }).waitFor();
+  console.log("PASS teacher requests more evidence without sending student feedback");
 
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
   await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();

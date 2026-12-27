@@ -31,4 +31,20 @@ describe("teacher AI analysis API", () => {
     expect(JSON.parse(String(request?.body))).toEqual({ status: "ADJUSTED", adjustedText: "Spil passagen langsommere." });
     expect(request?.credentials).toBe("include");
   });
+
+  it("posts a request for more evidence without adjusted text", async () => {
+    let url = "";
+    let request: RequestInit | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      url = String(input);
+      request = init;
+      return new Response(null, { status: 204 });
+    }));
+
+    await decideTeacherInterpretation("job-1", "interpretation-1", { status: "REQUEST_MORE_EVIDENCE" });
+
+    expect(url).toContain("/analysis-jobs/job-1/interpretations/interpretation-1/decision");
+    expect(JSON.parse(String(request?.body))).toEqual({ status: "REQUEST_MORE_EVIDENCE" });
+    expect(request?.credentials).toBe("include");
+  });
 });

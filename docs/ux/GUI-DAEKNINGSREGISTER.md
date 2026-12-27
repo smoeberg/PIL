@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `8b9bbe08706ae2f60b9161fabc1f6c84b97d6bea`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `8aaf7bf2fb683911eed597a2f12e3b177add6d3e`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 137 webtests i 28 filer og 187 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 138 webtests i 28 filer. API-suiten er kørt med 188 tests; 187 bestod, og én eksisterende concurrency-test fejlede (se afsnit 53). Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–52; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–53; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -127,7 +127,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-29 | Progressionsvurdering | Findes | Lærer kan ændre målstatus og foretage eksplicit niveaubeslutning. |
 | TCH-30 | AI-forslag og evidensgennemgang | Findes – kode; validering afventer issue #57 | Analyse-review viser observationer, kilder, konfidens og fortolkninger for læreren. Det beviser ikke musikalsk validering, og elevvisning af rå data må ikke åbnes. |
 | TCH-31 | Acceptér/ret/afvis AI-forslag | Findes – kode, API-, real analyse-E2E og browser-tests | Læreren kan godkende, justere og afvise forslag. Browseraccept verificerer alle tre beslutninger samt validering af tom justering med route-mocks. Rå detail er forbeholdt aktiv underviser, og eleven kan kun afvise egne forslag. Det reale flow verificerer rå-adgang og elevens godkendte feedback; fuld reel GUI→API→databaseaccept for alle beslutningstyper mangler fortsat. |
-| TCH-32 | Bed om mere evidens | Delvist | Lærer kan anmode om ny optagelse eller anden dokumentation og følge op. |
+| TCH-32 | Bed om mere evidens | Delvist – browseraccepttestet | Læreren kan anmode om ny optagelse eller anden dokumentation. Browseraccept verificerer `REQUEST_MORE_EVIDENCE`-payload, den eksplicitte notice og låst status uden elevfeedback. Fuld opfølgning og reel API/database-E2E mangler fortsat. |
 | TCH-33 | Lærerens egne læringsmål/materialer | Mangler | Lærer kan oprette lokale mål/øvelser uden at ændre det fælles katalog. |
 | TCH-34 | Elevkommunikation og notifikationer | Delvist | Feedback findes; samlet indbakke og opfølgningsflow mangler. |
 | TCH-35 | Rapport/eksport | Findes – kode, API- og browseraccept | Læreren kan se et kompakt overblik over aktive elevers niveau, lektier, øvning og delt feedback samt downloade `pil-elevrapport.csv`. Browseraccept verificerer måltal, CSV-download, tomtilstand samt ærlige load- og eksportfejl; loadfejl viser ikke længere en falsk tomtilstand. API-testen kontrollerer rolleadgang og minimal CSV uden feedbackindhold, observationer eller AI-prompt; rapporten henter ikke private noter eller rå analysedata. Fuld reel API/database-E2E for hele rapportflowet mangler fortsat. |
@@ -988,4 +988,22 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 187 bestået med embedded PostgreSQL efter `pnpm db:generate`.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder tastatur- og responsive kontrol af historikfiltrene.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
+
+
+## 53. Aktuel status – evidensanmodning i analyse-review (P1)
+
+**Baseline:** `main` ved `8aaf7bf2fb683911eed597a2f12e3b177add6d3e` (efter merged PR #335). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Læreren kan vælge `Bed om mere evidens` for et AI-forslag i analyse-review. Handlingen bruger den eksisterende beslutningsroute med status `REQUEST_MORE_EVIDENCE` og uden `adjustedText`.
+- Den fokuserede klienttest kontrollerer det præcise payload og cookie-autentificering. Browseraccept verificerer notice’en `Der er anmodet om mere evidens. Der sendes ikke feedback til eleven.` samt den låste status `Afventer mere evidens; ingen elevfeedback er sendt.`
+- Der er ikke ændret produktionskode eller API-kontrakt i dette slice. Fuld opfølgning på den efterspurgte dokumentation og reel API/database-E2E mangler fortsat.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web exec vitest run tests/analysis-review.test.ts` – 3 bestået.
+- `pnpm --filter @pil/web test` – 138 bestået i 28 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 187 bestået og 1 fejlet ud af 188: `muse bridge drives an analysis job against a real database` (`apps/api/src/db.test.ts:969`, forventet `[200, 409]`, faktisk `[200, 200]`). Fejlen er i den eksisterende AI-concurrency-test og er ikke ændret i dette GUI-slice.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder evidensanmodningen.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
