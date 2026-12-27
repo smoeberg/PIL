@@ -5039,3 +5039,87 @@ test("historical access grants are visible only to their student and teacher, an
 
   await app.close();
 });
+
+
+test("teacher-student messaging is limited to the active relationship and supports unread/read state", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const outsiderToken = await login(app, emails.outsider);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/messages/threads",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { participantId: ids.student },
+  });
+  assert.equal(created.statusCode, 201);
+  const threadId = created.json().id as string;
+
+  const duplicate = await app.inject({
+    method: "POST",
+    url: "/messages/threads",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { participantId: ids.teacher },
+  });
+  assert.equal(duplicate.statusCode, 201);
+  assert.equal(duplicate.json().id, threadId);
+
+  const sent = await app.inject({
+    method: "POST",
+    url: `/messages/threads/${threadId}/messages`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { body: "Husk den langsomme skala i dag." },
+  });
+  assert.equal(sent.statusCode, 201);
+  assert.equal(sent.json().body, "Husk den langsomme skala i dag.");
+
+  const outsiderRead = await app.inject({
+    method: "GET",
+    url: `/messages/threads/${threadId}`,
+    headers: { authorization: `Bearer ${outsiderToken}` },
+  });
+  assert.equal(outsiderRead.statusCode, 403);
+
+  const studentThreads = await app.inject({
+    method: "GET",
+    url: "/messages/threads",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentThreads.statusCode, 200);
+  assert.equal(studentThreads.json()[0].lastMessage.body, "Husk den langsomme skala i dag.");
+  assert.equal(studentThreads.json()[0].lastMessage.readAt, null);
+
+  const read = await app.inject({
+    method: "POST",
+    url: `/messages/threads/${threadId}/read`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(read.statusCode, 200);
+  assert.equal(read.json().updated, 1);
+
+  const studentMessage = await app.inject({
+    method: "POST",
+    url: `/messages/threads/${threadId}/messages`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { body: "Det gør jeg." },
+  });
+  assert.equal(studentMessage.statusCode, 201);
+
+  assert.equal(state.messages.length, 2);
+  assert.deepEqual(
+    state.auditEvents.filter((event) => event.resourceId === threadId).map((event) => event.action),
+    ["message.created", "message.created"],
+  );
+
+  const outsiderCreate = await app.inject({
+    method: "POST",
+    url: "/messages/threads",
+    headers: { authorization: `Bearer ${outsiderToken}` },
+    payload: { participantId: ids.teacher },
+  });
+  assert.equal(outsiderCreate.statusCode, 403);
+
+  await app.close();
+});
