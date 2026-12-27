@@ -79,7 +79,7 @@ def make_recording(
         "meanOnsetErrorSeconds": 0.0 if matched else None,
         "meanOffsetErrorSeconds": 0.0 if matched else None,
         "rawEvidenceCount": len(scores),
-        "rawEvidenceCoverage": len(scores) / predicted if predicted else 1.0,
+        "rawEvidenceCoverage": len(scores) / predicted if predicted else None,
         "rawEvidenceMissingCount": predicted - len(scores),
         "calibrationScores": scores,
         "calibrationLabels": labels,
