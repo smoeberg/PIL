@@ -125,7 +125,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const listed = await app.inject({
       method: "GET",
       url: "/bridge/analysis-jobs?status=PENDING",
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
     });
     assert.equal(listed.statusCode, 200);
     assert.ok(listed.json().some((item: { id: string }) => item.id === job.id));
@@ -133,15 +133,17 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const claimed = await app.inject({
       method: "POST",
       url: `/bridge/analysis-jobs/${job.id}/claim`,
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
     });
     assert.equal(claimed.statusCode, 200);
     assert.equal(claimed.json().status, "RUNNING");
+    const leaseToken = claimed.json().leaseToken as string;
+    assert.equal(typeof leaseToken, "string");
 
     const snapshot = await app.inject({
       method: "GET",
       url: `/bridge/analysis-jobs/${job.id}/score-snapshot`,
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
     });
     assert.equal(snapshot.statusCode, 200);
     assert.equal(snapshot.json().jobId, job.id);
@@ -168,7 +170,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const snapshotAfterStudentEdit = await app.inject({
       method: "GET",
       url: `/bridge/analysis-jobs/${job.id}/score-snapshot`,
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
     });
     assert.equal(snapshotAfterStudentEdit.statusCode, 200);
     assert.equal(snapshotAfterStudentEdit.json().studentScoreLayerRevisionId, revision.id);
@@ -178,7 +180,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const downloaded = await app.inject({
       method: "GET",
       url: `/bridge/analysis-jobs/${job.id}/audio`,
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
     });
     assert.equal(downloaded.statusCode, 200);
     assert.equal(downloaded.headers["content-type"], "audio/webm");
@@ -188,7 +190,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const completed = await app.inject({
       method: "PATCH",
       url: `/bridge/analysis-jobs/${job.id}/status`,
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
       payload: { status: "COMPLETED" },
     });
     assert.equal(completed.statusCode, 200);
@@ -205,7 +207,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const duplicateCompletion = await app.inject({
       method: "PATCH",
       url: `/bridge/analysis-jobs/${job.id}/status`,
-      headers: { "x-api-key": "integration-bridge-key" },
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
       payload: { status: "COMPLETED" },
     });
     assert.equal(duplicateCompletion.statusCode, 409);
