@@ -2780,6 +2780,24 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   });
   assert.equal(studentRequestEvidence.statusCode, 403);
 
+  const rejectedInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Forslag der skal afvises." },
+  });
+  assert.equal(rejectedInterpretation.statusCode, 201);
+  const rejectedId = rejectedInterpretation.json().id as string;
+
+  const teacherReject = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${rejectedId}/decision`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "REJECTED" },
+  });
+  assert.equal(teacherReject.statusCode, 200);
+  assert.equal(teacherReject.json().status, "REJECTED");
+
   const teacherRequestEvidence = await app.inject({
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
