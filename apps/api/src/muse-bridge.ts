@@ -186,7 +186,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           metadata: { phase: body.phase },
         },
       });
-      return { id: updated.id, status: updated.status, phase: updated.phase, updatedAt: updated.updatedAt };
+      return { id: job.id, status: "RUNNING", phase: body.phase };
     },
   );
 
@@ -326,11 +326,10 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         },
       });
       return {
-        id: updated.id,
-        audioAssetId: updated.audioAssetId,
-        status: updated.status,
-        error: updated.error,
-        updatedAt: updated.updatedAt,
+        id: job.id,
+        audioAssetId: job.audioAssetId,
+        status: body.status,
+        error: body.status === "FAILED" ? body.error : null,
       };
     },
   );
