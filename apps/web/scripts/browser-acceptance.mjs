@@ -1166,6 +1166,17 @@ try {
   await historyList.getByText("Lærerfeedback", { exact: true }).waitFor();
   await studentProfile.getByText("3 hændelser", { exact: true }).waitFor();
   console.log("PASS teacher filters student history and sees an honest empty filter state");
+  const feedbackFilter = studentProfile.getByRole("button", { name: "Feedback", exact: true });
+  await feedbackFilter.focus();
+  await profilePage.keyboard.press("Enter");
+  await historyList.getByText("Lærerfeedback", { exact: true }).waitFor();
+  assert.equal(await feedbackFilter.getAttribute("aria-pressed"), "true");
+  await studentProfile.getByRole("button", { name: "Alle", exact: true }).click();
+  await historyList.getByText("Lærerfeedback", { exact: true }).waitFor();
+  await studentProfile.getByText("3 hændelser", { exact: true }).waitFor();
+  assert.equal(await studentProfile.getByRole("button", { name: "Alle", exact: true }).getAttribute("aria-pressed"), "true");
+  console.log("PASS teacher history filters support keyboard operation");
+  await assertResponsiveAndKeyboard(profilePage, "Teacher student profile history filters", pageErrors);
   await studentProfile.getByRole("button", { name: "Luk profil" }).click();
   await studentProfile.waitFor({ state: "detached" });
   await profilePage.close();
