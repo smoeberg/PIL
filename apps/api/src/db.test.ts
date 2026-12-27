@@ -127,7 +127,6 @@ test("endpoints work against a real database", async (t) => {
   assert.ok(levels.json().levels[0].focusAreas.length > 0);
 
   const teacherToken = await login(app, emails.teacher);
-  const unrelatedTeacherToken = await login(app, emails.unrelatedTeacher);
   const studentToken = await login(app, emails.student);
 
   const me = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherToken}` } });
@@ -836,6 +835,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   const app = await buildServer({ prisma, museBridgeApiKey: "muse-db-test-key" });
   const bridgeHeaders = { "x-api-key": "muse-db-test-key" };
   const teacherToken = await login(app, emails.teacher);
+  const unrelatedTeacherToken = await login(app, emails.unrelatedTeacher);
   const studentToken = await login(app, emails.student);
 
   const created = await app.inject({
