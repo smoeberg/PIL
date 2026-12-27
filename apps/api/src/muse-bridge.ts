@@ -40,6 +40,8 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         status: "FAILED",
         phase: "FAILED",
         error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.`,
+        leaseToken: null,
+        leaseUntil: null,
       },
     });
   };
@@ -170,10 +172,11 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           error: `Invalid analysis phase transition: ${job.phase} -> ${body.phase}.`,
         });
       }
-      const updated = await prisma.audioAnalysisJob.update({
-        where: { id: job.id },
+      const updated = await prisma.audioAnalysisJob.updateMany({
+        where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
         data: { phase: body.phase },
       });
+      if (updated.count === 0) return reply.code(409).send({ error: "Worker lease was lost before phase update." });
       await prisma.auditEvent.create({
         data: {
           actorId: null,
@@ -303,15 +306,17 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           error: `Invalid analysis phase transition: ${job.phase} -> ${targetPhase}.`,
         });
       }
-      const updated = await prisma.audioAnalysisJob.update({
-        where: { id: job.id },
+      const updated = await prisma.audioAnalysisJob.updateMany({
+        where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
         data: {
           status: body.status,
           phase: body.status === "COMPLETED" ? "COMPLETED" : "FAILED",
           error: body.status === "FAILED" ? body.error : null,
           leaseUntil: null,
+          leaseToken: null,
         },
       });
+      if (updated.count === 0) return reply.code(409).send({ error: "Worker lease was lost before job completion." });
       await prisma.auditEvent.create({
         data: {
           actorId: null,
