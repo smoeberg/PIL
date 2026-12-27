@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `f1c722c3f6886b486d7db6fff4416d6af0d3d1cc`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `c22b88b4a9ec94a1083cbe874b2306aee5743edd`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 185 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer og organisationoprettelse i PIL-admin. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 185 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin samt medlemsroller og privat elevadgang. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–46; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–47; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -143,8 +143,8 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ORG-03 | Invitere medlemmer | Findes – kode, API- og browser-tests | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Browseraccept verificerer oprettelse med rolle og QUEUED-mailstatus, tilbagekaldelse til REVOKED samt fejlet tilbagekaldelse med fejltekst og bevaret PENDING med route-mocks. Invitationen er afgrænset til egen organisation; fuld reel API/databaseaccept mangler fortsat. |
 | ORG-04 | Medlemsoversigt | Findes – kode, enhedstest og browseraccept | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Browseraccept verificerer navn/e-mail-søgning, tomt søgeresultat samt filtre for medlemsrolle og kontostatus med route-mocks. Rolleændring hører under ORG-05. |
 | ORG-05 | Medlemsroller | Findes – kode og browseraccept | Rolleændring og fraknytning findes med auditspor. Aktiv undervisningsrelation og organisationens sidste aktive administrator blokeres. |
-| ORG-06 | Læreradministration | Delvist | Invitationsbaseret tilknytning og fraknytning findes; samlet flow for eksisterende brugere og adgangsgrænser skal accepttestes. |
-| ORG-07 | Elevadministration | Delvist | Invitationsbaseret tilknytning og fraknytning findes; organisatorisk tilhørsforhold giver ikke automatisk adgang til privat elevindhold. |
+| ORG-06 | Læreradministration | Delvist – browseraccepttestet | Invitationsbaseret tilknytning og fraknytning findes. Browseraccept verificerer rolleændring fra `TEACHER` til `STUDENT` og tilbage til `TEACHER` for en eksisterende bruger samt fraknytning med audit med route-mocks. Fulde adgangsgrænser og reel API/database-E2E mangler fortsat. |
+| ORG-07 | Elevadministration | Delvist – browseraccepttestet | Invitationsbaseret tilknytning og fraknytning findes. Browseraccept verificerer, at en `TEACHER` med aktivt `ORGANIZATION_ADMIN`-medlemskab redirectes fra `/student` til `/organization-admin`, og at private elevsektioner ikke renderes. Organisatorisk tilhørsforhold giver ikke automatisk adgang til privat elevindhold; reel API/database-E2E mangler fortsat. |
 | ORG-08 | Undervisningsgrupper/hold | Afklarer | Skal kun bygges, hvis organisationsbehovet kræver hold-/klassefunktioner. |
 | ORG-09 | Organisationsrapporter | Afklarer | Aggregerede rapporter uden unødvendig adgang til personfølsomt indhold. |
 | ORG-10 | Fakturering/abonnement | Afklarer | Produkt- og betalingsmodel fastlægges før GUI. |
@@ -879,3 +879,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 185 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder organisationoprettelse og fejltilstand.
+
+
+## 47. Aktuel status – organisationsmedlemmers roller og adgangsgrænser (P1)
+
+**Baseline:** `main` ved `c22b88b4a9ec94a1083cbe874b2306aee5743edd`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept verificerer, at en eksisterende medlemsrolle kan ændres fra `TEACHER` til `STUDENT` og tilbage til `TEACHER`, samt at fraknytning fortsat kræver den auditerede DELETE-handling med route-mocks.
+- En `TEACHER` med aktivt `ORGANIZATION_ADMIN`-medlemskab redirectes fra `/student` til `/organization-admin`; private elevsektioner som optagelser og konto renderes ikke. Der er ikke ændret produktionskode i dette slice, og reel API/database-E2E mangler fortsat.
+
+### Verifikation af dette slice
+
+- `pnpm lint` og `pnpm typecheck` – bestået.
+- `pnpm --filter @pil/web test` – 130 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 185 bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder medlemsroller og privat elevadgang.

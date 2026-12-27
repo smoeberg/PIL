@@ -422,7 +422,7 @@ try {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ membership: { id: "membership-student", userId: "member-user", role: "STUDENT", active: true } }),
+      body: JSON.stringify({ membership: { id: "membership-student", userId: "member-user", role: currentMemberRole, active: true } }),
     });
   });
   await organizationPage.route("**/organization-admin/invitations*", async (route) => {
@@ -513,6 +513,12 @@ try {
   await memberStatusFilter.selectOption("ACTIVE");
   await waitForMemberRows(2);
   console.log("PASS organization administrator searches and filters members by email, role and account status");
+  await memberRoleSelect.selectOption("TEACHER");
+  await organizationPage.getByRole("button", { name: "Gem rolle" }).first().click();
+  await organizationPage.getByText("Medlemsrollen er opdateret.", { exact: true }).waitFor();
+  assert.deepEqual(roleChangePayload, { role: "TEACHER" });
+  assert.equal(await memberRoleSelect.inputValue(), "TEACHER");
+  console.log("PASS organization administrator restores an existing member to TEACHER");
   organizationPage.on("dialog", (dialog) => dialog.accept());
   const teacherMemberRow = organizationPage.locator(".student-row").filter({ hasText: "Test Underviser" });
   await teacherMemberRow.getByRole("button", { name: "Fraknyt medlem" }).click();
@@ -548,6 +554,14 @@ try {
   await invitationPanel.getByText("PENDING", { exact: true }).waitFor();
   await invitationPanel.getByRole("button", { name: "Tilbagekald" }).waitFor();
   console.log("PASS organization administrator keeps a pending invitation when revoke fails");
+
+  await organizationPage.goto(`${baseUrl}/student`, { waitUntil: "domcontentloaded" });
+  await organizationPage.waitForURL((url) => url.pathname === "/organization-admin", { timeout: 15_000 });
+  await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
+  await organizationPage.getByText(/Denne oversigt viser ikke elevoptagelser/).waitFor();
+  assert.equal(await organizationPage.locator("#mine-optagelser").count(), 0);
+  assert.equal(await organizationPage.locator("#konto").count(), 0);
+  console.log("PASS organization membership does not expose the private student portal");
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => {
