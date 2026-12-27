@@ -52,7 +52,7 @@ async function request(path: string, init: RequestInit = {}) {
   return { response, body };
 }
 
-function auth(token: string): HeadersInit {
+function auth(token: string): Record<string, string> {
   return { authorization: `Bearer ${token}` };
 }
 
