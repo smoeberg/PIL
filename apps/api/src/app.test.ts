@@ -4101,7 +4101,7 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   state.interpretations.push({
     id: interpretationId, jobId, modelVersion: "test-model", promptVersion: "v1",
     suggestion: "Hold pulsen gennem takten.", adjustedSuggestion: null, status: "SUGGESTED",
-    confidence: 0.8, createdAt, observationIds: [observationId],
+    decisionVersion: 0, confidence: 0.8, createdAt, observationIds: [observationId],
   });
 
   const app = await buildServer({ prisma });
