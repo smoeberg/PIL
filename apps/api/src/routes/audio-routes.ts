@@ -581,6 +581,13 @@ export function registerAudioRoutes(
       if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED" || interpretation.status === "REQUEST_MORE_EVIDENCE") {
         return reply.code(409).send({ error: "This interpretation is already finally decided." });
       }
+      if (
+        interpretation.status === "ADJUSTED" &&
+        body.status !== "ADJUSTED" &&
+        body.status !== "ACCEPTED"
+      ) {
+        return reply.code(409).send({ error: "An adjusted interpretation is already student-visible and cannot be withdrawn." });
+      }
       const assetForRule = interpretation.job.audioAsset;
       const link = assetForRule?.assignment?.relationship;
       const actor = await prisma.user.findUnique({
