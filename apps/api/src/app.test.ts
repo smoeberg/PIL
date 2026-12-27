@@ -2633,6 +2633,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     payload: { status: "SHARED" },
   });
   assert.equal(publishUnapprovedAiFeedback.statusCode, 409);
+  storedInterpretation.status = "ACCEPTED";
 
   const wrongInterpretationFeedback = await app.inject({
     method: "POST",
@@ -2645,7 +2646,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   await app.close();
 });
 
-test("kun elevens aktive underviser kan beslutte AI-forslag, og kun godkendt feedback kan deles", async () => {
+test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback for eleven", async () => {
   const { prisma, state } = setupFake();
   const { storage } = memoryStorage();
   const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
@@ -2792,35 +2793,35 @@ test("kun elevens aktive underviser kan beslutte AI-forslag, og kun godkendt fee
   });
   assert.equal(studentReject.statusCode, 403);
 
-  const teacherReject = await app.inject({
+  const studentRequestEvidence = await app.inject({
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(studentRequestEvidence.statusCode, 403);
+
+  const rejectedInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Forslag der skal afvises." },
+  });
+  assert.equal(rejectedInterpretation.statusCode, 201);
+  const rejectedId = rejectedInterpretation.json().id as string;
+
+  const teacherReject = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${rejectedId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: { status: "REJECTED" },
   });
   assert.equal(teacherReject.statusCode, 200);
   assert.equal(teacherReject.json().status, "REJECTED");
 
-  const thirdInterpretation = await app.inject({
-    method: "POST",
-    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
-    payload: { suggestion: "Tredje forslag – mangler evidens." },
-  });
-  assert.equal(thirdInterpretation.statusCode, 201);
-  const thirdId = thirdInterpretation.json().id as string;
-
-  const studentRequestEvidence = await app.inject({
-    method: "POST",
-    url: `/analysis-jobs/${jobId}/interpretations/${thirdId}/decision`,
-    headers: { authorization: `Bearer ${studentToken}` },
-    payload: { status: "REQUEST_MORE_EVIDENCE" },
-  });
-  assert.equal(studentRequestEvidence.statusCode, 403);
-
   const teacherRequestEvidence = await app.inject({
     method: "POST",
-    url: `/analysis-jobs/${jobId}/interpretations/${thirdId}/decision`,
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: { status: "REQUEST_MORE_EVIDENCE" },
   });
@@ -2831,7 +2832,7 @@ test("kun elevens aktive underviser kan beslutte AI-forslag, og kun godkendt fee
     method: "POST",
     url: `/assignments/${assignmentId}/feedback`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { content: "Må ikke deles endnu.", interpretationId: thirdId },
+    payload: { content: "Må ikke deles endnu.", interpretationId: secondId },
   });
   assert.equal(blockedAiFeedback.statusCode, 409);
 
@@ -2842,13 +2843,11 @@ test("kun elevens aktive underviser kan beslutte AI-forslag, og kun godkendt fee
   });
   assert.equal(studentApprovedAnalyses.statusCode, 200);
   assert.equal(studentApprovedAnalyses.json()[0].interpretations.length, 1);
-  assert.ok(studentApprovedAnalyses.json().every((job: { interpretations: { status: string }[] }) =>
-    job.interpretations.every((item) => item.status === "ACCEPTED" || item.status === "ADJUSTED"),
-  ));
+  assert.ok(studentApprovedAnalyses.json().every((job: { interpretations: { status: string }[] }) => job.interpretations.every((item) => item.status === "ACCEPTED" || item.status === "ADJUSTED")));
 
   const repeatRequestEvidence = await app.inject({
     method: "POST",
-    url: `/analysis-jobs/${jobId}/interpretations/${thirdId}/decision`,
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: { status: "REQUEST_MORE_EVIDENCE" },
   });
