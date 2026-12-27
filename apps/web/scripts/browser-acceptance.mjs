@@ -1,5 +1,6 @@
 /* global process, fetch, AbortSignal, console, window, document, URL */
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
@@ -1104,6 +1105,104 @@ try {
   assert.equal(await rightsSelect.inputValue(), "UNKNOWN");
   console.log("PASS teacher adds reference audio with provenance, rights status and assignment sharing");
   await referenceAudioPage.close();
+
+  const referenceUploadPage = await browser.newPage();
+  referenceUploadPage.on("pageerror", (error) => pageErrors.push(error.message));
+  const sampleRate = 8000;
+  const sampleCount = sampleRate * 2;
+  const wav = Buffer.alloc(44 + sampleCount);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + sampleCount, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(sampleCount, 40);
+  wav.fill(128, 44);
+  let referenceUploadPayload = null;
+  let referenceAssetCreateCalls = 0;
+  let referenceFileUploadCalls = 0;
+  let referenceFileShouldFail = true;
+  await referenceUploadPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [referenceAssignment]);
+    if (path === "/audio-assets" && method === "GET") return fulfillJson(route, 200, []);
+    if (path === "/audio-assets" && method === "POST") {
+      referenceAssetCreateCalls += 1;
+      referenceUploadPayload = request.postDataJSON();
+      const created = {
+        id: "reference-upload-asset",
+        ...referenceUploadPayload,
+        uploaderId: "teacher-user",
+        pieceVersionId: null,
+        anchor: null,
+        checksum: null,
+        status: "DRAFT",
+        retentionUntil: null,
+        createdAt: "2026-12-17T12:00:00.000Z",
+        assignment: { id: referenceUploadPayload.assignmentId, title: referenceAssignment.title },
+        pieceVersion: null,
+      };
+      return fulfillJson(route, 201, created);
+    }
+    const fileMatch = path.match(/^\/audio-assets\/([^/]+)\/file$/);
+    if (fileMatch && method === "POST") {
+      referenceFileUploadCalls += 1;
+      if (referenceFileShouldFail) return fulfillJson(route, 500, { error: "upload failed" });
+      return fulfillJson(route, 200, { id: fileMatch[1], checksum: "sha256-reference", byteSize: wav.length });
+    }
+    if (["/lessons", "/pieces", "/practice-sessions", "/feedback", "/relationships", "/teacher/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/teacher\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked reference upload API request: ${method} ${path}` });
+  });
+  await referenceUploadPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const uploadAudioPanel = referenceUploadPage.locator("#lyd");
+  await uploadAudioPanel.getByRole("heading", { name: "Lyd og optagelser" }).waitFor();
+  await uploadAudioPanel.locator("select").first().selectOption("assignment-reference");
+  await uploadAudioPanel.getByLabel("Kilde (proveniens)", { exact: true }).fill("Upload-test");
+  await referenceUploadPage.getByLabel("Rettighedsstatus for reference-lyd", { exact: true }).selectOption("LICENSED");
+  await referenceUploadPage.locator("#reference-fil").setInputFiles({ name: "reference.wav", mimeType: "audio/wav", buffer: wav });
+  await uploadAudioPanel.getByRole("button", { name: "Tilknyt reference-lyd" }).click();
+  await referenceUploadPage.getByText("Kunne ikke tilknytte reference-lyden.", { exact: true }).waitFor();
+  assert.equal(referenceAssetCreateCalls, 1);
+  assert.equal(referenceFileUploadCalls, 1);
+  await uploadAudioPanel.getByRole("button", { name: "Prøv upload igen" }).waitFor();
+  referenceFileShouldFail = false;
+  await uploadAudioPanel.getByRole("button", { name: "Prøv upload igen" }).click();
+  await referenceUploadPage.getByText("Reference-lyden er uploadet og tilknyttet lektien.", { exact: true }).waitFor();
+  assert.equal(referenceAssetCreateCalls, 1);
+  assert.equal(referenceFileUploadCalls, 2);
+  assert.equal(await referenceUploadPage.getByText("Kunne ikke tilknytte reference-lyden.", { exact: true }).count(), 0);
+  assert.deepEqual(referenceUploadPayload, {
+    kind: "REFERENCE",
+    assignmentId: "assignment-reference",
+    format: "audio/wav",
+    durationSec: 2,
+    provenance: "Upload-test",
+    rightsStatus: "LICENSED",
+    sharingScope: "ASSIGNMENT",
+  });
+  const referenceUploadItem = uploadAudioPanel.locator(".goal-item").filter({ hasText: "Referencelektie" });
+  await referenceUploadItem.getByText("Licenseret", { exact: true }).waitFor();
+  await referenceUploadItem.getByRole("button", { name: /Afspil/ }).waitFor();
+  console.log("PASS teacher retries reference audio file upload on the same asset");
+  await referenceUploadPage.close();
 
   const calendarPage = await browser.newPage();
   calendarPage.on("pageerror", (error) => pageErrors.push(error.message));
