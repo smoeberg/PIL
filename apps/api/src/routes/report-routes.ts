@@ -27,8 +27,12 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
       where: { teacherId, status: "ACTIVE" },
     });
 
-    return Promise.all(relationships.map(async (relationship) => {
-      const [profile, assignments, sessions, feedback] = await Promise.all([
+    const rows = await Promise.all(relationships.map(async (relationship) => {
+      const [student, profile, assignments, sessions, feedback] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: relationship.studentId },
+          select: { id: true, displayName: true, email: true },
+        }),
         prisma.studentLevelProfile.findUnique({
           where: { studentId: relationship.studentId },
           include: {
@@ -47,6 +51,8 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
         }),
       ]);
 
+      if (!student) return null;
+
       const filteredSessions = sessions.filter((session) =>
         (!from || session.startedAt >= from) && (!to || session.startedAt <= to),
       );
@@ -58,7 +64,7 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
       );
 
       return {
-        student: relationship.student,
+        student,
         currentLevel: profile?.currentLevel ?? null,
         targetLevel: profile?.targetLevel ?? null,
         assignmentCount: filteredAssignments.length,
@@ -70,6 +76,8 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
           : null,
       };
     }));
+
+    return rows.filter((row): row is NonNullable<typeof row> => row !== null);
   };
 
   const schema = {
