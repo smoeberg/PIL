@@ -10,6 +10,7 @@ import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTe
 
 const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
+  unrelatedTeacher: "a2222222-a222-4a22-8a22-a22222222222",
   student: "b2222222-b222-4b22-8b22-b22222222222",
   relationship: "c3333333-c333-4c33-8c33-c33333333333",
   piece: "d4444444-d444-4d44-8d44-d44444444444",
@@ -18,6 +19,7 @@ const ids = {
 
 const emails = {
   teacher: "teacher@test.test",
+  unrelatedTeacher: "unrelated-teacher@test.test",
   student: "student@test.test",
 };
 
@@ -96,6 +98,11 @@ test("endpoints work against a real database", async (t) => {
     update: { email: emails.student, role: "STUDENT" },
     create: { id: ids.student, displayName: "Testelev", email: emails.student, role: "STUDENT" },
   });
+  await prisma.user.upsert({
+    where: { id: ids.unrelatedTeacher },
+    update: { email: emails.unrelatedTeacher, role: "TEACHER" },
+    create: { id: ids.unrelatedTeacher, displayName: "Anden l\u00e6rer", email: emails.unrelatedTeacher, role: "TEACHER" },
+  });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
     update: { status: "ACTIVE" },
@@ -120,6 +127,7 @@ test("endpoints work against a real database", async (t) => {
   assert.ok(levels.json().levels[0].focusAreas.length > 0);
 
   const teacherToken = await login(app, emails.teacher);
+  const unrelatedTeacherToken = await login(app, emails.unrelatedTeacher);
   const studentToken = await login(app, emails.student);
 
   const me = await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${teacherToken}` } });
@@ -916,6 +924,41 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(decision.statusCode, 200);
   assert.equal(decision.json().status, "ADJUSTED");
   assert.equal(decision.json().adjustedSuggestion, "Øv overgangen i halv tempo med metronom.");
+
+  const concurrentInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest" },
+  });
+  assert.equal(concurrentInterpretation.statusCode, 201);
+  const concurrentId = concurrentInterpretation.json().id as string;
+  const concurrentDecisionUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;
+  const unrelatedDecision = await app.inject({
+    method: "POST",
+    url: concurrentDecisionUrl,
+    headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
+    payload: { status: "ACCEPTED" },
+  });
+  assert.equal(unrelatedDecision.statusCode, 403);
+
+  const concurrentDecisions = await Promise.all([
+    app.inject({
+      method: "POST",
+      url: concurrentDecisionUrl,
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { status: "ACCEPTED" },
+    }),
+    app.inject({
+      method: "POST",
+      url: concurrentDecisionUrl,
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { status: "REJECTED" },
+    }),
+  ]);
+  assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
+  const concurrentEvents = await prisma.empiricalEvent.findMany({ where: { interpretationId: concurrentId } });
+  assert.equal(concurrentEvents.length, 1);
 
   const events = await prisma.empiricalEvent.findMany({ where: { interpretationId } });
   assert.equal(events.length, 1);
