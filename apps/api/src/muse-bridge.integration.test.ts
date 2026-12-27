@@ -139,6 +139,13 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     assert.equal(claimed.json().status, "RUNNING");
     const leaseToken = claimed.json().leaseToken as string;
     assert.equal(typeof leaseToken, "string");
+    const renewed = await app.inject({ method: "PATCH", url: `/bridge/analysis-jobs/${job.id}/lease`, headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken } });
+    assert.equal(renewed.statusCode, 200);
+    await prisma.audioAnalysisJob.update({ where: { id: job.id }, data: { leaseToken: "f1818181-1818-4181-8181-181818181818" } });
+    const staleWorker = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${job.id}/score-snapshot`, headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken } });
+    assert.equal(staleWorker.statusCode, 409);
+    await prisma.audioAnalysisJob.update({ where: { id: job.id }, data: { leaseToken } });
+
 
     const snapshot = await app.inject({
       method: "GET",
