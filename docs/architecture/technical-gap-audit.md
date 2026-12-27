@@ -362,7 +362,7 @@ The original audit snapshot above predates PR #316 and must be read as a histori
 - PR #316 was merged to `main` on 2026-12-27 (merge commit `5f8cc1ce67e5bb0a7abf597968f91bde7abc4509`).
 - The merged implementation enforces the active teacher's decision in the API, filters student-facing interpretations to `ACCEPTED` and `ADJUSTED`, blocks AI feedback for undecided/rejected interpretations, and records decision audit events.
 - Existing PostgreSQL integration coverage exercises a teacher adjustment, audit event, AI feedback creation, and role-based student access.
-- Follow-up hardening is being prepared to make decisions atomic under concurrency and to add PostgreSQL tests for an unrelated teacher and competing decisions. These checks are not counted as validated until the follow-up CI and database test results are green.
+- Follow-up hardening is being prepared to make decisions atomic under concurrency using a database decision-version counter and to add PostgreSQL tests for an unrelated teacher and competing decisions. These checks are not counted as validated until the follow-up CI and database test results are green.
 - The merge does not constitute production approval. The separate P0 gates for real Muse validation, GDPR/DPIA/DPA, live host acceptance, restore acceptance, independent security testing, and SMTP acceptance remain.
 
 Until the follow-up hardening is merged and its test evidence is recorded, classify P0.3 as **implemented and CI-tested at merge; concurrency hardening pending**. Do not mark the overall PIL release as production-approved.
