@@ -2622,6 +2622,19 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(aiFeedback.statusCode, 201);
   assert.equal(aiFeedback.json().source, "AI_SUGGESTION");
 
+  // A legacy AI feedback draft must be revalidated when it is published.
+  const storedInterpretation = state.interpretations.find((item) => item.id === interpretationId);
+  assert.ok(storedInterpretation);
+  storedInterpretation.status = "SUGGESTED";
+  const publishUnapprovedAiFeedback = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${aiFeedback.json().id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "SHARED" },
+  });
+  assert.equal(publishUnapprovedAiFeedback.statusCode, 409);
+  storedInterpretation.status = "ACCEPTED";
+
   const wrongInterpretationFeedback = await app.inject({
     method: "POST",
     url: `/assignments/${assignmentId}/feedback`,
@@ -2718,6 +2731,14 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(adjusted.statusCode, 200);
   assert.equal(adjusted.json().status, "ADJUSTED");
   assert.equal(adjusted.json().adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
+
+  const withdrawVisibleAdjustment = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(withdrawVisibleAdjustment.statusCode, 409);
 
   const studentDetail = await app.inject({
     method: "GET",
