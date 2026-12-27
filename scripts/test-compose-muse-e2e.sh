@@ -15,8 +15,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "Starting the actual Compose worker with isolated deterministic runtime containers."
-"${compose[@]}" up -d --build worker muse-e2e-transkun muse-e2e-pm2s
+echo "Starting PostgreSQL and the API with isolated test-only login enabled."
+"${compose[@]}" up -d postgres api
+
+echo "Starting the actual worker and deterministic runtime fixtures without production model runtimes."
+"${compose[@]}" up -d --build --no-deps worker muse-e2e-transkun muse-e2e-pm2s
 
 echo "Seeding a synthetic recording and pinned student score revision in PostgreSQL."
 api_run seed
