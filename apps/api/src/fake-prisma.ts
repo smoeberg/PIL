@@ -47,6 +47,7 @@ type RelationshipRow = {
   invitationEmailAttempts: number;
   invitationEmailLastError: string | null;
   invitationEmailSentAt: Date | null;
+  createdAt?: Date;
 };
 type PieceRow = { id: string; title: string; composer: string | null; createdById: string | null; createdAt: Date; versions: { id: string; pieceId: string; version: number; sourceKind: string }[] };
 type AssignmentRow = {
@@ -587,8 +588,10 @@ export function createFakePrisma() {
     },
 
     teachingRelationship: {
-      count: async ({ where }: { where: { organizationId: string; status: string } }) =>
-        Object.values(relationships).filter((item) => item.organizationId === where.organizationId && item.status === where.status).length,
+      count: async ({ where }: { where?: { organizationId?: string | null; status?: string } }) =>
+        Object.values(relationships).filter((item) =>
+          (where?.organizationId === undefined || item.organizationId === where.organizationId) &&
+          (where?.status === undefined || item.status === where.status)).length,
       findUnique: async ({ where }: { where: { id: string } }) => {
         const row = relationships[where.id];
         return row ? { ...row, teacher: users[row.teacherId] ?? null, student: users[row.studentId] ?? null } : null;

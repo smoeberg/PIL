@@ -4550,6 +4550,63 @@ test("platform organization creation is PIL-admin-only, validated and audited", 
   await app.close();
 });
 
+test("admin relationship troubleshooting is PIL-admin-only and exposes only safe metadata", async () => {
+  const { prisma, state } = setupFake();
+  const createdAt = new Date("2026-12-10T09:00:00.000Z");
+  state.relationships[ids.relationship].createdAt = createdAt;
+  state.relationships[ids.relationship].invitationEmailStatus = "SENT";
+  state.relationships[ids.relationship].invitationEmailLastError = "private-error";
+  state.relationships[ids.pendingRelationship] = {
+    ...state.relationships[ids.relationship],
+    id: ids.pendingRelationship,
+    status: "PENDING",
+    studentId: ids.invitedStudent,
+    organizationId: ids.organization,
+    invitationEmailStatus: "FAILED",
+    invitationEmailAttempts: 2,
+    invitationEmailLastError: "private-error",
+    createdAt,
+  };
+  const app = await buildServer({ prisma });
+
+  const unauthenticated = await app.inject({ method: "GET", url: "/admin/relationships" });
+  assert.equal(unauthenticated.statusCode, 401);
+  const teacherToken = await login(app, emails.teacher);
+  const forbidden = await app.inject({
+    method: "GET", url: "/admin/relationships",
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  const adminToken = await login(app, emails.pilAdmin);
+  const response = await app.inject({
+    method: "GET", url: "/admin/relationships",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(response.statusCode, 200);
+  const payload = response.json();
+  assert.equal(payload.total, payload.relationships.length);
+  const pending = payload.relationships.find((item: { id: string }) => item.id === ids.pendingRelationship);
+  assert.equal(pending.status, "PENDING");
+  assert.equal(pending.invitationEmailAttempts, 2);
+  assert.equal(pending.teacher.displayName, "Maria Lorenzen");
+  assert.equal(pending.student.displayName, "Inviteret elev");
+  assert.equal("invitationEmailLastError" in pending, false);
+  assert.equal("email" in pending.teacher, false);
+  assert.equal("email" in pending.student, false);
+  assert.equal(JSON.stringify(payload).includes("private-error"), false);
+  assert.equal(JSON.stringify(payload).includes("invited@example.test"), false);
+
+  const filtered = await app.inject({
+    method: "GET", url: "/admin/relationships?status=PENDING",
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(filtered.statusCode, 200);
+  assert.equal(filtered.json().relationships.length, 1);
+  assert.equal(filtered.json().relationships[0].id, ids.pendingRelationship);
+  await app.close();
+});
+
 test("platform user administration is PIL-admin-only, searchable and audited", async () => {
   const { prisma, state } = setupFake();
   const createdAt = new Date("2026-12-10T09:00:00.000Z");

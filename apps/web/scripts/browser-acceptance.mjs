@@ -1092,6 +1092,7 @@ try {
   await adminPage.getByRole("link", { name: "Brugere", exact: true }).waitFor();
   await adminPage.getByRole("link", { name: "E-mail", exact: true }).waitFor();
   await adminPage.getByRole("link", { name: "Driftsstatus", exact: true }).waitFor();
+  await adminPage.getByRole("link", { name: /Undervisningsrelationer/ }).waitFor();
   const refreshResponse = adminPage.waitForResponse((response) =>
     response.url().includes("/admin/operations") && response.request().method() === "GET",
   );
@@ -1283,6 +1284,58 @@ try {
   assert.equal(managedOrganizations.length, 2);
   console.log("PASS PIL administrator sees an organization creation error without adding a row");
   await adminOrganizationsPage.close();
+
+  const adminRelationshipsPage = await browser.newPage();
+  adminRelationshipsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  const relationshipRows = [
+    {
+      id: "rel-active", teacherId: "teacher-1", studentId: "student-1", organizationId: "org-1", status: "ACTIVE",
+      startsAt: null, endsAt: null, invitationEmailStatus: "SENT", invitationEmailAttempts: 1,
+      invitationEmailSentAt: "2026-12-17T10:00:00.000Z", createdAt: "2026-12-17T09:00:00.000Z",
+      teacher: { id: "teacher-1", displayName: "Maria Lærer", email: "maria@example.test" },
+      student: { id: "student-1", displayName: "Alma Elev", email: "alma@example.test" },
+    },
+    {
+      id: "rel-pending", teacherId: "teacher-2", studentId: "student-2", organizationId: "org-1", status: "PENDING",
+      startsAt: null, endsAt: null, invitationEmailStatus: "FAILED", invitationEmailAttempts: 2,
+      invitationEmailSentAt: null, createdAt: "2026-12-17T10:00:00.000Z", invitationEmailLastError: "private-error",
+      teacher: { id: "teacher-2", displayName: "Kaj Lærer", email: "kaj@example.test" },
+      student: { id: "student-2", displayName: "Inviteret Elev", email: "invited@example.test" },
+    },
+  ];
+  const relationshipStatusQueries = [];
+  await adminRelationshipsPage.route("**/me", (route) => fulfillJson(route, 200, {
+    user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+    memberships: [], teacherOf: [], studentOf: [],
+  }));
+  await adminRelationshipsPage.route(`${apiUrl}/admin/relationships*`, async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "GET" || url.pathname !== "/admin/relationships") return fulfillJson(route, 405, { error: "Method not allowed" });
+    const status = url.searchParams.get("status");
+    relationshipStatusQueries.push(status);
+    const rows = status ? relationshipRows.filter((row) => row.status === status) : relationshipRows;
+    return fulfillJson(route, 200, { total: rows.length, relationships: rows });
+  });
+  await adminRelationshipsPage.goto(`${baseUrl}/admin/relationships`, { waitUntil: "networkidle" });
+  await adminRelationshipsPage.getByRole("heading", { name: "Undervisningsrelationer" }).waitFor();
+  const relationshipRowLocator = adminRelationshipsPage.locator("tbody tr[data-relationship-id]");
+  assert.equal(await relationshipRowLocator.count(), 2);
+  await adminRelationshipsPage.getByLabel("Søg relation").fill("Kaj");
+  assert.equal(await relationshipRowLocator.count(), 1);
+  await relationshipRowLocator.filter({ hasText: "Kaj Lærer" }).waitFor();
+  await adminRelationshipsPage.getByLabel("Søg relation").fill("");
+  const pendingResponse = adminRelationshipsPage.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/admin/relationships" && new URL(response.url()).searchParams.get("status") === "PENDING",
+  );
+  await adminRelationshipsPage.getByLabel("Filtrér relationer efter status").selectOption("PENDING");
+  await pendingResponse;
+  await adminRelationshipsPage.locator('tr[data-relationship-id="rel-pending"]').waitFor();
+  assert.equal(await relationshipRowLocator.count(), 1);
+  assert.ok(relationshipStatusQueries.includes("PENDING"));
+  assert.equal(await adminRelationshipsPage.getByText("maria@example.test", { exact: true }).count(), 0);
+  assert.equal(await adminRelationshipsPage.getByText("private-error", { exact: true }).count(), 0);
+  console.log("PASS PIL administrator searches and filters relationships without exposing private data");
+  await adminRelationshipsPage.close();
 
   assert.deepEqual(pageErrors, [], "Browser pages should not throw uncaught JavaScript errors.");
   console.log("PASS no uncaught browser JavaScript errors");

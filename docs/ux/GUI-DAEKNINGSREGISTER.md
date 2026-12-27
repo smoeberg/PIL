@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `c22b88b4a9ec94a1083cbe874b2306aee5743edd`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `43cdaa04d9a7525cc76acbc193a26bb3b7e64294`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 185 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin samt medlemsroller og privat elevadgang. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 186 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller og administrativ relationsfejlsøgning. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–47; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–48; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -163,7 +163,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ADM-02 | Brugeradministration | Delvist – browseraccepttestet | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Browseraccept verificerer søgeparametre, rolle-/statusfiltre, tomtilstand samt bekræftet deaktivering/genaktivering med route-mocks. Kontosletning og den fulde livscyklus efter politik mangler. |
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Delvist – oprettelse browseraccepttestet | PIL-administratorer kan oprette en `MUSIC_SCHOOL` via `POST /admin/organizations` og en formular på `/admin/organizations`. Oprettelsen validerer og trimner navnet, opdaterer listen og logger `organization.created` atomisk. Deaktivering og vedligeholdelse mangler fortsat. |
-| ADM-05 | Undervisningsrelationer | Mangler | Fejlsøgning af invitationer/relationer uden at omgå elevens rettigheder. |
+| ADM-05 | Undervisningsrelationer | Delvist – read-only API og browseraccept | PIL-administratorer kan søge og filtrere relationsmetadata via `/admin/relationships`; API’et eksponerer kun sikre id’er, statusser og visningsnavne. Private noter, optagelser, feedback, analyse og invitationsfejltekst er ikke eksponeret. Ændring af relationer og rettigheder er fortsat uden for scope. |
 | ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. |
 | ADM-07 | Analysejob og worker | Delvist | Aggregeret kø-/workerstatus og seneste fejl vises; jobliste, retries, lease og genkørsel mangler. |
 | ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
@@ -895,3 +895,22 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 185 bestået med embedded PostgreSQL.
 - `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået med loopback Next.js og Playwright, herunder medlemsroller og privat elevadgang.
+
+
+## 48. Aktuel status – administrativ relationsfejlsøgning (P1)
+
+**Baseline:** `main` ved `43cdaa04d9a7525cc76acbc193a26bb3b7e64294`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `GET /admin/relationships` kræver en aktiv PIL-administrator og understøtter statusfilter. Responsen er begrænset til 100 relationer sorteret efter oprettelsestidspunkt og indeholder kun relations-id’er, organisations-id, status, tidsstempler, invitationsstatus/forsøg samt lærerens og elevens `{ id, displayName }`.
+- Responsen eksponerer ikke invitationsfejltekst, e-mailadresser, private noter, optagelser, feedback eller analyseresultater. En focused API-test verificerer `401` for uautentificerede, `403` for undervisere, statusfilter og fravær af privat fixture-data.
+- `/admin/relationships` har read-only søgning, statusfilter, tabel samt loading-, fejl-, tom- og privatlivstilstand. Dashboardlinket hedder `Undervisningsrelationer`.
+- Browseraccept verificerer dashboardlink, søgning, statusfilter og at private fixture-værdier ikke vises. Relationer kan ikke ændres gennem denne side; ændring af rettigheder er fortsat uden for scope.
+
+### Verifikation af dette slice
+
+- Focused API-test `admin relationship troubleshooting is PIL-admin-only and exposes only safe metadata` – bestået.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået; `/admin/relationships` er med i Next.js `15.5.29`-buildet.
+- `pnpm --filter @pil/web test` – 130 bestået i 26 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 186 bestået med embedded PostgreSQL.
+- `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder ADM-05-flowet og kontrol for uafangede browser-JavaScripter.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
