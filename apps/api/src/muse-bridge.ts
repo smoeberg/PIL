@@ -300,8 +300,11 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         return reply.code(400).send({ error: "A failed analysis job requires an error description." });
       }
       const currentPhase = (job.phase ?? "RUNNING") as AnalysisJobPhase;
+      // ABSTAINED is the terminal analysis outcome for a successful job with
+      // insufficient validated evidence. Keep that phase when closing status.
+      const preserveAbstention = body.status === "COMPLETED" && currentPhase === "ABSTAINED";
       const targetPhase: AnalysisJobPhase = body.status === "COMPLETED" ? "COMPLETED" : "FAILED";
-      if (!canTransitionAnalysisJobPhase(currentPhase, targetPhase)) {
+      if (!preserveAbstention && !canTransitionAnalysisJobPhase(currentPhase, targetPhase)) {
         return reply.code(409).send({
           error: `Invalid analysis phase transition: ${job.phase} -> ${targetPhase}.`,
         });
@@ -310,7 +313,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
         data: {
           status: body.status,
-          phase: body.status === "COMPLETED" ? "COMPLETED" : "FAILED",
+          phase: body.status === "COMPLETED" ? (preserveAbstention ? "ABSTAINED" : "COMPLETED") : "FAILED",
           error: body.status === "FAILED" ? body.error : null,
           leaseUntil: null,
           leaseToken: null,
