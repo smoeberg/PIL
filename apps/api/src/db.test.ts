@@ -942,23 +942,31 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
   assert.equal(unrelatedDecision.statusCode, 403);
 
+  const initialConcurrentAdjustment = await app.inject({
+    method: "POST",
+    url: concurrentDecisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED", adjustedText: "Første lærerjustering." },
+  });
+  assert.equal(initialConcurrentAdjustment.statusCode, 200);
+
   const concurrentDecisions = await Promise.all([
     app.inject({
       method: "POST",
       url: concurrentDecisionUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ACCEPTED" },
+      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering A." },
     }),
     app.inject({
       method: "POST",
       url: concurrentDecisionUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "REJECTED" },
+      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering B." },
     }),
   ]);
   assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
   const concurrentEvents = await prisma.empiricalEvent.findMany({ where: { interpretationId: concurrentId } });
-  assert.equal(concurrentEvents.length, 1);
+  assert.equal(concurrentEvents.length, 2);
 
   const events = await prisma.empiricalEvent.findMany({ where: { interpretationId } });
   assert.equal(events.length, 1);
