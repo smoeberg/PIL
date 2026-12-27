@@ -33,3 +33,7 @@ The web portals expose the same panel to teachers and students.
 ## Retention
 
 Messages follow the participants and are deleted with the user/thread through the database relations. A separate retention policy can be introduced later if the data controller requires a shorter period.
+
+## CI trigger
+
+This documentation-only change intentionally retriggers pull-request CI on the current messaging branch; it does not change product behavior.
