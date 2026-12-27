@@ -780,8 +780,13 @@ try {
   const privateNotesPanel = teacherJournalPage.locator("section[aria-labelledby='private-teaching-notes-title']");
   await privateNotesPanel.getByText("Du har endnu ikke skrevet private noter til denne elev.", { exact: true }).waitFor();
   await teacherJournalPage.locator("#teacher-private-note").fill("Første private note");
+  const privateNoteResponse = teacherJournalPage.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/notes") && response.request().method() === "POST",
+  );
   await teacherJournalPage.getByRole("button", { name: "Gem privat note", exact: true }).click();
-  await privateNotesPanel.getByText("Første private note", { exact: true }).waitFor();
+  const createdNoteResponse = await privateNoteResponse;
+  assert.equal(createdNoteResponse.status(), 201);
+  await privateNotesPanel.locator("article").getByText("Første private note", { exact: true }).waitFor();
   assert.deepEqual(privateNotePayload, { content: "Første private note" });
   console.log("PASS teacher creates a private teaching note in the student profile");
 
