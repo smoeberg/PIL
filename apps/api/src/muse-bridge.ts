@@ -352,19 +352,24 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (job.status !== "RUNNING") {
         return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before observations can be added." });
       }
-      await prisma.analysisObservation.createMany({
-        data: body.observations.map((observation) => ({
-          jobId: job.id,
-          kind: observation.kind,
-          anchor: observation.anchor === undefined ? undefined : (observation.anchor as Prisma.InputJsonValue),
-          confidence: observation.confidence,
-          payload: observation.payload === undefined ? undefined : (observation.payload as Prisma.InputJsonValue),
-        })),
+      const created = await prisma.$transaction(async (tx) => {
+        const fenced = await tx.audioAnalysisJob.updateMany({
+          where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
+          data: { updatedAt: new Date() },
+        });
+        if (fenced.count === 0) return null;
+        await tx.analysisObservation.createMany({
+          data: body.observations.map((observation) => ({
+            jobId: job.id,
+            kind: observation.kind,
+            anchor: observation.anchor === undefined ? undefined : (observation.anchor as Prisma.InputJsonValue),
+            confidence: observation.confidence,
+            payload: observation.payload === undefined ? undefined : (observation.payload as Prisma.InputJsonValue),
+          })),
+        });
+        return tx.analysisObservation.findMany({ where: { jobId: job.id }, orderBy: { createdAt: "asc" } });
       });
-      const created = await prisma.analysisObservation.findMany({
-        where: { jobId: job.id },
-        orderBy: { createdAt: "asc" },
-      });
+      if (!created) return reply.code(409).send({ error: "Worker lease was lost before observations were written." });
       await prisma.auditEvent.create({
         data: {
           actorId: null,
@@ -408,18 +413,24 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           return reply.code(400).send({ error: "All observations must belong to this analysis job." });
         }
       }
-      const interpretation = await prisma.aIInterpretation.create({
-        data: {
-          jobId: job.id,
-          modelVersion: body.modelVersion,
-          promptVersion: body.promptVersion,
-          suggestion: body.suggestion,
-          confidence: body.confidence,
-          observations: body.observationIds
-            ? { connect: body.observationIds.map((id) => ({ id })) }
-            : undefined,
-        },
+      const interpretation = await prisma.$transaction(async (tx) => {
+        const fenced = await tx.audioAnalysisJob.updateMany({
+          where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
+          data: { updatedAt: new Date() },
+        });
+        if (fenced.count === 0) return null;
+        return tx.aIInterpretation.create({
+          data: {
+            jobId: job.id,
+            modelVersion: body.modelVersion,
+            promptVersion: body.promptVersion,
+            suggestion: body.suggestion,
+            confidence: body.confidence,
+            observations: body.observationIds ? { connect: body.observationIds.map((id) => ({ id })) } : undefined,
+          },
+        });
       });
+      if (!interpretation) return reply.code(409).send({ error: "Worker lease was lost before interpretation was written." });
       await prisma.auditEvent.create({
         data: {
           actorId: null,
