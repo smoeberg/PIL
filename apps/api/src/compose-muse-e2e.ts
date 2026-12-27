@@ -45,6 +45,13 @@ function wavFixture(): Buffer {
   return Buffer.concat([header, data]);
 }
 
+function wavFixtureBody(): ArrayBuffer {
+  const bytes = wavFixture();
+  const body = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(body).set(bytes);
+  return body;
+}
+
 async function request(path: string, init: RequestInit = {}) {
   const response = await fetch(`${api}${path}`, init);
   const body = response.status === 204 ? undefined : await response.json().catch(() => undefined);
@@ -148,7 +155,7 @@ async function seedApiFixture() {
   const upload = await request(`/audio-assets/${assetId}/file`, {
     method: "POST",
     headers: { ...auth(studentToken), "content-type": "application/octet-stream" },
-    body: wavFixture(),
+    body: wavFixtureBody(),
   });
   assert.equal(upload.response.status, 200, JSON.stringify(upload.body));
 
