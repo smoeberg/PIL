@@ -194,6 +194,15 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     assert.deepEqual(downloaded.rawPayload, audio);
 
     // An abstaining worker sends no observations or interpretations; it only completes the job.
+    for (const phase of ["TRANSCRIBING", "ALIGNING", "ANALYZING", "ABSTAINED"] as const) {
+      const phaseResponse = await app.inject({
+        method: "PATCH",
+        url: `/bridge/analysis-jobs/${job.id}/phase`,
+        headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
+        payload: { phase },
+      });
+      assert.equal(phaseResponse.statusCode, 200, phaseResponse.body);
+    }
     const completed = await app.inject({
       method: "PATCH",
       url: `/bridge/analysis-jobs/${job.id}/status`,
@@ -207,6 +216,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
 
     const persisted = await prisma.audioAnalysisJob.findUniqueOrThrow({ where: { id: job.id } });
     assert.equal(persisted.status, "COMPLETED");
+    assert.equal(persisted.phase, "ABSTAINED");
     assert.equal(persisted.attempts, 1);
     assert.equal(persisted.leaseUntil, null);
     assert.ok(await prisma.auditEvent.findFirst({ where: { action: "analysis_job.completed", resourceId: job.id } }));
