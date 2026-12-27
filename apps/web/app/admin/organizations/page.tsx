@@ -36,6 +36,11 @@ export default function AdminOrganizationsPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [createName, setCreateName] = useState("");
+  const [createKind, setCreateKind] = useState("MUSIC_SCHOOL");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createNotice, setCreateNotice] = useState("");
 
   const load = useCallback(async () => {
     setError("");
@@ -63,6 +68,36 @@ export default function AdminOrganizationsPage() {
     setSearch(query.trim());
   }
 
+  async function createOrganization(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (creating) return;
+    const name = createName.trim();
+    if (!name) {
+      setCreateError("Organisationsnavnet må ikke være tomt.");
+      return;
+    }
+    setCreating(true);
+    setCreateError("");
+    setCreateNotice("");
+    try {
+      const result = await apiFetch<{ organization: { id: string; name: string; kind: string; createdAt: string } }>("/admin/organizations", {
+        method: "POST",
+        body: JSON.stringify({ name, kind: createKind }),
+      });
+      setCreateNotice(`Organisationen ${result.organization.name} er oprettet.`);
+      setCreateName("");
+      try {
+        await load();
+      } catch {
+        setCreateError("Organisationen er oprettet, men listen kunne ikke opdateres. Genindlæs siden.");
+      }
+    } catch {
+      setCreateError("Organisationen kunne ikke oprettes. Kontrollér navnet, og prøv igen.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / 50));
   if (loading) return <main className="main-area"><p>Henter organisationer…</p></main>;
 
@@ -78,6 +113,27 @@ export default function AdminOrganizationsPage() {
       </header>
 
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
+
+      <section style={{ ...panel, marginBottom: 14 }} aria-labelledby="create-organization-heading">
+        <div className="panel-head">
+          <div><h2 className="panel-title" id="create-organization-heading">Ny organisation</h2><p className="panel-hint">Opret en musikskole i det globale organisationsregister.</p></div>
+        </div>
+        <form aria-label="Opret organisation" onSubmit={createOrganization} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
+          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600, flex: "1 1 260px" }}>
+            Organisationsnavn
+            <input style={control} required maxLength={200} value={createName} onChange={(event) => setCreateName(event.target.value)} placeholder="Fx Musikskolen Ny" />
+          </label>
+          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600 }}>
+            Type
+            <select style={control} value={createKind} onChange={(event) => setCreateKind(event.target.value)}>
+              <option value="MUSIC_SCHOOL">Musikskole</option>
+            </select>
+          </label>
+          <button type="submit" disabled={creating || !createName.trim()} style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 650, cursor: creating || !createName.trim() ? "not-allowed" : "pointer" }}>{creating ? "Opretter…" : "Opret organisation"}</button>
+        </form>
+        {createError && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{createError}</p>}
+        {createNotice && <p role="status" style={{ color: "#315f4c" }}>{createNotice}</p>}
+      </section>
 
       <section style={{ ...panel, marginBottom: 14 }}>
         <form onSubmit={submitSearch} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>

@@ -18,6 +18,41 @@ export function registerAdminOrganizationRoutes(app: FastifyInstance, deps: { pr
     return true;
   };
 
+  app.post("/admin/organizations", {
+    preHandler: [app.authenticate],
+    schema: {
+      body: {
+        type: "object",
+        required: ["name", "kind"],
+        additionalProperties: false,
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 200 },
+          kind: { type: "string", enum: ["MUSIC_SCHOOL"] },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    if (!await requirePilAdmin(request, reply)) return;
+    const { name, kind } = request.body as { name: string; kind: "MUSIC_SCHOOL" };
+    const trimmedName = name.trim();
+    if (!trimmedName) return reply.code(400).send({ error: "Organisationsnavnet må ikke være tomt." });
+
+    const organization = await prisma.$transaction(async (tx) => {
+      const created = await tx.organization.create({ data: { name: trimmedName, kind } });
+      await tx.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "organization.created",
+          resource: "Organization",
+          resourceId: created.id,
+          metadata: { name: created.name, kind: created.kind },
+        },
+      });
+      return { id: created.id, name: created.name, kind: created.kind, createdAt: created.createdAt };
+    });
+    return reply.code(201).send({ organization });
+  });
+
   app.get<{ Querystring: OrganizationQuery }>("/admin/organizations", {
     preHandler: [app.authenticate],
     schema: {

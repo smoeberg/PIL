@@ -4502,6 +4502,54 @@ test("global organization registry is PIL-admin-only, searchable and limited to 
   await app.close();
 });
 
+test("platform organization creation is PIL-admin-only, validated and audited", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const payload = { name: "  Musikskolen Ny  ", kind: "MUSIC_SCHOOL" };
+
+  const unauthenticated = await app.inject({ method: "POST", url: "/admin/organizations", payload });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const teacherToken = await login(app, emails.teacher);
+  const forbidden = await app.inject({
+    method: "POST", url: "/admin/organizations", payload,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  const adminToken = await login(app, emails.pilAdmin);
+  const blank = await app.inject({
+    method: "POST", url: "/admin/organizations", payload: { ...payload, name: "   " },
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(blank.statusCode, 400);
+
+  const invalidKind = await app.inject({
+    method: "POST", url: "/admin/organizations", payload: { ...payload, kind: "OTHER" },
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(invalidKind.statusCode, 400);
+
+  const response = await app.inject({
+    method: "POST", url: "/admin/organizations", payload,
+    headers: { authorization: `Bearer ${adminToken}` },
+  });
+  assert.equal(response.statusCode, 201);
+  const organization = response.json().organization;
+  assert.equal(organization.name, "Musikskolen Ny");
+  assert.equal(organization.kind, "MUSIC_SCHOOL");
+  assert.equal("contactPerson" in organization, false);
+  assert.equal(state.organizations.length, 1);
+
+  const audit = state.auditEvents.find((event) => event.action === "organization.created");
+  assert.ok(audit);
+  assert.equal(audit.actorId, ids.pilAdmin);
+  assert.equal(audit.resource, "Organization");
+  assert.equal(audit.resourceId, organization.id);
+  assert.deepEqual(audit.metadata, { name: "Musikskolen Ny", kind: "MUSIC_SCHOOL" });
+  await app.close();
+});
+
 test("platform user administration is PIL-admin-only, searchable and audited", async () => {
   const { prisma, state } = setupFake();
   const createdAt = new Date("2026-12-10T09:00:00.000Z");
