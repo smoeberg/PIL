@@ -7,7 +7,7 @@ Status: backend enforcement implemented on the P0.3 branch; no Muse confidence a
 Every AI interpretation starts as `SUGGESTED` and remains unavailable to the student until the student's active teacher decides:
 
 - `ACCEPTED` — the original suggestion may be used for student feedback.
-- `ADJUSTED` — only the teacher's adjusted text may be used for student feedback.
+- `ADJUSTED` — only the teacher's adjusted text may be used for student feedback. It is student-visible; the teacher may refine it or finalize it as accepted, but cannot later withdraw it or mark the same interpretation as rejected/insufficient.
 - `REJECTED` — no student feedback.
 - `REQUEST_MORE_EVIDENCE` — no student feedback; the current interpretation is terminal and additional evidence requires a new analysis/interpretation.
 
