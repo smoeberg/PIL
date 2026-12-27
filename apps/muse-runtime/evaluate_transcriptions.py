@@ -171,7 +171,7 @@ def evaluate_recording(
         "medianOffsetErrorSeconds": statistics.median(offset_errors) if offset_errors else None,
         "meanOnsetErrorSeconds": statistics.mean(onset_errors) if onset_errors else None,
         "meanOffsetErrorSeconds": statistics.mean(offset_errors) if offset_errors else None,
-        "rawEvidenceCoverage": evidence_count / len(predicted) if predicted else 1.0,
+        "rawEvidenceCoverage": evidence_count / len(predicted) if predicted else None,
         "rawEvidenceCount": evidence_count,
         "rawEvidenceMissingCount": len(predicted) - evidence_count,
         "calibrationScores": scores,
@@ -300,7 +300,7 @@ def _metric_value(
     if metric == "rawEvidenceCoverage":
         predicted = sum(int(item["predictedNotes"]) for item in recordings)
         evidence = sum(int(item.get("rawEvidenceCount", 0)) for item in recordings)
-        return evidence / predicted if predicted else 1.0
+        return evidence / predicted if predicted else None
     if metric in {"brier", "ece"}:
         scores, labels = _calibration_arrays(recordings)
         value = calibration_metrics(scores, labels)[metric]
@@ -500,7 +500,7 @@ def _summarize_recordings(
         "meanOnsetErrorSeconds": statistics.mean(onset_errors) if onset_errors else None,
         "meanOffsetErrorSeconds": statistics.mean(offset_errors) if offset_errors else None,
         "timingMatches": len(onset_errors),
-        "rawEvidenceCoverage": evidence_count / predicted if predicted else 1.0,
+        "rawEvidenceCoverage": evidence_count / predicted if predicted else None,
         "rawEvidenceCount": evidence_count,
         "rawEvidenceMissingCount": predicted - evidence_count,
         "calibrationLabelCounts": {
