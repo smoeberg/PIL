@@ -598,6 +598,18 @@ export function registerAssignmentRoutes(
       if (feedback.assignment && feedback.assignment.relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
+      if (body.status === "SHARED" && feedback.source === "AI_SUGGESTION") {
+        if (!feedback.interpretationId) {
+          return reply.code(409).send({ error: "AI feedback requires an accepted or adjusted teacher decision." });
+        }
+        const interpretation = await prisma.aIInterpretation.findUnique({
+          where: { id: feedback.interpretationId },
+          select: { status: true },
+        });
+        if (interpretation?.status !== "ACCEPTED" && interpretation?.status !== "ADJUSTED") {
+          return reply.code(409).send({ error: "AI feedback requires an accepted or adjusted teacher decision." });
+        }
+      }
       if (body.status && body.status === "DRAFT" && feedback.status !== "DRAFT") {
         return reply.code(409).send({ error: "Shared feedback cannot be moved back to draft." });
       }
