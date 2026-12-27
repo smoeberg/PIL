@@ -405,12 +405,14 @@ test("Golden Path uses teacher/student API routes through recording, abstention,
 
     // Worker claims and reads the real API job, score snapshot and audio bytes.
     const bridgeHeaders = { "x-api-key": "golden-path-bridge-key" };
-    const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
+    const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: workerHeaders });
     assert.equal(claim.statusCode, 200);
-    const snapshot = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/score-snapshot`, headers: bridgeHeaders });
+    const leaseToken = claim.json().leaseToken as string;
+    const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
+    const snapshot = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/score-snapshot`, headers: workerHeaders });
     assert.equal(snapshot.statusCode, 200);
     assert.equal(snapshot.json().basePieceVersionId, goldenPathIds.pieceVersion);
-    const download = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/audio`, headers: bridgeHeaders });
+    const download = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/audio`, headers: workerHeaders });
     assert.equal(download.statusCode, 200);
     assert.deepEqual(download.rawPayload, audio);
 
@@ -418,7 +420,7 @@ test("Golden Path uses teacher/student API routes through recording, abstention,
     const complete = await app.inject({
       method: "PATCH",
       url: `/bridge/analysis-jobs/${jobId}/status`,
-      headers: bridgeHeaders,
+      headers: workerHeaders,
       payload: { status: "COMPLETED" },
     });
     assert.equal(complete.statusCode, 200);
