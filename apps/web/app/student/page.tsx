@@ -5,6 +5,7 @@ import StudentAccount from "./student-account";
 import StudentLessonSchedule from "./lesson-schedule";
 import PracticeCoach from "./practice-coach";
 import StudentAudioLibrary from "./student-audio-library";
+import MessagesPanel from "../messages-panel";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -419,6 +420,7 @@ export default function StudentPage(){
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
     { href: "#ovecoach", label: "Øvecoach", icon: "♫" },
     { href: "#undervisning", label: "Undervisning", icon: "◷" },
+    { href: "#beskeder", label: "Beskeder", icon: "✉" },
     { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
     { href: "#progression", label: "Min progression", icon: "↗" },
      { href: "#historik", label: "Min historik", icon: "◷" },
@@ -455,6 +457,7 @@ export default function StudentPage(){
      </div>;
     })}</div>
    </section>}
+   {me&&<MessagesPanel me={me} />}
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    {me&&myAssignments&&<PracticeCoach
     assignments={myAssignments}
