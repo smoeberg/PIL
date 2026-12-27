@@ -21,7 +21,7 @@ The API tests cover student/teacher authorization, the student projection, and (
 
 ## Auditability
 
-Every decision is audited as `ai_interpretation.<decision>` and records an empirical event tied to the interpretation. The follow-up hardening uses a conditional database update against the previously observed status, so only one concurrent decision can commit; a losing request receives HTTP 409.
+Every decision is audited as `ai_interpretation.<decision>` and records an empirical event tied to the interpretation. The follow-up hardening uses a versioned compare-and-set update against the previously observed decision version, so only one concurrent decision can commit; a losing request receives HTTP 409.
 
 A request for more evidence is terminal for the current interpretation. A future analysis may create a new interpretation after additional evidence is collected.
 
