@@ -17,7 +17,6 @@ let assignmentId: string | undefined;
 let assetId: string | undefined;
 let jobId: string | undefined;
 let feedbackId: string | undefined;
-let storedKey: string | undefined;
 let teacherToken = "";
 let studentToken = "";
 let outsiderToken = "";
@@ -153,7 +152,6 @@ async function seedApiFixture() {
   });
   assert.equal(upload.response.status, 200, JSON.stringify(upload.body));
   const stored = await prisma.audioAsset.findUniqueOrThrow({ where: { id: assetId }, select: { storageKey: true } });
-  storedKey = stored.storageKey;
 
   const start = await request(`/audio-assets/${assetId}/analysis-jobs`, {
     method: "POST",
