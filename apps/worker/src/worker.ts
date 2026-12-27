@@ -20,6 +20,7 @@ export type WorkerOptions = {
   muse?: MuseEngine | null;
   log?: (message: string) => void;
   signal?: AbortSignal;
+  heartbeatIntervalMs?: number;
 };
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -37,14 +38,24 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
   let failed = 0;
 
   for (const job of jobs) {
+    let leaseToken: string;
     try {
-      await bridge.claimJob(job.id);
+      leaseToken = await bridge.claimJob(job.id);
     } catch {
       continue;
     }
+    let leaseLost = false;
+    let heartbeatInFlight = false;
+    const heartbeatTimer = setInterval(() => {
+      if (heartbeatInFlight || leaseLost) return;
+      heartbeatInFlight = true;
+      void bridge.renewLease(job.id, leaseToken).catch(() => { leaseLost = true; }).finally(() => { heartbeatInFlight = false; });
+    }, options.heartbeatIntervalMs ?? 10_000);
+    const assertLease = () => { if (leaseLost) throw new Error("Worker lease mistet; jobbet må ikke længere behandles eller skrives."); };
     try {
-      await bridge.setPhase(job.id, "TRANSCRIBING");
-      const audio = await bridge.downloadAudio(job.id);
+      assertLease();
+      await bridge.setPhase(job.id, "TRANSCRIBING", leaseToken);
+      const audio = await bridge.downloadAudio(job.id, leaseToken);
       if (audio.byteLength === 0) {
         throw new Error("Lydfilen er tom.");
       }
@@ -56,20 +67,22 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
           "Muse-motoren er ikke koblet på – jobbet kan ikke behandles evidensbaseret (se docs/architecture/muse-integration.md).",
         );
       }
-      await bridge.setPhase(job.id, "ALIGNING");
-      const scoreSnapshot = await bridge.getScoreSnapshot(job.id);
+      await bridge.setPhase(job.id, "ALIGNING", leaseToken);
+      const scoreSnapshot = await bridge.getScoreSnapshot(job.id, leaseToken);
       if (scoreSnapshot.jobId !== job.id) {
         throw new Error("Bridge score snapshot tilhører et andet analysejob.");
       }
-      await bridge.setPhase(job.id, "ANALYZING");
+      await bridge.setPhase(job.id, "ANALYZING", leaseToken);
       const observations = await options.muse.analyze({ audio, scoreSnapshot });
+      assertLease();
 
       let observationIds: string[] = [];
       if (observations.length === 0) {
         // A successful analysis may still be inconclusive. Complete it as an abstention:
         // never ask Mistral to invent guidance when Muse supplied no validated evidence.
-        await bridge.setPhase(job.id, "ABSTAINED");
-        await bridge.completeJob(job.id);
+        await bridge.setPhase(job.id, "ABSTAINED", leaseToken);
+        await bridge.completeJob(job.id, leaseToken);
+        clearInterval(heartbeatTimer);
         completed += 1;
         log?.(`Job ${job.id} afsluttet uden forslag: Muse fandt ingen validerede observationer og afstod.`);
         continue;
@@ -81,7 +94,7 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
         confidence: observation.confidence,
         payload: observation.payload,
       }));
-      observationIds = await bridge.postObservations(job.id, observationInputs);
+      observationIds = await bridge.postObservations(job.id, observationInputs, leaseToken);
 
       if (!adapter) {
         throw new Error("Mistral-adapteren er ikke konfigureret (MISTRAL_API_KEY mangler).");
@@ -92,24 +105,29 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
         observations,
       });
 
+      assertLease();
       await bridge.postInterpretation(job.id, {
         suggestion: suggestion.suggestion,
         modelVersion: `mistral:${adapter.model}`,
         promptVersion: "muse-observationer-v1",
         confidence: suggestion.confidence,
         observationIds: observationIds.length > 0 ? observationIds : undefined,
-      });
-      await bridge.setPhase(job.id, "COMPLETED");
-      await bridge.completeJob(job.id);
+      }, leaseToken);
+      await bridge.setPhase(job.id, "COMPLETED", leaseToken);
+      await bridge.completeJob(job.id, leaseToken);
+      clearInterval(heartbeatTimer);
       completed += 1;
       log?.(`Job ${job.id} færdigt med ${observationIds.length} observation(er).`);
     } catch (error) {
+      clearInterval(heartbeatTimer);
       const message = error instanceof Error ? error.message : String(error);
-      await bridge.setPhase(job.id, "RETRYING").catch(() => undefined);
-      await bridge.setPhase(job.id, "FAILED").catch(() => undefined);
+      if (!leaseLost) {
+        await bridge.setPhase(job.id, "RETRYING", leaseToken).catch(() => undefined);
+        await bridge.setPhase(job.id, "FAILED", leaseToken).catch(() => undefined);
+        await bridge.failJob(job.id, message, leaseToken).catch(() => undefined);
+      }
       failed += 1;
       log?.(`Job ${job.id} fejlede: ${message}`);
-      await bridge.failJob(job.id, message).catch(() => undefined);
     }
   }
 
