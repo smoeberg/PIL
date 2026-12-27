@@ -25,12 +25,6 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
 
     const relationships = await prisma.teachingRelationship.findMany({
       where: { teacherId, status: "ACTIVE" },
-      select: {
-        id: true,
-        studentId: true,
-        student: { select: { id: true, displayName: true, email: true } },
-      },
-      orderBy: { createdAt: "asc" },
     });
 
     return Promise.all(relationships.map(async (relationship) => {
@@ -44,8 +38,6 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
         }),
         prisma.assignment.findMany({
           where: { OR: [{ relationship: { teacherId, status: "ACTIVE" } }, { relationship: { studentId: relationship.studentId, status: "ACTIVE" } }] },
-          select: { id: true, title: true, dueAt: true, createdAt: true },
-          orderBy: { createdAt: "desc" },
         }),
         prisma.practiceSession.findMany({
           where: { OR: [{ studentId: relationship.studentId }] },
