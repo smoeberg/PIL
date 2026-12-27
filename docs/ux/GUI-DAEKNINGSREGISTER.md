@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `4c72c420ed026a3b3b15b68b38bbd29bbe9fbe4c`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `22b1e1101d078998353cc690352ad435a630c165`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; 187 bestod, og én eksisterende concurrency-test fejlede (se afsnit 55). Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere og journalens gemfejl/retry. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og lektiedetaljer uden nodevisning. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–55; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–56; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -68,7 +68,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-09 | Historikadgang for ny lærer | Findes | Eleven kan godkende og tilbagekalde AccessGrant og se status. |
 | STU-10 | Historik over tidligere lærere | Delvist – tidligere relationer browseraccepttestet | Eleven kan se afsluttede relationer med lærer, periode og tilknyttede lektier i panelet `Tidligere lærere`. Browseraccept verificerer, at kun `ENDED`-relationer og deres egne lektier vises; aktive, afviste og tilbagekaldte relationer udelades. Fuld reel API/database-E2E for hele relationshistorikken mangler fortsat. |
 | STU-11 | Lektieoversigt | Findes | Eleven ser aktive og tidligere lektier med status. |
-| STU-12 | Lektiedetalje | Delvist – lektionsvisning browseraccepttestet | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin findes delvist. Browseraccept verificerer planlagt lektion og tilknyttet lekties titel/instruktion; fulde detalje- og relationsskiftaccept mangler fortsat. |
+| STU-12 | Lektiedetalje | Delvist – detaljer uden nodevisning browseraccepttestet | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin findes delvist. Browseraccept verificerer mål, instruktion, nodeversion, kun lektiedelt referencelyd (privat reference udelades) og øvetrin i både lektieliste og øvecoach med route-mocks. Passagevisning i ScoreViewer, fulde relationsskiftaccept og reel API/database-E2E mangler fortsat. |
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
 | STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
@@ -1040,4 +1040,21 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 187 bestået og 1 fejlet ud af 188: `muse bridge drives an analysis job against a real database` (`apps/api/src/db.test.ts:969`, forventet `[200, 409]`, faktisk `[200, 200]`). Fejlen er i den eksisterende AI-concurrency-test og er ikke ændret i dette GUI-slice.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder `PASS teacher keeps the journal draft and empty state when saving fails` og den efterfølgende vellykkede retry.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
+
+
+## 56. Aktuel status – elevens lektiedetaljer uden nodevisning (P1)
+
+**Baseline:** `main` ved `22b1e1101d078998353cc690352ad435a630c165` (efter merged PR #339). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept bruger en lektie med mål, instruktioner, nodeversion, to øvetrin og to referencelignende lydfiler. Detaljerne kontrolleres både i `#mine-lektier` og i øvecoachen.
+- Kun lyd med `kind: REFERENCE`, matchende `assignmentId`, `sharingScope: ASSIGNMENT` og et checksum vises som referencelyd; en `PRIVATE` reference udelades. Der er ikke ændret produktionskode eller API-kontrakt i dette slice. Passagevisning i ScoreViewer, fulde relationsskiftaccept og reel API/database-E2E mangler fortsat.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web exec vitest run tests/reference-audio.test.ts tests/practice-coach.test.tsx` – 7 bestået.
+- `pnpm --filter @pil/web test` – 140 bestået i 28 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder `PASS student sees assignment goal, instructions, score version, reference audio and practice steps`.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.

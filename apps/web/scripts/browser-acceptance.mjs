@@ -421,6 +421,101 @@ try {
   console.log("PASS student sees previous teachers with only their own assignments");
   await previousTeachersPage.close();
 
+  const lessonDetailPage = await browser.newPage();
+  lessonDetailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  const detailedAssignment = {
+    id: "assignment-detail",
+    title: "Detaljeret vals",
+    instructions: "Øv fraseringen roligt.",
+    relationship: { id: "relationship-active" },
+    pieceVersion: { id: "version-1", version: 1, piece: { id: "piece-1", title: "Vals i C", composer: "Testkomponist" } },
+    levelGoal: { id: "goal-1", code: "GOAL", title: "Spil jævnt", area: { id: "area-1", code: "TECHNIQUE", title: "Teknik" } },
+    passages: [{ id: "passage-1", anchor: null, instruction: "Første passage" }],
+    steps: [
+      { id: "step-1", position: 1, title: "Lyt til frasen", instruction: "Hold tempoet.", anchor: null },
+      { id: "step-2", position: 2, title: "Øv begge hænder", instruction: null, anchor: null },
+    ],
+  };
+  const detailedAudioBase = {
+    status: "UPLOADED",
+    pieceVersionId: "version-1",
+    anchor: null,
+    format: "audio/mpeg",
+    rightsStatus: "OWN_WORK",
+    retentionUntil: null,
+    createdAt: "2026-12-17T09:00:00.000Z",
+    assignment: { id: "assignment-detail", title: "Detaljeret vals" },
+    pieceVersion: { id: "version-1", version: 1, piece: { id: "piece-1", title: "Vals i C" } },
+  };
+  const detailedAudioAssets = [
+    {
+      ...detailedAudioBase,
+      id: "reference-1",
+      kind: "REFERENCE",
+      uploaderId: "teacher-1",
+      assignmentId: "assignment-detail",
+      sharingScope: "ASSIGNMENT",
+      checksum: "reference-checksum",
+      durationSec: 65,
+      provenance: "Egen reference",
+    },
+    {
+      ...detailedAudioBase,
+      id: "reference-private",
+      kind: "REFERENCE",
+      uploaderId: "student-1",
+      assignmentId: "assignment-detail",
+      sharingScope: "PRIVATE",
+      checksum: "private-checksum",
+      durationSec: 12,
+      provenance: null,
+    },
+  ];
+  await lessonDetailPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-1", displayName: "Test Elev", email: "elev@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [],
+        studentOf: [{ relationshipId: "relationship-active", teacher: { id: "teacher-1", displayName: "Test Lærer" } }],
+      });
+    }
+    if (path === "/relationships" && method === "GET") {
+      return fulfillJson(route, 200, [{
+        id: "relationship-active",
+        status: "ACTIVE",
+        startsAt: null,
+        endsAt: null,
+        teacher: { id: "teacher-1", displayName: "Test Lærer", email: "teacher@example.test" },
+        student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+      }]);
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [detailedAssignment]);
+    if (path === "/audio-assets" && method === "GET") return fulfillJson(route, 200, detailedAudioAssets);
+    if (["/practice-sessions", "/access-grants", "/notes", "/feedback", "/student/analysis-jobs", "/lessons"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked lesson detail API request: ${method} ${path}` });
+  });
+  await lessonDetailPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  const assignmentPanel = lessonDetailPage.locator("#mine-lektier");
+  await assignmentPanel.getByText("Detaljeret vals", { exact: true }).waitFor();
+  await assignmentPanel.getByText("Øv fraseringen roligt.", { exact: true }).waitFor();
+  await assignmentPanel.getByText("Vals i C", { exact: true }).waitFor();
+  await assignmentPanel.getByText("Mål · Spil jævnt", { exact: true }).waitFor();
+  await assignmentPanel.getByRole("button", { name: /Hør referencelyd/ }).waitFor();
+  assert.equal(await assignmentPanel.getByRole("button", { name: /Hør referencelyd/ }).count(), 1);
+  await assignmentPanel.getByText("1. Lyt til frasen", { exact: true }).waitFor();
+  await assignmentPanel.getByText("2. Øv begge hænder", { exact: true }).waitFor();
+  const coachPanel = lessonDetailPage.locator("#ovecoach");
+  await coachPanel.getByText("Mål: Spil jævnt", { exact: true }).waitFor();
+  await coachPanel.getByRole("button", { name: /Åbn noder og tastatur/ }).waitFor();
+  console.log("PASS student sees assignment goal, instructions, score version, reference audio and practice steps");
+  await lessonDetailPage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
   let currentMemberRole = "TEACHER";
