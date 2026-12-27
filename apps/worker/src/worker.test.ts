@@ -94,7 +94,7 @@ function stubBridge(state: StubState): Promise<Server> {
         const body = JSON.parse(Buffer.concat(chunks).toString()) as { status: string; error?: string };
         if (job.status !== "RUNNING") return send(409, { error: "Analysis job must be claimed as RUNNING." });
         job.status = body.status;
-        job.phase = body.status;
+        job.phase = body.status === "COMPLETED" && job.phase === "ABSTAINED" ? "ABSTAINED" : body.status;
         job.error = body.error ?? null;
         return send(200, { id: job.id, status: job.status });
       }
