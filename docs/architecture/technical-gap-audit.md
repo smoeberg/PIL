@@ -354,3 +354,15 @@ Det, der **ikke** kan erklæres:
 - `docs/operations/operations-readiness-audit.md`, `docs/operations/consolidated-operations-readiness.md`, `docs/operations/ubuntu-server-installation.md`
 - `docs/gdpr/README.md`, `docs/gdpr/dpia-input.md`, `docs/gdpr/underdatabehandlere.md`, `docs/gdpr/ai-act-forhandsvurdering.md`
 - `.github/workflows/ci.yml`, `.github/workflows/docker-app-images.yml`, `.github/workflows/s3-storage-integration.yml`, `.github/workflows/ubuntu-cross-host-restore.yml`
+
+## 11. Post-audit update: P0.3 teacher approval gate
+
+The original audit snapshot above predates PR #316 and must be read as a historical snapshot of `main` at its recorded baseline. It is not a current statement that the teacher approval gate remains unimplemented.
+
+- PR #316 was merged to `main` on 2026-12-27 (merge commit `5f8cc1ce67e5bb0a7abf597968f91bde7abc4509`).
+- The merged implementation enforces the active teacher's decision in the API, filters student-facing interpretations to `ACCEPTED` and `ADJUSTED`, blocks AI feedback for undecided/rejected interpretations, and records decision audit events.
+- Existing PostgreSQL integration coverage exercises a teacher adjustment, audit event, AI feedback creation, and role-based student access.
+- Follow-up hardening is being prepared to make decisions atomic under concurrency and to add PostgreSQL tests for an unrelated teacher and competing decisions. These checks are not counted as validated until the follow-up CI and database test results are green.
+- The merge does not constitute production approval. The separate P0 gates for real Muse validation, GDPR/DPIA/DPA, live host acceptance, restore acceptance, independent security testing, and SMTP acceptance remain.
+
+Until the follow-up hardening is merged and its test evidence is recorded, classify P0.3 as **implemented and CI-tested at merge; concurrency hardening pending**. Do not mark the overall PIL release as production-approved.
