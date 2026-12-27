@@ -134,6 +134,7 @@ type InterpretationRow = {
   suggestion: string;
   adjustedSuggestion: string | null;
   status: string;
+  decisionVersion: number;
   confidence: number | null;
   createdAt: Date;
   observationIds: string[];
@@ -1730,6 +1731,7 @@ export function createFakePrisma() {
           suggestion: data.suggestion,
           adjustedSuggestion: null,
           status: "SUGGESTED",
+          decisionVersion: 0,
           confidence: data.confidence ?? null,
           createdAt: new Date(),
           observationIds: data.observations?.connect.map((item) => item.id) ?? [],
@@ -1778,12 +1780,13 @@ export function createFakePrisma() {
         where,
         data,
       }: {
-        where: { id: string; status?: string };
-        data: { status: string; adjustedSuggestion?: string };
+        where: { id: string; decisionVersion: number };
+        data: { status: string; adjustedSuggestion?: string; decisionVersion: { increment: number } };
       }) => {
-        const row = interpretations.find((item) => item.id === where.id && (where.status === undefined || item.status === where.status));
+        const row = interpretations.find((item) => item.id === where.id && item.decisionVersion === where.decisionVersion);
         if (!row) return { count: 0 };
         row.status = data.status;
+        row.decisionVersion += data.decisionVersion.increment;
         if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
         return { count: 1 };
       },
