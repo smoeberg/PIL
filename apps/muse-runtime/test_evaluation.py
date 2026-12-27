@@ -204,6 +204,7 @@ class TranscriptionEvaluationTests(unittest.TestCase):
         self.assertEqual(result["predictedNotes"], 0)
         self.assertIsNone(result["rawEvidenceCoverage"])
         self.assertEqual(result["rawEvidenceCount"], 0)
+
     def test_isotonic_fit_is_monotonic_and_exports_brier_and_ece(self) -> None:
         scores = [0.1, 0.2, 0.3, 0.4]
         labels = [0, 1, 0, 1]
@@ -339,6 +340,7 @@ class EvaluationReportTests(unittest.TestCase):
             bootstrap = report["performerClusterBootstrap95"]["metrics"]["rawEvidenceCoverage"]
             self.assertIsNone(bootstrap["observed"])
             self.assertEqual(bootstrap["count"], 0)
+
     def test_report_is_deterministic_and_contains_subgroups_and_provenance(self) -> None:
         recordings = report_recordings()
         del recordings[1]["noise"]
