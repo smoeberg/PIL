@@ -1001,6 +1001,161 @@ try {
   console.log("PASS teacher links an existing homework to a scheduled lesson through the calendar GUI");
   await homeworkPage.close();
 
+  const profilePage = await browser.newPage();
+  profilePage.on("pageerror", (error) => pageErrors.push(error.message));
+  const profileAssignments = [{
+    id: "assignment-1",
+    title: "Øv takt 1–8",
+    instructions: "Spil langsomt.",
+    dueAt: null,
+    relationship: { id: "relationship-1" },
+    lessonId: null,
+    pieceVersion: { id: "version-1", version: 1, piece: { id: "piece-1", title: "Lille vals" } },
+    levelGoal: null,
+    passages: [],
+    steps: [{ id: "step-1", position: 1, title: "Højre hånd", instruction: null }],
+  }, {
+    id: "assignment-2",
+    title: "Anden relation",
+    instructions: null,
+    dueAt: null,
+    relationship: { id: "relationship-2" },
+    lessonId: null,
+    pieceVersion: { id: "version-2", version: 1, piece: { id: "piece-2", title: "Andet stykke" } },
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  }];
+  const profileSessions = [{
+    id: "session-1",
+    assignmentId: "assignment-1",
+    studentId: "student-1",
+    startedAt: "2026-12-18T10:00:00.000Z",
+    endedAt: "2026-12-18T10:20:00.000Z",
+    reflection: "Delt refleksion",
+    reflectionShared: true,
+    progress: [{ stepId: "step-1", completed: true }],
+    assignment: { steps: [{ id: "step-1", position: 1, title: "Højre hånd", instruction: null }] },
+  }, {
+    id: "session-private-old",
+    assignmentId: "assignment-2",
+    studentId: "student-1",
+    startedAt: "2026-12-17T10:00:00.000Z",
+    endedAt: "2026-12-17T10:20:00.000Z",
+    reflection: "Privat gammel refleksion",
+    reflectionShared: false,
+    progress: [],
+    assignment: { steps: [] },
+  }, {
+    id: "session-other-student",
+    assignmentId: "assignment-1",
+    studentId: "student-2",
+    startedAt: "2026-12-18T11:00:00.000Z",
+    endedAt: "2026-12-18T11:20:00.000Z",
+    reflection: "Anden elev refleksion",
+    reflectionShared: true,
+    progress: [],
+    assignment: { steps: [] },
+  }];
+  const profileFeedback = [{
+    id: "feedback-1",
+    content: "Flot arbejde",
+    status: "SHARED",
+    source: "TEACHER",
+    positionSec: null,
+    anchor: null,
+    createdAt: "2026-12-19T10:00:00.000Z",
+    assignment: { id: "assignment-1", title: "Øv takt 1–8" },
+    createdBy: { id: "teacher-user", displayName: "Test Lærer" },
+    audioAsset: null,
+  }, {
+    id: "feedback-2",
+    content: "Anden relations feedback",
+    status: "SHARED",
+    source: "TEACHER",
+    positionSec: null,
+    anchor: null,
+    createdAt: "2026-12-19T11:00:00.000Z",
+    assignment: { id: "assignment-2", title: "Anden relation" },
+    createdBy: { id: "teacher-user", displayName: "Test Lærer" },
+    audioAsset: null,
+  }];
+  const profileProgression = {
+    id: "progression-1",
+    currentLevelId: "level-2",
+    targetLevelId: "level-4",
+    currentLevel: {
+      number: 2,
+      title: "Begynder",
+      areas: [{ id: "area-1", title: "Rytme", goals: [{ id: "goal-1", title: "Spil jævnt", description: "Hold et jævnt tempo" }] }],
+    },
+    targetLevel: { number: 4, title: "Øvet", areas: [] },
+    areaProgress: [{
+      id: "progress-1",
+      status: "IN_PROGRESS",
+      updatedAt: "2026-12-18T10:00:00.000Z",
+      area: { id: "area-1", title: "Rytme" },
+      goal: { id: "goal-1", title: "Spil jævnt", description: "Hold et jævnt tempo", area: { id: "area-1", title: "Rytme" } },
+    }],
+    history: [{
+      id: "decision-1",
+      decision: "ADVANCE_LEVEL",
+      approvedStatus: null,
+      createdAt: "2026-12-18T10:00:00.000Z",
+      goal: null,
+      fromLevel: { number: 2, title: "Begynder" },
+      toLevel: { number: 4, title: "Øvet" },
+    }],
+  };
+  await profilePage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [],
+        teacherOf: [{ relationshipId: "relationship-1", student: { id: "student-1", displayName: "Alma Jensen" } }],
+        studentOf: [],
+      });
+    }
+    if (path === "/teacher/students/student-1/progression" && method === "GET") return fulfillJson(route, 200, { progression: profileProgression });
+    if (path === "/teacher/students/student-1/notes" && method === "GET") return fulfillJson(route, 200, []);
+    if (path === "/teacher/students/student-1/journal" && method === "GET") return fulfillJson(route, 200, []);
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, profileAssignments);
+    if (path === "/practice-sessions" && method === "GET") return fulfillJson(route, 200, profileSessions);
+    if (path === "/feedback" && method === "GET") return fulfillJson(route, 200, profileFeedback);
+    if (path === "/teacher/reports/progress" && method === "GET") return fulfillJson(route, 200, { generatedAt: "2026-12-20T12:00:00.000Z", rows: [] });
+    if (["/lessons", "/pieces", "/relationships", "/audio-assets", "/teacher/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (path === "/levels" && method === "GET") return fulfillJson(route, 200, { levels: [] });
+    return fulfillJson(route, 404, { error: `Unmocked profile request: ${method} ${path}` });
+  });
+  await profilePage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await profilePage.getByRole("button", { name: "Vis profil", exact: true }).click();
+  const studentProfile = profilePage.getByLabel("Elevprofil: Alma Jensen");
+  await studentProfile.getByRole("heading", { name: "Alma Jensen", exact: true }).waitFor();
+  await studentProfile.getByText("2 · Begynder", { exact: true }).waitFor();
+  await studentProfile.getByText("4 · Øvet", { exact: true }).waitFor();
+  await studentProfile.getByText(/Spil jævnt/).first().waitFor();
+  await studentProfile.getByText("I gang", { exact: true }).first().waitFor();
+  await studentProfile.locator(".goal-item").filter({ hasText: "Lektier" }).getByText("1", { exact: true }).waitFor();
+  await studentProfile.locator(".goal-item").filter({ hasText: "Øvesessioner" }).getByText("1", { exact: true }).waitFor();
+  await studentProfile.getByText("Øv takt 1–8", { exact: true }).first().waitFor();
+  await studentProfile.getByText(/Elevens delte refleksion:/).waitFor();
+  await studentProfile.getByText("Niveau 2 → 4: Øvet", { exact: true }).waitFor();
+  await studentProfile.getByText(/Flot arbejde/).waitFor();
+  await studentProfile.getByText("3 hændelser", { exact: true }).waitFor();
+  assert.equal(await studentProfile.getByText("Anden relation", { exact: true }).count(), 0);
+  assert.equal(await studentProfile.getByText(/Privat gammel refleksion/).count(), 0);
+  assert.equal(await studentProfile.getByText(/Anden elev refleksion/).count(), 0);
+  assert.equal(await studentProfile.getByText(/Anden relations feedback/).count(), 0);
+  console.log("PASS teacher opens a complete student profile with only the selected relationship data");
+  await studentProfile.getByRole("button", { name: "Luk profil" }).click();
+  await studentProfile.waitFor({ state: "detached" });
+  await profilePage.close();
+
   const reportsPage = await browser.newPage();
   reportsPage.on("pageerror", (error) => pageErrors.push(error.message));
   let reportRows = [{
