@@ -212,6 +212,18 @@ export type AnalysisJob = {
   createdAt: string;
 };
 
+
+export type TeacherProgressReportRow = {
+  student: { id: string; displayName: string | null; email: string | null };
+  currentLevel: { number: number; title: string } | null;
+  targetLevel: { number: number; title: string } | null;
+  assignmentCount: number;
+  practiceSessionCount: number;
+  completedPracticeSessionCount: number;
+  feedbackCount: number;
+  lastPracticeAt: string | null;
+};
+
 export type AnalysisJobPhase =
   | "QUEUED"
   | "RUNNING"
@@ -410,6 +422,17 @@ export async function verifyMagicLink(token: string): Promise<void> {
   if (!response.ok) {
     throw new ApiError(response.status, "Login-linket er ugyldigt eller udløbet.");
   }
+}
+
+
+export async function fetchTeacherProgressReport(query = ""): Promise<{ generatedAt: string; rows: TeacherProgressReportRow[] }> {
+  return apiFetch<{ generatedAt: string; rows: TeacherProgressReportRow[] }>(`/teacher/reports/progress${query ? `?${query}` : ""}`);
+}
+
+export async function downloadTeacherProgressReport(query = ""): Promise<Blob> {
+  const response = await fetch(`${apiBaseUrl}/teacher/reports/progress.csv${query ? `?${query}` : ""}`, { credentials: "include" });
+  if (!response.ok) throw new ApiError(response.status, `Kunne ikke eksportere rapporten (${response.status}).`);
+  return response.blob();
 }
 
 export async function fetchStudentProgression(studentId: string): Promise<StudentProgression | null> {
