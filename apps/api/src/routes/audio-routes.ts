@@ -601,10 +601,11 @@ export function registerAudioRoutes(
         // Compare-and-set: only the request that still sees the observed status may decide.
         // This prevents two concurrent teacher requests from overwriting one another.
         const decisionUpdate = await tx.aIInterpretation.updateMany({
-          where: { id: interpretation.id, status: interpretation.status },
+          where: { id: interpretation.id, decisionVersion: interpretation.decisionVersion },
           data: {
             status: body.status,
             adjustedSuggestion: body.status === "ADJUSTED" ? body.adjustedText : undefined,
+            decisionVersion: { increment: 1 },
           },
         });
         if (decisionUpdate.count !== 1) return null;
