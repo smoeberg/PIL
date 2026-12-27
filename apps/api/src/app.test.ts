@@ -2850,22 +2850,29 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   });
   const concurrentId = concurrentInterpretation.json().id as string;
   const concurrentUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;
+  const initialConcurrentAdjustment = await app.inject({
+    method: "POST",
+    url: concurrentUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED", adjustedText: "Første lærerjustering." },
+  });
+  assert.equal(initialConcurrentAdjustment.statusCode, 200);
   const concurrentDecisions = await Promise.all([
     app.inject({
       method: "POST",
       url: concurrentUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ACCEPTED" },
+      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering A." },
     }),
     app.inject({
       method: "POST",
       url: concurrentUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "REJECTED" },
+      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering B." },
     }),
   ]);
   assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
-  assert.equal(state.empiricalEvents.filter((event) => event.sourceRef === concurrentId).length, 1);
+  assert.equal(state.empiricalEvents.filter((event) => event.sourceRef === concurrentId).length, 2);
 
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
