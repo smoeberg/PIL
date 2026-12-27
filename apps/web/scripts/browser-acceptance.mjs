@@ -319,6 +319,108 @@ try {
   console.log("PASS student keeps a saved invitation decline when relationship refresh fails");
   await invitationPage.close();
 
+  const previousTeachersPage = await browser.newPage();
+  previousTeachersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  const previousTeacherRelationships = [
+    {
+      id: "relationship-active",
+      status: "ACTIVE",
+      startsAt: "2026-09-01T00:00:00.000Z",
+      endsAt: null,
+      teacher: { id: "teacher-current", displayName: "Nuværende Lærer", email: "current@example.test" },
+      student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+    },
+    {
+      id: "relationship-ended",
+      status: "ENDED",
+      startsAt: "2026-01-01T00:00:00.000Z",
+      endsAt: "2026-06-01T00:00:00.000Z",
+      teacher: { id: "teacher-old", displayName: "Tidligere Lærer", email: "old@example.test" },
+      student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+    },
+    {
+      id: "relationship-declined",
+      status: "DECLINED",
+      startsAt: null,
+      endsAt: "2026-07-01T00:00:00.000Z",
+      teacher: { id: "teacher-declined", displayName: "Afvist Lærer", email: "declined@example.test" },
+      student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+    },
+  ];
+  const previousTeacherAssignments = [
+    {
+      id: "assignment-active",
+      title: "Nuværende lektie",
+      instructions: null,
+      relationship: { id: "relationship-active" },
+      pieceVersion: null,
+      levelGoal: null,
+      passages: [],
+      steps: [],
+    },
+    {
+      id: "assignment-old-1",
+      title: "Tidligere vals",
+      instructions: null,
+      relationship: { id: "relationship-ended" },
+      pieceVersion: null,
+      levelGoal: null,
+      passages: [],
+      steps: [],
+    },
+    {
+      id: "assignment-old-2",
+      title: "Tidligere etude",
+      instructions: null,
+      relationship: { id: "relationship-ended" },
+      pieceVersion: null,
+      levelGoal: null,
+      passages: [],
+      steps: [],
+    },
+    {
+      id: "assignment-declined",
+      title: "Afvist lektie",
+      instructions: null,
+      relationship: { id: "relationship-declined" },
+      pieceVersion: null,
+      levelGoal: null,
+      passages: [],
+      steps: [],
+    },
+  ];
+  await previousTeachersPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-1", displayName: "Test Elev", email: "elev@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/relationships" && method === "GET") return fulfillJson(route, 200, previousTeacherRelationships);
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, previousTeacherAssignments);
+    if (["/practice-sessions", "/access-grants", "/notes", "/feedback", "/audio-assets", "/student/analysis-jobs", "/lessons"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked previous teacher API request: ${method} ${path}` });
+  });
+  await previousTeachersPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  const previousTeachersPanel = previousTeachersPage.locator("#tidligere-laerere");
+  await previousTeachersPanel.getByRole("heading", { name: "Tidligere lærere" }).waitFor();
+  await previousTeachersPanel.getByText("Tidligere Lærer", { exact: true }).waitFor();
+  await previousTeachersPanel.getByText("Tidligere vals", { exact: true }).waitFor();
+  await previousTeachersPanel.getByText("Tidligere etude", { exact: true }).waitFor();
+  assert.match(await previousTeachersPanel.innerText(), /2026/);
+  assert.equal(await previousTeachersPanel.getByText("Nuværende Lærer", { exact: true }).count(), 0);
+  assert.equal(await previousTeachersPanel.getByText("Afvist Lærer", { exact: true }).count(), 0);
+  assert.equal(await previousTeachersPanel.getByText("Nuværende lektie", { exact: true }).count(), 0);
+  assert.equal(await previousTeachersPanel.getByText("Afvist lektie", { exact: true }).count(), 0);
+  console.log("PASS student sees previous teachers with only their own assignments");
+  await previousTeachersPage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
   let currentMemberRole = "TEACHER";
