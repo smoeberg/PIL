@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { downloadTeacherProgressReport, fetchTeacherProgressReport, type TeacherProgressReportRow } from "../lib/auth";
+import { downloadTeacherProgressReport, fetchTeacherProgressReport, type TeacherProgressReportRow } from "../../lib/auth";
 
 export default function TeacherReportsPanel() {
   const [rows, setRows] = useState<TeacherProgressReportRow[]>([]);
