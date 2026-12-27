@@ -48,6 +48,14 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
 
   const cleanup = async () => {
+    await prisma.feedback.deleteMany({ where: { id: ids.feedbackB } });
+    await prisma.audioAnalysisJob.deleteMany({ where: { id: ids.jobB } });
+    await prisma.audioAsset.deleteMany({ where: { id: ids.audioB } });
+    await prisma.scoreLayer.deleteMany({ where: { assignmentId: ids.assignmentB } });
+    await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB] } } });
+    await prisma.pieceVersion.deleteMany({ where: { id: { in: [ids.versionA, ids.versionB] } } });
+    await prisma.piece.deleteMany({ where: { id: { in: [ids.pieceA, ids.pieceB] } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB] } } });
     await prisma.membership.deleteMany({ where: { userId: { in: accounts.map((account) => account.id) } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ids.orgA, ids.orgB] } } });
     await prisma.user.deleteMany({ where: { id: { in: accounts.map((account) => account.id) } } });
