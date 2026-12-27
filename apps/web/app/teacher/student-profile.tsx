@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
-import { buildTeacherStudentHistory, type TeacherJournalRecord } from "./teacher-student-history";
+import { buildTeacherStudentHistory, filterTeacherStudentHistory, type TeacherHistoryFilter, type TeacherJournalRecord } from "./teacher-student-history";
 import TeacherLessonJournal from "./teacher-lesson-journal";
 import type { Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
 
@@ -22,6 +22,14 @@ type Props = {
 const statusLabel = (status: "NOT_STARTED" | "IN_PROGRESS" | "ACHIEVED") =>
   status === "ACHIEVED" ? "Godkendt" : status === "IN_PROGRESS" ? "I gang" : "Ikke påbegyndt";
 
+const historyFilters: { value: TeacherHistoryFilter; label: string }[] = [
+  { value: "ALL", label: "Alle" },
+  { value: "practice", label: "Øvesessioner" },
+  { value: "progression", label: "Progression" },
+  { value: "feedback", label: "Feedback" },
+  { value: "journal", label: "Journal" },
+];
+
 export default function TeacherStudentProfile(props: Props) {
   const { student, progression, onClose } = props;
   const data = getTeacherStudentProfileData({ ...props, studentId: student.id });
@@ -33,6 +41,7 @@ export default function TeacherStudentProfile(props: Props) {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
   const [journalEntries, setJournalEntries] = useState<TeacherJournalRecord[]>([]);
+  const [historyFilter, setHistoryFilter] = useState<TeacherHistoryFilter>("ALL");
   const onJournalEntriesChange = useCallback((items: TeacherJournalRecord[]) => setJournalEntries(items), []);
 
   const history = buildTeacherStudentHistory({
@@ -42,6 +51,8 @@ export default function TeacherStudentProfile(props: Props) {
     assignmentTitles: new Map(data.assignments.map((item) => [item.id, item.title])),
     journalEntries,
   });
+  const filteredHistory = filterTeacherStudentHistory(history, historyFilter);
+  const visibleHistory = filteredHistory.slice(0, 40);
 
   const notesUrl = `/teacher/students/${student.id}/notes`;
   useEffect(() => {
@@ -143,10 +154,21 @@ export default function TeacherStudentProfile(props: Props) {
           <h3 className="panel-title">Samlet undervisningshistorik</h3>
           <p className="panel-hint">Øvesessioner, elevens delte refleksioner, feedback og godkendte progressionsbeslutninger – sorteret efter dato.</p>
         </div>
-        <span className="mini-tag">{history.length} hændelser</span>
+        <span className="mini-tag">{filteredHistory.length} {filteredHistory.length === 1 ? "hændelse" : "hændelser"}</span>
       </div>
-      {history.length
-        ? <div className="activity-list">{history.slice(0, 40).map((event) =>
+      <div className="filter-row" role="group" aria-label="Filtrér undervisningshistorik">
+        {historyFilters.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            className={historyFilter === filter.value ? "filter-chip selected" : "filter-chip"}
+            aria-pressed={historyFilter === filter.value}
+            onClick={() => setHistoryFilter(filter.value)}
+          >{filter.label}</button>
+        ))}
+      </div>
+      {filteredHistory.length
+        ? <div className="activity-list">{visibleHistory.map((event) =>
             <div className="activity-item" key={event.id}>
               <div className="activity-mark" aria-hidden="true">
                 {event.kind === "practice" ? "♪" : event.kind === "progression" ? "✓" : event.kind === "journal" ? "▤" : event.title.startsWith("AI-") ? "AI" : "✎"}
@@ -157,8 +179,8 @@ export default function TeacherStudentProfile(props: Props) {
                 {event.status && <small><span className="mini-tag">{event.status}</span></small>}
               </div>
             </div>)}</div>
-        : <p className="task-desc">Der er endnu ingen registrerede hændelser for eleven.</p>}
-      {history.length > 40 && <p className="task-desc">Viser de 40 seneste hændelser.</p>}
+        : <p className="task-desc">{history.length ? "Ingen hændelser matcher filteret." : "Der er endnu ingen registrerede hændelser for eleven."}</p>}
+      {filteredHistory.length > 40 && <p className="task-desc">Viser de 40 seneste hændelser i filteret.</p>}
 
       <TeacherLessonJournal studentId={student.id} onEntriesChange={onJournalEntriesChange} />
 

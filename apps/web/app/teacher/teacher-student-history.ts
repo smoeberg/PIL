@@ -1,6 +1,7 @@
 import type { Feedback, PracticeSession, StudentProgressionEvent } from "../../lib/auth";
 
 export type TeacherHistoryKind = "practice" | "progression" | "feedback" | "journal";
+export type TeacherHistoryFilter = "ALL" | TeacherHistoryKind;
 
 export type TeacherJournalRecord = {
   id: string;
@@ -115,4 +116,8 @@ export function buildTeacherStudentHistory(input: Input): TeacherHistoryEvent[] 
   return events
     .filter((event) => Number.isFinite(Date.parse(event.occurredAt)))
     .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || a.id.localeCompare(b.id));
+}
+
+export function filterTeacherStudentHistory(events: TeacherHistoryEvent[], filter: TeacherHistoryFilter): TeacherHistoryEvent[] {
+  return filter === "ALL" ? events : events.filter((event) => event.kind === filter);
 }
