@@ -999,8 +999,10 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(detail.statusCode, 200);
   assert.equal(detail.json().status, "COMPLETED");
   assert.equal(detail.json().observations.length, 1);
-  assert.equal(detail.json().interpretations.length, 1);
-  assert.equal(detail.json().interpretations[0].status, "ADJUSTED");
+  assert.equal(detail.json().interpretations.length, 2);
+  const detailInterpretations = detail.json().interpretations as Array<{ id: string; status: string }>;
+  assert.equal(detailInterpretations.find((item) => item.id === interpretationId)?.status, "ADJUSTED");
+  assert.equal(detailInterpretations.find((item) => item.id === concurrentId)?.status, "ADJUSTED");
 
   await app.close();
   await prisma.$disconnect();
