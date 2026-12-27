@@ -67,14 +67,20 @@ async function login(email: string): Promise<string> {
 }
 
 async function cleanup() {
-  if (feedbackId) await prisma.feedback.deleteMany({ where: { id: feedbackId } });
-  if (jobId) await prisma.audioAnalysisJob.deleteMany({ where: { id: jobId } });
-  if (assetId) {
-    const asset = await prisma.audioAsset.findUnique({ where: { id: assetId } });
-    if (asset?.storageKey) await storage.remove(asset.storageKey).catch(() => undefined);
-    await prisma.audioAsset.deleteMany({ where: { id: assetId } });
+  const assignments = await prisma.assignment.findMany({ where: { relationshipId: ids.relationship }, select: { id: true } });
+  const assignmentIds = assignments.map((item) => item.id);
+  const assets = await prisma.audioAsset.findMany({ where: { assignmentId: { in: assignmentIds } }, select: { id: true, storageKey: true } });
+  const assetIds = assets.map((item) => item.id);
+  if (assetIds.length) {
+    await prisma.feedback.deleteMany({ where: { audioAssetId: { in: assetIds } } });
+    await prisma.audioAnalysisJob.deleteMany({ where: { audioAssetId: { in: assetIds } } });
+    for (const asset of assets) if (asset.storageKey) await storage.remove(asset.storageKey).catch(() => undefined);
+    await prisma.audioAsset.deleteMany({ where: { id: { in: assetIds } } });
   }
-  if (assignmentId) await prisma.assignment.deleteMany({ where: { id: assignmentId } });
+  if (assignmentIds.length) {
+    await prisma.feedback.deleteMany({ where: { assignmentId: { in: assignmentIds } } });
+    await prisma.assignment.deleteMany({ where: { id: { in: assignmentIds } } });
+  }
   await prisma.teachingRelationship.deleteMany({ where: { id: ids.relationship } });
   await prisma.piece.deleteMany({ where: { id: ids.piece } });
   await prisma.user.deleteMany({ where: { id: { in: [ids.teacher, ids.student, ids.outsider] } } });
@@ -168,7 +174,14 @@ async function seedApiFixture() {
 }
 
 async function waitForWorkerAndVerify() {
-  if (!jobId || !assignmentId || !assetId) throw new Error("Run seed before wait.");
+  const assignment = await prisma.assignment.findFirstOrThrow({ where: { relationshipId: ids.relationship } });
+  assignmentId = assignment.id;
+  const asset = await prisma.audioAsset.findFirstOrThrow({ where: { assignmentId } });
+  assetId = asset.id;
+  const job = await prisma.audioAnalysisJob.findFirstOrThrow({ where: { audioAssetId: assetId } });
+  jobId = job.id;
+  teacherToken = await login("compose-golden-teacher@pil.invalid");
+  studentToken = await login("compose-golden-student@pil.invalid");
   const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
     const job = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
