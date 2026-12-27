@@ -195,7 +195,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
 
     // An abstaining worker sends no observations or interpretations; it only completes the job.
     for (const phase of ["TRANSCRIBING", "ALIGNING", "ANALYZING", "ABSTAINED"] as const) {
-      const phaseResponse = await app.inject({
+      const phaseResponse: { statusCode: number; body: string } = await app.inject({
         method: "PATCH",
         url: `/bridge/analysis-jobs/${job.id}/phase`,
         headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
