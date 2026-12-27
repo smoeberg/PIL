@@ -44,7 +44,10 @@ function stubBridge(state: StubState): Promise<Server> {
         if (job.status !== "PENDING") return send(409, { error: "Analysis job is not claimable." });
         job.status = "RUNNING";
         job.phase = "RUNNING";
-        return send(200, { id: job.id, status: job.status, phase: job.phase });
+        return send(200, { id: job.id, status: job.status, phase: job.phase, leaseToken: "test-worker-lease-token-00000001" });
+      }
+      if (request.method === "PATCH" && parts.length === 4 && parts[3] === "lease") {
+        return send(200, { id: job.id, leaseUntil: new Date(Date.now() + 60_000).toISOString() });
       }
       if (request.method === "PATCH" && parts.length === 4 && parts[3] === "phase") {
         const chunks: Buffer[] = [];
