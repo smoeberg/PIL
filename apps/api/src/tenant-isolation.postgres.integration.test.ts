@@ -70,7 +70,7 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
       ],
     });
 
-    app = await buildServer({ prisma });
+    app = await buildServer({ prisma: new PrismaClient() });
     const login = async (email: string) => {
       const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
       assert.equal(response.statusCode, 200, `dev login failed for ${email}: ${response.body}`);
