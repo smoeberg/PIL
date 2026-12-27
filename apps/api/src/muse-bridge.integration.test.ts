@@ -125,7 +125,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const listed = await app.inject({
       method: "GET",
       url: "/bridge/analysis-jobs?status=PENDING",
-      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
+      headers: { "x-api-key": "integration-bridge-key" },
     });
     assert.equal(listed.statusCode, 200);
     assert.ok(listed.json().some((item: { id: string }) => item.id === job.id));
@@ -133,7 +133,7 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     const claimed = await app.inject({
       method: "POST",
       url: `/bridge/analysis-jobs/${job.id}/claim`,
-      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken },
+      headers: { "x-api-key": "integration-bridge-key" },
     });
     assert.equal(claimed.statusCode, 200);
     assert.equal(claimed.json().status, "RUNNING");
