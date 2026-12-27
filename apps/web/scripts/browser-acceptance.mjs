@@ -881,6 +881,7 @@ try {
   const journalEntries = [];
   let journalPostPayload = null;
   let journalPostShouldFail = false;
+  let journalLoadShouldFail = false;
   let privateNotes = [];
   let privateNotePayload = null;
   let privateNotePatchPayload = null;
@@ -1029,6 +1030,10 @@ try {
       await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(entry) });
       return;
     }
+    if (journalLoadShouldFail) {
+      await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "journal unavailable" }) });
+      return;
+    }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(journalEntries) });
   });
   // Observe the authentication request explicitly: networkidle does not prove
@@ -1135,6 +1140,22 @@ try {
   await privateNotesPanel.getByText("Du har endnu ikke skrevet private noter til denne elev.", { exact: true }).waitFor();
   assert.equal(privateNoteDeleteCalls, 1);
   console.log("PASS teacher deletes a private teaching note only after confirmation");
+
+  journalLoadShouldFail = true;
+  await teacherJournalPage.reload({ waitUntil: "networkidle" });
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor();
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
+  await teacherJournalPage.getByRole("heading", { name: "Undervisningsjournal" }).waitFor();
+  await teacherJournalPage.getByText("Undervisningsjournalen kunne ikke hentes.", { exact: true }).waitFor();
+  assert.equal(await teacherJournalPage.getByText("Der er endnu ingen undervisningsregistreringer.", { exact: true }).count(), 0);
+  assert.equal(await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).count(), 0);
+  console.log("PASS teacher sees an honest journal load error without a false empty state");
+  journalLoadShouldFail = false;
+  await teacherJournalPage.reload({ waitUntil: "networkidle" });
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor();
+  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
+  await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).waitFor();
+  console.log("PASS teacher journal recovers after a successful reload");
 
   const referenceAudioPage = await browser.newPage();
   referenceAudioPage.on("pageerror", (error) => pageErrors.push(error.message));
