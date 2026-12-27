@@ -17,6 +17,12 @@ services:
     command: ["node", "server.mjs", "pm2s"]
     restart: "no"
 
+  api:
+    environment:
+      NODE_ENV: test
+      DEV_LOGIN_ENABLED: "true"
+    command: ["sh", "-lc", "pnpm --filter @pil/database migrate:deploy && pnpm --filter @pil/api start"]
+
   worker:
     environment:
       TRANSKUN_RUNTIME_URL: http://muse-e2e-transkun:8000
