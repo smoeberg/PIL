@@ -2857,22 +2857,24 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     payload: { status: "ADJUSTED", adjustedText: "Første lærerjustering." },
   });
   assert.equal(initialConcurrentAdjustment.statusCode, 200);
-  const concurrentDecisions = await Promise.all([
-    app.inject({
-      method: "POST",
-      url: concurrentUrl,
-      headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering A." },
+  // The fake Prisma adapter is intentionally not a concurrent transaction engine.
+  // Verify its compare-and-set primitive deterministically here; the PostgreSQL
+  // integration test below exercises the complete HTTP race against a real database.
+  const concurrentRow = state.interpretations.find((item) => item.id === concurrentId);
+  assert.ok(concurrentRow);
+  const expectedVersion = concurrentRow.decisionVersion;
+  const concurrentUpdates = await Promise.all([
+    prisma.aIInterpretation.updateMany({
+      where: { id: concurrentId, decisionVersion: expectedVersion },
+      data: { status: "ADJUSTED", adjustedSuggestion: "Samtidig justering A.", decisionVersion: { increment: 1 } },
     }),
-    app.inject({
-      method: "POST",
-      url: concurrentUrl,
-      headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering B." },
+    prisma.aIInterpretation.updateMany({
+      where: { id: concurrentId, decisionVersion: expectedVersion },
+      data: { status: "ADJUSTED", adjustedSuggestion: "Samtidig justering B.", decisionVersion: { increment: 1 } },
     }),
   ]);
-  assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
-  assert.equal(state.empiricalEvents.filter((event) => event.sourceRef === concurrentId).length, 2);
+  assert.deepEqual(concurrentUpdates.map((result) => result.count).sort(), [0, 1]);
+  assert.equal(state.empiricalEvents.filter((event) => event.sourceRef === concurrentId).length, 1);
 
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
