@@ -42,6 +42,7 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
   let nextJobIndex = 0;
   const processNext = async () => {
     for (;;) {
+      if (options.signal?.aborted) return;
       const index = nextJobIndex++;
       if (index >= jobs.length) return;
       const job = jobs[index];
