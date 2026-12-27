@@ -2780,6 +2780,16 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   });
   assert.equal(studentRequestEvidence.statusCode, 403);
 
+  state.users[ids.outsider].role = "TEACHER";
+  const unrelatedTeacherToken = await login(app, emails.outsider);
+  const unrelatedTeacherDecision = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
+    payload: { status: "ACCEPTED" },
+  });
+  assert.equal(unrelatedTeacherDecision.statusCode, 403);
+
   const rejectedInterpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
@@ -2831,6 +2841,31 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     payload: { status: "REQUEST_MORE_EVIDENCE" },
   });
   assert.equal(repeatRequestEvidence.statusCode, 409);
+
+  const concurrentInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Forslag til samtidighedstest." },
+  });
+  const concurrentId = concurrentInterpretation.json().id as string;
+  const concurrentUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;
+  const concurrentDecisions = await Promise.all([
+    app.inject({
+      method: "POST",
+      url: concurrentUrl,
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { status: "ACCEPTED" },
+    }),
+    app.inject({
+      method: "POST",
+      url: concurrentUrl,
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { status: "REJECTED" },
+    }),
+  ]);
+  assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
+  assert.equal(state.empiricalEvents.filter((event) => event.sourceRef === concurrentId).length, 1);
 
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
