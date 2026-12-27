@@ -53,13 +53,20 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       continue;
     }
     let leaseLost = false;
-    let heartbeatInFlight = false;
+    let heartbeatInFlight: Promise<void> | null = null;
     const heartbeatTimer = setInterval(() => {
       if (heartbeatInFlight || leaseLost) return;
-      heartbeatInFlight = true;
-      void bridge.renewLease(job.id, leaseToken).catch(() => { leaseLost = true; }).finally(() => { heartbeatInFlight = false; });
+      heartbeatInFlight = bridge.renewLease(job.id, leaseToken)
+        .catch(() => { leaseLost = true; })
+        .finally(() => { heartbeatInFlight = null; });
     }, options.heartbeatIntervalMs ?? 10_000);
-    const assertLease = () => { if (leaseLost) throw new Error("Worker lease mistet; jobbet må ikke længere behandles eller skrives."); };
+    const stopHeartbeat = async () => {
+      clearInterval(heartbeatTimer);
+      await heartbeatInFlight;
+    };
+    const assertLease = () => {
+      if (leaseLost) throw new Error("Worker lease mistet; jobbet må ikke længere behandles eller skrives.");
+    };
     try {
       assertLease();
       await bridge.setPhase(job.id, "TRANSCRIBING", leaseToken);
@@ -90,7 +97,7 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
         // never ask Mistral to invent guidance when Muse supplied no validated evidence.
         await bridge.setPhase(job.id, "ABSTAINED", leaseToken);
         await bridge.completeJob(job.id, leaseToken);
-        clearInterval(heartbeatTimer);
+        await stopHeartbeat();
         completed += 1;
         log?.(`Job ${job.id} afsluttet uden forslag: Muse fandt ingen validerede observationer og afstod.`);
         continue;
@@ -121,17 +128,18 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
         confidence: suggestion.confidence,
         observationIds: observationIds.length > 0 ? observationIds : undefined,
       }, leaseToken);
-      await bridge.setPhase(job.id, "COMPLETED", leaseToken);
+      // The status endpoint performs the COMPLETED phase transition atomically.
+      // Advancing the phase first would make COMPLETED -> COMPLETED invalid.
       await bridge.completeJob(job.id, leaseToken);
-      clearInterval(heartbeatTimer);
+      await stopHeartbeat();
       completed += 1;
       log?.(`Job ${job.id} færdigt med ${observationIds.length} observation(er).`);
     } catch (error) {
-      clearInterval(heartbeatTimer);
+      await stopHeartbeat();
       const message = error instanceof Error ? error.message : String(error);
       if (!leaseLost) {
-        await bridge.setPhase(job.id, "RETRYING", leaseToken).catch(() => undefined);
-        await bridge.setPhase(job.id, "FAILED", leaseToken).catch(() => undefined);
+        // The status endpoint atomically sets both status and phase to FAILED.
+        // Pre-setting FAILED would make that terminal transition reject itself.
         await bridge.failJob(job.id, message, leaseToken).catch(() => undefined);
       }
       failed += 1;
