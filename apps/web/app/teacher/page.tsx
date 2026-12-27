@@ -35,10 +35,10 @@ import {
   postPiece,
   postTeacherDecision,
   probeAudioDuration,
-  uploadAudioAssetFile,
   uploadPieceScore,
   type Assignment,
   type AudioAsset,
+  type AudioAssetInput,
   type Feedback,
   type Me,
   type Piece,
@@ -47,6 +47,7 @@ import {
   type TeacherProgression,
 } from "../../lib/auth";
 import { endRelationship, postRelationshipInvitation, resendRelationshipInvitation } from "../../lib/auth";
+import { AudioUploadSession } from "../../lib/audio-upload";
 
 const audioKindLabels: Record<string, string> = {
   REFERENCE: "Reference",
@@ -107,6 +108,9 @@ export default function TeacherPage() {
   const [referenceRightsStatus,setReferenceRightsStatus]=useState<AudioAsset["rightsStatus"]>("UNKNOWN");
   const [referenceScope,setReferenceScope]=useState<"TEACHER"|"ASSIGNMENT">("ASSIGNMENT");
   const [referenceFile,setReferenceFile]=useState<File|null>(null);
+  const [referenceSaving,setReferenceSaving]=useState(false);
+  const referenceUploadRef=useRef<AudioUploadSession|null>(null);
+  if(!referenceUploadRef.current)referenceUploadRef.current=new AudioUploadSession();
   const [playingId,setPlayingId]=useState<string|null>(null);
   const audioRef=useRef<HTMLAudioElement|null>(null);
   const audioUrlRef=useRef<string|null>(null);
@@ -279,9 +283,13 @@ export default function TeacherPage() {
     }
   }
   async function addReferenceAudio(){
-    if(!referenceAssignmentId)return;
+    if(!referenceAssignmentId||referenceSaving)return;
+    setReferenceSaving(true);
+    setApiNote(null);
+    const pendingFile=referenceUploadRef.current?.pending?.file??null;
+    const fileToUpload=referenceFile??pendingFile;
     try{
-      const created=await postAudioAsset({
+      const input:AudioAssetInput={
         kind:"REFERENCE",
         assignmentId:referenceAssignmentId,
         format:referenceFormat,
@@ -289,16 +297,19 @@ export default function TeacherPage() {
         provenance:referenceProvenance.trim()||undefined,
         rightsStatus:referenceRightsStatus,
         sharingScope:referenceScope,
-      });
-      if(referenceFile)await uploadAudioAssetFile(created.id,referenceFile);
-      setAudioAssets(current=>[{...created,checksum:referenceFile?"uploadet":null},...current]);
+      };
+      const created=fileToUpload
+        ?await referenceUploadRef.current!.save(input,referenceFile)
+        :await postAudioAsset(input);
+      setAudioAssets(current=>[created,...current]);
       setReferenceFile(null);
       setReferenceProvenance("");
       setReferenceRightsStatus("UNKNOWN");
       const fileInput=document.getElementById("reference-fil") as HTMLInputElement|null;
       if(fileInput)fileInput.value="";
-      setApiNote(referenceFile?"Reference-lyden er uploadet og tilknyttet lektien.":"Reference-lyden er tilknyttet lektien.");
+      setApiNote(fileToUpload?"Reference-lyden er uploadet og tilknyttet lektien.":"Reference-lyden er tilknyttet lektien.");
     }catch{setApiNote("Kunne ikke tilknytte reference-lyden.");}
+    finally{setReferenceSaving(false);}
   }
 
   async function saveAssignmentTitle(id:string){
@@ -553,7 +564,7 @@ export default function TeacherPage() {
               <option value="TEACHER">Kun for mig</option>
             </select>
           </label>
-          <button className="primary-small" type="submit" disabled={!referenceAssignmentId}>Tilknyt reference-lyd</button>
+          <button className="primary-small" type="submit" disabled={!referenceAssignmentId||referenceSaving}>{referenceSaving?"Gemmer…":referenceUploadRef.current?.pending?"Prøv upload igen":"Tilknyt reference-lyd"}</button>
         </form>
       </section>}
       {me&&<section className="panel" id="progression">
