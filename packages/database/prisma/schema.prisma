@@ -140,6 +140,7 @@ enum InterpretationStatus {
   ACCEPTED
   ADJUSTED
   REJECTED
+  REQUEST_MORE_EVIDENCE
 }
 
 enum KnowledgeStatus {
