@@ -1,0 +1,1 @@
+ALTER TYPE "InterpretationStatus" ADD VALUE 'REQUEST_MORE_EVIDENCE';
