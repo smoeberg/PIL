@@ -79,7 +79,7 @@ def make_recording(
         "meanOnsetErrorSeconds": 0.0 if matched else None,
         "meanOffsetErrorSeconds": 0.0 if matched else None,
         "rawEvidenceCount": len(scores),
-        "rawEvidenceCoverage": len(scores) / predicted if predicted else 1.0,
+        "rawEvidenceCoverage": len(scores) / predicted if predicted else None,
         "rawEvidenceMissingCount": predicted - len(scores),
         "calibrationScores": scores,
         "calibrationLabels": labels,
@@ -198,6 +198,13 @@ class TranscriptionEvaluationTests(unittest.TestCase):
         self.assertAlmostEqual(result["meanOnsetErrorSeconds"], 0.08)
         self.assertAlmostEqual(result["meanOffsetErrorSeconds"], 0.3)
 
+    def test_zero_predicted_notes_has_undefined_evidence_coverage(self) -> None:
+        result = evaluate_recording([], [], 0.1, 0.05, 0.1)
+
+        self.assertEqual(result["predictedNotes"], 0)
+        self.assertIsNone(result["rawEvidenceCoverage"])
+        self.assertEqual(result["rawEvidenceCount"], 0)
+
     def test_isotonic_fit_is_monotonic_and_exports_brier_and_ece(self) -> None:
         scores = [0.1, 0.2, 0.3, 0.4]
         labels = [0, 1, 0, 1]
@@ -299,6 +306,40 @@ class EvaluationReportTests(unittest.TestCase):
         self.assertEqual(single["status"], "insufficient-performers")
         self.assertIsNone(single["metrics"]["f1"]["lower95"])
         self.assertIsNone(single["metrics"]["f1"]["upper95"])
+
+    def test_zero_prediction_split_does_not_report_perfect_evidence_coverage(self) -> None:
+        recordings = report_recordings()
+        for item in recordings:
+            item["predictedNotes"] = 0
+            item["referenceNotes"] = 1
+            item["matchedNotes"] = 0
+            item["falsePositives"] = 0
+            item["falseNegatives"] = 1
+            item["rawEvidenceCount"] = 0
+            item["rawEvidenceMissingCount"] = 0
+            item["rawEvidenceCoverage"] = None
+            item["calibrationScores"] = []
+            item["calibrationLabels"] = []
+            item["precision"] = 0.0
+            item["recall"] = 0.0
+            item["f1"] = 0.0
+            item["onsetErrorsSeconds"] = []
+            item["offsetErrorsSeconds"] = []
+
+        output, _ = build_evaluation_report(
+            recordings,
+            runtime=runtime_metadata(),
+            matching=matching_tolerances(),
+            minimum_calibration_events=2,
+            bootstrap_iterations=5,
+        )
+
+        for split in ("train", "validation", "test"):
+            report = output["splits"][split]
+            self.assertIsNone(report["rawEvidenceCoverage"])
+            bootstrap = report["performerClusterBootstrap95"]["metrics"]["rawEvidenceCoverage"]
+            self.assertIsNone(bootstrap["observed"])
+            self.assertEqual(bootstrap["count"], 0)
 
     def test_report_is_deterministic_and_contains_subgroups_and_provenance(self) -> None:
         recordings = report_recordings()
