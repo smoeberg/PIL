@@ -212,6 +212,23 @@ export type AnalysisJob = {
   createdAt: string;
 };
 
+
+export type Message = {
+  id: string;
+  senderId: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type MessageThread = {
+  id: string;
+  teacher: { id: string; displayName: string | null };
+  student: { id: string; displayName: string | null };
+  updatedAt: string;
+  lastMessage: Message | null;
+};
+
 export type AnalysisJobPhase =
   | "QUEUED"
   | "RUNNING"
@@ -410,6 +427,33 @@ export async function verifyMagicLink(token: string): Promise<void> {
   if (!response.ok) {
     throw new ApiError(response.status, "Login-linket er ugyldigt eller udløbet.");
   }
+}
+
+
+export async function fetchMessageThreads(): Promise<MessageThread[]> {
+  return apiFetch<MessageThread[]>("/messages/threads");
+}
+
+export async function createMessageThread(participantId: string): Promise<MessageThread> {
+  return apiFetch<MessageThread>("/messages/threads", {
+    method: "POST",
+    body: JSON.stringify({ participantId }),
+  });
+}
+
+export async function fetchMessageThread(threadId: string): Promise<MessageThread & { messages: Message[] }> {
+  return apiFetch<MessageThread & { messages: Message[] }>(`/messages/threads/${threadId}`);
+}
+
+export async function sendMessage(threadId: string, body: string): Promise<Message> {
+  return apiFetch<Message>(`/messages/threads/${threadId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function markMessageThreadRead(threadId: string): Promise<void> {
+  await apiFetch(`/messages/threads/${threadId}/read`, { method: "POST" });
 }
 
 export async function fetchStudentProgression(studentId: string): Promise<StudentProgression | null> {
