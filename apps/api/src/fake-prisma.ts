@@ -1507,6 +1507,7 @@ export function createFakePrisma() {
         where?: {
           status?: string | { in: string[] };
           audioAsset?: {
+            uploaderId?: string;
             kind?: string;
             sharingScope?: { in: string[] };
             assignment?: { relationship?: { status: string; teacherId: string } };
@@ -1528,7 +1529,7 @@ export function createFakePrisma() {
           const filter = where?.audioAsset;
           if (!filter) return true;
           const asset = audioAssets.find((item) => item.id === job.audioAssetId);
-          if (!asset || (filter.kind && asset.kind !== filter.kind)) return false;
+          if (!asset || (filter.uploaderId && asset.uploaderId !== filter.uploaderId) || (filter.kind && asset.kind !== filter.kind)) return false;
           if (filter.sharingScope && !filter.sharingScope.in.includes(asset.sharingScope)) return false;
           const assignment = asset.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
           const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
