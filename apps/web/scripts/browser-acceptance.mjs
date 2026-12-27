@@ -1001,6 +1001,81 @@ try {
   console.log("PASS teacher links an existing homework to a scheduled lesson through the calendar GUI");
   await homeworkPage.close();
 
+  const reportsPage = await browser.newPage();
+  reportsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let reportRows = [{
+    student: { id: "student-1", displayName: "Alma Jensen", email: "alma@example.test" },
+    currentLevel: { number: 2, title: "Begynder" },
+    targetLevel: { number: 4, title: "Øvet" },
+    assignmentCount: 3,
+    practiceSessionCount: 5,
+    completedPracticeSessionCount: 4,
+    feedbackCount: 2,
+    lastPracticeAt: "2026-12-20T10:00:00.000Z",
+  }];
+  let reportLoadFailed = false;
+  let reportExportFailed = false;
+  await reportsPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [],
+        teacherOf: [{ relationshipId: "relationship-1", student: { id: "student-1", displayName: "Test Elev" } }],
+        studentOf: [],
+      });
+    }
+    if (path === "/teacher/reports/progress" && method === "GET") {
+      if (reportLoadFailed) return fulfillJson(route, 500, { error: "report unavailable" });
+      return fulfillJson(route, 200, { generatedAt: "2026-12-20T12:00:00.000Z", rows: reportRows });
+    }
+    if (path === "/teacher/reports/progress.csv" && method === "GET") {
+      if (reportExportFailed) return fulfillJson(route, 500, { error: "export unavailable" });
+      return route.fulfill({
+        status: 200,
+        contentType: "text/csv; charset=utf-8",
+        body: "elev,e-mail\n\"Alma Jensen\",\"alma@example.test\"\n",
+      });
+    }
+    if (["/lessons", "/pieces", "/assignments", "/practice-sessions", "/relationships", "/feedback", "/audio-assets", "/teacher/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (path === "/levels" && method === "GET") return fulfillJson(route, 200, { levels: [] });
+    if (/^\/teacher\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked report request: ${method} ${path}` });
+  });
+  await reportsPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const reportsPanel = reportsPage.locator("#rapporter");
+  await reportsPanel.getByRole("heading", { name: "Rapporter og eksport" }).waitFor();
+  await reportsPanel.getByRole("table", { name: "Elevrapport" }).waitFor();
+  await reportsPanel.getByText("Alma Jensen", { exact: true }).waitFor();
+  await reportsPanel.getByText("Niveau 2 → 4 · 3 lektier · 5 øvesessioner", { exact: true }).waitFor();
+  const reportDownloadEvent = reportsPage.waitForEvent("download");
+  await reportsPanel.getByRole("button", { name: "Eksportér CSV" }).click();
+  const reportDownload = await reportDownloadEvent;
+  assert.equal(reportDownload.suggestedFilename(), "pil-elevrapport.csv");
+  console.log("PASS teacher views the progress report and downloads CSV through the GUI");
+
+  reportExportFailed = true;
+  await reportsPanel.getByRole("button", { name: "Eksportér CSV" }).click();
+  await reportsPage.getByText("Rapporten kunne ikke eksporteres.", { exact: true }).waitFor();
+  console.log("PASS teacher sees an honest report export error");
+
+  reportRows = [];
+  reportExportFailed = false;
+  await reportsPage.reload({ waitUntil: "networkidle" });
+  await reportsPage.getByText("Ingen aktive elever at rapportere på.", { exact: true }).waitFor();
+  console.log("PASS teacher report shows its empty state");
+
+  reportLoadFailed = true;
+  await reportsPage.reload({ waitUntil: "networkidle" });
+  await reportsPage.getByText("Kunne ikke hente rapporten.", { exact: true }).waitFor();
+  assert.equal(await reportsPage.getByText("Ingen aktive elever at rapportere på.", { exact: true }).count(), 0);
+  console.log("PASS teacher report load error does not show a false empty state");
+  await reportsPage.close();
+
   const adminPage = await browser.newPage();
   adminPage.on("pageerror", (error) => pageErrors.push(error.message));
   let operationsCalls = 0;
