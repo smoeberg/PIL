@@ -16,7 +16,7 @@ const phaseLabels: Record<TeacherAnalysisJob["phase"], string> = {
   COMPLETED: "Færdig",
   FAILED: "Fejlet",
 };
-const decisionLabels: Record<TeacherAnalysisInterpretation["status"], string> = { SUGGESTED: "Afventer faglig vurdering", ACCEPTED: "Godkendt", ADJUSTED: "Justeret af underviser", REJECTED: "Afvist" };
+const decisionLabels: Record<TeacherAnalysisInterpretation["status"], string> = { SUGGESTED: "Afventer faglig vurdering", ACCEPTED: "Godkendt", ADJUSTED: "Justeret af underviser", REJECTED: "Afvist", REQUEST_MORE_EVIDENCE: "Afventer mere evidens" };
 
 function confidence(value: number | null) {
   return value === null ? "Konfidens ikke oplyst" : `Modelkonfidens ${Math.round(value * 100)} %`;
@@ -58,14 +58,14 @@ export default function TeacherAnalysisReview() {
     finally { setAudioLoading(null); }
   };
 
-  const decide = async (job: TeacherAnalysisJob, item: TeacherAnalysisInterpretation, status: "ACCEPTED" | "ADJUSTED" | "REJECTED") => {
+  const decide = async (job: TeacherAnalysisJob, item: TeacherAnalysisInterpretation, status: "ACCEPTED" | "ADJUSTED" | "REJECTED" | "REQUEST_MORE_EVIDENCE") => {
     const adjustedText = drafts[item.id] ?? item.adjustedSuggestion ?? item.suggestion;
     if (status === "ADJUSTED" && !adjustedText.trim()) { setNotice("Skriv den faglige justering, før du gemmer."); return; }
     setBusy(item.id);
     setNotice(null);
     try {
       await decideTeacherInterpretation(job.id, item.id, { status, ...(status === "ADJUSTED" ? { adjustedText: adjustedText.trim() } : {}) });
-      setNotice(status === "ACCEPTED" ? "Forslaget er godkendt." : status === "ADJUSTED" ? "Din justering er gemt." : "Forslaget er afvist.");
+      setNotice(status === "ACCEPTED" ? "Forslaget er godkendt." : status === "ADJUSTED" ? "Din justering er gemt." : status === "REJECTED" ? "Forslaget er afvist." : "Der er anmodet om mere evidens. Der sendes ikke feedback til eleven.");
       await refresh();
     } catch { setNotice("Beslutningen kunne ikke gemmes. Prøv igen."); }
     finally { setBusy(null); }
@@ -116,8 +116,9 @@ export default function TeacherAnalysisReview() {
                   <button className="primary-small" type="button" disabled={busy === item.id} onClick={() => void decide(job,item,"ACCEPTED")}>Godkend forslag</button>
                   <button className="secondary-small" type="button" disabled={busy === item.id} onClick={() => void decide(job,item,"ADJUSTED")}>Gem justering</button>
                   <button className="text-link" type="button" disabled={busy === item.id} onClick={() => void decide(job,item,"REJECTED")}>Afvis forslag</button>
+                  <button className="text-link" type="button" disabled={busy === item.id} onClick={() => void decide(job,item,"REQUEST_MORE_EVIDENCE")}>Bed om mere evidens</button>
                 </div>
-              </div> : <p className="analysis-decision-closed">{item.status === "REJECTED" || item.status === "ACCEPTED" ? "Endeligt besluttet." : "Justeret af underviser."}</p>}
+              </div> : <p className="analysis-decision-closed">{item.status === "REJECTED" || item.status === "ACCEPTED" ? "Endeligt besluttet." : item.status === "REQUEST_MORE_EVIDENCE" ? "Afventer mere evidens; ingen elevfeedback er sendt." : "Justeret af underviser."}</p>}
             </div>)}
           </article>;
         })}
