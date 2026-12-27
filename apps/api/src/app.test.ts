@@ -2731,6 +2731,14 @@ test("kun elevens aktive underviser kan beslutte AI-forslag, og kun godkendt fee
   assert.equal(adjusted.json().status, "ADJUSTED");
   assert.equal(adjusted.json().adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
 
+  const withdrawVisibleAdjustment = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(withdrawVisibleAdjustment.statusCode, 409);
+
   const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
@@ -2849,6 +2857,7 @@ test("kun elevens aktive underviser kan beslutte AI-forslag, og kun godkendt fee
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
   assert.ok(actions.includes("ai_interpretation.rejected"));
+  assert.ok(actions.includes("ai_interpretation.request_more_evidence"));
   const adjustedEvent = state.empiricalEvents.find((event) => event.action === "ai_interpretation.adjusted");
   assert.equal((adjustedEvent?.context as { adjusted?: boolean } | null)?.adjusted, true);
 
