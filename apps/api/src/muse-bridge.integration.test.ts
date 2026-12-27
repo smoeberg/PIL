@@ -405,7 +405,7 @@ test("Golden Path uses teacher/student API routes through recording, abstention,
 
     // Worker claims and reads the real API job, score snapshot and audio bytes.
     const bridgeHeaders = { "x-api-key": "golden-path-bridge-key" };
-    const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: workerHeaders });
+    const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
     assert.equal(claim.statusCode, 200);
     const leaseToken = claim.json().leaseToken as string;
     const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
