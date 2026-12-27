@@ -7,7 +7,7 @@ Status: merged to `main` in PR #316 (2026-12-27); additional atomic-decision har
 Every AI interpretation starts as `SUGGESTED` and remains hidden from the student until the active teacher decides:
 
 - `ACCEPTED` — the original suggestion may be shown to the student.
-- `ADJUSTED` — the teacher's adjusted text may be shown to the student.
+- `ADJUSTED` — the teacher's adjusted text may be shown to the student. Once student-visible, it may be refined or finalized as accepted, but not withdrawn or changed to rejected/insufficient evidence.
 - `REJECTED` — no student feedback.
 - `REQUEST_MORE_EVIDENCE` — no student feedback; the teacher explicitly records that the current evidence is insufficient.
 
@@ -17,7 +17,11 @@ Only the student's active teacher may make these decisions. The student/uploader
 
 The student analysis endpoint filters strictly to `ACCEPTED` and `ADJUSTED` interpretations. `SUGGESTED`, `REJECTED`, and `REQUEST_MORE_EVIDENCE` never appear in student feedback.
 
-The API tests cover student/teacher authorization, the student projection, and (in the follow-up hardening) an unrelated teacher and competing decisions. PostgreSQL coverage verifies the same authorization and concurrency boundary.
+The API tests cover student/teacher authorization, the student projection, unrelated-teacher denial, competing decisions, revalidation of legacy AI feedback drafts before publication, and prevention of withdrawing student-visible adjustments. PostgreSQL coverage verifies the same authorization and concurrency boundary.
+
+## Publication enforcement
+
+AI feedback is checked both when created and again when a draft is published. This prevents a legacy draft from bypassing the teacher approval gate if its linked interpretation is no longer accepted or adjusted.
 
 ## Auditability
 
