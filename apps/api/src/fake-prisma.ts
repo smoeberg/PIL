@@ -135,6 +135,7 @@ type InterpretationRow = {
   suggestion: string;
   adjustedSuggestion: string | null;
   status: string;
+  decisionVersion: number;
   confidence: number | null;
   createdAt: Date;
   observationIds: string[];
@@ -1510,6 +1511,7 @@ export function createFakePrisma() {
         where?: {
           status?: string | { in: string[] };
           audioAsset?: {
+            uploaderId?: string;
             kind?: string;
             sharingScope?: { in: string[] };
             assignment?: { relationship?: { status: string; teacherId: string } };
@@ -1531,7 +1533,7 @@ export function createFakePrisma() {
           const filter = where?.audioAsset;
           if (!filter) return true;
           const asset = audioAssets.find((item) => item.id === job.audioAssetId);
-          if (!asset || (filter.kind && asset.kind !== filter.kind)) return false;
+          if (!asset || (filter.uploaderId && asset.uploaderId !== filter.uploaderId) || (filter.kind && asset.kind !== filter.kind)) return false;
           if (filter.sharingScope && !filter.sharingScope.in.includes(asset.sharingScope)) return false;
           const assignment = asset.assignmentId ? assignments.find((item) => item.id === asset.assignmentId) : undefined;
           const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
@@ -1733,6 +1735,7 @@ export function createFakePrisma() {
           suggestion: data.suggestion,
           adjustedSuggestion: null,
           status: "SUGGESTED",
+          decisionVersion: 0,
           confidence: data.confidence ?? null,
           createdAt: new Date(),
           observationIds: data.observations?.connect.map((item) => item.id) ?? [],
@@ -1776,6 +1779,20 @@ export function createFakePrisma() {
         row.status = data.status;
         if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
         return { ...row, observations: [] };
+      },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; decisionVersion: number };
+        data: { status: string; adjustedSuggestion?: string; decisionVersion: { increment: number } };
+      }) => {
+        const row = interpretations.find((item) => item.id === where.id && item.decisionVersion === where.decisionVersion);
+        if (!row) return { count: 0 };
+        row.status = data.status;
+        row.decisionVersion += data.decisionVersion.increment;
+        if (data.adjustedSuggestion !== undefined) row.adjustedSuggestion = data.adjustedSuggestion;
+        return { count: 1 };
       },
       deleteMany: async ({ where }: { where: { jobId: string; status: string } }) => {
         const before = interpretations.length;

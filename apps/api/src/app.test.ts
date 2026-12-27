@@ -2622,6 +2622,19 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(aiFeedback.statusCode, 201);
   assert.equal(aiFeedback.json().source, "AI_SUGGESTION");
 
+  // A legacy AI feedback draft must be revalidated when it is published.
+  const storedInterpretation = state.interpretations.find((item) => item.id === interpretationId);
+  assert.ok(storedInterpretation);
+  storedInterpretation.status = "SUGGESTED";
+  const publishUnapprovedAiFeedback = await app.inject({
+    method: "PATCH",
+    url: `/feedback/${aiFeedback.json().id}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "SHARED" },
+  });
+  assert.equal(publishUnapprovedAiFeedback.statusCode, 409);
+  storedInterpretation.status = "ACCEPTED";
+
   const wrongInterpretationFeedback = await app.inject({
     method: "POST",
     url: `/assignments/${assignmentId}/feedback`,
@@ -2719,6 +2732,14 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(adjusted.json().status, "ADJUSTED");
   assert.equal(adjusted.json().adjustedSuggestion, "Øv overgangen i halv tempo, først højre hånd alene.");
 
+  const withdrawVisibleAdjustment = await app.inject({
+    method: "POST",
+    url: decisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "REQUEST_MORE_EVIDENCE" },
+  });
+  assert.equal(withdrawVisibleAdjustment.statusCode, 409);
+
   const studentDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${jobId}`,
@@ -2780,6 +2801,16 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   });
   assert.equal(studentRequestEvidence.statusCode, 403);
 
+  state.users[ids.outsider].role = "TEACHER";
+  const unrelatedTeacherToken = await login(app, emails.outsider);
+  const unrelatedTeacherDecision = await app.inject({
+    method: "POST",
+    url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
+    headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
+    payload: { status: "ACCEPTED" },
+  });
+  assert.equal(unrelatedTeacherDecision.statusCode, 403);
+
   const rejectedInterpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
@@ -2831,6 +2862,40 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     payload: { status: "REQUEST_MORE_EVIDENCE" },
   });
   assert.equal(repeatRequestEvidence.statusCode, 409);
+
+  const concurrentInterpretation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: bridgeHeaders,
+    payload: { suggestion: "Forslag til samtidighedstest." },
+  });
+  const concurrentId = concurrentInterpretation.json().id as string;
+  const concurrentUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;
+  const initialConcurrentAdjustment = await app.inject({
+    method: "POST",
+    url: concurrentUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED", adjustedText: "Første lærerjustering." },
+  });
+  assert.equal(initialConcurrentAdjustment.statusCode, 200);
+  // The fake Prisma adapter is intentionally not a concurrent transaction engine.
+  // Verify its compare-and-set primitive deterministically here; the PostgreSQL
+  // integration test below exercises the complete HTTP race against a real database.
+  const concurrentRow = state.interpretations.find((item) => item.id === concurrentId);
+  assert.ok(concurrentRow);
+  const expectedVersion = concurrentRow.decisionVersion;
+  const concurrentUpdates = await Promise.all([
+    prisma.aIInterpretation.updateMany({
+      where: { id: concurrentId, decisionVersion: expectedVersion },
+      data: { status: "ADJUSTED", adjustedSuggestion: "Samtidig justering A.", decisionVersion: { increment: 1 } },
+    }),
+    prisma.aIInterpretation.updateMany({
+      where: { id: concurrentId, decisionVersion: expectedVersion },
+      data: { status: "ADJUSTED", adjustedSuggestion: "Samtidig justering B.", decisionVersion: { increment: 1 } },
+    }),
+  ]);
+  assert.deepEqual(concurrentUpdates.map((result) => result.count).sort(), [0, 1]);
+  assert.equal(state.empiricalEvents.filter((event) => event.sourceRef === concurrentId).length, 1);
 
   const actions = state.empiricalEvents.map((event) => event.action);
   assert.ok(actions.includes("ai_interpretation.adjusted"));
@@ -4059,7 +4124,7 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   state.interpretations.push({
     id: interpretationId, jobId, modelVersion: "test-model", promptVersion: "v1",
     suggestion: "Hold pulsen gennem takten.", adjustedSuggestion: null, status: "SUGGESTED",
-    confidence: 0.8, createdAt, observationIds: [observationId],
+    decisionVersion: 0, confidence: 0.8, createdAt, observationIds: [observationId],
   });
 
   const app = await buildServer({ prisma });

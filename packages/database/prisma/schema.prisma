@@ -784,6 +784,7 @@ model AIInterpretation {
   suggestion         String
   adjustedSuggestion String?
   status             InterpretationStatus  @default(SUGGESTED)
+  decisionVersion    Int                   @default(0)
   confidence         Float?
   createdAt          DateTime              @default(now())
   job                AudioAnalysisJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)

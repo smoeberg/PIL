@@ -581,6 +581,13 @@ export function registerAudioRoutes(
       if (interpretation.status === "ACCEPTED" || interpretation.status === "REJECTED" || interpretation.status === "REQUEST_MORE_EVIDENCE") {
         return reply.code(409).send({ error: "This interpretation is already finally decided." });
       }
+      if (
+        interpretation.status === "ADJUSTED" &&
+        body.status !== "ADJUSTED" &&
+        body.status !== "ACCEPTED"
+      ) {
+        return reply.code(409).send({ error: "An adjusted interpretation is already student-visible and cannot be withdrawn." });
+      }
       const assetForRule = interpretation.job.audioAsset;
       const link = assetForRule?.assignment?.relationship;
       const actor = await prisma.user.findUnique({
@@ -598,13 +605,21 @@ export function registerAudioRoutes(
         return reply.code(400).send({ error: "adjustedText må kun bruges ved en ADJUSTED-beslutning." });
       }
       const updated = await prisma.$transaction(async (tx) => {
-        const interpretationUpdate = await tx.aIInterpretation.update({
-          where: { id: interpretation.id },
+        // Compare-and-set: only the request that still sees the observed status may decide.
+        // This prevents two concurrent teacher requests from overwriting one another.
+        const decisionUpdate = await tx.aIInterpretation.updateMany({
+          where: { id: interpretation.id, decisionVersion: interpretation.decisionVersion },
           data: {
             status: body.status,
             adjustedSuggestion: body.status === "ADJUSTED" ? body.adjustedText : undefined,
+            decisionVersion: { increment: 1 },
           },
         });
+        if (decisionUpdate.count !== 1) return null;
+        const interpretationUpdate = await tx.aIInterpretation.findUnique({
+          where: { id: interpretation.id },
+        });
+        if (!interpretationUpdate) return null;
         const asset = interpretation.job.audioAsset;
         await tx.empiricalEvent.create({
           data: {
@@ -632,6 +647,9 @@ export function registerAudioRoutes(
         });
         return interpretationUpdate;
       });
+      if (!updated) {
+        return reply.code(409).send({ error: "This interpretation was decided by another request. Reload before trying again." });
+      }
       return updated;
     },
   );
