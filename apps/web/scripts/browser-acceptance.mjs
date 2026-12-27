@@ -517,6 +517,114 @@ try {
   console.log("PASS student sees assignment goal, instructions, score version, reference audio and practice steps");
   await lessonDetailPage.close();
 
+  const calendarDetailPage = await browser.newPage();
+  calendarDetailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let calendarDetailLessons = [
+    {
+      id: "lesson-detail-1",
+      startsAt: "2030-06-12T09:00:00.000Z",
+      endsAt: "2030-06-12T10:00:00.000Z",
+      timeZone: "Europe/Copenhagen",
+      status: "SCHEDULED",
+      title: "Klaverlektion",
+      relationship: { teacher: { displayName: "Anna Lærer" } },
+      assignments: [{
+        id: "assignment-linked",
+        title: "Skalaøvelse",
+        instructions: "Øv langsomt med metronom.",
+        dueAt: "2030-06-12T08:00:00.000Z",
+      }],
+    },
+    {
+      id: "lesson-detail-2",
+      startsAt: "2030-06-13T09:00:00.000Z",
+      endsAt: "2030-06-13T10:00:00.000Z",
+      timeZone: "Europe/Copenhagen",
+      status: "SCHEDULED",
+      title: "Rytmeundervisning",
+      relationship: { teacher: { displayName: "Anna Lærer" } },
+      assignments: [],
+    },
+  ];
+  let calendarDetailRelationships = [{
+    id: "relationship-calendar",
+    status: "ACTIVE",
+    startsAt: null,
+    endsAt: null,
+    teacher: { id: "teacher-anna", displayName: "Anna Lærer", email: "anna@example.test" },
+    student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+  }];
+  let calendarDetailShouldFail = false;
+  await calendarDetailPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-1", displayName: "Test Elev", email: "elev@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [],
+        studentOf: calendarDetailRelationships.map((relationship) => ({
+          relationshipId: relationship.id,
+          teacher: { id: relationship.teacher.id, displayName: relationship.teacher.displayName },
+        })),
+      });
+    }
+    if (path === "/relationships" && method === "GET") return fulfillJson(route, 200, calendarDetailRelationships);
+    if (path === "/lessons" && method === "GET") {
+      if (calendarDetailShouldFail) return fulfillJson(route, 500, { error: "lessons unavailable" });
+      return fulfillJson(route, 200, calendarDetailLessons);
+    }
+    if (["/assignments", "/practice-sessions", "/access-grants", "/notes", "/feedback", "/audio-assets", "/student/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked calendar detail API request: ${method} ${path}` });
+  });
+  await calendarDetailPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  const studentCalendarDetailPanel = calendarDetailPage.locator("#undervisning");
+  await studentCalendarDetailPanel.getByRole("heading", { name: "Kommende undervisning" }).waitFor();
+  await studentCalendarDetailPanel.getByText("Klaverlektion · Anna Lærer", { exact: true }).waitFor();
+  await studentCalendarDetailPanel.getByText("Skalaøvelse", { exact: true }).waitFor();
+  await studentCalendarDetailPanel.getByText("Øv langsomt med metronom.", { exact: true }).waitFor();
+  await studentCalendarDetailPanel.getByText("Rytmeundervisning · Anna Lærer", { exact: true }).waitFor();
+  await studentCalendarDetailPanel.getByText("Der er endnu ikke knyttet lektier til denne undervisningstid.", { exact: true }).waitFor();
+  const initialCalendarText = await studentCalendarDetailPanel.innerText();
+  assert.match(initialCalendarText, /12\. juni 2030/);
+  assert.match(initialCalendarText, /11\.00/);
+  assert.match(initialCalendarText, /12\.00/);
+  assert.match(await studentCalendarDetailPanel.getByText(/Frist:/).innerText(), /2030/);
+  console.log("PASS student sees complete calendar details and empty homework state");
+
+  calendarDetailLessons = [{
+    ...calendarDetailLessons[0],
+    id: "lesson-detail-new",
+    title: "Ny lektion",
+    relationship: { teacher: { displayName: "Bent Lærer" } },
+    assignments: [],
+  }];
+  calendarDetailRelationships = [{
+    ...calendarDetailRelationships[0],
+    teacher: { id: "teacher-bent", displayName: "Bent Lærer", email: "bent@example.test" },
+  }];
+  await calendarDetailPage.reload({ waitUntil: "networkidle" });
+  await studentCalendarDetailPanel.getByText("Ny lektion · Bent Lærer", { exact: true }).waitFor();
+  assert.equal(await studentCalendarDetailPanel.getByText(/Anna Lærer/).count(), 0);
+  console.log("PASS student calendar shows a teacher change");
+
+  calendarDetailShouldFail = true;
+  await calendarDetailPage.reload({ waitUntil: "networkidle" });
+  await studentCalendarDetailPanel.getByText("Undervisningstiderne kunne ikke hentes. Prøv at genindlæse siden.", { exact: true }).waitFor();
+  assert.equal(await studentCalendarDetailPanel.getByText(/Du har ingen kommende undervisningstider/).count(), 0);
+  assert.equal(await studentCalendarDetailPanel.getByText(/Ny lektion/).count(), 0);
+  console.log("PASS student calendar shows an honest load error");
+
+  calendarDetailShouldFail = false;
+  calendarDetailLessons = [];
+  await calendarDetailPage.reload({ waitUntil: "networkidle" });
+  await studentCalendarDetailPanel.getByText("Du har ingen kommende undervisningstider endnu. Når din lærer planlægger en tid, vises den her.", { exact: true }).waitFor();
+  console.log("PASS student calendar shows an empty state");
+  await calendarDetailPage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
   let currentMemberRole = "TEACHER";
