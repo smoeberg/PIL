@@ -1,0 +1,90 @@
+# P0-06 – API tenant-isolation og adgangskontrol: kodegennemgang
+
+**Dato:** 27. december 2026  
+**Gennemgået ref:** `main`  
+**Commit:** `0f41d26ee39da2eadb11f61f4962dc9ecb481623` (merge af #330)  
+**Status:** Delvis kodegennemgang gennemført. P0-06 er **ikke lukket**.
+
+## Formål og afgrænsning
+
+Denne gennemgang undersøger de vigtigste API-grænser mellem organisationer, undervisningsrelationer, brugere, opgaver, lydfiler, analysejobs, feedback og scorelag. Den er baseret på statisk læsning af API-routes og eksisterende tests.
+
+Dette er ikke en penetrationstest, en uafhængig ekstern sikkerhedsrevision eller en fuld runtime-test mod PostgreSQL og en produktionskonfigureret S3-tjeneste. Ingen konklusion her må bruges som produktionsgodkendelse.
+
+## Kontroller fundet i koden
+
+| Område | Observeret kontrol | Kodegrundlag |
+|---|---|---|
+| Organisationsadministrator | Adgang udledes af aktive `ORGANIZATION_ADMIN`-medlemskaber. Hver organisationshandling kontrollerer, at den ønskede organisation er blandt administratorens medlemskaber. | `organization-admin-routes.ts` |
+| Organisationsdata | Oversigter, medlemslister, invitationer og audit-forespørgsler filtreres på den autoriserede organisations ID. Medlemsrolleændringer genkontrollerer administratorens aktive medlemskab i transaktionen. | `organization-admin-routes.ts` |
+| Invitationer | Organisationsinvitationer er organisationsafgrænsede; token hashes lagres, og accept er engangsbaseret. Tests kontrollerer afvisning af invitation/læsning i en anden organisation. | `organization-invitation-routes.ts`, `organization-invitation-routes.test.ts` |
+| Opgaver | Oprettelse kræver den tilknyttede aktive lærerrelation. Læsning kontrollerer lærer/elev eller et eksplicit historikgrant. Redigering kræver opretter og aktiv relation. | `assignment-routes.ts` |
+| Lydaktiver | Oprettelse knyttes til relationens lærer/elev og aktiv status. Kun uploader kan uploade, ændre deling eller slette. Deling kræver aktiv relation og korrekt ejerrolle. | `audio-routes.ts` |
+| Lydfiler | Filadgang går gennem autentificeret API. Adgang kontrolleres før storage-read; svar er `private, no-store`. Storage key udelades fra almindelige API-responser. | `audio-routes.ts`, `source-storage.ts`, `s3-storage.ts` |
+| Analysejobs | Elevprojektionen begrænses til elevens egne optagelser og accepterede/justerede fortolkninger. Læreroversigten filtreres til aktive relationer og delte optagelser. Detaljeadgang kræver aktiv lærer og delingsscope. | `audio-routes.ts` |
+| AI-beslutninger | Beslutning kræver aktiv tilknyttet lærer. Elevens uploader-adgang alene giver ikke ret til at træffe lærerbeslutning. Beslutninger bruger compare-and-set/versionering. | `audio-routes.ts` |
+| Scorelag | Lærer- og elevlag kan kun redigeres af den respektive ejer. Lærerforslag kræver aktiv lærer; eleven alene kan beslutte forslag. Lærerhistorik kan følge eksplicit grant. | `score-layer-routes.ts` |
+
+## Eksisterende testbeviser
+
+Følgende tests blev fundet i den gennemgåede revision:
+
+- `apps/api/src/app.test.ts`: afvisning af outsider på opgave-/lyd-/analyseadgang, private kontra delte lydfiler, elevens historik efter afsluttet relation, lærerjournal, notes, analysefeedback og organisationsaudit.
+- `apps/api/src/organization-invitation-routes.test.ts`: administrator kan ikke invitere eller læse i anden organisation; global brugerkonto-rolle ændres ikke ved accept af organisationsrolle.
+- `apps/api/src/score-layer-contract.test.ts`: score-layer kontrakt og valideringsregler.
+- `apps/api/src/s3-storage.test.ts`: S3-signering, objektlagring, eksport/import og kontrol af objektnøgler.
+- `scripts/test-compose-muse-e2e.sh` / PR #326: API-oprettet opgave, elevoptagelse og analysejob gennem Compose-worker; teacher/student/outsider-grænser i Golden Path. Testen bruger deterministiske runtime-fixtures og abstention og beviser ikke musikalsk kvalitet.
+
+Testene giver relevant regressionsevidens, men flere route-tests bruger fake Prisma. De beviser derfor ikke alene PostgreSQL-querysemantik, isolation mellem samtidige requests eller produktionsmiljøets IAM-/bucket-politik.
+
+## Forhold der kræver eksplicit afklaring eller yderligere test
+
+### 1. Uafhængig BOLA/IDOR-test på tværs af hele API'et
+
+Eksisterende tests dækker flere vigtige routes, men der foreligger ikke en dokumenteret systematisk gennemgang af alle følsomme GET/POST/PATCH/DELETE-endpoints med ID'er fra en anden bruger, relation og organisation.
+
+Nødvendige scenarier:
+- Lærer A forsøger at læse, ændre og slette elev B's opgaver, optagelser, jobs, feedback, journal og scorelag.
+- Elev A forsøger samme operationer mod elev B's ressourcer.
+- Organisationsadministrator A forsøger at læse/ændre medlemmer, invitationer, relationer og audit i organisation B.
+- Samme bruger med medlemskaber i flere organisationer må kun handle i de organisationer, hvor den konkrete medlemsrolle er aktiv.
+- Prøv både direkte API-kald og manipulation af alle ID'er i path, query og request body.
+
+### 2. Relationer, grants og tilbagekaldelse
+
+Bekræft på PostgreSQL, at afslutning af relation, tilbagekaldelse af historikgrant, deaktivering af medlemskab og deaktivering/sletning af bruger straks ændrer adgang som tilsigtet. Test eksisterende sessioner og allerede kendte resource-ID'er.
+
+Koden tillader bevidst elevens egen historik efter afsluttet relation og eksplicit lærerhistorik via grant. Den konkrete politik for elevens fortsatte adgang til egen lydfil efter afslutning skal være konsistent med retention- og slettepolitikken.
+
+### 3. Lydlager og objektadgang
+
+API'et proxy'er lydfiler og udsteder ikke en offentlig fil-URL i de gennemgåede routes. Dette er positivt, men den faktiske bucket-policy er ikke verificeret her.
+
+Før accept skal det bevises, at:
+- bucket er privat og ikke tillader anonym GET/LIST;
+- API/worker/retention-credentials har mindst mulige rettigheder;
+- storage keys ikke kan bruges som direkte offentlige URLs;
+- læsning af et kendt key/asset-ID stadig kræver API-autorisering;
+- logs, fejl og audit ikke eksponerer credentials, storage keys eller lydindhold.
+
+### 4. Database og samtidighed
+
+Kør de følsomme adgangstests mod rigtig PostgreSQL, ikke kun fake Prisma. Inkludér parallelle requests omkring medlemskabsdeaktivering, grant-revocation, relation statusændring, AI-beslutning og score-layer revision. Bekræft at autorisation ikke alene baseres på en tidligere læst relation, hvis adgang kan tilbagekaldes samtidig.
+
+### 5. Uafhængig sikkerhedsvurdering
+
+Der er ikke fundet dokumentation for en uafhængig penetrationstest eller ekstern sikkerhedsrapport. Denne kodegennemgang kan ikke erstatte den. P0-06 kræver en anden reviewer/sikkerhedsansvarlig, som gennemfører og dokumenterer testene.
+
+## Konklusion
+
+**Ingen konkret kritisk sårbarhed er bekræftet af denne afgrænsede statiske gennemgang. Det er ikke det samme som at have bevist, at systemet er sikkert.**
+
+Koden indeholder meningsfulde adgangskontroller for organisationsmedlemskaber, lærer/elevrelationer, private lydfiler, analysejobs, lærerbeslutninger og scorelag. Der findes regressionstests for flere af disse grænser.
+
+P0-06 forbliver **åben** indtil:
+1. de resterende tværgående IDOR/BOLA-scenarier er dækket;
+2. kritiske scenarier er kørt mod PostgreSQL og det valgte private objektlager;
+3. rolle-, relation-, grant- og sletteforløb er afprøvet med direkte API-kald;
+4. en uafhængig sikkerhedsreviewer har gennemgået resultaterne og godkendt afhjælpninger.
+
+Der må ikke bruges rigtige elev-/børneoptagelser på baggrund af denne gennemgang alene.
