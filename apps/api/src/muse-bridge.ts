@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Prisma, type PrismaClient } from "@pil/database";
 import type { SourceStorage } from "./source-storage.js";
@@ -16,6 +16,13 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
   const { prisma, apiKey, audioStorage } = options;
   const leaseSeconds = Math.max(30, options.leaseSeconds ?? 900);
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
+  const requireLease = async (request: FastifyRequest, reply: FastifyReply, jobId: string) => {
+    const token = request.headers["x-worker-lease-token"];
+    if (typeof token !== "string" || token.length < 16) { reply.code(409).send({ error: "A valid worker lease token is required." }); return null; }
+    const owned = await prisma.audioAnalysisJob.findFirst({ where: { id: jobId, status: "RUNNING", leaseToken: token, leaseUntil: { gt: new Date() } }, select: { id: true } });
+    if (!owned) { reply.code(409).send({ error: "Worker lease is expired or no longer owned by this worker." }); return null; }
+    return token;
+  };
 
   // Genopretter jobs, hvor en worker er gået ned under behandlingen: en
   // udløbet lease sendes tilbage til PENDING, medmindre forsøgsgrænsen er
@@ -25,7 +32,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     const stale = { status: "RUNNING" as const, leaseUntil: { lt: now } };
     await prisma.audioAnalysisJob.updateMany({
       where: { ...stale, attempts: { lt: maxAttempts } },
-      data: { status: "PENDING", phase: "QUEUED", leaseUntil: null },
+      data: { status: "PENDING", phase: "QUEUED", leaseUntil: null, leaseToken: null },
     });
     await prisma.audioAnalysisJob.updateMany({
       where: { ...stale, attempts: { gte: maxAttempts } },
@@ -88,6 +95,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     "/bridge/analysis-jobs/:id/claim",
     { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
     async (request, reply) => {
+      const leaseToken = randomUUID();
       const claimed = await prisma.audioAnalysisJob.updateMany({
         where: { id: request.params.id, status: "PENDING" },
         data: {
@@ -95,6 +103,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           phase: "RUNNING",
           attempts: { increment: 1 },
           leaseUntil: new Date(Date.now() + leaseSeconds * 1000),
+          leaseToken,
         },
       });
       if (claimed.count === 0) {
@@ -121,8 +130,23 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         engineName: job?.engineName,
         engineVersion: job?.engineVersion,
         status: job?.status,
+        leaseToken,
+        leaseUntil: job?.leaseUntil,
         updatedAt: job?.updatedAt,
       };
+    },
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    "/bridge/analysis-jobs/:id/lease",
+    { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
+    async (request, reply) => {
+      const token = request.headers["x-worker-lease-token"];
+      if (typeof token !== "string" || token.length < 16) return reply.code(409).send({ error: "A valid worker lease token is required." });
+      const leaseUntil = new Date(Date.now() + leaseSeconds * 1000);
+      const renewed = await prisma.audioAnalysisJob.updateMany({ where: { id: request.params.id, status: "RUNNING", leaseToken: token, leaseUntil: { gt: new Date() } }, data: { leaseUntil } });
+      if (renewed.count === 0) return reply.code(409).send({ error: "Worker lease expired or was taken over." });
+      return { id: request.params.id, leaseUntil: leaseUntil.toISOString() };
     },
   );
 
@@ -131,6 +155,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     { preHandler: [requireBridgeKey], schema: { ...updateJobPhaseSchema, params: jobIdParams } },
     async (request, reply) => {
       const body = request.body as { phase: AnalysisJobPhase };
+      if (!await requireLease(request, reply, request.params.id)) return;
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (!job) return reply.code(404).send({ error: "Analysis job not found." });
       if (job.status === "COMPLETED" || job.status === "FAILED") {
@@ -166,6 +191,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     "/bridge/analysis-jobs/:id/score-snapshot",
     { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
     async (request, reply) => {
+      if (!await requireLease(request, reply, request.params.id)) return;
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (!job) return reply.code(404).send({ error: "Analysis job not found." });
       if (job.status !== "RUNNING") {
@@ -213,6 +239,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     "/bridge/analysis-jobs/:id/audio",
     { preHandler: [requireBridgeKey], schema: { params: jobIdParams } },
     async (request, reply) => {
+      if (!await requireLease(request, reply, request.params.id)) return;
       const job = await prisma.audioAnalysisJob.findUnique({
         where: { id: request.params.id },
         include: { audioAsset: true },
@@ -255,6 +282,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     { preHandler: [requireBridgeKey], schema: { ...updateJobStatusSchema, params: jobIdParams } },
     async (request, reply) => {
       const body = request.body as { status: "COMPLETED" | "FAILED"; error?: string };
+      if (!await requireLease(request, reply, request.params.id)) return;
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
@@ -309,6 +337,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       const body = request.body as {
         observations: { kind: string; anchor?: unknown; confidence?: number; payload?: unknown }[];
       };
+      if (!await requireLease(request, reply, request.params.id)) return;
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
@@ -355,6 +384,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         confidence?: number;
         observationIds?: string[];
       };
+      if (!await requireLease(request, reply, request.params.id)) return;
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
