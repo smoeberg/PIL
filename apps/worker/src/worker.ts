@@ -21,6 +21,7 @@ export type WorkerOptions = {
   log?: (message: string) => void;
   signal?: AbortSignal;
   heartbeatIntervalMs?: number;
+  concurrency?: number;
 };
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -37,7 +38,13 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
   let completed = 0;
   let failed = 0;
 
-  for (const job of jobs) {
+  const concurrency = Math.max(1, Math.min(4, Math.floor(options.concurrency ?? 1)));
+  let nextJobIndex = 0;
+  const processNext = async () => {
+    for (;;) {
+      const index = nextJobIndex++;
+      if (index >= jobs.length) return;
+      const job = jobs[index];
     let leaseToken: string;
     try {
       leaseToken = await bridge.claimJob(job.id);
@@ -129,7 +136,9 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       failed += 1;
       log?.(`Job ${job.id} fejlede: ${message}`);
     }
-  }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => processNext()));
 
   return { seen: jobs.length, completed, failed };
 }
