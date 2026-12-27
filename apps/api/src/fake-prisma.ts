@@ -219,6 +219,8 @@ export function createFakePrisma() {
   const feedback: FeedbackRow[] = [];
   const loginTokens: { id: string; userId: string; tokenHash: string; expiresAt: Date; usedAt: Date | null; createdAt: Date }[] = [];
   const accessGrants: { id: string; studentId: string; teacherId: string; status: string; createdAt: Date; updatedAt: Date }[] = [];
+  const messageThreads: { id: string; teacherId: string; studentId: string; createdAt: Date; updatedAt: Date }[] = [];
+  const messages: { id: string; threadId: string; senderId: string; body: string; readAt: Date | null; createdAt: Date }[] = [];
 
   const feedbackAudioAssetView = (assetId: string | null) => {
     if (!assetId) return null;
@@ -1907,6 +1909,78 @@ export function createFakePrisma() {
       },
     },
 
+    messageThread: {
+      findMany: async ({ where, include, orderBy }: { where: { OR: { teacherId?: string; studentId?: string }[] }; include?: any; orderBy?: { updatedAt: "asc" | "desc" } }) => {
+        const ids = where.OR.flatMap((clause) => [clause.teacherId, clause.studentId].filter(Boolean) as string[]);
+        return messageThreads
+          .filter((thread) => ids.includes(thread.teacherId) || ids.includes(thread.studentId))
+          .sort((a, b) => orderBy?.updatedAt === "asc" ? a.updatedAt.getTime() - b.updatedAt.getTime() : b.updatedAt.getTime() - a.updatedAt.getTime())
+          .map((thread) => ({
+            ...thread,
+            teacher: users[thread.teacherId] ? { id: thread.teacherId, displayName: users[thread.teacherId].displayName } : null,
+            student: users[thread.studentId] ? { id: thread.studentId, displayName: users[thread.studentId].displayName } : null,
+            messages: include?.messages
+              ? messages.filter((message) => message.threadId === thread.id)
+                  .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+                  .slice(0, include.messages.take ?? undefined)
+                  .map((message) => ({ ...message }))
+              : [],
+          }));
+      },
+      findUnique: async ({ where, include, select }: { where: { id: string }; include?: any; select?: any }) => {
+        const thread = messageThreads.find((item) => item.id === where.id);
+        if (!thread) return null;
+        const base = {
+          ...thread,
+          teacher: users[thread.teacherId] ? { id: thread.teacherId, displayName: users[thread.teacherId].displayName } : null,
+          student: users[thread.studentId] ? { id: thread.studentId, displayName: users[thread.studentId].displayName } : null,
+          messages: include?.messages
+            ? messages.filter((message) => message.threadId === thread.id)
+                .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+                .map((message) => ({ ...message }))
+            : undefined,
+        };
+        if (select) return { id: thread.id, teacherId: thread.teacherId, studentId: thread.studentId };
+        return base;
+      },
+      upsert: async ({ where, create }: { where: { teacherId_studentId: { teacherId: string; studentId: string } }; create: { teacherId: string; studentId: string } }) => {
+        let thread = messageThreads.find((item) => item.teacherId === where.teacherId_studentId.teacherId && item.studentId === where.teacherId_studentId.studentId);
+        if (!thread) {
+          thread = { id: crypto.randomUUID(), teacherId: create.teacherId, studentId: create.studentId, createdAt: new Date(), updatedAt: new Date() };
+          messageThreads.push(thread);
+        }
+        return {
+          ...thread,
+          teacher: users[thread.teacherId] ? { id: thread.teacherId, displayName: users[thread.teacherId].displayName } : null,
+          student: users[thread.studentId] ? { id: thread.studentId, displayName: users[thread.studentId].displayName } : null,
+        };
+      },
+      update: async ({ where, data }: { where: { id: string }; data: { updatedAt?: Date } }) => {
+        const thread = messageThreads.find((item) => item.id === where.id);
+        if (!thread) throw new Error("Record not found");
+        if (data.updatedAt) thread.updatedAt = data.updatedAt;
+        return { ...thread };
+      },
+    },
+
+    message: {
+      create: async ({ data, select }: { data: { threadId: string; senderId: string; body: string }; select?: any }) => {
+        const row = { id: crypto.randomUUID(), threadId: data.threadId, senderId: data.senderId, body: data.body, readAt: null, createdAt: new Date() };
+        messages.push(row);
+        return select ? { id: row.id, senderId: row.senderId, body: row.body, readAt: row.readAt, createdAt: row.createdAt } : { ...row };
+      },
+      updateMany: async ({ where, data }: { where: { threadId: string; senderId: { not: string }; readAt: null }; data: { readAt: Date } }) => {
+        let count = 0;
+        for (const message of messages) {
+          if (message.threadId === where.threadId && message.senderId !== where.senderId.not && message.readAt === null) {
+            message.readAt = data.readAt;
+            count += 1;
+          }
+        }
+        return { count };
+      },
+    },
+
     sourceAsset: {
       create: async ({ data }: { data: { pieceVersionId: string; kind: string; storageKey?: string | null; checksum?: string | null } }) => {
         const row = {
@@ -2073,6 +2147,8 @@ export function createFakePrisma() {
       musicStructures,
       loginTokens,
       accessGrants,
+      messageThreads,
+      messages,
     },
   };
 }
