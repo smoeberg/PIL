@@ -24,15 +24,6 @@ const messageSchema = {
   },
 } as const;
 
-function participantWhere(userId: string, participantId: string) {
-  return {
-    OR: [
-      { teacherId: userId, studentId: participantId },
-      { teacherId: participantId, studentId: userId },
-    ],
-  };
-}
-
 export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
   const { prisma } = deps;
 
