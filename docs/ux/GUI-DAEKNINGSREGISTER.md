@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `43cdaa04d9a7525cc76acbc193a26bb3b7e64294`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `2a07cf9efa20c87c0bb08334a0c466cbf717fff7`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 130 webtests i 26 filer og 186 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller og administrativ relationsfejlsøgning. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build, 134 webtests i 27 filer og 187 API-tests med embedded PostgreSQL. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning samt lærerens rapport og CSV-eksport. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–48; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–49; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -130,7 +130,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-32 | Bed om mere evidens | Delvist | Lærer kan anmode om ny optagelse eller anden dokumentation og følge op. |
 | TCH-33 | Lærerens egne læringsmål/materialer | Mangler | Lærer kan oprette lokale mål/øvelser uden at ændre det fælles katalog. |
 | TCH-34 | Elevkommunikation og notifikationer | Delvist | Feedback findes; samlet indbakke og opfølgningsflow mangler. |
-| TCH-35 | Rapport/eksport | Mangler | Lærer kan eksportere relevant elevrapport med adgangs- og databeskyttelsesregler. |
+| TCH-35 | Rapport/eksport | Findes – kode, API- og browseraccept | Læreren kan se et kompakt overblik over aktive elevers niveau, lektier, øvning og delt feedback samt downloade `pil-elevrapport.csv`. Browseraccept verificerer måltal, CSV-download, tomtilstand samt ærlige load- og eksportfejl; loadfejl viser ikke længere en falsk tomtilstand. API-testen kontrollerer rolleadgang og minimal CSV uden feedbackindhold, observationer eller AI-prompt; rapporten henter ikke private noter eller rå analysedata. Fuld reel API/database-E2E for hele rapportflowet mangler fortsat. |
 
 ## 6. Organisationsadministratorens GUI
 
@@ -913,4 +913,23 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 130 bestået i 26 testfiler.
 - `CI=true pnpm --filter @pil/api test` – 186 bestået med embedded PostgreSQL.
 - `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder ADM-05-flowet og kontrol for uafangede browser-JavaScripter.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
+
+
+## 49. Aktuel status – lærerens rapport og CSV-eksport (P1)
+
+**Baseline:** `main` ved `2a07cf9efa20c87c0bb08334a0c466cbf717fff7` (efter merged PR #324). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `/teacher` viser panelet `Rapporter og eksport` med elevmetadata og aggregerede måltal for niveau, lektier, øvesessioner, afsluttede sessioner, delt feedback og seneste øvesession.
+- `Eksportér CSV` henter `/teacher/reports/progress.csv` og downloader filen som `pil-elevrapport.csv`. Browseraccept verificerer både selve download-hændelsen og filnavnet samt en ærlig fejlbesked, hvis exporten fejler.
+- En focused komponenttest afslørede, at en loadfejl også viste tomtilstanden `Ingen aktive elever at rapportere på.` Rapportpanelet har nu en separat `loadFailed`-tilstand, så fejl og tomtilstand ikke vises samtidig.
+- Browseraccept verificerer desuden rapportens måltal, tomtilstand og loadfejl uden falsk tomtilstand. API-testen kontrollerer rolleadgang og minimal CSV uden feedbackindhold, observationer eller AI-prompt; rapporten henter ikke private noter eller rå analysedata. Der er ikke ændret API-kontrakt i dette slice.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web exec vitest run tests/teacher-reports-panel.test.tsx` – 4 bestået.
+- `pnpm --filter @pil/web test` – 134 bestået i 27 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 187 bestået med embedded PostgreSQL efter `pnpm db:generate`.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `node scripts/browser-acceptance.mjs` – bestået med loopback Next.js og Playwright, herunder rapportvisning, CSV-download, tom- og fejltilstande.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.

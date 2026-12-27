@@ -6,6 +6,7 @@ import { downloadTeacherProgressReport, fetchTeacherProgressReport, type Teacher
 export default function TeacherReportsPanel() {
   const [rows, setRows] = useState<TeacherProgressReportRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -15,7 +16,10 @@ export default function TeacherReportsPanel() {
         if (!cancelled) setRows(report.rows);
       })
       .catch(() => {
-        if (!cancelled) setNotice("Kunne ikke hente rapporten.");
+        if (!cancelled) {
+          setLoadFailed(true);
+          setNotice("Kunne ikke hente rapporten.");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -51,7 +55,7 @@ export default function TeacherReportsPanel() {
         </button>
       </div>
       {loading && <p className="task-desc">Henter rapport…</p>}
-      {!loading && rows.length === 0 && <p className="task-desc">Ingen aktive elever at rapportere på.</p>}
+      {!loading && !loadFailed && rows.length === 0 && <p className="task-desc">Ingen aktive elever at rapportere på.</p>}
       {!loading && rows.length > 0 && (
         <div className="goal-list" role="table" aria-label="Elevrapport">
           {rows.map((row) => (
