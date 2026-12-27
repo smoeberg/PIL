@@ -1,6 +1,6 @@
 # Teacher review and approval
 
-Status: implemented on the Phase 3 branch; no Muse confidence activation.
+Status: merged to `main` in PR #316 (2026-12-27); additional atomic-decision hardening and PostgreSQL regression coverage are being prepared in a follow-up PR. No Muse confidence activation.
 
 ## Decision contract
 
@@ -17,11 +17,11 @@ Only the student's active teacher may make these decisions. The student/uploader
 
 The student analysis endpoint filters strictly to `ACCEPTED` and `ADJUSTED` interpretations. `SUGGESTED`, `REJECTED`, and `REQUEST_MORE_EVIDENCE` never appear in student feedback.
 
-The API tests cover both authorization and the student projection.
+The API tests cover student/teacher authorization, the student projection, and (in the follow-up hardening) an unrelated teacher and competing decisions. PostgreSQL coverage verifies the same authorization and concurrency boundary.
 
 ## Auditability
 
-Every decision is audited as `ai_interpretation.<decision>` and records an empirical event tied to the interpretation.
+Every decision is audited as `ai_interpretation.<decision>` and records an empirical event tied to the interpretation. The follow-up hardening uses a conditional database update against the previously observed status, so only one concurrent decision can commit; a losing request receives HTTP 409.
 
 A request for more evidence is terminal for the current interpretation. A future analysis may create a new interpretation after additional evidence is collected.
 
