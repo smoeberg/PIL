@@ -105,7 +105,7 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
         { id: ids.assignmentB, relationshipId: ids.relationshipB, pieceVersionId: ids.versionB, createdById: ids.teacherB, title: "Tenant B assignment" },
       ],
     });
-    const layerB = await prisma.scoreLayer.create({
+    await prisma.scoreLayer.create({
       data: {
         assignmentId: ids.assignmentB, kind: "STUDENT", basePieceVersionId: ids.versionB, createdById: ids.teacherB,
         revisions: { create: { revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: ids.teacherB } },
@@ -131,6 +131,8 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
       login("tenant-admin-a@integration.test"),
       login("tenant-admin-b@integration.test"),
       login("tenant-teacher-a@integration.test"),
+      login("tenant-student-a@integration.test"),
+      login("tenant-teacher-b@integration.test"),
     ]);
 
     const ownOverview = await app.inject({
