@@ -419,6 +419,7 @@ try {
   assert.equal(await previousTeachersPanel.getByText("Afvist Lærer", { exact: true }).count(), 0);
   assert.equal(await previousTeachersPanel.getByText("Nuværende lektie", { exact: true }).count(), 0);
   assert.equal(await previousTeachersPanel.getByText("Afvist lektie", { exact: true }).count(), 0);
+  await assertResponsiveAndKeyboard(previousTeachersPage, "Student previous teachers", pageErrors);
   console.log("PASS student sees previous teachers with only their own assignments");
   await previousTeachersPage.close();
 
@@ -1232,6 +1233,7 @@ try {
   await referenceAudioItem.getByText("Delt på lektien", { exact: true }).waitFor();
   await referenceAudioItem.getByText(/Egen indspilning/).waitFor();
   assert.equal(await rightsSelect.inputValue(), "UNKNOWN");
+  await assertResponsiveAndKeyboard(referenceAudioPage, "Teacher reference audio", pageErrors);
   console.log("PASS teacher adds reference audio with provenance, rights status and assignment sharing");
   await referenceAudioPage.close();
 
