@@ -963,11 +963,13 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
   assert.equal(claim.statusCode, 200);
   assert.equal(claim.json().status, "RUNNING");
+  const leaseToken = claim.json().leaseToken as string;
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
 
   const observations = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { observations: [{ kind: "pitch", confidence: 0.9, payload: { midi: 67 } }] },
   });
   assert.equal(observations.statusCode, 201);
@@ -976,7 +978,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   const interpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: {
       suggestion: "\u00d8v overgangen langsomt.",
       modelVersion: "mistral-small-latest",
@@ -990,7 +992,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   const concurrentInterpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest" },
   });
   assert.equal(concurrentInterpretation.statusCode, 201);
@@ -999,7 +1001,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   const completed = await app.inject({
     method: "PATCH",
     url: `/bridge/analysis-jobs/${jobId}/status`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { status: "COMPLETED" },
   });
   assert.equal(completed.statusCode, 200);
@@ -1205,6 +1207,8 @@ test("analysis jobs recover from a crashed worker via lease and attempt limits",
     headers: bridgeHeaders,
   });
   assert.equal(claim.statusCode, 200);
+  const leaseToken = claim.json().leaseToken as string;
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
   let row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
   assert.equal(row?.attempts, 1);
   assert.ok(row?.leaseUntil);
@@ -1212,7 +1216,7 @@ test("analysis jobs recover from a crashed worker via lease and attempt limits",
   const observations = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { observations: [{ kind: "tempo", confidence: 0.8, payload: { observedBpm: 58 } }] },
   });
   assert.equal(observations.statusCode, 201);

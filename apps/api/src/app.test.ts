@@ -2454,6 +2454,8 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   });
   assert.equal(claim.statusCode, 200);
   assert.equal(claim.json().status, "RUNNING");
+  const leaseToken = claim.json().leaseToken as string;
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
   assert.equal(claim.json().basePieceVersionId, ids.pieceVersion);
   assert.equal(claim.json().studentScoreLayerRevisionId, studentRevision?.id);
 
@@ -2481,7 +2483,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   const snapshot = await app.inject({
     method: "GET",
     url: `/bridge/analysis-jobs/${jobId}/score-snapshot`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
   });
   assert.equal(snapshot.statusCode, 200);
   assert.equal(snapshot.json().studentScoreLayerRevisionId, studentRevision?.id);
@@ -2493,7 +2495,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   const audioForWorker = await app.inject({
     method: "GET",
     url: `/bridge/analysis-jobs/${jobId}/audio`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
   });
   assert.equal(audioForWorker.statusCode, 200);
   assert.equal(Buffer.compare(audioForWorker.rawPayload, audioBytes), 0);
@@ -2501,7 +2503,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   const observations = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: {
       observations: [
         { kind: "pitch", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
@@ -2516,7 +2518,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   const foreignObservation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { suggestion: "Forslag", observationIds: ["99999999-9999-4999-8999-999999999999"] },
   });
   assert.equal(foreignObservation.statusCode, 400);
@@ -2524,7 +2526,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   const interpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: {
       suggestion: "Overgangen til takt 4 går for hurtigt – prøv at øve den langsomt.",
       modelVersion: "mistral-small-latest",
@@ -2540,20 +2542,20 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   const completed = await app.inject({
     method: "PATCH",
     url: `/bridge/analysis-jobs/${jobId}/status`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { status: "COMPLETED" },
   });
   assert.equal(completed.statusCode, 200);
   const afterTerminal = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/claim`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
   });
   assert.equal(afterTerminal.statusCode, 409);
   const observationsAfterTerminal = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { observations: [{ kind: "pitch" }] },
   });
   assert.equal(observationsAfterTerminal.statusCode, 409);
@@ -2688,10 +2690,12 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     headers: bridgeHeaders,
   });
   assert.equal(claim.statusCode, 200);
+  const leaseToken = claim.json().leaseToken as string;
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
   const interpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { suggestion: "Arbejd med langsom praksis af overgangen.", modelVersion: "mistral-small-latest" },
   });
   assert.equal(interpretation.statusCode, 201);
@@ -2781,7 +2785,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   const secondInterpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { suggestion: "Andet forslag" },
   });
   const secondId = secondInterpretation.json().id as string;
@@ -2814,7 +2818,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   const rejectedInterpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { suggestion: "Forslag der skal afvises." },
   });
   assert.equal(rejectedInterpretation.statusCode, 201);
@@ -2866,7 +2870,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   const concurrentInterpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { suggestion: "Forslag til samtidighedstest." },
   });
   const concurrentId = concurrentInterpretation.json().id as string;
@@ -2963,9 +2967,7 @@ test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", as
     url: `/bridge/analysis-jobs/${jobId}/audio`,
     headers: bridgeHeaders,
   });
-  assert.equal(download.statusCode, 200);
-  assert.equal(download.headers["content-type"], "audio/webm");
-  assert.equal(Buffer.compare(download.rawPayload, audioBytes), 0);
+  assert.equal(download.statusCode, 409, "worker must claim the job before downloading its audio");
 
   const premature = await app.inject({
     method: "PATCH",
@@ -2982,6 +2984,11 @@ test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", as
   });
   assert.equal(firstClaim.statusCode, 200);
   assert.equal(firstClaim.json().status, "RUNNING");
+  const leaseToken = firstClaim.json().leaseToken as string;
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
+  const claimedDownload = await app.inject({ method: "GET", url: `/bridge/analysis-jobs/${jobId}/audio`, headers: workerHeaders });
+  assert.equal(claimedDownload.statusCode, 200);
+  assert.equal(Buffer.compare(claimedDownload.rawPayload, audioBytes), 0);
 
   const secondClaim = await app.inject({
     method: "POST",
@@ -2993,7 +3000,7 @@ test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", as
   const failureWithoutReason = await app.inject({
     method: "PATCH",
     url: `/bridge/analysis-jobs/${jobId}/status`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { status: "FAILED" },
   });
   assert.equal(failureWithoutReason.statusCode, 400);
@@ -3001,7 +3008,7 @@ test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", as
   const failure = await app.inject({
     method: "PATCH",
     url: `/bridge/analysis-jobs/${jobId}/status`,
-    headers: bridgeHeaders,
+    headers: workerHeaders,
     payload: { status: "FAILED", error: "Muse kunne ikke afkode optagelsen." },
   });
   assert.equal(failure.statusCode, 200);

@@ -13,6 +13,7 @@ const runtimeApiKey = process.env.PIL_RUNTIME_API_KEY;
 const model = process.env.MISTRAL_MODEL;
 const intervalMs = Number(process.env.MUSE_WORKER_INTERVAL_MS ?? 5000);
 const museTimeoutMs = Number(process.env.MUSE_RUNTIME_TIMEOUT_MS ?? 900000);
+const concurrency = Number(process.env.MUSE_WORKER_CONCURRENCY ?? 1);
 
 if (!bridgeUrl || !bridgeApiKey) {
   console.error("MUSE_BRIDGE_URL og MUSE_BRIDGE_API_KEY skal være sat.");
@@ -23,7 +24,8 @@ if (!transkunRuntimeUrl || !pm2sRuntimeUrl || !runtimeApiKey) {
   process.exit(1);
 }
 if (!Number.isSafeInteger(intervalMs) || intervalMs < 250 ||
-    !Number.isSafeInteger(museTimeoutMs) || museTimeoutMs < 1000) {
+    !Number.isSafeInteger(museTimeoutMs) || museTimeoutMs < 1000 ||
+    !Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 4) {
   console.error("Muse worker interval eller runtime timeout er ugyldig.");
   process.exit(1);
 }
@@ -54,7 +56,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 }
 try {
   await runLoop(
-    { bridge, adapter, muse, log: (message) => console.log(message), signal: controller.signal },
+    { bridge, adapter, muse, log: (message) => console.log(message), signal: controller.signal, concurrency },
     intervalMs,
     {
       onCycleStart: () => { cycleStartedAt = Date.now(); },
