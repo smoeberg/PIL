@@ -851,6 +851,16 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
 
   const app = await buildServer({ prisma, museBridgeApiKey: "muse-db-test-key" });
+  t.after(async () => {
+    // This test ends the shared fixture relationship to verify revocation. Restore it
+    // even when an assertion fails so later database tests keep their active fixture.
+    await prisma.teachingRelationship.update({
+      where: { id: ids.relationship },
+      data: { status: "ACTIVE", endsAt: null },
+    });
+    await app.close();
+    await prisma.$disconnect();
+  });
   const bridgeHeaders = { "x-api-key": "muse-db-test-key" };
   const teacherToken = await login(app, emails.teacher);
   const unrelatedTeacherToken = await login(app, emails.unrelatedTeacher);
@@ -1117,8 +1127,6 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
   assert.equal(studentOwnFileAfterEnd.statusCode, 200);
 
-  await app.close();
-  await prisma.$disconnect();
 });
 
 test("analysis jobs recover from a crashed worker via lease and attempt limits", async (t) => {
