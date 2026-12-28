@@ -1585,6 +1585,85 @@ test("only the assigned student can run practice sessions", async () => {
   await app.close();
 });
 
+test("reflection sharing targets the relationship attached to the session assignment", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const primaryTeacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+  const secondTeacherId = "99999999-9999-4999-8999-999999999999";
+  const secondRelationshipId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab";
+  const secondTeacherEmail = "second-teacher@example.test";
+  state.users[secondTeacherId] = {
+    id: secondTeacherId,
+    displayName: "Anden underviser",
+    email: secondTeacherEmail,
+    role: "TEACHER",
+    status: "ACTIVE",
+  };
+  state.relationships[secondRelationshipId] = {
+    id: secondRelationshipId,
+    status: "ACTIVE",
+    teacherId: secondTeacherId,
+    studentId: ids.student,
+    organizationId: null,
+    startsAt: null,
+    endsAt: null,
+    invitationEmailStatus: "NOT_SENT",
+    invitationEmailAttempts: 0,
+    invitationEmailLastError: null,
+    invitationEmailSentAt: null,
+  };
+  const secondTeacherToken = await login(app, secondTeacherEmail);
+  const assignment = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${secondTeacherToken}` },
+    payload: {
+      relationshipId: secondRelationshipId,
+      pieceVersionId: ids.pieceVersion,
+      title: "Lektie hos anden underviser",
+      steps: [{ title: "Gentag passagen" }],
+    },
+  });
+  assert.equal(assignment.statusCode, 201);
+  const assignmentId = assignment.json().id as string;
+  const session = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(session.statusCode, 201);
+  const sessionId = session.json().id as string;
+  const savedAndShared = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { reflection: "Jeg skal øve venstre hånd langsommere.", reflectionShared: true },
+  });
+  assert.equal(savedAndShared.statusCode, 200);
+
+  const firstTeacherSessions = await app.inject({
+    method: "GET",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${primaryTeacherToken}` },
+  });
+  assert.equal(firstTeacherSessions.statusCode, 200);
+  assert.equal(firstTeacherSessions.json().some((item: { id: string }) => item.id === sessionId), false);
+
+  const secondTeacherSessions = await app.inject({
+    method: "GET",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${secondTeacherToken}` },
+  });
+  assert.equal(secondTeacherSessions.statusCode, 200);
+  const visible = secondTeacherSessions.json().find((item: { id: string }) => item.id === sessionId);
+  assert.ok(visible);
+  assert.equal(visible.reflection, "Jeg skal øve venstre hånd langsommere.");
+  assert.equal(visible.reflectionShared, true);
+  await app.close();
+});
+
 test("progress rejects steps from other assignments", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
