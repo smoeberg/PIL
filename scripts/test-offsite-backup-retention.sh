@@ -47,7 +47,7 @@ make_backup() {
 }
 
 today="$(date -u +%Y%m%d)"
-today_name="${today}T020000Z"
+today_name="${today}T000000Z"
 two_days_ago="$(date -u -d '2 days ago' +%Y%m%d)T020000Z"
 forty_days_ago="$(date -u -d '40 days ago' +%Y%m%d)T020000Z"
 sixty_days_ago="$(date -u -d '60 days ago' +%Y%m%d)T020000Z"
