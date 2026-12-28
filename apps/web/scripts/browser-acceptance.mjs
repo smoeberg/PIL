@@ -626,6 +626,181 @@ try {
   console.log("PASS student calendar shows an empty state");
   await calendarDetailPage.close();
 
+  const scoreLayersPage = await browser.newPage();
+  scoreLayersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let scoreLayersShouldFail = false;
+  let scoreLayersShouldConflict = false;
+  const scoreRevisionPayloads = [];
+  let scoreProposalPayload = null;
+  const scoreAssignment = {
+    id: "assignment-score",
+    title: "Nodevia-forløb",
+    instructions: null,
+    relationship: { id: "relationship-score" },
+    pieceVersion: { id: "piece-version-1", piece: { title: "Teststykke" } },
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  };
+  const scoreStructure = {
+    pieceVersionId: "piece-version-1",
+    version: 1,
+    measures: [{ id: "measure-1-1", partId: "part-1", index: 0, sourceNumber: "1", staffIds: ["staff-1"], voiceIds: ["voice-1"] }],
+    events: [{
+      id: "event-1", partId: "part-1", measureId: "measure-1-1", staffId: "staff-1", voiceId: "voice-1",
+      onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 4 },
+      pitch: { step: "C", alter: 0, octave: 4 },
+      isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
+    }],
+  };
+  const scoreStudentEntry = {
+    id: "student-entry-1", type: "correction", operation: "set_pitch",
+    target: { type: "event", pieceVersionId: "piece-version-1", partId: "part-1", measureId: "measure-1-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1" },
+    pitch: { step: "D", alter: 0, octave: 4 },
+  };
+  const makeScoreRevision = (id, revision, entries, createdById, displayName, createdAt, parentRevisionId) => ({
+    id, revision,
+    content: { schema: "pil.score-layer-content", version: 1, entries },
+    createdById, createdBy: { displayName }, createdAt, parentRevisionId,
+  });
+  const scoreLayersData = {
+    assignmentId: "assignment-score",
+    basePieceVersionId: "piece-version-1",
+    layers: [
+      {
+        id: "layer-teacher", kind: "TEACHER", basePieceVersionId: "piece-version-1", currentRevision: 1,
+        revisions: [makeScoreRevision("teacher-revision-1", 1, [], "teacher-user", "Test Lærer", "2026-12-20T10:00:00.000Z", null)],
+        proposals: [],
+      },
+      {
+        id: "layer-student", kind: "STUDENT", basePieceVersionId: "piece-version-1", currentRevision: 1,
+        revisions: [makeScoreRevision("student-revision-1", 1, [scoreStudentEntry], "student-user", "Alma Elev", "2026-12-21T10:00:00.000Z", null)],
+        proposals: [],
+      },
+    ],
+  };
+  await scoreLayersPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [scoreAssignment]);
+    if (path === "/assignments/assignment-score/score-layers" && method === "GET") {
+      if (scoreLayersShouldFail) return fulfillJson(route, 500, { error: "Simuleret scorelagfejl" });
+      return fulfillJson(route, 200, scoreLayersData);
+    }
+    if (path === "/piece-versions/piece-version-1/structure" && method === "GET") return fulfillJson(route, 200, scoreStructure);
+    if (path === "/assignments/assignment-score/score-layers/teacher/revisions" && method === "POST") {
+      const payload = request.postDataJSON();
+      scoreRevisionPayloads.push(payload);
+      const teacherLayer = scoreLayersData.layers.find((layer) => layer.kind === "TEACHER");
+      if (scoreLayersShouldConflict || payload.expectedRevision !== teacherLayer.currentRevision) {
+        return fulfillJson(route, 409, { error: "Revisionen er forældet" });
+      }
+      const revision = makeScoreRevision(
+        `teacher-revision-${teacherLayer.currentRevision + 1}`, teacherLayer.currentRevision + 1,
+        payload.content.entries, "teacher-user", "Test Lærer", "2026-12-28T03:00:00.000Z",
+        teacherLayer.revisions[teacherLayer.revisions.length - 1].id,
+      );
+      teacherLayer.revisions.push(revision);
+      teacherLayer.currentRevision = revision.revision;
+      return fulfillJson(route, 201, revision);
+    }
+    if (path === "/assignments/assignment-score/score-layers/student/proposals" && method === "POST") {
+      scoreProposalPayload = request.postDataJSON();
+      const studentLayer = scoreLayersData.layers.find((layer) => layer.kind === "STUDENT");
+      const proposal = {
+        id: "proposal-1", status: "PENDING",
+        targetRevisionId: studentLayer.revisions[studentLayer.revisions.length - 1].id,
+        changes: scoreProposalPayload.proposal,
+        reason: scoreProposalPayload.reason ?? null,
+        createdById: "teacher-user", createdBy: { displayName: "Test Lærer" },
+        createdAt: "2026-12-28T03:01:00.000Z", decidedBy: null, decidedAt: null, acceptedRevisionId: null,
+      };
+      studentLayer.proposals.push(proposal);
+      return fulfillJson(route, 201, proposal);
+    }
+    return fulfillJson(route, 404, { error: `Unmocked score layers request: ${method} ${path}` });
+  });
+  await scoreLayersPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await scoreLayersPage.getByRole("button", { name: "Vis noder" }).click();
+  await scoreLayersPage.getByRole("heading", { name: "Nodevia-lag · Teststykke" }).waitFor();
+  await scoreLayersPage.getByText("Lærerlaget (revision 1)", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Ingen lærernoter på dette forløb.", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Elevlaget – gældende revision 1", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Rettelse (takt 1): tone → D4", { exact: true }).waitFor();
+  console.log("PASS teacher sees score layers with teacher and student entries");
+
+  const scoreComposer = scoreLayersPage.locator("details").filter({ hasText: "Tilføj rettelse eller note i lærerlaget" });
+  const openScoreComposer = async () => {
+    if (!(await scoreComposer.evaluate((element) => element.open))) {
+      await scoreComposer.locator("summary").click();
+    }
+    await scoreComposer.getByLabel("Takt", { exact: true }).waitFor();
+  };
+  await openScoreComposer();
+  await scoreComposer.getByLabel("Rettelse af tonehøjde").selectOption("event-1");
+  await scoreComposer.getByLabel("Trin", { exact: true }).selectOption("E");
+  await scoreComposer.getByRole("button", { name: "Gem rettelse" }).click();
+  await scoreLayersPage.getByText("Din rettelse er gemt i lærerlaget – elevens nodegrundlag er uændret.", { exact: true }).waitFor();
+  assert.equal(scoreRevisionPayloads.length, 1);
+  assert.equal(scoreRevisionPayloads[0].expectedRevision, 1);
+  assert.equal(scoreRevisionPayloads[0].content.entries.length, 1);
+  assert.equal(scoreRevisionPayloads[0].content.entries[0].pitch.step, "E");
+  await scoreLayersPage.getByText("Lærerlaget (revision 2)", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Rettelse (takt 1): tone → E4", { exact: true }).waitFor();
+  console.log("PASS teacher saves a pitch correction in the teacher layer");
+
+  await openScoreComposer();
+  await scoreComposer.getByLabel("Takt", { exact: true }).selectOption("measure-1-1");
+  await scoreComposer.getByLabel("Notetekst", { exact: true }).fill("Spil roligt her");
+  await scoreComposer.getByRole("button", { name: "Gem note" }).click();
+  await scoreLayersPage.getByText("Din note er gemt i lærerlaget.", { exact: true }).waitFor();
+  assert.equal(scoreRevisionPayloads.length, 2);
+  assert.equal(scoreRevisionPayloads[1].expectedRevision, 2);
+  assert.equal(scoreRevisionPayloads[1].content.entries.length, 2);
+  await scoreLayersPage.getByText("Lærerlaget (revision 3)", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Note (takt 1): Spil roligt her", { exact: true }).waitFor();
+  console.log("PASS teacher saves an annotation in the teacher layer");
+
+  const teacherHistory = scoreLayersPage.locator("details").filter({ hasText: "Historik: lærerlaget (3 revisioner)" });
+  await teacherHistory.locator("summary").click();
+  assert.equal(await teacherHistory.locator("li.student-history-item").count(), 3);
+  await teacherHistory.getByText("Tom startrevision", { exact: true }).waitFor();
+  console.log("PASS teacher sees the teacher layer revision history");
+
+  await scoreLayersPage.getByRole("button", { name: "Foreslå rettelse" }).click();
+  await scoreLayersPage.getByLabel("Begrundelse", { exact: true }).fill("Prøv det roligt");
+  await scoreLayersPage.getByRole("button", { name: "Send", exact: true }).click();
+  await scoreLayersPage.getByText("Dit forslag er sendt – eleven beslutter selv, om det skal gælde.", { exact: true }).waitFor();
+  assert.equal(scoreProposalPayload.expectedRevision, 1);
+  assert.equal(scoreProposalPayload.proposal.targetEntryId, "student-entry-1");
+  assert.equal(scoreProposalPayload.reason, "Prøv det roligt");
+  console.log("PASS teacher submits a correction proposal for the student to decide");
+
+  scoreLayersShouldConflict = true;
+  await openScoreComposer();
+  await scoreComposer.getByLabel("Notetekst", { exact: true }).fill("Konfliktnote");
+  await scoreComposer.getByRole("button", { name: "Gem note" }).click();
+  await scoreLayersPage.getByText(/Nodevia-laget er ændret et andet sted/).waitFor();
+  await scoreLayersPage.getByRole("button", { name: "Genindlæs" }).click();
+  await scoreLayersPage.getByText("Lærerlaget (revision 3)", { exact: true }).waitFor();
+  scoreLayersShouldConflict = false;
+  console.log("PASS teacher sees a conflict notice and can reload the current revision");
+
+  scoreLayersShouldFail = true;
+  await scoreLayersPage.reload({ waitUntil: "networkidle" });
+  await scoreLayersPage.getByRole("button", { name: "Vis noder" }).click();
+  await scoreLayersPage.getByText(/Nodevia-lagene kunne ikke hentes/).waitFor();
+  await scoreLayersPage.locator(".score-layers-panel").getByRole("button", { name: "Prøv igen" }).waitFor();
+  console.log("PASS teacher sees an honest score layers load error");
+  await scoreLayersPage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
   let currentMemberRole = "TEACHER";
