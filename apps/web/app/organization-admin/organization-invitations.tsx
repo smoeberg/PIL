@@ -21,7 +21,7 @@ const roleLabels: Record<InvitationRole, string> = {
   ORGANIZATION_ADMIN: "Organisationsadministrator",
 };
 
-export default function OrganizationInvitations({ organizationId }: { organizationId: string }) {
+export default function OrganizationInvitations({ organizationId, onChanged }: { organizationId: string; onChanged?: () => void | Promise<void> }) {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>("TEACHER");
@@ -57,6 +57,7 @@ export default function OrganizationInvitations({ organizationId }: { organizati
       } catch {
         setError("Invitationen er oprettet, men listen kunne ikke opdateres. Genindlæs siden.");
       }
+      await onChanged?.();
     } catch {
       setError("Invitationen kunne ikke oprettes. Kontrollér e-mailen, og se om der allerede findes en aktiv invitation.");
     } finally {
@@ -76,6 +77,7 @@ export default function OrganizationInvitations({ organizationId }: { organizati
       } catch {
         setError("Invitationen er tilbagekaldt, men listen kunne ikke opdateres. Genindlæs siden.");
       }
+      await onChanged?.();
     } catch {
       setError("Invitationen kunne ikke tilbagekaldes. Den kan allerede være accepteret eller udløbet.");
     } finally {
