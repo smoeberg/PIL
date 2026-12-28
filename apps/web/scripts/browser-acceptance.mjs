@@ -627,7 +627,7 @@ try {
   await calendarDetailPage.close();
 
   const scoreLayersPage = await browser.newPage();
-  scoreLayersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  scoreLayersPage.on("pageerror", (error) => pageErrors.push(`[score-layers] ${error.stack ?? error.message}`));
   let scoreLayersShouldFail = false;
   let scoreLayersShouldConflict = false;
   const scoreRevisionPayloads = [];
