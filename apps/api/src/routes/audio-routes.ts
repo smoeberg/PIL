@@ -389,7 +389,21 @@ export function registerAudioRoutes(
           },
         });
         return { job, error: null };
+      });.catch((error: unknown) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
+        throw error;
       });
+      if (!snapshot) {
+        const conflictingJob = await prisma.audioAnalysisJob.findFirst({
+          where: { audioAssetId: asset.id, status: { in: ["PENDING", "RUNNING"] } },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, status: true, phase: true },
+        });
+        return reply.code(409).send({
+          error: "This recording already has an active analysis job.",
+          ...(conflictingJob ? { jobId: conflictingJob.id, status: conflictingJob.status, phase: conflictingJob.phase } : {}),
+        });
+      }
       if (!snapshot.job) {
         return reply.code(409).send({ error: snapshot.error ?? "Could not pin the score revision for this analysis." });
       }
