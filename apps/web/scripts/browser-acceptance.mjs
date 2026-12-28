@@ -801,6 +801,194 @@ try {
   console.log("PASS teacher sees an honest score layers load error");
   await scoreLayersPage.close();
 
+  const scoreStudentPage = await browser.newPage();
+  scoreStudentPage.on("pageerror", (error) => pageErrors.push(`[scoreStudentPage] ${error.message}`));
+  let scoreStudentShouldFail = false;
+  let scoreDecisionShouldConflict = false;
+  const scoreDecisionPayloads = [];
+  let scoreStudentRevisionPayload = null;
+  const scoreStudentAssignment = {
+    id: "assignment-score-student",
+    title: "Nodevia-elevforløb",
+    instructions: null,
+    relationship: { id: "relationship-active" },
+    pieceVersion: { id: "piece-version-1", version: 1, piece: { id: "piece-1", title: "Teststykke" } },
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  };
+  const scoreStudentOwnEntry = {
+    id: "student-entry-1", type: "correction", operation: "set_pitch",
+    target: { type: "event", pieceVersionId: "piece-version-1", partId: "part-1", measureId: "measure-1-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1" },
+    pitch: { step: "D", alter: 0, octave: 4 },
+  };
+  const makeScoreProposal = (id, step, reason) => ({
+    id, status: "PENDING", targetRevisionId: "student-revision-1",
+    changes: {
+      schema: "pil.score-layer-proposal", version: 1, targetEntryId: "student-entry-1",
+      changes: [{
+        id: `change-${id}`, type: "correction", operation: "set_pitch",
+        target: { type: "event", pieceVersionId: "piece-version-1", partId: "part-1", measureId: "measure-1-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1" },
+        pitch: { step, alter: 0, octave: 4 },
+      }],
+    },
+    reason,
+    createdById: "teacher-user", createdBy: { displayName: "Test Lærer" },
+    createdAt: "2026-12-27T10:00:00.000Z", decidedBy: null, decidedAt: null, acceptedRevisionId: null,
+  });
+  const scoreStudentLayersData = {
+    assignmentId: "assignment-score-student",
+    basePieceVersionId: "piece-version-1",
+    layers: [
+      {
+        id: "layer-teacher", kind: "TEACHER", basePieceVersionId: "piece-version-1", currentRevision: 1,
+        revisions: [makeScoreRevision("teacher-revision-1", 1, [{
+          id: "teacher-note-1", type: "annotation",
+          anchor: { type: "measure", pieceVersionId: "piece-version-1", partId: "part-1", measureId: "measure-1-1" },
+          kind: "instruction", text: "Spil roligt her",
+        }], "teacher-user", "Test Lærer", "2026-12-20T10:00:00.000Z", null)],
+        proposals: [],
+      },
+      {
+        id: "layer-student", kind: "STUDENT", basePieceVersionId: "piece-version-1", currentRevision: 1,
+        revisions: [makeScoreRevision("student-revision-1", 1, [scoreStudentOwnEntry], "student-user", "Alma Elev", "2026-12-21T10:00:00.000Z", null)],
+        proposals: [makeScoreProposal("proposal-1", "E", "Spil højere her"), makeScoreProposal("proposal-2", "F", "Prøv F i stedet"), makeScoreProposal("proposal-3", "G", "Konfliktforslag")],
+      },
+    ],
+  };
+  await scoreStudentPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-user", displayName: "Alma Elev", email: "alma@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [],
+        studentOf: [{ relationshipId: "relationship-active", teacher: { id: "teacher-user", displayName: "Test Lærer" } }],
+      });
+    }
+    if (path === "/relationships" && method === "GET") {
+      return fulfillJson(route, 200, [{
+        id: "relationship-active", status: "ACTIVE", startsAt: null, endsAt: null,
+        teacher: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test" },
+        student: { id: "student-user", displayName: "Alma Elev", email: "alma@example.test" },
+      }]);
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [scoreStudentAssignment]);
+    if (path === "/assignments/assignment-score-student/score-layers" && method === "GET") {
+      if (scoreStudentShouldFail) return fulfillJson(route, 500, { error: "Simuleret scorelagfejl" });
+      return fulfillJson(route, 200, scoreStudentLayersData);
+    }
+    if (path === "/piece-versions/piece-version-1/structure" && method === "GET") return fulfillJson(route, 200, scoreStructure);
+    const decisionMatch = path.match(/^\/assignments\/assignment-score-student\/score-layers\/student\/proposals\/(proposal-\d+)\/decision$/);
+    if (decisionMatch && method === "POST") {
+      const payload = request.postDataJSON();
+      scoreDecisionPayloads.push({ proposalId: decisionMatch[1], decision: payload.decision });
+      const studentLayer = scoreStudentLayersData.layers.find((layer) => layer.kind === "STUDENT");
+      const proposal = studentLayer.proposals.find((item) => item.id === decisionMatch[1]);
+      if (scoreDecisionShouldConflict) {
+        proposal.status = "EXPIRED";
+        proposal.decidedAt = "2026-12-28T04:00:00.000Z";
+        return fulfillJson(route, 409, { error: "Forslaget er forældet" });
+      }
+      proposal.status = payload.decision === "accept" ? "ACCEPTED" : "REJECTED";
+      proposal.decidedBy = { displayName: "Alma Elev" };
+      proposal.decidedAt = "2026-12-28T04:00:00.000Z";
+      let revision = null;
+      if (payload.decision === "accept") {
+        const change = proposal.changes.changes[0];
+        revision = makeScoreRevision(
+          `student-revision-${studentLayer.currentRevision + 1}`, studentLayer.currentRevision + 1,
+          [...studentLayer.revisions[studentLayer.revisions.length - 1].content.entries, {
+            id: `student-entry-${studentLayer.currentRevision + 1}`, type: "correction", operation: "set_pitch",
+            target: change.target, pitch: change.pitch,
+          }],
+          "student-user", "Alma Elev", "2026-12-28T04:00:00.000Z",
+          studentLayer.revisions[studentLayer.revisions.length - 1].id,
+        );
+        studentLayer.revisions.push(revision);
+        studentLayer.currentRevision = revision.revision;
+        proposal.acceptedRevisionId = revision.id;
+      }
+      return fulfillJson(route, 200, { proposal, revision });
+    }
+    if (path === "/assignments/assignment-score-student/score-layers/student/revisions" && method === "POST") {
+      scoreStudentRevisionPayload = request.postDataJSON();
+      const studentLayer = scoreStudentLayersData.layers.find((layer) => layer.kind === "STUDENT");
+      if (scoreStudentRevisionPayload.expectedRevision !== studentLayer.currentRevision) {
+        return fulfillJson(route, 409, { error: "Revisionen er forældet" });
+      }
+      const revision = makeScoreRevision(
+        `student-revision-${studentLayer.currentRevision + 1}`, studentLayer.currentRevision + 1,
+        scoreStudentRevisionPayload.content.entries, "student-user", "Alma Elev", "2026-12-28T04:01:00.000Z",
+        studentLayer.revisions[studentLayer.revisions.length - 1].id,
+      );
+      studentLayer.revisions.push(revision);
+      studentLayer.currentRevision = revision.revision;
+      return fulfillJson(route, 201, revision);
+    }
+    if (["/practice-sessions", "/access-grants", "/notes", "/feedback", "/audio-assets", "/student/analysis-jobs", "/lessons"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    return fulfillJson(route, 404, { error: `Unmocked student score layers request: ${method} ${path}` });
+  });
+  await scoreStudentPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await scoreStudentPage.getByRole("button", { name: "Vis noder" }).click();
+  await scoreStudentPage.getByRole("heading", { name: "Nodevia-lag · Teststykke" }).waitFor();
+  await scoreStudentPage.getByText("Forslag fra din lærer", { exact: true }).waitFor();
+  await scoreStudentPage.getByText("Lærerlaget (revision 1)", { exact: true }).waitFor();
+  await scoreStudentPage.getByText("Note (takt 1): Spil roligt her", { exact: true }).waitFor();
+  await scoreStudentPage.getByText("Elevlaget – gældende revision 1", { exact: true }).waitFor();
+  await scoreStudentPage.locator(".goal-list").filter({ hasText: "Elevlaget – gældende revision 1" })
+    .getByText("Rettelse (takt 1): tone → D4", { exact: true }).waitFor();
+  await scoreStudentPage.getByText("Begrundelse: Spil højere her", { exact: true }).waitFor();
+  console.log("PASS student sees teacher proposals and both score layers");
+
+  const acceptProposalRow = scoreStudentPage.locator(".goal-item").filter({ hasText: "Spil højere her" });
+  await acceptProposalRow.getByRole("button", { name: "Godkend" }).click();
+  await scoreStudentPage.getByText("Forslaget er godkendt – elevlaget har fået en ny gældende revision.", { exact: true }).waitFor();
+  assert.deepEqual(scoreDecisionPayloads[0], { proposalId: "proposal-1", decision: "accept" });
+  await scoreStudentPage.getByText("Elevlaget – gældende revision 2", { exact: true }).waitFor();
+  await scoreStudentPage.getByText(/· godkendt/).waitFor();
+  await scoreStudentPage.getByText("Besluttet af: Alma Elev", { exact: true }).first().waitFor();
+  console.log("PASS student accepts a teacher proposal and gets a new current revision");
+
+  const rejectProposalRow = scoreStudentPage.locator(".goal-item").filter({ hasText: "Prøv F i stedet" });
+  await rejectProposalRow.getByRole("button", { name: "Afvis" }).click();
+  await scoreStudentPage.getByText("Forslaget er afvist – dit nodevia er uændret.", { exact: true }).waitFor();
+  assert.deepEqual(scoreDecisionPayloads[1], { proposalId: "proposal-2", decision: "reject" });
+  await scoreStudentPage.getByText(/· afvist/).waitFor();
+  console.log("PASS student rejects a teacher proposal without changing the score");
+
+  scoreDecisionShouldConflict = true;
+  const conflictProposalRow = scoreStudentPage.locator(".goal-item").filter({ hasText: "Konfliktforslag" });
+  await conflictProposalRow.getByRole("button", { name: "Godkend" }).click();
+  await scoreStudentPage.getByText(/Forslaget er forældet, fordi elevlaget er ændret/).waitFor();
+  await scoreStudentPage.getByText(/· udløbet/).waitFor();
+  scoreDecisionShouldConflict = false;
+  console.log("PASS student sees an expired proposal after a conflict");
+
+  const studentComposer = scoreStudentPage.locator("details").filter({ hasText: "Tilføj rettelse eller note i mit lag" });
+  if (!(await studentComposer.evaluate((element) => element.open))) {
+    await studentComposer.locator("summary").click();
+  }
+  await studentComposer.getByLabel("Rettelse af tonehøjde").selectOption("event-1");
+  await studentComposer.getByLabel("Trin", { exact: true }).selectOption("A");
+  await studentComposer.getByRole("button", { name: "Gem rettelse" }).click();
+  await scoreStudentPage.getByText("Din rettelse er gemt som den nye gældende revision.", { exact: true }).waitFor();
+  assert.equal(scoreStudentRevisionPayload.expectedRevision, 2);
+  assert.equal(scoreStudentRevisionPayload.content.entries.length, 3);
+  await scoreStudentPage.getByText("Elevlaget – gældende revision 3", { exact: true }).waitFor();
+  console.log("PASS student saves a correction in their own score layer");
+
+  scoreStudentShouldFail = true;
+  await scoreStudentPage.reload({ waitUntil: "networkidle" });
+  await scoreStudentPage.getByRole("button", { name: "Vis noder" }).click();
+  await scoreStudentPage.getByText(/Nodevia-lagene kunne ikke hentes/).waitFor();
+  await scoreStudentPage.locator(".score-layers-panel").getByRole("button", { name: "Prøv igen" }).waitFor();
+  console.log("PASS student sees an honest score layers load error");
+  await scoreStudentPage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(`[organizationPage] ${error.message}`));
   let currentMemberRole = "TEACHER";
