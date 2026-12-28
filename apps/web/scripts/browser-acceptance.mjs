@@ -2162,8 +2162,8 @@ try {
   console.log("PASS PIL administrator loads a template revision and saves a new version");
 
   await mailPage.getByRole("button", { name: "Elevinvitation", exact: true }).click();
-  assert.equal(await mailPage.getByLabel("Emne", { exact: true }).inputValue(), "Du er inviteret til PIL");
   await mailPage.getByText("Der er endnu ingen tidligere versioner.").waitFor();
+  assert.equal(await mailPage.getByLabel("Emne", { exact: true }).inputValue(), "Du er inviteret til PIL");
   await mailPage.getByRole("button", { name: "Send test af aktiv skabelon" }).click();
   await mailPage.getByText("Mailserveren har accepteret testskabelonen til din administratoradresse.", { exact: true }).waitFor();
   console.log("PASS PIL administrator switches template and sends a template test mail");
