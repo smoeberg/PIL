@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `b1dbbafd1509b17e6e6f57411efa860a20c280b3`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `f7332954880e18d297b6c7457acf8392f41cf69c`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–69; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–70; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -85,7 +85,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-26 | Se musikalske analyseobservationer | Mangler | Resultater med node-/passagereference, konfidens og usikkerhed vises. Aktuel elev-GUI viser analysejobbets status, men ikke observationer eller fortolkninger. |
 | STU-27 | AI-feedback til elev | Afklarer | Kun valideret, elev-egnet feedback vises; AI-forslag må ikke fremstilles som lærerafgørelser. |
 | STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
-| STU-29 | Ugeplan og kommende øveopgaver | Delvist | Eleven kan se dagens og ugens prioriterede plan. |
+| STU-29 | Ugeplan og kommende øveopgaver | Delvist – uge-opdeling browseraccepttestet | Eleven kan se kommende undervisning grupperet i "I dag", "Denne uge" (næste 7 dage) og "Senere" efter kalenderdagen i lektionens egen tidszone, med tilknyttede lektier, instruktioner og frister; fortids- og aflyste tider vises ikke. Enhedstests og browseraccept dækker grupperingen. Ægte prioritetsmarkering pr. opgave kræver et prioritetsfelt i API/data-modellen og afventer kontraktbeslutning. |
 | STU-30 | Kalender og kommende lektioner | Delvist – detaljer og relationsskift browseraccepttestet | Kommende lektioner og lektionstilknyttede lektier vises. Browseraccept verificerer titel, lærer, dato/tid i tidszone, lektietitel/instruktion, frist, tom lektieliste, relationsskift, loadfejl og tomtilstand med route-mocks; learning journey verificerer stadig aflysning/gennemførelse. Reel API/database-E2E for hele kalenderflowet mangler fortsat. |
 | STU-31 | Personlige mål og øvepræferencer | Mangler | Eleven kan registrere egne mål/præferencer uden at ændre lærerens godkendte progression. |
 | STU-32 | Konto, e-mail og sletning | Delvist – konto- og sletningsflow verificeret | Kontooplysninger og kontosletning findes i elevportalen med konsekvensforklaring, bekræftelse/annullering, loading/fejl og login-notice. Reel browser → API → PostgreSQL-/fillager-E2E er bestået, herunder audit og adgang efter sletning. E-mail- og sikkerhedsindstillinger mangler fortsat. |
@@ -1247,3 +1247,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 - STU-14-rækken er opdateret fra "Delvist" til "Findes – browseraccepttestet": adskillelsen mellem lærerens scorelag og elevens eget lag er verificeret i browseraccept for begge portaler (TCH-24/TCH-25), hvor "Lærerlaget" og "Elevlaget" vises separat markeret med revisionsnumre.
 - Verifikation af denne ændring: genlæsning af registeret mod assertionerne i `apps/web/scripts/browser-acceptance.mjs`; ingen kodeændret, så test-suites er ikke påkrævet.
+
+## 70. Aktuel status – elevens ugeplan med dag-/ugeopdeling (P2)
+
+**Baseline:** `main` ved `f7332954880e18d297b6c7457acf8392f41cf69c` (efter merged PR #362). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `StudentLessonSchedule` grupperer nu kommende undervisningstider i "I dag", "Denne uge" (næste 7 kalenderdage) og "Senere" via den rene funktion `groupLessonsByPeriod` i `lesson-schedule-groups.ts`. Grupperingen bruger kalenderdagen i hver lektions egen tidszone, udelader tomme grupper og bevarer kronologisk rækkefølge. Fortids- og aflyste tider filtreres som før.
+- Ny enhedstest `lesson-schedule-groups.test.ts` (5 tests) dækker gruppegrænser (dag 7/8), tidszoneforskelle, tomme grupper og rækkefølge.
+- Ny browseraccept verificerer de tre grupper med lektioner og lektier/frister samt at fortids- og aflyste tider ikke vises (deterministisk dato via Playwright Date-init-script).
+- Ægte prioritetsmarkering pr. opgave er bevidst ikke medtaget: det kræver et prioritetsfelt i API/data-modellen og afventer kontraktbeslutning.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test` – 146 bestået i 29 testfiler (141 eksisterende + 5 nye).
+- `CI=true pnpm --filter @pil/api test` – 196 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder `PASS student sees today, this week and later lesson groups with homework`.

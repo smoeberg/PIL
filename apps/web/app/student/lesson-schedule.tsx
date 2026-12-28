@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../lib/auth";
+import { groupLessonsByPeriod } from "./lesson-schedule-groups";
 
 type StudentLesson = {
   id: string;
@@ -64,11 +65,12 @@ export default function StudentLessonSchedule() {
     return () => { active = false; };
   }, []);
 
-  const upcoming = useMemo(() => {
-    const now = Date.now();
-    return lessons
-      .filter((lesson) => lesson.status === "SCHEDULED" && new Date(lesson.startsAt).getTime() >= now)
+  const groups = useMemo(() => {
+    const now = new Date();
+    const upcoming = lessons
+      .filter((lesson) => lesson.status === "SCHEDULED" && new Date(lesson.startsAt).getTime() >= now.getTime())
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    return groupLessonsByPeriod(upcoming, now);
   }, [lessons]);
 
   return (
@@ -81,12 +83,15 @@ export default function StudentLessonSchedule() {
       </div>
       {loading && <p className="task-desc" role="status">Henter dine undervisningstider…</p>}
       {error && <div className="empty-state" role="alert">Undervisningstiderne kunne ikke hentes. Prøv at genindlæse siden.</div>}
-      {!loading && !error && upcoming.length === 0 && (
+      {!loading && !error && groups.length === 0 && (
         <div className="empty-state">Du har ingen kommende undervisningstider endnu. Når din lærer planlægger en tid, vises den her.</div>
       )}
-      {!loading && !error && upcoming.length > 0 && (
+      {!loading && !error && groups.length > 0 && (
         <div className="activity-list">
-          {upcoming.map((lesson) => (
+          {groups.map((group) => (
+            <div className="lesson-period-group" key={group.key} style={{ marginBottom: 18 }}>
+              <h3 style={{ fontSize: 15, margin: "0 0 10px", color: "#20382c" }}>{group.label}</h3>
+              {group.lessons.map((lesson) => (
             <article className="activity-item" key={lesson.id} style={{ borderTop: "1px solid #edf0eb", paddingTop: 14 }}>
               <div className="activity-mark">♫</div>
               <div className="activity-copy" style={{ flex: 1, minWidth: 0 }}>
@@ -108,6 +113,8 @@ export default function StudentLessonSchedule() {
                 ) : <p className="task-desc" style={{ marginTop: 8 }}>Der er endnu ikke knyttet lektier til denne undervisningstid.</p>}
               </div>
             </article>
+              ))}
+            </div>
           ))}
         </div>
       )}

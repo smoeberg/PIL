@@ -626,6 +626,93 @@ try {
   console.log("PASS student calendar shows an empty state");
   await calendarDetailPage.close();
 
+  const weekPlanPage = await browser.newPage();
+  weekPlanPage.on("pageerror", (error) => pageErrors.push(`[weekPlanPage] ${error.message}`));
+  await weekPlanPage.addInitScript(() => {
+    const fixedNow = new Date("2026-12-28T10:00:00.000Z").getTime();
+    const RealDate = Date;
+    class MockDate extends RealDate {
+      constructor(...args) {
+        if (args.length === 0) super(fixedNow);
+        else super(...args);
+      }
+      static now() { return fixedNow; }
+    }
+    window.Date = MockDate;
+  });
+  const weekLessons = [
+    {
+      id: "lesson-today", startsAt: "2026-12-28T15:00:00.000Z", endsAt: "2026-12-28T16:00:00.000Z",
+      timeZone: "UTC", status: "SCHEDULED", title: "I dag-lektion",
+      relationship: { teacher: { displayName: "Test Lærer" } },
+      assignments: [{ id: "hw-today", title: "Dagens lektie", instructions: "Øv skalaen.", dueAt: "2026-12-28T20:00:00.000Z" }],
+    },
+    {
+      id: "lesson-week", startsAt: "2026-12-30T10:00:00.000Z", endsAt: "2026-12-30T11:00:00.000Z",
+      timeZone: "UTC", status: "SCHEDULED", title: "Uge-lektion",
+      relationship: { teacher: { displayName: "Test Lærer" } }, assignments: [],
+    },
+    {
+      id: "lesson-later", startsAt: "2027-01-20T10:00:00.000Z", endsAt: "2027-01-20T11:00:00.000Z",
+      timeZone: "UTC", status: "SCHEDULED", title: "Sen-lektion",
+      relationship: { teacher: { displayName: "Test Lærer" } }, assignments: [],
+    },
+    {
+      id: "lesson-past", startsAt: "2026-12-27T10:00:00.000Z", endsAt: "2026-12-27T11:00:00.000Z",
+      timeZone: "UTC", status: "SCHEDULED", title: "Fortids-lektion",
+      relationship: { teacher: { displayName: "Test Lærer" } }, assignments: [],
+    },
+    {
+      id: "lesson-cancelled", startsAt: "2026-12-29T10:00:00.000Z", endsAt: "2026-12-29T11:00:00.000Z",
+      timeZone: "UTC", status: "CANCELLED", title: "Aflyst-lektion",
+      relationship: { teacher: { displayName: "Test Lærer" } }, assignments: [],
+    },
+  ];
+  await weekPlanPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-1", displayName: "Test Elev", email: "elev@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [],
+        studentOf: [{ relationshipId: "rel-1", teacher: { id: "teacher-1", displayName: "Test Lærer" } }],
+      });
+    }
+    if (path === "/relationships" && method === "GET") {
+      return fulfillJson(route, 200, [{
+        id: "rel-1", status: "ACTIVE", startsAt: null, endsAt: null,
+        teacher: { id: "teacher-1", displayName: "Test Lærer", email: "teacher@example.test" },
+        student: { id: "student-1", displayName: "Test Elev", email: "elev@example.test" },
+      }]);
+    }
+    if (path === "/lessons" && method === "GET") return fulfillJson(route, 200, weekLessons);
+    if (["/assignments", "/practice-sessions", "/access-grants", "/notes", "/feedback", "/audio-assets", "/student/analysis-jobs"].includes(path) && method === "GET") {
+      return fulfillJson(route, 200, []);
+    }
+    if (/^\/students\/[^/]+\/progression$/.test(path)) return fulfillJson(route, 404, { error: "No progression" });
+    return fulfillJson(route, 404, { error: `Unmocked week plan request: ${method} ${path}` });
+  });
+  await weekPlanPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  const weekPlanPanel = weekPlanPage.locator("#undervisning");
+  await weekPlanPanel.getByRole("heading", { name: "Kommende undervisning" }).waitFor();
+  const todayGroup = weekPlanPanel.locator(".lesson-period-group").filter({ hasText: "I dag-lektion" });
+  const weekGroup = weekPlanPanel.locator(".lesson-period-group").filter({ hasText: "Uge-lektion" });
+  const laterGroup = weekPlanPanel.locator(".lesson-period-group").filter({ hasText: "Sen-lektion" });
+  await todayGroup.getByRole("heading", { name: "I dag", exact: true }).waitFor();
+  await todayGroup.getByText("I dag-lektion · Test Lærer", { exact: true }).waitFor();
+  await todayGroup.getByText("Dagens lektie", { exact: true }).waitFor();
+  await todayGroup.getByText("Lektier til denne gang", { exact: true }).waitFor();
+  await todayGroup.getByText(/Frist:/).waitFor();
+  await weekGroup.getByRole("heading", { name: "Denne uge", exact: true }).waitFor();
+  await weekGroup.getByText("Uge-lektion · Test Lærer", { exact: true }).waitFor();
+  await laterGroup.getByRole("heading", { name: "Senere", exact: true }).waitFor();
+  await laterGroup.getByText("Sen-lektion · Test Lærer", { exact: true }).waitFor();
+  assert.equal(await weekPlanPanel.getByText("Fortids-lektion · Test Lærer", { exact: true }).count(), 0);
+  assert.equal(await weekPlanPanel.getByText("Aflyst-lektion · Test Lærer", { exact: true }).count(), 0);
+  console.log("PASS student sees today, this week and later lesson groups with homework");
+  await weekPlanPage.close();
+
   const scoreLayersPage = await browser.newPage();
   scoreLayersPage.on("pageerror", (error) => pageErrors.push(`[score-layers] ${error.stack ?? error.message}`));
   let scoreLayersShouldFail = false;
