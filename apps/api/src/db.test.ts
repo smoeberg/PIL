@@ -1106,6 +1106,31 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(endedRelationship.statusCode, 200);
   assert.equal(endedRelationship.json().status, "ENDED");
 
+  const formerTeacherLayers = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}/score-layers`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(formerTeacherLayers.statusCode, 403);
+
+  const studentLayersAfterEnd = await app.inject({
+    method: "GET",
+    url: `/assignments/${assignmentId}/score-layers`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentLayersAfterEnd.statusCode, 200);
+
+  const formerTeacherWrite = await app.inject({
+    method: "POST",
+    url: `/assignments/${assignmentId}/score-layers/teacher/revisions`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: {
+      expectedRevision: 1,
+      content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+    },
+  });
+  assert.equal(formerTeacherWrite.statusCode, 403);
+
   const teacherFileAfterEnd = await app.inject({
     method: "GET",
     url: `/audio-assets/${assetId}/file`,
