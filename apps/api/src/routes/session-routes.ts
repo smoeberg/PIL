@@ -181,14 +181,15 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         if (!reflection?.trim()) {
           return reply.code(409).send({ error: "Save a reflection before sharing it." });
         }
-        const activeRelationship = await prisma.teachingRelationship.findFirst({
-          where: { studentId: existing.studentId, status: "ACTIVE" },
-          select: { id: true },
+        const sessionAssignment = await prisma.assignment.findUnique({
+          where: { id: existing.assignmentId },
+          include: { relationship: true },
         });
-        if (!activeRelationship) {
-          return reply.code(409).send({ error: "An active teaching relationship is required to share a reflection." });
+        if (!sessionAssignment || sessionAssignment.relationship.studentId !== existing.studentId ||
+            sessionAssignment.relationship.status !== "ACTIVE") {
+          return reply.code(409).send({ error: "The session's teaching relationship is not active." });
         }
-        shareTargetId = activeRelationship.id;
+        shareTargetId = sessionAssignment.relationshipId;
       } else if (body.reflectionShared === false) {
         shareTargetId = null;
       }
