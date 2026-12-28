@@ -200,7 +200,8 @@ test("an empty reflection or missing active relationship cannot be shared", asyn
   await empty.app.close();
 
   const noTeacher = setup(studentId, {
-    existing: session("one", null),
+    // The session belongs to an ended relationship; there is no current teacher.
+    existing: session("one", null, previousRelationshipId),
     activeRelationships: [],
   });
   const noTeacherResponse = await noTeacher.app.inject({
