@@ -12,6 +12,7 @@ const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
   unrelatedTeacher: "a2222222-a222-4a22-8a22-a22222222222",
   student: "b2222222-b222-4b22-8b22-b22222222222",
+  unrelatedStudent: "b3333333-b333-4b33-8b33-b33333333333",
   relationship: "c3333333-c333-4c33-8c33-c33333333333",
   piece: "d4444444-d444-4d44-8d44-d44444444444",
   pieceVersion: "e4545454-e545-4e45-8e45-e45454545454",
@@ -21,6 +22,7 @@ const emails = {
   teacher: "teacher@test.test",
   unrelatedTeacher: "unrelated-teacher@test.test",
   student: "student@test.test",
+  unrelatedStudent: "unrelated-student@test.test",
 };
 
 const areaCodeByName: Record<string, string> = {
@@ -827,6 +829,11 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     update: { email: emails.unrelatedTeacher, role: "TEACHER" },
     create: { id: ids.unrelatedTeacher, displayName: "Anden lærer", email: emails.unrelatedTeacher, role: "TEACHER" },
   });
+  await prisma.user.upsert({
+    where: { id: ids.unrelatedStudent },
+    update: { email: emails.unrelatedStudent, role: "STUDENT" },
+    create: { id: ids.unrelatedStudent, displayName: "Anden elev", email: emails.unrelatedStudent, role: "STUDENT" },
+  });
   await prisma.teachingRelationship.upsert({
     where: { id: ids.relationship },
     update: { status: "ACTIVE" },
@@ -848,6 +855,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   const teacherToken = await login(app, emails.teacher);
   const unrelatedTeacherToken = await login(app, emails.unrelatedTeacher);
   const studentToken = await login(app, emails.student);
+  const unrelatedStudentToken = await login(app, emails.unrelatedStudent);
 
   const created = await app.inject({
     method: "POST",
@@ -874,6 +882,28 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
   assert.equal(recordingUpload.statusCode, 200);
 
+  // Direct object-ID access must not bypass tenant/relationship scoping.
+  const unrelatedStudentFile = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${unrelatedStudentToken}` },
+  });
+  assert.equal(unrelatedStudentFile.statusCode, 403);
+  const unrelatedTeacherFile = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
+  });
+  assert.equal(unrelatedTeacherFile.statusCode, 403);
+
+  const unrelatedStudentAssets = await app.inject({
+    method: "GET",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${unrelatedStudentToken}` },
+  });
+  assert.equal(unrelatedStudentAssets.statusCode, 200);
+  assert.ok(!unrelatedStudentAssets.json().some((item: { id: string }) => item.id === assetId));
+
   const job = await app.inject({
     method: "POST",
     url: `/audio-assets/${assetId}/analysis-jobs`,
@@ -882,6 +912,35 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
   assert.equal(job.statusCode, 202);
   const jobId = job.json().id as string;
+
+  const unrelatedStudentJob = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${unrelatedStudentToken}` },
+  });
+  assert.equal(unrelatedStudentJob.statusCode, 403);
+  const unrelatedTeacherJob = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
+  });
+  assert.equal(unrelatedTeacherJob.statusCode, 403);
+
+  const unrelatedStudentJobs = await app.inject({
+    method: "GET",
+    url: "/student/analysis-jobs",
+    headers: { authorization: `Bearer ${unrelatedStudentToken}` },
+  });
+  assert.equal(unrelatedStudentJobs.statusCode, 200);
+  assert.deepEqual(unrelatedStudentJobs.json(), []);
+
+  const unrelatedTeacherQueue = await app.inject({
+    method: "GET",
+    url: "/teacher/analysis-jobs",
+    headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
+  });
+  assert.equal(unrelatedTeacherQueue.statusCode, 200);
+  assert.ok(!unrelatedTeacherQueue.json().some((item: { id: string }) => item.id === jobId));
 
   const queue = await app.inject({ method: "GET", url: "/bridge/analysis-jobs", headers: bridgeHeaders });
   assert.equal(queue.statusCode, 200);
