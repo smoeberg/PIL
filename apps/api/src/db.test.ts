@@ -957,13 +957,13 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
       method: "POST",
       url: concurrentDecisionUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ADJUSTED", expectedDecisionVersion: 0, adjustedText: "Samtidig justering A." },
+      payload: { status: "ADJUSTED", expectedDecisionVersion: 1, adjustedText: "Samtidig justering A." },
     }),
     app.inject({
       method: "POST",
       url: concurrentDecisionUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ADJUSTED", expectedDecisionVersion: 0, adjustedText: "Forældet lærerjustering B." },
+      payload: { status: "ADJUSTED", expectedDecisionVersion: 1, adjustedText: "Forældet lærerjustering B." },
     }),
   ]);
   assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
