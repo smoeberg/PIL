@@ -1949,6 +1949,120 @@ try {
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
   console.log("PASS PIL admin subpages link back to the admin dashboard");
 
+  const operationsPage = await browser.newPage();
+  operationsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let operationsShouldFail = false;
+  let operationsSnapshot = {
+    generatedAt: "2026-12-28T01:00:00.000Z",
+    workers: [
+      { service: "muse-worker", status: "healthy" },
+      { service: "retention-worker", status: "unhealthy" },
+      { service: "invitation-mailer", status: "healthy" },
+      { service: "organization-invitation-mailer", status: "not-configured" },
+    ],
+    analysis: {
+      pending: 3, running: 2, completed: 8, failed: 1, expiredLeases: 4,
+      oldestPendingAgeSeconds: 900,
+      latestFailure: { at: "2026-12-27T23:00:00.000Z", attempts: 3 },
+    },
+    invitationMail: {
+      pending: 5, processing: 6, sent: 7, failed: 3, deadLetters: 2,
+      retryScheduled: 4, expiredLeases: 1, oldestPendingAgeSeconds: 7200,
+    },
+    organizationInvitationMail: {
+      pending: 8, processing: 9, sent: 10, failed: 11, deadLetters: 12,
+      retryScheduled: 13, expiredLeases: 14, oldestPendingAgeSeconds: 60,
+    },
+    recentAnalysisJobs: [
+      {
+        id: "11111111-failed", status: "FAILED", engineName: "muse", engineVersion: "1.2.0",
+        attempts: 3, leaseUntil: null, createdAt: "2026-12-27T22:00:00.000Z", updatedAt: "2026-12-27T23:00:00.000Z",
+        audio: { kind: "REFERENCE", format: "WAV", durationSec: 12, retentionUntil: "2027-01-15T00:00:00.000Z" },
+      },
+      {
+        id: "22222222-running", status: "RUNNING", engineName: null, engineVersion: null,
+        attempts: 1, leaseUntil: "2026-12-17T11:00:00.000Z", createdAt: "2026-12-27T21:00:00.000Z", updatedAt: "2026-12-27T21:05:00.000Z",
+        audio: null,
+      },
+      {
+        id: "33333333-done", status: "COMPLETED", engineName: "muse", engineVersion: null,
+        attempts: 1, leaseUntil: null, createdAt: "2026-12-27T20:00:00.000Z", updatedAt: "2026-12-27T20:10:00.000Z",
+        audio: { kind: "STUDENT", format: "MP3", durationSec: null, retentionUntil: null },
+      },
+    ],
+  };
+  await operationsPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+      memberships: [], teacherOf: [], studentOf: [],
+    }),
+  }));
+  await operationsPage.route("**/admin/operations", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (operationsShouldFail) return fulfillJson(route, 500, { error: "Simuleret driftsfejl" });
+    return fulfillJson(route, 200, operationsSnapshot);
+  });
+  await operationsPage.goto(`${baseUrl}/admin/operations`, { waitUntil: "networkidle" });
+  await operationsPage.getByRole("heading", { name: "Driftsstatus" }).waitFor();
+  assert.equal(await operationsPage.getByText("Sund", { exact: true }).count(), 2);
+  assert.equal(await operationsPage.getByText("Ikke tilgængelig", { exact: true }).count(), 1);
+  assert.equal(await operationsPage.getByText("Ikke konfigureret", { exact: true }).count(), 1);
+  const analysisQueuePanel = operationsPage.locator("section").filter({ hasText: "Muse-analyse" });
+  const invitationQueuePanel = operationsPage.locator("section").filter({ hasText: "Undervisningsinvitationer" });
+  const organizationQueuePanel = operationsPage.locator("section").filter({ hasText: "Organisationsinvitationer" });
+  const analysisText = await analysisQueuePanel.innerText();
+  for (const pattern of [/Afventer\s*3/, /Kører\s*2/, /Fuldført\s*8/, /Fejlet\s*1/, /Dead letters\s*0/, /Udløbne leases\s*4/, /Ældste ventende:\s*15 min\./]) {
+    assert.match(analysisText, pattern);
+  }
+  const invitationText = await invitationQueuePanel.innerText();
+  for (const pattern of [/Afventer\s*5/, /Behandles\s*6/, /Sendt\s*7/, /Fejlet\s*3/, /Dead letters\s*2/, /Udløbne leases\s*1/, /Ældste ventende:\s*2 timer/, /Retry planlagt:\s*4/]) {
+    assert.match(invitationText, pattern);
+  }
+  const organizationText = await organizationQueuePanel.innerText();
+  for (const pattern of [/Afventer\s*8/, /Behandles\s*9/, /Sendt\s*10/, /Fejlet\s*11/, /Dead letters\s*12/, /Udløbne leases\s*14/, /Retry planlagt:\s*13/, /Ældste ventende:\s*1 min\./]) {
+    assert.match(organizationText, pattern);
+  }
+  const failedJobRow = operationsPage.getByRole("row").filter({ hasText: "11111111" });
+  await failedJobRow.waitFor();
+  assert.match(await failedJobRow.innerText(), /Fejlet/);
+  assert.match(await failedJobRow.innerText(), /muse · 1\.2\.0/);
+  assert.match(await failedJobRow.innerText(), /REFERENCE · WAV · 12s/);
+  assert.match(await failedJobRow.innerText(), /Sletning:/);
+  const runningJobRow = operationsPage.getByRole("row").filter({ hasText: "22222222" });
+  assert.match(await runningJobRow.innerText(), /Kører · lease udløbet/);
+  assert.match(await runningJobRow.innerText(), /Lyd ikke tilgængelig/);
+  const doneJobRow = operationsPage.getByRole("row").filter({ hasText: "33333333" });
+  assert.match(await doneJobRow.innerText(), /Fuldført/);
+  assert.match(await doneJobRow.innerText(), /Ingen aktiv lease/);
+  assert.match(await doneJobRow.innerText(), /STUDENT · MP3/);
+  await operationsPage.getByText(/Seneste fejlede analysejob:/).waitFor();
+  await operationsPage.getByText(/Listen viser tekniske jobmetadata/).waitFor();
+  assert.equal(await operationsPage.getByText("pil-admin@example.test", { exact: true }).count(), 0);
+  console.log("PASS PIL administrator can inspect read-only operations queues, workers and recent jobs");
+
+  operationsSnapshot = { ...operationsSnapshot, analysis: { ...operationsSnapshot.analysis, pending: 7 } };
+  const operationsRefresh = operationsPage.waitForResponse((response) =>
+    response.url().includes("/admin/operations") && response.request().method() === "GET",
+  );
+  await operationsPage.getByRole("button", { name: "Opdatér status" }).click();
+  await operationsRefresh;
+  await analysisQueuePanel.getByText("7", { exact: true }).waitFor();
+  console.log("PASS operations refresh reloads the monitoring snapshot");
+
+  operationsSnapshot = { ...operationsSnapshot, recentAnalysisJobs: [] };
+  await operationsPage.reload({ waitUntil: "networkidle" });
+  await operationsPage.getByText("Der er endnu ingen analysejob.").waitFor();
+  console.log("PASS operations recent jobs empty state");
+
+  operationsShouldFail = true;
+  await operationsPage.reload({ waitUntil: "networkidle" });
+  await operationsPage.getByText("Driftsstatus kunne ikke hentes. Kontrollér API-forbindelsen.", { exact: true }).waitFor();
+  assert.equal(await operationsPage.getByRole("heading", { name: "Workerstatus" }).count(), 0);
+  console.log("PASS operations load error does not show false metrics");
+  await operationsPage.close();
+
   const adminUsersPage = await browser.newPage();
   adminUsersPage.on("pageerror", (error) => pageErrors.push(error.message));
   let managedUsers = [

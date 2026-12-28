@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `2b4574a8c2420caa6ebd97a6a1fe61f0395e2ae6`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `d36567702995a4c7833a5844e6168d695de05d99`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–61; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–63; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -165,13 +165,13 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ADM-04 | Organisationer | Delvist – oprettelse browseraccepttestet | PIL-administratorer kan oprette en `MUSIC_SCHOOL` via `POST /admin/organizations` og en formular på `/admin/organizations`. Oprettelsen validerer og trimner navnet, opdaterer listen og logger `organization.created` atomisk. Deaktivering og vedligeholdelse mangler fortsat. |
 | ADM-05 | Undervisningsrelationer | Delvist – read-only API og browseraccept | PIL-administratorer kan søge og filtrere relationsmetadata via `/admin/relationships`; API’et eksponerer kun sikre id’er, statusser og visningsnavne. Private noter, optagelser, feedback, analyse og invitationsfejltekst er ikke eksponeret. Ændring af relationer og rettigheder er fortsat uden for scope. |
 | ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. |
-| ADM-07 | Analysejob og worker | Delvist | Aggregeret kø-/workerstatus og seneste fejl vises; jobliste, retries, lease og genkørsel mangler. |
+| ADM-07 | Analysejob og worker | Delvist – read-only browseraccept | Aggregeret kø-/workerstatus og seneste fejl vises. Read-only driftstatus på `/admin/operations` er browseraccepttestet: kømetrics, dead letters, retries, udløbne leases, ældste ventende samt seneste analysejob med lease/retention, inkl. opdatering, tom- og fejltilstand. Jobliste med retries, lease-håndtering og genkørsel mangler fortsat. |
 | ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
 | ADM-09 | E-maillevering | Delvist | Mailserver, afsender og mailskabeloner kan konfigureres i `/admin/mail`; samlet overvågning af outbox, retries og fejlsøgning mangler. |
 | ADM-10 | Fillager | Mangler | Kapacitet, fejlede uploads, checksum og retentionstatus. |
 | ADM-11 | Retention og slettejobs | Delvist | Retention-workerstatus vises; planlagte og gennemførte slettejobs mangler. |
 | ADM-12 | Backup og restore | Mangler | Backupstatus og dokumenterede restore-kontroller. |
-| ADM-13 | Systemmonitorering | Delvist | Basis workerstatus og kømetrics vises; alarmer og afhængigheder mangler. |
+| ADM-13 | Systemmonitorering | Delvist – read-only browseraccept | Basis workerstatus og kømetrics vises på `/admin/operations` og er browseraccepttestet uden eksponering af private data; alarmer og afhængigheder mangler. |
 | ADM-14 | Fagligt katalog | Delvist | Niveauer/mål kan ses i lærerfladen; administrativ redigering, versionering og publicering mangler. |
 | ADM-15 | Katalogændringshistorik | Mangler | Ændringer har ophav, begrundelse, version og mulighed for rollback. |
 | ADM-16 | GDPR-anmodninger | Mangler | Søgning, eksport, sletning, status og dokumentation efter godkendt proces. |
@@ -1159,3 +1159,18 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder `PASS organization audit labels a declined student invitation`, `PASS organization audit shows the created invitation event without reload` og `PASS organization audit shows the revoked invitation event without reload`.
+
+## 63. Aktuel status – read-only driftmonitorering i PIL-admin (P2)
+
+**Baseline:** `main` ved `d36567702995a4c7833a5844e6168d695de05d99` (efter merged PR #346). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Browseraccept dækker nu selve `/admin/operations`-siden: workerstatus (sund/ikke tilgængelig/ikke konfigureret), køpaneler for Muse-analyse, undervisningsinvitationer og organisationsinvitationer (afventer, behandles/kører, sendt/fuldført, fejlet, dead letters, udløbne leases, ældste ventende og planlagte retries) samt seneste analysejob med motor, forsøg, lydmetadata, lease og retention og seneste fejlede job.
+- Accepten verificerer også opdatering af snapshot'et via knappen "Opdatér status", tomtilstanden for analysejob og fejltilstanden uden falske metrics. Den kontrollerer desuden, at ingen konto-e-mails eller private data vises på driftssiden.
+- Der er ikke ændret produktionskode eller API-kontrakt i dette slice. Jobliste med retries, lease-håndtering og genkørsel (ADM-07), alarmer og afhængigheder (ADM-13) samt samlet mail-outbox-fejlsøgning (ADM-09) mangler fortsat.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test` – 141 bestået i 28 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder `PASS PIL administrator can inspect read-only operations queues, workers and recent jobs`, `PASS operations refresh reloads the monitoring snapshot`, `PASS operations recent jobs empty state` og `PASS operations load error does not show false metrics`.
