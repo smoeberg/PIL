@@ -103,7 +103,7 @@ try {
   browser = await chromium.launch({ headless: true });
   const pageErrors = [];
   const page = await browser.newPage();
-  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("pageerror", (error) => pageErrors.push(`[page] ${error.message}`));
 
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /God øvning/i }).waitFor();
@@ -111,7 +111,7 @@ try {
   assert.equal(await page.getByRole("link", { name: /Åbn lærerens arbejdsplads/i }).count(), 1);
   console.log("PASS landing page renders the main learning routes");
   const designSystemPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  designSystemPage.on("pageerror", (error) => pageErrors.push(error.message));
+  designSystemPage.on("pageerror", (error) => pageErrors.push(`[designSystemPage] ${error.message}`));
   await designSystemPage.goto(`${baseUrl}/design-system`, { waitUntil: "networkidle" });
   await designSystemPage.getByRole("heading", { name: "Et roligt og tydeligt arbejdsrum for læring." }).waitFor();
   assert.equal(await designSystemPage.getByRole("button").count(), 4);
@@ -130,7 +130,7 @@ try {
   console.log("PASS login page renders login and teacher-registration forms");
 
   const roleLandingPage = await browser.newPage();
-  roleLandingPage.on("pageerror", (error) => pageErrors.push(error.message));
+  roleLandingPage.on("pageerror", (error) => pageErrors.push(`[roleLandingPage] ${error.message}`));
   const apiOrigin = new URL(apiUrl).origin;
   let roleLandingMe = null;
   let roleLandingToken = 0;
@@ -236,7 +236,7 @@ try {
   await roleLandingPage.close();
 
   const protectedPage = await browser.newPage();
-  protectedPage.on("pageerror", (error) => pageErrors.push(error.message));
+  protectedPage.on("pageerror", (error) => pageErrors.push(`[protectedPage] ${error.message}`));
   await protectedPage.route("**/me", (route) =>
     route.fulfill({
       status: 401,
@@ -252,7 +252,7 @@ try {
   console.log("PASS protected student portal redirects unauthenticated users to login");
 
   const adminAccessPage = await browser.newPage();
-  adminAccessPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminAccessPage.on("pageerror", (error) => pageErrors.push(`[adminAccessPage] ${error.message}`));
   await adminAccessPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -269,7 +269,7 @@ try {
   await adminAccessPage.close();
 
   const invitationPage = await browser.newPage();
-  invitationPage.on("pageerror", (error) => pageErrors.push(error.message));
+  invitationPage.on("pageerror", (error) => pageErrors.push(`[invitationPage] ${error.message}`));
   let declineCalls = 0;
   const pendingRelationship = {
     id: "invitation-1",
@@ -321,7 +321,7 @@ try {
   await invitationPage.close();
 
   const previousTeachersPage = await browser.newPage();
-  previousTeachersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  previousTeachersPage.on("pageerror", (error) => pageErrors.push(`[previousTeachersPage] ${error.message}`));
   const previousTeacherRelationships = [
     {
       id: "relationship-active",
@@ -424,7 +424,7 @@ try {
   await previousTeachersPage.close();
 
   const lessonDetailPage = await browser.newPage();
-  lessonDetailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  lessonDetailPage.on("pageerror", (error) => pageErrors.push(`[lessonDetailPage] ${error.message}`));
   const detailedAssignment = {
     id: "assignment-detail",
     title: "Detaljeret vals",
@@ -519,7 +519,7 @@ try {
   await lessonDetailPage.close();
 
   const calendarDetailPage = await browser.newPage();
-  calendarDetailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  calendarDetailPage.on("pageerror", (error) => pageErrors.push(`[calendarDetailPage] ${error.message}`));
   let calendarDetailLessons = [
     {
       id: "lesson-detail-1",
@@ -802,7 +802,7 @@ try {
   await scoreLayersPage.close();
 
   const organizationPage = await browser.newPage();
-  organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
+  organizationPage.on("pageerror", (error) => pageErrors.push(`[organizationPage] ${error.message}`));
   let currentMemberRole = "TEACHER";
   let roleChangePayload = null;
   let auditContainsRoleChange = false;
@@ -1078,7 +1078,7 @@ try {
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => {
-    pageErrors.push(error.stack ?? error.message);
+    pageErrors.push(`[teacherJournalPage] ${error.stack ?? error.message}`);
     console.error("TEACHER PORTAL PAGE ERROR:", error.stack ?? error.message);
   });
   teacherJournalPage.on("console", (message) => {
@@ -1365,7 +1365,7 @@ try {
   console.log("PASS teacher journal recovers after a successful reload");
 
   const referenceAudioPage = await browser.newPage();
-  referenceAudioPage.on("pageerror", (error) => pageErrors.push(error.message));
+  referenceAudioPage.on("pageerror", (error) => pageErrors.push(`[referenceAudioPage] ${error.message}`));
   let referenceAudioPayload = null;
   let referenceAudioAssets = [];
   const referenceAssignment = {
@@ -1444,7 +1444,7 @@ try {
   await referenceAudioPage.close();
 
   const referenceUploadPage = await browser.newPage();
-  referenceUploadPage.on("pageerror", (error) => pageErrors.push(error.message));
+  referenceUploadPage.on("pageerror", (error) => pageErrors.push(`[referenceUploadPage] ${error.message}`));
   const sampleRate = 8000;
   const sampleCount = sampleRate * 2;
   const wav = Buffer.alloc(44 + sampleCount);
@@ -1542,7 +1542,7 @@ try {
   await referenceUploadPage.close();
 
   const calendarPage = await browser.newPage();
-  calendarPage.on("pageerror", (error) => pageErrors.push(error.message));
+  calendarPage.on("pageerror", (error) => pageErrors.push(`[calendarPage] ${error.message}`));
   let calendarLessons = [{
     id: "lesson-cancel",
     relationshipId: "relationship-1",
@@ -1623,7 +1623,7 @@ try {
   await calendarPage.close();
 
   const homeworkPage = await browser.newPage();
-  homeworkPage.on("pageerror", (error) => pageErrors.push(error.message));
+  homeworkPage.on("pageerror", (error) => pageErrors.push(`[homeworkPage] ${error.message}`));
   let homeworkLesson = {
     id: "lesson-homework",
     relationshipId: "relationship-1",
@@ -1736,7 +1736,7 @@ try {
   await homeworkPage.close();
 
   const profilePage = await browser.newPage();
-  profilePage.on("pageerror", (error) => pageErrors.push(error.message));
+  profilePage.on("pageerror", (error) => pageErrors.push(`[profilePage] ${error.message}`));
   const profileAssignments = [{
     id: "assignment-1",
     title: "Øv takt 1–8",
@@ -1916,7 +1916,7 @@ try {
   await profilePage.close();
 
   const reportsPage = await browser.newPage();
-  reportsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  reportsPage.on("pageerror", (error) => pageErrors.push(`[reportsPage] ${error.message}`));
   let reportRows = [{
     student: { id: "student-1", displayName: "Alma Jensen", email: "alma@example.test" },
     currentLevel: { number: 2, title: "Begynder" },
@@ -1991,7 +1991,7 @@ try {
   await reportsPage.close();
 
   const adminPage = await browser.newPage();
-  adminPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminPage.on("pageerror", (error) => pageErrors.push(`[adminPage] ${error.message}`));
   let operationsCalls = 0;
   await adminPage.route("**/me", (route) => route.fulfill({
     status: 200,
@@ -2125,7 +2125,7 @@ try {
   console.log("PASS PIL admin subpages link back to the admin dashboard");
 
   const operationsPage = await browser.newPage();
-  operationsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  operationsPage.on("pageerror", (error) => pageErrors.push(`[operationsPage] ${error.message}`));
   let operationsShouldFail = false;
   let operationsSnapshot = {
     generatedAt: "2026-12-28T01:00:00.000Z",
@@ -2239,7 +2239,7 @@ try {
   await operationsPage.close();
 
   const mailPage = await browser.newPage();
-  mailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  mailPage.on("pageerror", (error) => pageErrors.push(`[mailPage] ${error.message}`));
   let mailShouldFail = false;
   let mailConfigPayload = null;
   let mailTemplatePayload = null;
@@ -2351,7 +2351,7 @@ try {
   await mailPage.close();
 
   const adminUsersPage = await browser.newPage();
-  adminUsersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminUsersPage.on("pageerror", (error) => pageErrors.push(`[adminUsersPage] ${error.message}`));
   let managedUsers = [
     { id: "student-1", displayName: "Alma Elev", email: "alma@example.test", role: "STUDENT", status: "ACTIVE", memberships: [] },
     {
@@ -2450,7 +2450,7 @@ try {
   await adminUsersPage.close();
 
   const adminOrganizationsPage = await browser.newPage();
-  adminOrganizationsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminOrganizationsPage.on("pageerror", (error) => pageErrors.push(`[adminOrganizationsPage] ${error.message}`));
   let managedOrganizations = [{
     id: "org-existing", name: "Musikskolen Test", kind: "MUSIC_SCHOOL", createdAt: "2026-12-01T10:00:00.000Z",
     counts: { members: 0, teachers: 0, students: 0, activeRelationships: 0, pendingInvitations: 0 },
@@ -2501,7 +2501,7 @@ try {
   await adminOrganizationsPage.close();
 
   const adminRelationshipsPage = await browser.newPage();
-  adminRelationshipsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminRelationshipsPage.on("pageerror", (error) => pageErrors.push(`[adminRelationshipsPage] ${error.message}`));
   const relationshipRows = [
     {
       id: "rel-active", teacherId: "teacher-1", studentId: "student-1", organizationId: "org-1", status: "ACTIVE",
