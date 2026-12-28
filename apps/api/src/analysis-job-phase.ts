@@ -19,7 +19,7 @@ const transitions: Record<AnalysisJobPhase, readonly AnalysisJobPhase[]> = {
   ALIGNING: ["ANALYZING", "RETRYING", "FAILED"],
   ANALYZING: ["ABSTAINED", "COMPLETED", "RETRYING", "FAILED"],
   RETRYING: ["FAILED"],
-  ABSTAINED: ["COMPLETED"],
+  ABSTAINED: [],
   COMPLETED: [],
   FAILED: [],
 };

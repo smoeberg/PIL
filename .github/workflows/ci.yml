@@ -2,10 +2,11 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, "p1/worker-lease-fencing-and-heartbeat"]
+    branches: [main, "p1/worker-lease-fencing-and-heartbeat", "p1/worker-lease-fencing-implementation"]
 jobs:
   checks:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -56,7 +57,14 @@ jobs:
       - run: pnpm db:generate
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - name: Test database package
+        run: timeout --signal=TERM --kill-after=30s 10m pnpm --filter @pil/database test
+      - name: Test API package
+        run: timeout --signal=TERM --kill-after=30s 10m pnpm --filter @pil/api test
+      - name: Test web package
+        run: timeout --signal=TERM --kill-after=30s 10m pnpm --filter @pil/web test
+      - name: Test worker package
+        run: timeout --signal=TERM --kill-after=30s 10m pnpm --filter @pil/worker test
       - run: pnpm build
       - name: Install Playwright Chromium for browser acceptance
         run: |
