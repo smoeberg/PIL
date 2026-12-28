@@ -1606,13 +1606,13 @@ try {
   await privateNotesPanel.getByRole("button", { name: "Rediger", exact: true }).click();
   await teacherJournalPage.locator("#teacher-private-note").fill("Opdateret privat note");
   await teacherJournalPage.getByRole("button", { name: "Gem ændring", exact: true }).click();
-  await privateNotesPanel.getByText("Opdateret privat note", { exact: true }).waitFor();
+  await privateNotesPanel.locator("article").getByText("Opdateret privat note", { exact: true }).waitFor();
   assert.deepEqual(privateNotePatchPayload, { content: "Opdateret privat note" });
   console.log("PASS teacher edits a private teaching note in the student profile");
 
   teacherJournalPage.once("dialog", (dialog) => dialog.dismiss());
   await privateNotesPanel.getByRole("button", { name: "Slet", exact: true }).click();
-  await privateNotesPanel.getByText("Opdateret privat note", { exact: true }).waitFor();
+  await privateNotesPanel.locator("article").getByText("Opdateret privat note", { exact: true }).waitFor();
   assert.equal(privateNoteDeleteCalls, 0);
   teacherJournalPage.once("dialog", (dialog) => dialog.accept());
   await privateNotesPanel.getByRole("button", { name: "Slet", exact: true }).click();
