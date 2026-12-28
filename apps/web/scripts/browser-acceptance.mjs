@@ -103,7 +103,7 @@ try {
   browser = await chromium.launch({ headless: true });
   const pageErrors = [];
   const page = await browser.newPage();
-  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("pageerror", (error) => pageErrors.push(`[page] ${error.message}`));
 
   await page.goto(baseUrl, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: /God øvning/i }).waitFor();
@@ -111,7 +111,7 @@ try {
   assert.equal(await page.getByRole("link", { name: /Åbn lærerens arbejdsplads/i }).count(), 1);
   console.log("PASS landing page renders the main learning routes");
   const designSystemPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  designSystemPage.on("pageerror", (error) => pageErrors.push(error.message));
+  designSystemPage.on("pageerror", (error) => pageErrors.push(`[designSystemPage] ${error.message}`));
   await designSystemPage.goto(`${baseUrl}/design-system`, { waitUntil: "networkidle" });
   await designSystemPage.getByRole("heading", { name: "Et roligt og tydeligt arbejdsrum for læring." }).waitFor();
   assert.equal(await designSystemPage.getByRole("button").count(), 4);
@@ -130,7 +130,7 @@ try {
   console.log("PASS login page renders login and teacher-registration forms");
 
   const roleLandingPage = await browser.newPage();
-  roleLandingPage.on("pageerror", (error) => pageErrors.push(error.message));
+  roleLandingPage.on("pageerror", (error) => pageErrors.push(`[roleLandingPage] ${error.message}`));
   const apiOrigin = new URL(apiUrl).origin;
   let roleLandingMe = null;
   let roleLandingToken = 0;
@@ -236,7 +236,7 @@ try {
   await roleLandingPage.close();
 
   const protectedPage = await browser.newPage();
-  protectedPage.on("pageerror", (error) => pageErrors.push(error.message));
+  protectedPage.on("pageerror", (error) => pageErrors.push(`[protectedPage] ${error.message}`));
   await protectedPage.route("**/me", (route) =>
     route.fulfill({
       status: 401,
@@ -252,7 +252,7 @@ try {
   console.log("PASS protected student portal redirects unauthenticated users to login");
 
   const adminAccessPage = await browser.newPage();
-  adminAccessPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminAccessPage.on("pageerror", (error) => pageErrors.push(`[adminAccessPage] ${error.message}`));
   await adminAccessPage.route("**/me", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -269,7 +269,7 @@ try {
   await adminAccessPage.close();
 
   const invitationPage = await browser.newPage();
-  invitationPage.on("pageerror", (error) => pageErrors.push(error.message));
+  invitationPage.on("pageerror", (error) => pageErrors.push(`[invitationPage] ${error.message}`));
   let declineCalls = 0;
   const pendingRelationship = {
     id: "invitation-1",
@@ -321,7 +321,7 @@ try {
   await invitationPage.close();
 
   const previousTeachersPage = await browser.newPage();
-  previousTeachersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  previousTeachersPage.on("pageerror", (error) => pageErrors.push(`[previousTeachersPage] ${error.message}`));
   const previousTeacherRelationships = [
     {
       id: "relationship-active",
@@ -424,7 +424,7 @@ try {
   await previousTeachersPage.close();
 
   const lessonDetailPage = await browser.newPage();
-  lessonDetailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  lessonDetailPage.on("pageerror", (error) => pageErrors.push(`[lessonDetailPage] ${error.message}`));
   const detailedAssignment = {
     id: "assignment-detail",
     title: "Detaljeret vals",
@@ -519,7 +519,7 @@ try {
   await lessonDetailPage.close();
 
   const calendarDetailPage = await browser.newPage();
-  calendarDetailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  calendarDetailPage.on("pageerror", (error) => pageErrors.push(`[calendarDetailPage] ${error.message}`));
   let calendarDetailLessons = [
     {
       id: "lesson-detail-1",
@@ -626,8 +626,183 @@ try {
   console.log("PASS student calendar shows an empty state");
   await calendarDetailPage.close();
 
+  const scoreLayersPage = await browser.newPage();
+  scoreLayersPage.on("pageerror", (error) => pageErrors.push(`[score-layers] ${error.stack ?? error.message}`));
+  let scoreLayersShouldFail = false;
+  let scoreLayersShouldConflict = false;
+  const scoreRevisionPayloads = [];
+  let scoreProposalPayload = null;
+  const scoreAssignment = {
+    id: "assignment-score",
+    title: "Nodevia-forløb",
+    instructions: null,
+    relationship: { id: "relationship-score" },
+    pieceVersion: { id: "piece-version-1", piece: { title: "Teststykke" } },
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  };
+  const scoreStructure = {
+    pieceVersionId: "piece-version-1",
+    version: 1,
+    measures: [{ id: "measure-1-1", partId: "part-1", index: 0, sourceNumber: "1", staffIds: ["staff-1"], voiceIds: ["voice-1"] }],
+    events: [{
+      id: "event-1", partId: "part-1", measureId: "measure-1-1", staffId: "staff-1", voiceId: "voice-1",
+      onset: { numerator: 0, denominator: 1 }, duration: { numerator: 1, denominator: 4 },
+      pitch: { step: "C", alter: 0, octave: 4 },
+      isRest: false, isGrace: false, isChordTone: false, tieStart: false, tieStop: false,
+    }],
+  };
+  const scoreStudentEntry = {
+    id: "student-entry-1", type: "correction", operation: "set_pitch",
+    target: { type: "event", pieceVersionId: "piece-version-1", partId: "part-1", measureId: "measure-1-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1" },
+    pitch: { step: "D", alter: 0, octave: 4 },
+  };
+  const makeScoreRevision = (id, revision, entries, createdById, displayName, createdAt, parentRevisionId) => ({
+    id, revision,
+    content: { schema: "pil.score-layer-content", version: 1, entries },
+    createdById, createdBy: { displayName }, createdAt, parentRevisionId,
+  });
+  const scoreLayersData = {
+    assignmentId: "assignment-score",
+    basePieceVersionId: "piece-version-1",
+    layers: [
+      {
+        id: "layer-teacher", kind: "TEACHER", basePieceVersionId: "piece-version-1", currentRevision: 1,
+        revisions: [makeScoreRevision("teacher-revision-1", 1, [], "teacher-user", "Test Lærer", "2026-12-20T10:00:00.000Z", null)],
+        proposals: [],
+      },
+      {
+        id: "layer-student", kind: "STUDENT", basePieceVersionId: "piece-version-1", currentRevision: 1,
+        revisions: [makeScoreRevision("student-revision-1", 1, [scoreStudentEntry], "student-user", "Alma Elev", "2026-12-21T10:00:00.000Z", null)],
+        proposals: [],
+      },
+    ],
+  };
+  await scoreLayersPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-user", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [scoreAssignment]);
+    if (path === "/assignments/assignment-score/score-layers" && method === "GET") {
+      if (scoreLayersShouldFail) return fulfillJson(route, 500, { error: "Simuleret scorelagfejl" });
+      return fulfillJson(route, 200, scoreLayersData);
+    }
+    if (path === "/piece-versions/piece-version-1/structure" && method === "GET") return fulfillJson(route, 200, scoreStructure);
+    if (path === "/assignments/assignment-score/score-layers/teacher/revisions" && method === "POST") {
+      const payload = request.postDataJSON();
+      scoreRevisionPayloads.push(payload);
+      const teacherLayer = scoreLayersData.layers.find((layer) => layer.kind === "TEACHER");
+      if (scoreLayersShouldConflict || payload.expectedRevision !== teacherLayer.currentRevision) {
+        return fulfillJson(route, 409, { error: "Revisionen er forældet" });
+      }
+      const revision = makeScoreRevision(
+        `teacher-revision-${teacherLayer.currentRevision + 1}`, teacherLayer.currentRevision + 1,
+        payload.content.entries, "teacher-user", "Test Lærer", "2026-12-28T03:00:00.000Z",
+        teacherLayer.revisions[teacherLayer.revisions.length - 1].id,
+      );
+      teacherLayer.revisions.push(revision);
+      teacherLayer.currentRevision = revision.revision;
+      return fulfillJson(route, 201, revision);
+    }
+    if (path === "/assignments/assignment-score/score-layers/student/proposals" && method === "POST") {
+      scoreProposalPayload = request.postDataJSON();
+      const studentLayer = scoreLayersData.layers.find((layer) => layer.kind === "STUDENT");
+      const proposal = {
+        id: "proposal-1", status: "PENDING",
+        targetRevisionId: studentLayer.revisions[studentLayer.revisions.length - 1].id,
+        changes: scoreProposalPayload.proposal,
+        reason: scoreProposalPayload.reason ?? null,
+        createdById: "teacher-user", createdBy: { displayName: "Test Lærer" },
+        createdAt: "2026-12-28T03:01:00.000Z", decidedBy: null, decidedAt: null, acceptedRevisionId: null,
+      };
+      studentLayer.proposals.push(proposal);
+      return fulfillJson(route, 201, proposal);
+    }
+    return fulfillJson(route, 404, { error: `Unmocked score layers request: ${method} ${path}` });
+  });
+  await scoreLayersPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  await scoreLayersPage.getByRole("button", { name: "Vis noder" }).click();
+  await scoreLayersPage.getByRole("heading", { name: "Nodevia-lag · Teststykke" }).waitFor();
+  await scoreLayersPage.getByText("Lærerlaget (revision 1)", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Ingen lærernoter på dette forløb.", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Elevlaget – gældende revision 1", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Rettelse (takt 1): tone → D4", { exact: true }).waitFor();
+  console.log("PASS teacher sees score layers with teacher and student entries");
+
+  const scoreComposer = scoreLayersPage.locator("details").filter({ hasText: "Tilføj rettelse eller note i lærerlaget" });
+  const openScoreComposer = async () => {
+    if (!(await scoreComposer.evaluate((element) => element.open))) {
+      await scoreComposer.locator("summary").click();
+    }
+    await scoreComposer.getByLabel("Takt", { exact: true }).waitFor();
+  };
+  await openScoreComposer();
+  await scoreComposer.getByLabel("Rettelse af tonehøjde").selectOption("event-1");
+  await scoreComposer.getByLabel("Trin", { exact: true }).selectOption("E");
+  await scoreComposer.getByRole("button", { name: "Gem rettelse" }).click();
+  await scoreLayersPage.getByText("Din rettelse er gemt i lærerlaget – elevens nodegrundlag er uændret.", { exact: true }).waitFor();
+  assert.equal(scoreRevisionPayloads.length, 1);
+  assert.equal(scoreRevisionPayloads[0].expectedRevision, 1);
+  assert.equal(scoreRevisionPayloads[0].content.entries.length, 1);
+  assert.equal(scoreRevisionPayloads[0].content.entries[0].pitch.step, "E");
+  await scoreLayersPage.getByText("Lærerlaget (revision 2)", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Rettelse (takt 1): tone → E4", { exact: true }).waitFor();
+  console.log("PASS teacher saves a pitch correction in the teacher layer");
+
+  await openScoreComposer();
+  await scoreComposer.getByLabel("Takt", { exact: true }).selectOption("measure-1-1");
+  await scoreComposer.getByLabel("Notetekst", { exact: true }).fill("Spil roligt her");
+  await scoreComposer.getByRole("button", { name: "Gem note" }).click();
+  await scoreLayersPage.getByText("Din note er gemt i lærerlaget.", { exact: true }).waitFor();
+  assert.equal(scoreRevisionPayloads.length, 2);
+  assert.equal(scoreRevisionPayloads[1].expectedRevision, 2);
+  assert.equal(scoreRevisionPayloads[1].content.entries.length, 2);
+  await scoreLayersPage.getByText("Lærerlaget (revision 3)", { exact: true }).waitFor();
+  await scoreLayersPage.getByText("Note (takt 1): Spil roligt her", { exact: true }).waitFor();
+  console.log("PASS teacher saves an annotation in the teacher layer");
+
+  const teacherHistory = scoreLayersPage.locator("details").filter({ hasText: "Historik: lærerlaget (3 revisioner)" });
+  await teacherHistory.locator("summary").click();
+  assert.equal(await teacherHistory.locator("li.student-history-item").count(), 3);
+  await teacherHistory.getByText("Tom startrevision", { exact: true }).waitFor();
+  console.log("PASS teacher sees the teacher layer revision history");
+
+  await scoreLayersPage.getByRole("button", { name: "Foreslå rettelse" }).click();
+  await scoreLayersPage.getByLabel("Begrundelse", { exact: true }).fill("Prøv det roligt");
+  await scoreLayersPage.getByRole("button", { name: "Send", exact: true }).click();
+  await scoreLayersPage.getByText("Dit forslag er sendt – eleven beslutter selv, om det skal gælde.", { exact: true }).waitFor();
+  assert.equal(scoreProposalPayload.expectedRevision, 1);
+  assert.equal(scoreProposalPayload.proposal.targetEntryId, "student-entry-1");
+  assert.equal(scoreProposalPayload.reason, "Prøv det roligt");
+  console.log("PASS teacher submits a correction proposal for the student to decide");
+
+  scoreLayersShouldConflict = true;
+  await openScoreComposer();
+  await scoreComposer.getByLabel("Notetekst", { exact: true }).fill("Konfliktnote");
+  await scoreComposer.getByRole("button", { name: "Gem note" }).click();
+  await scoreLayersPage.getByText(/Nodevia-laget er ændret et andet sted/).waitFor();
+  await scoreLayersPage.getByRole("button", { name: "Genindlæs" }).click();
+  await scoreLayersPage.getByText("Lærerlaget (revision 3)", { exact: true }).waitFor();
+  scoreLayersShouldConflict = false;
+  console.log("PASS teacher sees a conflict notice and can reload the current revision");
+
+  scoreLayersShouldFail = true;
+  await scoreLayersPage.reload({ waitUntil: "networkidle" });
+  await scoreLayersPage.getByRole("button", { name: "Vis noder" }).click();
+  await scoreLayersPage.getByText(/Nodevia-lagene kunne ikke hentes/).waitFor();
+  await scoreLayersPage.locator(".score-layers-panel").getByRole("button", { name: "Prøv igen" }).waitFor();
+  console.log("PASS teacher sees an honest score layers load error");
+  await scoreLayersPage.close();
+
   const organizationPage = await browser.newPage();
-  organizationPage.on("pageerror", (error) => pageErrors.push(error.message));
+  organizationPage.on("pageerror", (error) => pageErrors.push(`[organizationPage] ${error.message}`));
   let currentMemberRole = "TEACHER";
   let roleChangePayload = null;
   let auditContainsRoleChange = false;
@@ -903,7 +1078,7 @@ try {
 
   const teacherJournalPage = await browser.newPage();
   teacherJournalPage.on("pageerror", (error) => {
-    pageErrors.push(error.stack ?? error.message);
+    pageErrors.push(`[teacherJournalPage] ${error.stack ?? error.message}`);
     console.error("TEACHER PORTAL PAGE ERROR:", error.stack ?? error.message);
   });
   teacherJournalPage.on("console", (message) => {
@@ -1190,7 +1365,7 @@ try {
   console.log("PASS teacher journal recovers after a successful reload");
 
   const referenceAudioPage = await browser.newPage();
-  referenceAudioPage.on("pageerror", (error) => pageErrors.push(error.message));
+  referenceAudioPage.on("pageerror", (error) => pageErrors.push(`[referenceAudioPage] ${error.message}`));
   let referenceAudioPayload = null;
   let referenceAudioAssets = [];
   const referenceAssignment = {
@@ -1269,7 +1444,7 @@ try {
   await referenceAudioPage.close();
 
   const referenceUploadPage = await browser.newPage();
-  referenceUploadPage.on("pageerror", (error) => pageErrors.push(error.message));
+  referenceUploadPage.on("pageerror", (error) => pageErrors.push(`[referenceUploadPage] ${error.message}`));
   const sampleRate = 8000;
   const sampleCount = sampleRate * 2;
   const wav = Buffer.alloc(44 + sampleCount);
@@ -1367,7 +1542,7 @@ try {
   await referenceUploadPage.close();
 
   const calendarPage = await browser.newPage();
-  calendarPage.on("pageerror", (error) => pageErrors.push(error.message));
+  calendarPage.on("pageerror", (error) => pageErrors.push(`[calendarPage] ${error.message}`));
   let calendarLessons = [{
     id: "lesson-cancel",
     relationshipId: "relationship-1",
@@ -1448,7 +1623,7 @@ try {
   await calendarPage.close();
 
   const homeworkPage = await browser.newPage();
-  homeworkPage.on("pageerror", (error) => pageErrors.push(error.message));
+  homeworkPage.on("pageerror", (error) => pageErrors.push(`[homeworkPage] ${error.message}`));
   let homeworkLesson = {
     id: "lesson-homework",
     relationshipId: "relationship-1",
@@ -1561,7 +1736,7 @@ try {
   await homeworkPage.close();
 
   const profilePage = await browser.newPage();
-  profilePage.on("pageerror", (error) => pageErrors.push(error.message));
+  profilePage.on("pageerror", (error) => pageErrors.push(`[profilePage] ${error.message}`));
   const profileAssignments = [{
     id: "assignment-1",
     title: "Øv takt 1–8",
@@ -1741,7 +1916,7 @@ try {
   await profilePage.close();
 
   const reportsPage = await browser.newPage();
-  reportsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  reportsPage.on("pageerror", (error) => pageErrors.push(`[reportsPage] ${error.message}`));
   let reportRows = [{
     student: { id: "student-1", displayName: "Alma Jensen", email: "alma@example.test" },
     currentLevel: { number: 2, title: "Begynder" },
@@ -1816,7 +1991,7 @@ try {
   await reportsPage.close();
 
   const adminPage = await browser.newPage();
-  adminPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminPage.on("pageerror", (error) => pageErrors.push(`[adminPage] ${error.message}`));
   let operationsCalls = 0;
   await adminPage.route("**/me", (route) => route.fulfill({
     status: 200,
@@ -1950,7 +2125,7 @@ try {
   console.log("PASS PIL admin subpages link back to the admin dashboard");
 
   const operationsPage = await browser.newPage();
-  operationsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  operationsPage.on("pageerror", (error) => pageErrors.push(`[operationsPage] ${error.message}`));
   let operationsShouldFail = false;
   let operationsSnapshot = {
     generatedAt: "2026-12-28T01:00:00.000Z",
@@ -2064,7 +2239,7 @@ try {
   await operationsPage.close();
 
   const mailPage = await browser.newPage();
-  mailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  mailPage.on("pageerror", (error) => pageErrors.push(`[mailPage] ${error.message}`));
   let mailShouldFail = false;
   let mailConfigPayload = null;
   let mailTemplatePayload = null;
@@ -2176,7 +2351,7 @@ try {
   await mailPage.close();
 
   const adminUsersPage = await browser.newPage();
-  adminUsersPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminUsersPage.on("pageerror", (error) => pageErrors.push(`[adminUsersPage] ${error.message}`));
   let managedUsers = [
     { id: "student-1", displayName: "Alma Elev", email: "alma@example.test", role: "STUDENT", status: "ACTIVE", memberships: [] },
     {
@@ -2275,7 +2450,7 @@ try {
   await adminUsersPage.close();
 
   const adminOrganizationsPage = await browser.newPage();
-  adminOrganizationsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminOrganizationsPage.on("pageerror", (error) => pageErrors.push(`[adminOrganizationsPage] ${error.message}`));
   let managedOrganizations = [{
     id: "org-existing", name: "Musikskolen Test", kind: "MUSIC_SCHOOL", createdAt: "2026-12-01T10:00:00.000Z",
     counts: { members: 0, teachers: 0, students: 0, activeRelationships: 0, pendingInvitations: 0 },
@@ -2326,7 +2501,7 @@ try {
   await adminOrganizationsPage.close();
 
   const adminRelationshipsPage = await browser.newPage();
-  adminRelationshipsPage.on("pageerror", (error) => pageErrors.push(error.message));
+  adminRelationshipsPage.on("pageerror", (error) => pageErrors.push(`[adminRelationshipsPage] ${error.message}`));
   const relationshipRows = [
     {
       id: "rel-active", teacherId: "teacher-1", studentId: "student-1", organizationId: "org-1", status: "ACTIVE",

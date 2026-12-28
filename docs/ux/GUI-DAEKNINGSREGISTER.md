@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `6531987a978a52d522d65b3474810313e76cc795`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `e376d76bd9a61eb44121efbd4c08867240d06ddc`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–64; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–65; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -119,7 +119,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-21 | Komplet lektieeditor | Delvist | Kan angive passager, instruktion, hånd, tempo, fokus, reference-lyd og mål. |
 | TCH-22 | Redigere lektie | Delvist | Alle relevante felter kan redigeres med versions-/historikregler. |
 | TCH-23 | Slette/arkivere lektie | Delvist | Sletning og arkivering følger historik- og retentionregler. |
-| TCH-24 | Lærerens scorelag/annotationer | Findes – kode; browseraccept afventer | `ScoreLayersPanel` understøtter lærerlag, rettelser, annotationer og revisionshistorik. Nodegrundlaget forbliver uændret. |
+| TCH-24 | Lærerens scorelag/annotationer | Findes – kode og browseraccept | `ScoreLayersPanel` understøtter lærerlag, rettelser, annotationer og revisionshistorik. Browseraccept verificerer visning af begge lag, tonehøjderettelse og note i lærerlaget med revisions-CAS, revisionshistorik, forslag til eleven, konfliktnotice med genindlæsning og ærlig loadfejl. Nodegrundlaget forbliver uændret. |
 | TCH-25 | Elevens scorelag og forslag | Findes – kode; browseraccept afventer | Elevlaget og lærerforslag kan vises, og eleven kan godkende eller afvise. Komplet nodeforankret flow og konfliktaccept mangler. |
 | TCH-26 | Reference-lyd | Findes – kode og browseraccept | Læreren kan tilknytte reference-lyd med kilde, rettighedsstatus og delingsscope samt uploade en fil. Browseraccept verificerer metadata-only og filupload med mislykket første upload, retry på samme asset, præcist payload og synlig licens/afspilningsknap. Reel API/database-/fillager-E2E for hele uploadflowet mangler fortsat. |
 | TCH-27 | Elevoptagelser | Findes | Lærer kan kun afspille optagelser, som eleven har delt og givet adgang til. |
@@ -1189,3 +1189,17 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder 7 nye mail-PASS og `PASS mail admin load error does not show a false configuration`.
+
+## 65. Aktuel status – lærerens scorelag i browseraccept (P2)
+
+**Baseline:** `main` ved `e376d76bd9a61eb44121efbd4c08867240d06ddc` (efter merged PR #348 og #349). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Ny isoleret browseraccept for `ScoreLayersPanel` i lærerportalen (åbnet via "Vis noder"): visning af lærer- og elevlaget, tonehøjderettelse og note i lærerlaget med forventet revision i payload'en, revisionshistorik med startrevision, forslag til elevens rettelse med begrundelse, konfliktnotice (409) med genindlæsning og ærlig loadfejl med "Prøv igen".
+- Der er ikke ændret produktionskode eller API-kontrakt i dette slice. Elevens godkendelse/afvisning af forslag (TCH-25) og det komplette nodeforankrede flow mangler fortsat.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test` – 141 bestået i 28 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder 7 nye scorelag-PASS.
