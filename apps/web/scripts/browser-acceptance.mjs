@@ -636,6 +636,8 @@ try {
   let organizationContactPayload = null;
   let organizationContact = { contactPerson: null, contactEmail: null, contactPhone: null };
   let auditContainsNameChange = false;
+  let auditContainsInvitationCreated = false;
+  let auditContainsInvitationRevoked = false;
   let memberWasRemoved = false;
   let organizationInvitations = [];
   let invitationPayload = null;
@@ -699,6 +701,27 @@ try {
           resourceId: "org-1",
           actor: { displayName: "Org Admin", email: "admin@example.test" },
         }] : []),
+        ...(auditContainsInvitationCreated ? [{
+          id: "audit-invitation-created-1",
+          action: "organization.invitation.created",
+          occurredAt: "2026-12-20T11:00:00.000Z",
+          resourceId: "org-invitation-1",
+          actor: { displayName: "Org Admin", email: "admin@example.test" },
+        }] : []),
+        ...(auditContainsInvitationRevoked ? [{
+          id: "audit-invitation-revoked-1",
+          action: "organization.invitation.revoked",
+          occurredAt: "2026-12-20T12:00:00.000Z",
+          resourceId: "org-invitation-1",
+          actor: { displayName: "Org Admin", email: "admin@example.test" },
+        }] : []),
+        {
+          id: "audit-declined-1",
+          action: "relationship.declined",
+          occurredAt: "2026-12-16T09:00:00.000Z",
+          resourceId: "relationship-1",
+          actor: { displayName: "Elev Alma", email: "alma@example.test" },
+        },
       ],
     }),
   }));
@@ -741,6 +764,7 @@ try {
     }
     if (path === "/organization-admin/invitations" && method === "POST") {
       invitationPayload = request.postDataJSON();
+      auditContainsInvitationCreated = true;
       const invitation = {
         id: "org-invitation-1",
         email: invitationPayload.email,
@@ -760,11 +784,14 @@ try {
     if (route.request().method() !== "POST") return fulfillJson(route, 405, { error: "Method not allowed" });
     invitationRevokeCalls += 1;
     if (invitationRevokeShouldFail) return fulfillJson(route, 500, { error: "Simuleret tilbagekaldelsesfejl" });
+    auditContainsInvitationRevoked = true;
     organizationInvitations = organizationInvitations.map((invitation) => ({ ...invitation, status: "REVOKED" }));
     return fulfillJson(route, 200, { status: "REVOKED" });
   });
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
+  await organizationPage.getByText("Elev afviste invitation", { exact: true }).waitFor();
+  console.log("PASS organization audit labels a declined student invitation");
   await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal", pageErrors);
   const organizationNameInput = organizationPage.getByRole("textbox", { name: "Organisationsnavn for Musikskolen Test", exact: true });
   await organizationNameInput.fill("Musikskolen Nyt Navn");
@@ -842,12 +869,16 @@ try {
   await invitationPanel.getByText("new-member@example.test", { exact: true }).waitFor();
   await invitationPanel.getByText(/E-mail: QUEUED/).waitFor();
   console.log("PASS organization administrator creates an invitation with role and queued email status");
+  await organizationPage.getByText("Organisationsinvitation oprettet", { exact: true }).waitFor();
+  console.log("PASS organization audit shows the created invitation event without reload");
   await invitationPanel.getByRole("button", { name: "Tilbagekald" }).click();
   await organizationPage.getByText("Invitationen er tilbagekaldt.", { exact: true }).waitFor();
   assert.equal(invitationRevokeCalls, 1);
   await invitationPanel.getByRole("button", { name: "Tilbagekald" }).waitFor({ state: "detached" });
   await invitationPanel.getByText("REVOKED", { exact: true }).waitFor();
   console.log("PASS organization administrator revokes a pending invitation");
+  await organizationPage.getByText("Organisationsinvitation tilbagekaldt", { exact: true }).waitFor();
+  console.log("PASS organization audit shows the revoked invitation event without reload");
 
   await invitationPanel.getByLabel("E-mailadresse").fill("failing-member@example.test");
   await invitationPanel.locator("select").selectOption("STUDENT");

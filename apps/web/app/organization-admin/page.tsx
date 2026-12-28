@@ -45,6 +45,7 @@ const auditActionLabels: Record<string, string> = {
   "relationship.accepted": "Invitation accepteret",
   "relationship.revoked": "Invitation tilbagekaldt",
   "relationship.ended": "Undervisningsrelation afsluttet",
+  "relationship.declined": "Elev afviste invitation",
   "organization.invitation.created": "Organisationsinvitation oprettet",
   "organization.invitation.accepted": "Organisationsinvitation accepteret",
   "organization.invitation.email_sent": "Invitationsmail sendt",
@@ -134,6 +135,15 @@ export default function OrganizationAdminPage() {
       `/organization-admin/audit?organizationId=${encodeURIComponent(organizationId)}`,
     );
     setAuditByOrganization((current) => ({ ...current, [organizationId]: audit.events }));
+  }
+
+  async function refreshOrganizationAudit(organizationId: string) {
+    const audit = await apiFetch<{ events: OrganizationAuditEvent[] }>(
+      `/organization-admin/audit?organizationId=${encodeURIComponent(organizationId)}`,
+    ).catch(() => null);
+    if (audit) {
+      setAuditByOrganization((current) => ({ ...current, [organizationId]: audit.events }));
+    }
   }
 
   async function saveOrganizationName(organizationId: string) {
@@ -357,7 +367,7 @@ export default function OrganizationAdminPage() {
               ))}
             </div>
           ) : <div className="empty-state">{organization.members.length ? "Ingen medlemmer matcher søgningen og filtrene." : "Ingen aktive medlemmer."}</div>}
-          <OrganizationInvitations organizationId={organization.id} />
+          <OrganizationInvitations organizationId={organization.id} onChanged={() => refreshOrganizationAudit(organization.id)} />
           <div className="panel-head" style={{ marginTop: 26 }}>
             <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Medlemsroller, invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
           </div>

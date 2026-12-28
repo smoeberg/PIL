@@ -2,7 +2,7 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `c720734f2dedf6e652d138fcb5dae65d555dd60d`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `2b4574a8c2420caa6ebd97a6a1fe61f0395e2ae6`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
@@ -149,7 +149,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ORG-09 | Organisationsrapporter | Afklarer | Aggregerede rapporter uden unødvendig adgang til personfølsomt indhold. |
 | ORG-10 | Fakturering/abonnement | Afklarer | Produkt- og betalingsmodel fastlægges før GUI. |
 | ORG-11 | Organisationens databeskyttelsesopsætning | Mangler | Kontaktpersoner, databehandlerinformation og relevante indstillinger. |
-| ORG-12 | Audit over administrative handlinger | Delvist | Relationelle, invitations-, medlems- og organisationshændelser vises; fuld audit for alle administrative handlinger mangler. |
+| ORG-12 | Audit over administrative handlinger | Delvist – udvidet browseraccept | Relationelle, invitations-, medlems- og organisationshændelser vises. Browseraccept verificerer, at oprettelse og tilbagekaldelse af organisationsinvitationer opdaterer auditlisten uden genindlæsning, og at afviste elevinvitationer (`relationship.declined`) vises med etiketten “Elev afviste invitation” i stedet for den generiske fallback. Fuld audit for alle administrative handlinger, herunder mailfejl og platformhandlinger, mangler fortsat. |
 
 **Sikkerhedsregel:** Organisationsmedlemskab må ikke i sig selv give adgang til elevens private noter, private lydoptagelser, ikke-delte refleksioner eller lærerens private undervisningsnoter.
 
@@ -1143,3 +1143,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright.
+
+## 62. Aktuel status – organisationsaudit for invitationshændelser (P2)
+
+**Baseline:** `main` ved `2b4574a8c2420caa6ebd97a6a1fe61f0395e2ae6` (efter merged PR #345). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- `OrganizationInvitations` kalder nu en valgfri `onChanged`-callback efter vellykket oprettelse og tilbagekaldelse. Organisationssiden genindlæser auditlisten via `refreshOrganizationAudit`, så hændelserne “Organisationsinvitation oprettet” og “Organisationsinvitation tilbagekaldt” vises uden genindlæsning af siden. Audit-genindlæsningen kaster ikke fejl videre til invitationsflowet, så en fejlet auditopdatering ikke giver en falsk invitationsfejl.
+- Auditetiketten for `relationship.declined` er tilføjet som “Elev afviste invitation”, så afviste elevinvitationer ikke længere vises som generisk “Administrativ hændelse”.
+- Fokuseret enhedstest verificerer callback'en efter både oprettelse og tilbagekaldelse. Browseraccept verificerer de tre auditvisninger: afvist invitation ved indlæsning samt oprettet/tilbagekaldt invitation uden reload.
+- Der er ikke ændret API-kontrakt eller datamodel i dette slice. Fuld audit for alle administrative handlinger (herunder mailfejl og platformhandlinger) mangler fortsat under ORG-12.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test` – 141 bestået i 28 testfiler, herunder den nye onChanged-regressionstest.
+- `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder `PASS organization audit labels a declined student invitation`, `PASS organization audit shows the created invitation event without reload` og `PASS organization audit shows the revoked invitation event without reload`.
