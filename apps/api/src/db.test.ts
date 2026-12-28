@@ -318,13 +318,24 @@ test("endpoints work against a real database", async (t) => {
   assert.equal(assetList.statusCode, 200);
   assert.ok(assetList.json().some((item: { id: string }) => item.id === recording.json().id));
 
-  const job = await app.inject({
-    method: "POST",
-    url: `/audio-assets/${recording.json().id}/analysis-jobs`,
-    headers: { authorization: `Bearer ${studentToken}` },
-    payload: { engineName: "muse", engineVersion: "0.1" },
-  });
-  assert.equal(job.statusCode, 202);
+  const jobRequests = await Promise.all([
+    app.inject({
+      method: "POST",
+      url: `/audio-assets/${recording.json().id}/analysis-jobs`,
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { engineName: "muse", engineVersion: "0.1" },
+    }),
+    app.inject({
+      method: "POST",
+      url: `/audio-assets/${recording.json().id}/analysis-jobs`,
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { engineName: "muse", engineVersion: "0.1" },
+    }),
+  ]);
+  assert.deepEqual(jobRequests.map((response) => response.statusCode).sort(), [202, 409]);
+  const job = jobRequests.find((response) => response.statusCode === 202);
+  assert.ok(job);
+
   const jobDetail = await app.inject({
     method: "GET",
     url: `/analysis-jobs/${job.json().id}`,
