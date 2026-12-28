@@ -37,3 +37,6 @@ Messages follow the participants and are deleted with the user/thread through th
 ## CI trigger
 
 This documentation-only change intentionally retriggers pull-request CI on the current messaging branch; it does not change product behavior.
+
+
+<!-- CI trigger: messaging verification remains required before merge. -->
