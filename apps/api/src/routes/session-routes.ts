@@ -185,11 +185,28 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
           where: { id: existing.assignmentId },
           include: { relationship: true },
         });
-        if (!sessionAssignment || sessionAssignment.relationship.studentId !== existing.studentId ||
-            sessionAssignment.relationship.status !== "ACTIVE") {
-          return reply.code(409).send({ error: "The session's teaching relationship is not active." });
+        if (!sessionAssignment || sessionAssignment.relationship.studentId !== existing.studentId) {
+          return reply.code(409).send({ error: "The session's teaching relationship is unavailable." });
         }
-        shareTargetId = sessionAssignment.relationshipId;
+        if (sessionAssignment.relationship.status === "ACTIVE") {
+          shareTargetId = sessionAssignment.relationshipId;
+        } else {
+          // A student may explicitly share a historical reflection with a new teacher.
+          // Only allow this fallback when there is exactly one active relationship;
+          // multiple active teachers require an explicit target rather than findFirst.
+          const activeRelationships = await prisma.teachingRelationship.findMany({
+            where: { studentId: existing.studentId, status: "ACTIVE" },
+            select: { id: true },
+          });
+          if (activeRelationships.length !== 1) {
+            return reply.code(409).send({
+              error: activeRelationships.length === 0
+                ? "An active teaching relationship is required to share a reflection."
+                : "Choose a specific teacher before sharing this historical reflection.",
+            });
+          }
+          shareTargetId = activeRelationships[0].id;
+        }
       } else if (body.reflectionShared === false) {
         shareTargetId = null;
       }
