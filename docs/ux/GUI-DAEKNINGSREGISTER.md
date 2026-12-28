@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `9256e170d731020a7cfa8c2da0c86d2866f8052c`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `765ea632f69aadb1aaa74893590880044125ccef`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–66; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–67; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -139,7 +139,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ID | Område/funktion | Baseline | Acceptkriterium |
 |---|---|---|---|
 | ORG-01 | Organisationsdashboard | Findes – kode | Organisationsafgrænset oversigt viser egne organisationer, medlemstal, lærer-/elevtal, aktive relationer og afventende invitationer. Øvrige profil- og administrationshandlinger er delvise. |
-| ORG-02 | Organisationsprofil | Delvist – navneændring browseraccepttestet | Organisationsadministrator kan ændre organisationens navn; browseraccept verificerer PATCH-payload, det opdaterede navn og audit hændelsen med route-mocks. Kontaktoplysninger, øvrige indstillinger og status mangler fortsat. Navneændringen er organisationsafgrænset og auditeret. |
+| ORG-02 | Organisationsprofil | Delvist – navn og kontaktoplysninger browseraccepttestet | Organisationsadministrator kan ændre organisationens navn og kontaktoplysninger (kontaktperson, e-mail, telefon) via PATCH `/organization-admin/organizations/:id`; browseraccept verificerer PATCH-payloads, de opdaterede værdier og audit hændelsen med route-mocks. Øvrige indstillinger og status mangler fortsat. Ændringerne er organisationsafgrænsede og auditerede. |
 | ORG-03 | Invitere medlemmer | Findes – kode, API- og browser-tests | Organisationsadministrator kan invitere med organisationsrolle, se udløb og mailstatus samt tilbagekalde afventende invitationer. Browseraccept verificerer oprettelse med rolle og QUEUED-mailstatus, tilbagekaldelse til REVOKED samt fejlet tilbagekaldelse med fejltekst og bevaret PENDING med route-mocks. Invitationen er afgrænset til egen organisation; fuld reel API/databaseaccept mangler fortsat. |
 | ORG-04 | Medlemsoversigt | Findes – kode, enhedstest og browseraccept | Aktive medlemmer, e-mail, rolle og kontostatus vises inden for egen organisation. Browseraccept verificerer navn/e-mail-søgning, tomt søgeresultat samt filtre for medlemsrolle og kontostatus med route-mocks. Rolleændring hører under ORG-05. |
 | ORG-05 | Medlemsroller | Findes – kode og browseraccept | Rolleændring og fraknytning findes med auditspor. Aktiv undervisningsrelation og organisationens sidste aktive administrator blokeres. |
@@ -1218,3 +1218,10 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 188 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder 6 nye elev-scorelag-PASS.
+
+## 67. Aktuel status – registerkorrektion for organisationsprofil (P3)
+
+**Baseline:** `main` ved `765ea632f69aadb1aaa74893590880044125ccef` (efter merged PR #355). Dokumentationsændring uden kodeændringer.
+
+- ORG-02-rækken er rettet: kontaktoplysninger (kontaktperson, e-mail, telefon) er allerede understøttet af PATCH `/organization-admin/organizations/:id` og GUI'en, og browseraccept verificerer payload'en `{ contactPerson, contactEmail, contactPhone }` samt de opdaterede værdier (`PASS organization administrator updates contact person, e-mail and phone`). Rækken sagde tidligere fejlagtigt, at kontaktoplysninger manglede.
+- Verifikation af denne ændring: genlæsning af registeret mod `apps/api/src/routes/organization-admin-routes.ts` og `apps/web/scripts/browser-acceptance.mjs`; ingen kodeændret, så test-suites er ikke påkrævet.
