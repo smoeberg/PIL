@@ -389,7 +389,7 @@ export function registerAudioRoutes(
           },
         });
         return { job, error: null };
-      });.catch((error: unknown) => {
+      }).catch((error: unknown) => {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;
         throw error;
       });
