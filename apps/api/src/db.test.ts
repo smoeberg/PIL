@@ -1081,6 +1081,42 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(detailInterpretations.find((item) => item.id === interpretationId)?.status, "ADJUSTED");
   assert.equal(detailInterpretations.find((item) => item.id === concurrentId)?.status, "ADJUSTED");
 
+  const teacherFileBeforeEnd = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherFileBeforeEnd.statusCode, 200);
+
+  const endedRelationship = await app.inject({
+    method: "POST",
+    url: `/relationships/${ids.relationship}/end`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(endedRelationship.statusCode, 200);
+  assert.equal(endedRelationship.json().status, "ENDED");
+
+  const teacherFileAfterEnd = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherFileAfterEnd.statusCode, 403);
+
+  const teacherJobAfterEnd = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherJobAfterEnd.statusCode, 403);
+
+  const studentOwnFileAfterEnd = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentOwnFileAfterEnd.statusCode, 200);
+
   await app.close();
   await prisma.$disconnect();
 });
