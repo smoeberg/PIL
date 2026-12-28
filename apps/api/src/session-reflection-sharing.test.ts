@@ -51,6 +51,16 @@ function setup(actorId: string, options: {
       findMany: async () => activeRelationships,
       findFirst: async () => activeRelationships.find((item) => item.studentId === studentId) ?? null,
     },
+    assignment: {
+      findUnique: async () => {
+        const current = options.existing ?? session("one", null);
+        return {
+          id: current.assignmentId,
+          relationshipId: current.assignment.relationship.id,
+          relationship: current.assignment.relationship,
+        };
+      },
+    },
     practiceSession: {
       findMany: async () => sessions,
       findUnique: async () => options.existing ?? session("one", null),
@@ -134,6 +144,34 @@ test("sharing targets the student's current active relationship", async () => {
   assert.equal(getUpdateCalls(), 1);
   assert.equal(getUpdated()?.reflectionSharedWithRelationshipId, currentRelationshipId);
   await app.close();
+});
+
+test("historical sharing uses the only active relationship and rejects ambiguous targets", async () => {
+  const historical = session("historical", null, previousRelationshipId);
+  const single = setup(studentId, {
+    existing: historical,
+    activeRelationships: [{ id: currentRelationshipId, teacherId, studentId }],
+  });
+  const shared = await single.app.inject({
+    method: "PATCH", url: `/practice-sessions/${sessionUuid}`, payload: { reflectionShared: true },
+  });
+  assert.equal(shared.statusCode, 200);
+  assert.equal(single.getUpdated()?.reflectionSharedWithRelationshipId, currentRelationshipId);
+  await single.app.close();
+
+  const ambiguous = setup(studentId, {
+    existing: historical,
+    activeRelationships: [
+      { id: currentRelationshipId, teacherId, studentId },
+      { id: "77777777-7777-4777-8777-777777777777", teacherId: otherTeacherId, studentId },
+    ],
+  });
+  const rejected = await ambiguous.app.inject({
+    method: "PATCH", url: `/practice-sessions/${sessionUuid}`, payload: { reflectionShared: true },
+  });
+  assert.equal(rejected.statusCode, 409);
+  assert.equal(ambiguous.getUpdateCalls(), 0);
+  await ambiguous.app.close();
 });
 
 test("a student can revoke sharing without an active teacher relationship", async () => {
