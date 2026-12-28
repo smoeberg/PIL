@@ -851,6 +851,16 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   });
 
   const app = await buildServer({ prisma, museBridgeApiKey: "muse-db-test-key" });
+  t.after(async () => {
+    // This test ends the shared fixture relationship to verify revocation. Restore it
+    // even when an assertion fails so later database tests keep their active fixture.
+    await prisma.teachingRelationship.update({
+      where: { id: ids.relationship },
+      data: { status: "ACTIVE", endsAt: null },
+    });
+    await app.close();
+    await prisma.$disconnect();
+  });
   const bridgeHeaders = { "x-api-key": "muse-db-test-key" };
   const teacherToken = await login(app, emails.teacher);
   const unrelatedTeacherToken = await login(app, emails.unrelatedTeacher);
@@ -1081,8 +1091,42 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   assert.equal(detailInterpretations.find((item) => item.id === interpretationId)?.status, "ADJUSTED");
   assert.equal(detailInterpretations.find((item) => item.id === concurrentId)?.status, "ADJUSTED");
 
-  await app.close();
-  await prisma.$disconnect();
+  const teacherFileBeforeEnd = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherFileBeforeEnd.statusCode, 200);
+
+  const endedRelationship = await app.inject({
+    method: "POST",
+    url: `/relationships/${ids.relationship}/end`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(endedRelationship.statusCode, 200);
+  assert.equal(endedRelationship.json().status, "ENDED");
+
+  const teacherFileAfterEnd = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherFileAfterEnd.statusCode, 403);
+
+  const teacherJobAfterEnd = await app.inject({
+    method: "GET",
+    url: `/analysis-jobs/${jobId}`,
+    headers: { authorization: `Bearer ${teacherToken}` },
+  });
+  assert.equal(teacherJobAfterEnd.statusCode, 403);
+
+  const studentOwnFileAfterEnd = await app.inject({
+    method: "GET",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(studentOwnFileAfterEnd.statusCode, 200);
+
 });
 
 test("analysis jobs recover from a crashed worker via lease and attempt limits", async (t) => {
