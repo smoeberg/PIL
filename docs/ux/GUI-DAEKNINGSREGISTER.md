@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `c01ace8fa40c7274e508c22038749ddd3503c948`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `b1dbbafd1509b17e6e6f57411efa860a20c280b3`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–68; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–69; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -70,7 +70,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-11 | Lektieoversigt | Findes | Eleven ser aktive og tidligere lektier med status. |
 | STU-12 | Lektiedetalje | Delvist – detaljer uden nodevisning browseraccepttestet | Samlet visning af mål, instruktioner, passager, nodeversion, reference-lyd og øvetrin findes delvist. Browseraccept verificerer mål, instruktion, nodeversion, kun lektiedelt referencelyd (privat reference udelades) og øvetrin i både lektieliste og øvecoach med route-mocks. Passagevisning i ScoreViewer, fulde relationsskiftaccept og reel API/database-E2E mangler fortsat. |
 | STU-13 | Nodevisning | Findes | Nodevisning og relevante passageankre kan åbnes fra lektien. |
-| STU-14 | Lærerens annotationer på noder | Delvist | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. |
+| STU-14 | Lærerens annotationer på noder | Findes – browseraccepttestet | Lærerens scorelag og elevens eget lag er adskilt og tydeligt markeret. Browseraccept for både lærer- og elevportalen verificerer de separat markerede paneler "Lærerlaget" og "Elevlaget" med revisionsnumre, lærerens noter og elevens egne rettelser (se TCH-24/TCH-25). |
 | STU-15 | Start øvesession | Findes | Session knyttes til korrekt lektie og elev. |
 | STU-16 | Pause/fortsæt/afslut session | Delvist | Eleven kan starte, markere trin og afslutte en session; afslutning gemmer tid, trin og refleksion. Pause/fortsæt og browseraccepttest mangler. |
 | STU-17 | Markere øvetrin | Findes | Trinstatus gemmes og kan genoptages. |
@@ -1240,3 +1240,10 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 141 bestået i 28 testfiler.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder 2 nye lærerskift-PASS.
+
+## 69. Aktuel status – registerkorrektion for elevens scorelag (P3)
+
+**Baseline:** `main` ved `b1dbbafd1509b17e6e6f57411efa860a20c280b3` (efter merged PR #359 og #360). Dokumentationsændring uden kodeændringer.
+
+- STU-14-rækken er opdateret fra "Delvist" til "Findes – browseraccepttestet": adskillelsen mellem lærerens scorelag og elevens eget lag er verificeret i browseraccept for begge portaler (TCH-24/TCH-25), hvor "Lærerlaget" og "Elevlaget" vises separat markeret med revisionsnumre.
+- Verifikation af denne ændring: genlæsning af registeret mod assertionerne i `apps/web/scripts/browser-acceptance.mjs`; ingen kodeændret, så test-suites er ikke påkrævet.
