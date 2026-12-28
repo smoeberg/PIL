@@ -48,14 +48,15 @@ export type BridgeInterpretationInput = {
 
 export type BridgeClient = {
   listPendingJobs(): Promise<BridgeJob[]>;
-  claimJob(id: string): Promise<void>;
-  setPhase(id: string, phase: BridgeJobPhase): Promise<void>;
-  downloadAudio(id: string): Promise<Buffer>; 
-  getScoreSnapshot(id: string): Promise<BridgeScoreSnapshot>;
-  postObservations(id: string, observations: BridgeObservationInput[]): Promise<string[]>;
-  postInterpretation(id: string, input: BridgeInterpretationInput): Promise<void>;
-  completeJob(id: string): Promise<void>;
-  failJob(id: string, error: string): Promise<void>;
+  claimJob(id: string): Promise<string>;
+  renewLease(id: string, leaseToken: string): Promise<void>;
+  setPhase(id: string, phase: BridgeJobPhase, leaseToken: string): Promise<void>;
+  downloadAudio(id: string, leaseToken: string): Promise<Buffer>; 
+  getScoreSnapshot(id: string, leaseToken: string): Promise<BridgeScoreSnapshot>;
+  postObservations(id: string, observations: BridgeObservationInput[], leaseToken: string): Promise<string[]>;
+  postInterpretation(id: string, input: BridgeInterpretationInput, leaseToken: string): Promise<void>;
+  completeJob(id: string, leaseToken: string): Promise<void>;
+  failJob(id: string, error: string, leaseToken: string): Promise<void>;
 };
 
 export type BridgeClientOptions = {
@@ -72,11 +73,13 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     method: string,
     path: string,
     body?: unknown,
+    leaseToken?: string,
   ): Promise<{ status: number; json: unknown; bytes: Buffer | null }> => {
     const response = await fetchImpl(`${base}${path}`, {
       method,
       headers: {
         "x-api-key": options.apiKey,
+        ...(leaseToken ? { "x-worker-lease-token": leaseToken } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -87,8 +90,8 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     return { status: response.status, json: null, bytes: Buffer.from(await response.arrayBuffer()) };
   };
 
-  const requireOk = async (method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> => {
-    const result = await request(method, path, body);
+  const requireOk = async (method: string, path: string, body?: unknown, leaseToken?: string): Promise<{ status: number; json: unknown }> => {
+    const result = await request(method, path, body, leaseToken);
     if (result.status < 200 || result.status >= 300) {
       const message =
         result.json && typeof result.json === "object" && "error" in result.json
@@ -105,13 +108,18 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
       return Array.isArray(json) ? (json as BridgeJob[]) : [];
     },
     async claimJob(id) {
-      await requireOk("POST", `/bridge/analysis-jobs/${id}/claim`);
+      const { json } = await requireOk("POST", `/bridge/analysis-jobs/${id}/claim`);
+      if (!json || typeof json !== "object" || typeof (json as { leaseToken?: unknown }).leaseToken !== "string") throw new Error("Bridge claim returned no lease token.");
+      return (json as { leaseToken: string }).leaseToken;
     },
-    async setPhase(id, phase) {
-      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/phase`, { phase });
+    async renewLease(id, leaseToken) {
+      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/lease`, undefined, leaseToken);
     },
-    async downloadAudio(id) {
-      const result = await request("GET", `/bridge/analysis-jobs/${id}/audio`);
+    async setPhase(id, phase, leaseToken) {
+      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/phase`, { phase }, leaseToken);
+    },
+    async downloadAudio(id, leaseToken) {
+      const result = await request("GET", `/bridge/analysis-jobs/${id}/audio`, undefined, leaseToken);
       if (result.status < 200 || result.status >= 300 || !result.bytes) {
         const message =
           result.json && typeof result.json === "object" && "error" in result.json
@@ -121,8 +129,8 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
       }
       return result.bytes;
     },
-    async getScoreSnapshot(id) {
-      const { json } = await requireOk("GET", `/bridge/analysis-jobs/${id}/score-snapshot`);
+    async getScoreSnapshot(id, leaseToken) {
+      const { json } = await requireOk("GET", `/bridge/analysis-jobs/${id}/score-snapshot`, undefined, leaseToken);
       if (!json || typeof json !== "object" ||
           (json as { schema?: unknown }).schema !== "pil.analysis-score-snapshot" ||
           (json as { version?: unknown }).version !== 1) {
@@ -130,18 +138,18 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
       }
       return json as BridgeScoreSnapshot;
     },
-    async postObservations(id, observations) {
-      const { json } = await requireOk("POST", `/bridge/analysis-jobs/${id}/observations`, { observations });
+    async postObservations(id, observations, leaseToken) {
+      const { json } = await requireOk("POST", `/bridge/analysis-jobs/${id}/observations`, { observations }, leaseToken);
       return Array.isArray(json) ? json.map((item) => String((item as { id: string }).id)) : [];
     },
-    async postInterpretation(id, input) {
-      await requireOk("POST", `/bridge/analysis-jobs/${id}/interpretations`, input);
+    async postInterpretation(id, input, leaseToken) {
+      await requireOk("POST", `/bridge/analysis-jobs/${id}/interpretations`, input, leaseToken);
     },
-    async completeJob(id) {
-      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/status`, { status: "COMPLETED" });
+    async completeJob(id, leaseToken) {
+      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/status`, { status: "COMPLETED" }, leaseToken);
     },
-    async failJob(id, error) {
-      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/status`, { status: "FAILED", error });
+    async failJob(id, error, leaseToken) {
+      await requireOk("PATCH", `/bridge/analysis-jobs/${id}/status`, { status: "FAILED", error }, leaseToken);
     },
   };
 }
