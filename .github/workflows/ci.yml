@@ -268,3 +268,19 @@ jobs:
         run: sudo bash scripts/test-secure-root-env.sh
       - name: Test read-only pilot preflight contract
         run: bash scripts/test-pilot-preflight.sh
+
+  compose-golden-path:
+    name: Compose API-to-Muse Golden Path
+    runs-on: ubuntu-24.04
+    env:
+      POSTGRES_PASSWORD: compose-e2e-postgres-only
+      JWT_SECRET: compose-e2e-jwt-secret-only
+      MUSE_BRIDGE_API_KEY: compose-e2e-bridge-key
+      PIL_RUNTIME_API_KEY: compose-e2e-runtime-key
+      SMTP_CREDENTIALS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+      MISTRAL_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run API-created recording through the actual Compose worker and isolated Muse runtimes
+        run: bash scripts/test-compose-muse-e2e.sh
