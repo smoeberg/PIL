@@ -939,7 +939,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED", adjustedText: "Øv overgangen i halv tempo med metronom." },
+    payload: { status: "ADJUSTED", expectedDecisionVersion: 0, adjustedText: "Øv overgangen i halv tempo med metronom." },
   });
   assert.equal(decision.statusCode, 200);
   assert.equal(decision.json().status, "ADJUSTED");
@@ -951,7 +951,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: concurrentDecisionUrl,
     headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { status: "ACCEPTED", expectedDecisionVersion: 0 },
   });
   assert.equal(unrelatedDecision.statusCode, 403);
 
@@ -959,7 +959,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: concurrentDecisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED", adjustedText: "Første lærerjustering." },
+    payload: { status: "ADJUSTED", expectedDecisionVersion: 0, adjustedText: "Første lærerjustering." },
   });
   assert.equal(initialConcurrentAdjustment.statusCode, 200);
 
@@ -968,16 +968,23 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
       method: "POST",
       url: concurrentDecisionUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "ADJUSTED", adjustedText: "Samtidig justering A." },
+      payload: { status: "ADJUSTED", expectedDecisionVersion: 1, adjustedText: "Samtidig justering A." },
     }),
     app.inject({
       method: "POST",
       url: concurrentDecisionUrl,
       headers: { authorization: `Bearer ${teacherToken}` },
-      payload: { status: "REJECTED" },
+      payload: { status: "ADJUSTED", expectedDecisionVersion: 1, adjustedText: "Forældet lærerjustering B." },
     }),
   ]);
   assert.deepEqual(concurrentDecisions.map((response) => response.statusCode).sort(), [200, 409]);
+  const staleDecision = await app.inject({
+    method: "POST",
+    url: concurrentDecisionUrl,
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { status: "ADJUSTED", expectedDecisionVersion: 0, adjustedText: "Beslutning fra en forældet lærervisning." },
+  });
+  assert.equal(staleDecision.statusCode, 409);
   const concurrentEvents = await prisma.empiricalEvent.findMany({ where: { interpretationId: concurrentId } });
   assert.equal(concurrentEvents.length, 2);
 

@@ -2579,7 +2579,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`,
     headers: { authorization: `Bearer ${outsiderToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { expectedDecisionVersion: 0, status: "ACCEPTED" },
   });
   assert.equal(outsiderDecision.statusCode, 403);
 
@@ -2587,7 +2587,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { expectedDecisionVersion: 0, status: "ACCEPTED" },
   });
   assert.equal(decision.statusCode, 200);
   assert.equal(decision.json().status, "ACCEPTED");
@@ -2596,7 +2596,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${interpretationId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "REJECTED" },
+    payload: { expectedDecisionVersion: 1, status: "REJECTED" },
   });
   assert.equal(secondDecision.statusCode, 409);
 
@@ -2609,7 +2609,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/99999999-9999-4999-8999-999999999998/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { expectedDecisionVersion: 0, status: "ACCEPTED" },
   });
   assert.equal(missingInterpretation.statusCode, 404);
 
@@ -2702,7 +2702,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${studentToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { expectedDecisionVersion: 0, status: "ACCEPTED" },
   });
   assert.equal(studentAccept.statusCode, 403);
 
@@ -2710,7 +2710,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${studentToken}` },
-    payload: { status: "ADJUSTED", adjustedText: "Elevens egen tekst" },
+    payload: { expectedDecisionVersion: 0, status: "ADJUSTED", adjustedText: "Elevens egen tekst" },
   });
   assert.equal(studentAdjust.statusCode, 403);
 
@@ -2718,7 +2718,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED" },
+    payload: { expectedDecisionVersion: 0, status: "ADJUSTED" },
   });
   assert.equal(adjustWithoutText.statusCode, 400);
 
@@ -2726,7 +2726,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED", adjustedText: "Øv overgangen i halv tempo, først højre hånd alene." },
+    payload: { expectedDecisionVersion: 0, status: "ADJUSTED", adjustedText: "Øv overgangen i halv tempo, først højre hånd alene." },
   });
   assert.equal(adjusted.statusCode, 200);
   assert.equal(adjusted.json().status, "ADJUSTED");
@@ -2736,7 +2736,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "REQUEST_MORE_EVIDENCE" },
+    payload: { expectedDecisionVersion: 1, status: "REQUEST_MORE_EVIDENCE" },
   });
   assert.equal(withdrawVisibleAdjustment.statusCode, 409);
 
@@ -2758,7 +2758,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED", adjustedText: "Tilføj venstre hånd i andet forsøg." },
+    payload: { expectedDecisionVersion: 1, status: "ADJUSTED", adjustedText: "Tilføj venstre hånd i andet forsøg." },
   });
   assert.equal(reAdjust.statusCode, 200);
 
@@ -2766,7 +2766,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { expectedDecisionVersion: 2, status: "ACCEPTED" },
   });
   assert.equal(accepted.statusCode, 200);
 
@@ -2774,7 +2774,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: decisionUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "REJECTED" },
+    payload: { expectedDecisionVersion: 3, status: "REJECTED" },
   });
   assert.equal(secondDecision.statusCode, 409);
 
@@ -2789,7 +2789,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${studentToken}` },
-    payload: { status: "REJECTED" },
+    payload: { expectedDecisionVersion: 0, status: "REJECTED" },
   });
   assert.equal(studentReject.statusCode, 403);
 
@@ -2797,7 +2797,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${studentToken}` },
-    payload: { status: "REQUEST_MORE_EVIDENCE" },
+    payload: { expectedDecisionVersion: 0, status: "REQUEST_MORE_EVIDENCE" },
   });
   assert.equal(studentRequestEvidence.statusCode, 403);
 
@@ -2807,7 +2807,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${unrelatedTeacherToken}` },
-    payload: { status: "ACCEPTED" },
+    payload: { expectedDecisionVersion: 0, status: "ACCEPTED" },
   });
   assert.equal(unrelatedTeacherDecision.statusCode, 403);
 
@@ -2824,7 +2824,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${rejectedId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "REJECTED" },
+    payload: { expectedDecisionVersion: 0, status: "REJECTED" },
   });
   assert.equal(teacherReject.statusCode, 200);
   assert.equal(teacherReject.json().status, "REJECTED");
@@ -2833,7 +2833,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "REQUEST_MORE_EVIDENCE" },
+    payload: { expectedDecisionVersion: 0, status: "REQUEST_MORE_EVIDENCE" },
   });
   assert.equal(teacherRequestEvidence.statusCode, 200);
   assert.equal(teacherRequestEvidence.json().status, "REQUEST_MORE_EVIDENCE");
@@ -2859,7 +2859,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/analysis-jobs/${jobId}/interpretations/${secondId}/decision`,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "REQUEST_MORE_EVIDENCE" },
+    payload: { expectedDecisionVersion: 1, status: "REQUEST_MORE_EVIDENCE" },
   });
   assert.equal(repeatRequestEvidence.statusCode, 409);
 
@@ -2875,7 +2875,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: concurrentUrl,
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { status: "ADJUSTED", adjustedText: "Første lærerjustering." },
+    payload: { expectedDecisionVersion: 0, status: "ADJUSTED", adjustedText: "Første lærerjustering." },
   });
   assert.equal(initialConcurrentAdjustment.statusCode, 200);
   // The fake Prisma adapter is intentionally not a concurrent transaction engine.

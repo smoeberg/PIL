@@ -30,6 +30,7 @@ type CreateAnalysisJobBody = {
 
 type InterpretationDecisionBody = {
   status: "ACCEPTED" | "ADJUSTED" | "REJECTED" | "REQUEST_MORE_EVIDENCE";
+  expectedDecisionVersion: number;
   adjustedText?: string;
 };
 
@@ -85,10 +86,11 @@ const createAnalysisJobSchema = {
 const interpretationDecisionSchema = {
   body: {
     type: "object",
-    required: ["status"],
+    required: ["status", "expectedDecisionVersion"],
     additionalProperties: false,
     properties: {
       status: { enum: ["ACCEPTED", "ADJUSTED", "REJECTED", "REQUEST_MORE_EVIDENCE"] },
+      expectedDecisionVersion: { type: "integer", minimum: 0 },
       adjustedText: { type: "string", minLength: 1, maxLength: 4000 },
     },
   },
@@ -619,10 +621,11 @@ export function registerAudioRoutes(
         return reply.code(400).send({ error: "adjustedText må kun bruges ved en ADJUSTED-beslutning." });
       }
       const updated = await prisma.$transaction(async (tx) => {
-        // Compare-and-set: only the request that still sees the observed status may decide.
-        // This prevents two concurrent teacher requests from overwriting one another.
+        // Compare-and-set against the version the teacher actually saw.
+        // Reading the current version inside this request would allow an old view to overwrite
+        // a newer decision when requests arrive sequentially.
         const decisionUpdate = await tx.aIInterpretation.updateMany({
-          where: { id: interpretation.id, decisionVersion: interpretation.decisionVersion },
+          where: { id: interpretation.id, decisionVersion: body.expectedDecisionVersion },
           data: {
             status: body.status,
             adjustedSuggestion: body.status === "ADJUSTED" ? body.adjustedText : undefined,
