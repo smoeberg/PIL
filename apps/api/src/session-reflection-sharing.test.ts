@@ -26,6 +26,7 @@ function session(id: string, reflectionSharedWithRelationshipId: string | null, 
       steps: [{ id: `step-${id}`, position: 1, title: "Øv", instruction: null }],
       relationship: {
         id: assignmentRelationshipId,
+        studentId,
         teacherId: assignmentRelationshipId === currentRelationshipId ? teacherId : otherTeacherId,
         status: assignmentRelationshipId === currentRelationshipId ? "ACTIVE" : "ENDED",
       },
