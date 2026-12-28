@@ -2063,6 +2063,118 @@ try {
   console.log("PASS operations load error does not show false metrics");
   await operationsPage.close();
 
+  const mailPage = await browser.newPage();
+  mailPage.on("pageerror", (error) => pageErrors.push(error.message));
+  let mailShouldFail = false;
+  let mailConfigPayload = null;
+  let mailTemplatePayload = null;
+  const mailConfig = {
+    host: "smtp.example.com", port: 587, secure: false, username: "pil-mailer",
+    passwordConfigured: true, fromEmail: "no-reply@example.com", fromName: "PIL",
+    enabled: true, updatedAt: "2026-12-20T10:00:00.000Z",
+  };
+  const magicLinkTemplate = {
+    id: "tpl-magic-link", key: "magic_link", locale: "da-DK",
+    subject: "Dit login-link til PIL", textBody: "Hej!\n\nDit login-link: {{link}}\n",
+    htmlBody: null, version: 3, updatedAt: "2026-12-20T10:00:00.000Z",
+  };
+  const invitationTemplate = {
+    id: "tpl-invitation", key: "invitation", locale: "da-DK",
+    subject: "Du er inviteret til PIL", textBody: "Hej {{teacherName}}!\n\nLog ind: {{loginUrl}}\n",
+    htmlBody: null, version: 2, updatedAt: "2026-12-20T10:00:00.000Z",
+  };
+  await mailPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+      memberships: [], teacherOf: [], studentOf: [],
+    }),
+  }));
+  await mailPage.route("**/admin/mail", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (mailShouldFail) return fulfillJson(route, 500, { error: "Simuleret mailfejl" });
+    return fulfillJson(route, 200, { config: mailConfig, templates: [magicLinkTemplate, invitationTemplate] });
+  });
+  await mailPage.route("**/admin/mail/config", async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    mailConfigPayload = route.request().postDataJSON();
+    return fulfillJson(route, 200, { ...mailConfig, ...mailConfigPayload, passwordConfigured: true });
+  });
+  await mailPage.route("**/admin/mail/verify", (route) => fulfillJson(route, 200, { verified: true }));
+  await mailPage.route("**/admin/mail/test", (route) => fulfillJson(route, 200, { accepted: true }));
+  await mailPage.route("**/admin/mail/templates/*/revisions", (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const key = new URL(route.request().url()).pathname.split("/").slice(-2, -1)[0];
+    return fulfillJson(route, 200, {
+      revisions: key === "magic_link" ? [{
+        id: "revision-1", version: 2, subject: "Gammel emne", textBody: "Gammel tekst {{link}}",
+        htmlBody: null, createdAt: "2026-12-01T10:00:00.000Z",
+      }] : [],
+    });
+  });
+  await mailPage.route("**/admin/mail/templates/*/test", (route) => fulfillJson(route, 200, { accepted: true }));
+  await mailPage.route("**/admin/mail/templates/*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "PUT") return route.continue();
+    mailTemplatePayload = request.postDataJSON();
+    const key = new URL(request.url()).pathname.split("/").pop();
+    return fulfillJson(route, 200, {
+      id: key === "magic_link" ? "tpl-magic-link" : "tpl-invitation", key, locale: "da-DK",
+      subject: mailTemplatePayload.subject, textBody: mailTemplatePayload.textBody,
+      htmlBody: mailTemplatePayload.htmlBody, version: 4, updatedAt: "2026-12-28T02:00:00.000Z",
+    });
+  });
+  await mailPage.goto(`${baseUrl}/admin/mail`, { waitUntil: "networkidle" });
+  await mailPage.getByRole("heading", { name: "Mailadministration" }).waitFor();
+  assert.equal(await mailPage.getByLabel("SMTP-vært", { exact: true }).inputValue(), "smtp.example.com");
+  assert.equal(await mailPage.getByLabel("Port", { exact: true }).inputValue(), "587");
+  assert.equal(await mailPage.getByLabel("SMTP-brugernavn", { exact: true }).inputValue(), "pil-mailer");
+  assert.equal(await mailPage.getByLabel("Afsenderadresse", { exact: true }).inputValue(), "no-reply@example.com");
+  assert.equal(await mailPage.getByLabel("Afsendernavn", { exact: true }).inputValue(), "PIL");
+  await mailPage.getByText("AKTIVERET", { exact: true }).waitFor();
+  await mailPage.getByPlaceholder("Adgangskode gemt – udfyld kun ved ændring").waitFor();
+  assert.equal(await mailPage.getByLabel("Emne", { exact: true }).inputValue(), "Dit login-link til PIL");
+  await mailPage.locator("pre", { hasText: "https://pil.example/login?preview=1" }).waitFor();
+  await mailPage.getByText(/Version 2 .*Gammel emne/).waitFor();
+  console.log("PASS PIL administrator sees mail server config, template preview and revisions");
+
+  await mailPage.getByRole("button", { name: "Test forbindelse" }).click();
+  await mailPage.getByText("Forbindelsen til mailserveren er verificeret.", { exact: true }).waitFor();
+  await mailPage.getByRole("button", { name: "Send testmail til mig" }).click();
+  await mailPage.getByText("Mailserveren har accepteret testmailen til din administratoradresse.", { exact: true }).waitFor();
+  console.log("PASS PIL administrator can verify the mail server and send a test mail");
+
+  await mailPage.getByLabel("Afsendernavn", { exact: true }).fill("PIL Musik");
+  await mailPage.getByRole("button", { name: "Gem mailserver" }).click();
+  await mailPage.getByText("Mailserverindstillingerne er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(mailConfigPayload, {
+    host: "smtp.example.com", port: 587, secure: false, username: "pil-mailer",
+    fromEmail: "no-reply@example.com", fromName: "PIL Musik", enabled: true,
+  });
+  console.log("PASS PIL administrator saves mail server settings without exposing the password");
+
+  await mailPage.getByRole("button", { name: "Indlæs i editor" }).click();
+  assert.equal(await mailPage.getByLabel("Emne", { exact: true }).inputValue(), "Gammel emne");
+  await mailPage.getByRole("button", { name: "Gem ny version" }).click();
+  await mailPage.getByText("Mailskabelonen er gemt som version 4.", { exact: true }).waitFor();
+  assert.deepEqual(mailTemplatePayload, { locale: "da-DK", subject: "Gammel emne", textBody: "Gammel tekst {{link}}", htmlBody: null });
+  console.log("PASS PIL administrator loads a template revision and saves a new version");
+
+  await mailPage.getByRole("button", { name: "Elevinvitation", exact: true }).click();
+  await mailPage.getByText("Der er endnu ingen tidligere versioner.").waitFor();
+  assert.equal(await mailPage.getByLabel("Emne", { exact: true }).inputValue(), "Du er inviteret til PIL");
+  await mailPage.getByRole("button", { name: "Send test af aktiv skabelon" }).click();
+  await mailPage.getByText("Mailserveren har accepteret testskabelonen til din administratoradresse.", { exact: true }).waitFor();
+  console.log("PASS PIL administrator switches template and sends a template test mail");
+
+  mailShouldFail = true;
+  await mailPage.reload({ waitUntil: "networkidle" });
+  await mailPage.getByText("Kunne ikke hente mailindstillingerne.", { exact: true }).waitFor();
+  assert.equal(await mailPage.getByRole("button", { name: "Gem mailserver" }).count(), 0);
+  console.log("PASS mail admin load error does not show a false configuration");
+  await mailPage.close();
+
   const adminUsersPage = await browser.newPage();
   adminUsersPage.on("pageerror", (error) => pageErrors.push(error.message));
   let managedUsers = [

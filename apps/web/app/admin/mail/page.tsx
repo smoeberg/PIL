@@ -30,6 +30,7 @@ const buttonStyle = {
 export default function AdminMailPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [config, setConfig] = useState<MailConfig | null>(null);
@@ -56,7 +57,7 @@ export default function AdminMailPage() {
     const values: Record<string, string> = selectedKey === "magic_link"
       ? { link: "https://pil.example/login?preview=1" }
       : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
-    return textBody.replace(/{{\\s*([a-zA-Z][a-zA-Z0-9_]*)\\s*}}/g, (_match, key: string) => values[key] ?? `{{${key}}}`);
+    return textBody.replace(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g, (_match, key: string) => values[key] ?? `{{${key}}}`);
   }, [textBody, selectedKey]);
 
   const load = useCallback(async () => {
@@ -76,7 +77,7 @@ export default function AdminMailPage() {
       if (cancelled) return;
       if (me.user.role !== "PIL_ADMIN") { router.replace(destinationForMe(me)); return; }
       try { await load(); }
-      catch { if (!cancelled) setError("Kunne ikke hente mailindstillingerne."); }
+      catch { if (!cancelled) { setLoadFailed(true); setError("Kunne ikke hente mailindstillingerne."); } }
       finally { if (!cancelled) setLoading(false); }
     }).catch(() => { if (!cancelled) router.replace("/login"); });
     return () => { cancelled = true; };
@@ -144,6 +145,7 @@ export default function AdminMailPage() {
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
       {notice && <p role="status" style={{ padding: 12, borderRadius: 7, background: "#e7f0e7", color: "#315f4c" }}>{notice}</p>}
 
+      {!loadFailed && <>
       <section className="panel">
         <div className="panel-head"><div><h2 className="panel-title">Mailserver</h2><p className="panel-hint">SMTP-indstillinger gælder for hele PIL-platformen.</p></div>
           <span className="demo-note">{config?.enabled ? "AKTIVERET" : "DEAKTIVERET"}</span>
@@ -207,6 +209,7 @@ export default function AdminMailPage() {
           )}
         </div>
       </section>
+      </>}
       <p className="panel-hint" style={{ marginTop: 16 }}>Adgang til denne side og dens API er begrænset til rollen PIL_ADMIN. Ændringer registreres i auditloggen.</p>
     </main>
   );
