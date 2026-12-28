@@ -227,7 +227,7 @@ export default function TeacherStudentProfile(props: Props) {
       {data.assignments.length
         ? <div className="goal-list">{data.assignments.map((item) =>
             <div className="goal-item" key={item.id}>
-              <span><strong>{item.title}</strong><small> · {item.pieceVersion.piece.title}{item.levelGoal ? ` · ${item.levelGoal.title}` : ""}</small></span>
+              <span><strong>{item.title}</strong><small> · {item.pieceVersion?.piece?.title ?? "—"}{item.levelGoal ? ` · ${item.levelGoal.title}` : ""}</small></span>
               <span className="mini-tag">{item.steps.length} trin</span>
             </div>)}</div>
         : <p className="task-desc">Ingen lektier knyttet til eleven endnu.</p>}
