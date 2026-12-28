@@ -315,7 +315,7 @@ try {
   await stepCheckbox.click();
   const progressResponse = await progressResponsePromise;
   assert.equal(progressResponse.status(), 200, "Saving practice-step progress must return HTTP 200.");
-  assert.equal(await stepCheckbox.evaluate(element => element.checked), true, "The practice-step checkbox must be checked after saving progress.");
+  await page.waitForFunction(() => document.querySelector("#mine-lektier input.task-check")?.checked === true, undefined, { timeout: 10000 });
   assert.equal(session.progress.some(item => item.stepId === ids.step && item.completed), true);
   await page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill("Jeg kan spille skalaen mere jævnt nu.");
   await page.locator("#mine-lektier").getByRole("button", { name: "Gem refleksion", exact: true }).click();
