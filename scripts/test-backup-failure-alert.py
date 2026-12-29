@@ -9,17 +9,24 @@ from pathlib import Path
 
 script = Path(__file__).with_name("send-backup-failure-alert.py")
 received = {}
+response_statuses = [204]
+request_count = 0
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        global request_count
+        request_count += 1
         received["path"] = self.path
         received["content_type"] = self.headers.get("Content-Type")
         received["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        self.send_response(204)
+        status = response_statuses.pop(0) if response_statuses else 204
+        self.send_response(status)
         self.end_headers()
 
     def log_message(self, *_args):
         pass
+
 
 server = HTTPServer(("127.0.0.1", 0), Handler)
 thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -37,6 +44,20 @@ try:
         "content_type": "application/json",
         "body": {"text": "PIL backup alert: systemd unit pil-backup-health.service failed."},
     }, received
+    assert request_count == 1, request_count
+
+    # A transient server error must be retried, then accepted as delivered.
+    received.clear()
+    response_statuses[:] = [503, 204]
+    request_count = 0
+    result = subprocess.run(
+        [sys.executable, str(script), "pil-backup.service"],
+        env=env, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert request_count == 2, request_count
+    assert "attempt 2" in result.stdout, result.stdout
+    assert received["body"] == {"text": "PIL backup alert: systemd unit pil-backup.service failed."}
 
     missing = env.copy()
     missing.pop("PIL_BACKUP_ALERT_WEBHOOK_URL")
