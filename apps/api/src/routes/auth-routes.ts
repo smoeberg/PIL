@@ -48,9 +48,35 @@ const registerTeacherSchema = {
 } as const;
 
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
+const MAGIC_LINK_RATE_WINDOW_MS = 15 * 60 * 1000;
+const MAGIC_LINK_RATE_MAX = 5;
 
 export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; mailer: Mailer }) {
   const { prisma, mailer } = deps;
+  const magicLinkRequests = new Map<string, number[]>();
+
+  // Per-konto rate limit oven i den eksisterende IP-begrænsning: det dækker
+  // også ukendte e-mailadresser og forhindrer e-mail-bombning samt gentagne
+  // anmodninger, der tidligere invaliderede brugerens gyldige links.
+  const enforceMagicLinkRateLimit = (email: string, reply: FastifyReply): boolean => {
+    const now = Date.now();
+    const windowStart = now - MAGIC_LINK_RATE_WINDOW_MS;
+    if (magicLinkRequests.size > 10_000) {
+      for (const [key, timestamps] of magicLinkRequests) {
+        const kept = timestamps.filter((timestamp) => timestamp > windowStart);
+        if (kept.length === 0) magicLinkRequests.delete(key);
+        else magicLinkRequests.set(key, kept);
+      }
+    }
+    const recent = (magicLinkRequests.get(email) ?? []).filter((timestamp) => timestamp > windowStart);
+    if (recent.length >= MAGIC_LINK_RATE_MAX) {
+      reply.code(429).send({ error: "For many login link requests for this email. Try again later." });
+      return false;
+    }
+    recent.push(now);
+    magicLinkRequests.set(email, recent);
+    return true;
+  };
   const devLoginEnabled = process.env.DEV_LOGIN_ENABLED === "true" && process.env.NODE_ENV !== "production";
   // Public teacher self-registration is opt-in outside production only.
   // Production accounts must be provisioned through the approved onboarding flow.
@@ -83,6 +109,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
   // Udsteder engangs-loginlink for en eksisterende bruger: token gemt som
   // SHA-256-hash og link sendt udelukkende via den registrerede e-mailadresse.
   const issueLoginLink = async (email: string, reply: FastifyReply) => {
+    if (!enforceMagicLinkRateLimit(email, reply)) return;
     const user = await prisma.user.findFirst({
       where: { email, status: "ACTIVE" },
       select: { id: true },
@@ -90,7 +117,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: { prisma: PrismaC
     if (user) {
       const rawToken = randomBytes(32).toString("base64url");
       const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-      await prisma.loginToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      // Ældre ubrugte tokens bevares, så en ny anmodning ikke kan invalidere
+      // brugerens gyldige links. Kun udløbne tokens ryddes op.
+      await prisma.loginToken.deleteMany({ where: { userId: user.id, expiresAt: { lte: new Date() } } });
       await prisma.loginToken.create({
         data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + MAGIC_LINK_TTL_MS) },
       });

@@ -1109,13 +1109,15 @@ export function createFakePrisma() {
         loginTokens.push(row);
         return { ...row };
       },
-      deleteMany: async ({ where }: { where: { userId: string; usedAt?: null } }) => {
+      deleteMany: async ({ where }: { where: { userId: string; usedAt?: null; expiresAt?: { lte?: Date } } }) => {
         let removed = 0;
         for (let index = loginTokens.length - 1; index >= 0; index -= 1) {
-          if (loginTokens[index].userId === where.userId) {
-            loginTokens.splice(index, 1);
-            removed += 1;
-          }
+          const token = loginTokens[index];
+          if (token.userId !== where.userId) continue;
+          if (where.usedAt === null && token.usedAt !== null) continue;
+          if (where.expiresAt?.lte !== undefined && token.expiresAt > where.expiresAt.lte) continue;
+          loginTokens.splice(index, 1);
+          removed += 1;
         }
         return { count: removed };
       },

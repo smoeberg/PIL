@@ -795,6 +795,61 @@ test("magic link returneres aldrig i svaret eller loggen i produktion", async ()
   }
 });
 
+test("magic link requests are rate limited per email address", async () => {
+  const { prisma } = setupFake();
+  const app = await buildServer({ prisma });
+  for (let index = 0; index < 5; index += 1) {
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/auth/magic-link",
+      payload: { email: emails.teacher },
+      remoteAddress: `10.0.0.${index + 1}`,
+    });
+    assert.equal(accepted.statusCode, 202);
+  }
+  const blocked = await app.inject({
+    method: "POST",
+    url: "/auth/magic-link",
+    payload: { email: emails.teacher },
+    remoteAddress: "10.0.0.99",
+  });
+  assert.equal(blocked.statusCode, 429);
+  const otherEmail = await app.inject({
+    method: "POST",
+    url: "/auth/magic-link",
+    payload: { email: "other@example.test" },
+    remoteAddress: "10.0.0.99",
+  });
+  assert.equal(otherEmail.statusCode, 202);
+  await app.close();
+});
+
+test("requesting a new magic link preserves earlier unused tokens", async () => {
+  const { prisma, state } = setupFake();
+  const delivered: string[] = [];
+  const app = await buildServer({
+    prisma,
+    mailer: { async sendMail(input) { delivered.push(input.text); return true; } },
+  });
+
+  const first = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
+  assert.equal(first.statusCode, 202);
+  const second = await app.inject({ method: "POST", url: "/auth/magic-link", payload: { email: emails.teacher } });
+  assert.equal(second.statusCode, 202);
+  assert.equal(state.loginTokens.filter((row) => row.userId === ids.teacher && row.usedAt === null).length, 2);
+
+  const tokenFrom = (index: number) => {
+    const link = delivered[index].split(/\s+/).find((part) => part.includes("/login/magisk?token="));
+    assert.ok(link);
+    return new URL(link).searchParams.get("token") as string;
+  };
+  const firstVerify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token: tokenFrom(0) } });
+  assert.equal(firstVerify.statusCode, 200);
+  const secondVerify = await app.inject({ method: "POST", url: "/auth/magic-link/verify", payload: { token: tokenFrom(1) } });
+  assert.equal(secondVerify.statusCode, 200);
+  await app.close();
+});
+
 test("protected endpoints reject requests without a token", async () => {
   const app = await buildServer({ prisma: setupFake().prisma });
   for (const url of ["/me", "/pieces", "/assignments", "/practice-sessions"]) {
