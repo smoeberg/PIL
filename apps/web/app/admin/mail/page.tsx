@@ -175,7 +175,7 @@ export default function AdminMailPage() {
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <label style={labelStyle}>Teknisk afsenderadresse<input style={inputStyle} type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} required placeholder="no-reply@example.com" /></label>
-            <p className="panel-hint">Afsendernavnet hentes fra den databasebaserede virksomhedsprofil. Udfyld visningsnavn eller juridisk navn under Administration → Virksomhedsprofil.</p>
+            <p className="panel-hint">Afsendernavnet hentes fra virksomhedsprofilen. Udfyld visningsnavn eller juridisk navn under <a href="/admin/platform-profile" className="text-link">Administration → Virksomhedsprofil</a>.</p>
           </div>
           <label style={{ display: "flex", gap: 9, alignItems: "center", fontSize: 13, color: "#34463b" }}><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Aktivér mailafsendelse fra PIL</label>
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
