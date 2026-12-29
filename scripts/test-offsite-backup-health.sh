@@ -15,7 +15,7 @@ case "$command" in
   lsf)
     destination="${@: -1}"
     root="${PIL_BACKUP_TEST_REMOTE_ROOT}/${destination#*:}"
-    find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%f/\\n' | sort
+    find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%f/\n' | sort
     ;;
   copy)
     source="$1"
