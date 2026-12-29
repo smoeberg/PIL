@@ -3735,7 +3735,11 @@ test("a user can delete their own account", async () => {
   assert.equal(state.accessGrants.length, 0);
   assert.equal(state.loginTokens.length, 0);
   assert.deepEqual(state.audioAssets.map((asset) => asset.uploaderId), [ids.teacher]);
-  assert.equal(files.has("11111111-1111-4111-8111-000000000001"), false);
+  assert.equal(state.storageDeletionJobs.length, 1);
+  assert.equal(state.storageDeletionJobs[0]?.storageKey, "11111111-1111-4111-8111-000000000001");
+  assert.equal(state.storageDeletionJobs[0]?.status, "PENDING");
+  // The account transaction queues deletion; the worker removes the object later.
+  assert.equal(files.has("11111111-1111-4111-8111-000000000001"), true);
   assert.equal(files.has("11111111-1111-4111-8111-000000000002"), true);
 
   assert.ok(state.auditEvents.some((event) => event.action === "user.deleted" && event.actorId === ids.student));
