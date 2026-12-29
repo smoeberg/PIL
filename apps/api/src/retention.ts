@@ -122,8 +122,8 @@ type StorageDeletionPrisma = {
       where: { OR: ({ status: "PENDING" | "FAILED"; nextAttemptAt: { lte: Date } } | { status: "PROCESSING"; leaseUntil: { lte: Date } })[] };
       orderBy: { createdAt: "asc" };
       take: number;
-      select: { id: true; storageKey: true; status: true; leaseUntil: true };
-    }): Promise<{ id: string; storageKey: string; status: "PENDING" | "PROCESSING" | "FAILED"; leaseUntil: Date | null }[]>;
+      select: { id: true; storageKey: true; status: true; leaseUntil: true; attempts: true };
+    }): Promise<{ id: string; storageKey: string; status: "PENDING" | "PROCESSING" | "FAILED"; leaseUntil: Date | null; attempts: number }[]>;
     updateMany(args: { where: { id: string; OR: ({ status: "PENDING" | "FAILED"; nextAttemptAt: { lte: Date } } | { status: "PROCESSING"; leaseUntil: { lte: Date } })[] }; data: Record<string, unknown> }): Promise<{ count: number }>;
     update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>;
   };
@@ -152,7 +152,7 @@ export async function processStorageDeletionJobs(
     ] },
     orderBy: { createdAt: "asc" },
     take: batchSize,
-    select: { id: true, storageKey: true, status: true, leaseUntil: true },
+    select: { id: true, storageKey: true, status: true, leaseUntil: true, attempts: true },
   });
   let completed = 0;
   let retried = 0;
@@ -174,7 +174,7 @@ export async function processStorageDeletionJobs(
       });
       completed += 1;
     } catch (error) {
-      const attempts = (job as { attempts?: number }).attempts ?? 0;
+      const attempts = job.attempts;
       const delayMs = Math.min(60 * 60 * 1000, 1_000 * (2 ** Math.min(attempts, 12)));
       await prisma.storageDeletionJob.update({
         where: { id: job.id },
