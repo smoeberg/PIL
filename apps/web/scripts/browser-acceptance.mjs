@@ -1326,6 +1326,7 @@ try {
   let auditContainsNameChange = false;
   let auditContainsInvitationCreated = false;
   let auditContainsInvitationRevoked = false;
+  let auditContainsMemberRemoved = false;
   let memberWasRemoved = false;
   let organizationInvitations = [];
   let invitationPayload = null;
@@ -1403,6 +1404,27 @@ try {
           resourceId: "org-invitation-1",
           actor: { displayName: "Org Admin", email: "admin@example.test" },
         }] : []),
+        ...(auditContainsMemberRemoved ? [{
+          id: "audit-member-removed-1",
+          action: "organization.member_removed",
+          occurredAt: "2026-12-17T09:00:00.000Z",
+          resourceId: "membership-teacher",
+          actor: { displayName: "Org Admin", email: "admin@example.test" },
+        }] : []),
+        {
+          id: "audit-invitation-email-1",
+          action: "organization.invitation.email_sent",
+          occurredAt: "2026-12-20T11:05:00.000Z",
+          resourceId: "org-invitation-1",
+          actor: null,
+        },
+        {
+          id: "audit-invitation-accepted-1",
+          action: "organization.invitation.accepted",
+          occurredAt: "2026-12-21T09:00:00.000Z",
+          resourceId: "org-invitation-accepted-1",
+          actor: { displayName: "Ny Elev", email: "ny-elev@example.test" },
+        },
         {
           id: "audit-declined-1",
           action: "relationship.declined",
@@ -1430,6 +1452,7 @@ try {
   await organizationPage.route("**/organization-admin/organizations/org-1/members/**", async (route) => {
     if (route.request().method() === "DELETE") {
       memberWasRemoved = true;
+      auditContainsMemberRemoved = true;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ membership: { id: "membership-teacher", active: false } }) });
       return;
     }
@@ -1480,6 +1503,9 @@ try {
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
   await organizationPage.getByText("Elev afviste invitation", { exact: true }).waitFor();
   console.log("PASS organization audit labels a declined student invitation");
+  await organizationPage.getByText("Invitationsmail sendt", { exact: true }).waitFor();
+  await organizationPage.getByText("Organisationsinvitation accepteret", { exact: true }).waitFor();
+  console.log("PASS organization audit labels invitation email delivery and acceptance");
   await assertResponsiveAndKeyboard(organizationPage, "Organization administrator portal", pageErrors);
   const organizationNameInput = organizationPage.getByRole("textbox", { name: "Organisationsnavn for Musikskolen Test", exact: true });
   await organizationNameInput.fill("Musikskolen Nyt Navn");
@@ -1547,6 +1573,8 @@ try {
   await organizationPage.getByText("Test Underviser", { exact: true }).waitFor({ state: "detached" });
   assert.equal(memberWasRemoved, true);
   console.log("PASS organization administrator can detach a member through the audited DELETE flow");
+  await organizationPage.getByText("Medlem fraknyttet organisation", { exact: true }).waitFor();
+  console.log("PASS organization audit shows member removal without reload");
 
   const invitationPanel = organizationPage.locator("section[aria-labelledby='invitation-heading-org-1']");
   await invitationPanel.getByLabel("E-mailadresse").fill("new-member@example.test");
