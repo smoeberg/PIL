@@ -215,6 +215,19 @@ export function createFakePrisma() {
   const teacherLessonRecords: TeacherLessonRecordRow[] = [];
   const scheduledLessons: ScheduledLessonRow[] = [];
   const audioAssets: AudioAssetRow[] = [];
+  const storageDeletionJobs: {
+    id: string;
+    storageKey: string;
+    status: string;
+    attempts: number;
+    nextAttemptAt: Date;
+    leaseUntil: Date | null;
+    lockedBy: string | null;
+    lastError: string | null;
+    completedAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+  }[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
   const observations: ObservationRow[] = [];
   const interpretations: InterpretationRow[] = [];
@@ -1379,6 +1392,34 @@ export function createFakePrisma() {
       },
     },
 
+    storageDeletionJob: {
+      createMany: async ({ data, skipDuplicates }: { data: { storageKey: string }[]; skipDuplicates?: boolean }) => {
+        let count = 0;
+        for (const item of data) {
+          if (storageDeletionJobs.some((job) => job.storageKey === item.storageKey)) {
+            if (skipDuplicates) continue;
+            throw new Error("Unique constraint failed on StorageDeletionJob.storageKey");
+          }
+          const now = new Date();
+          storageDeletionJobs.push({
+            id: crypto.randomUUID(),
+            storageKey: item.storageKey,
+            status: "PENDING",
+            attempts: 0,
+            nextAttemptAt: now,
+            leaseUntil: null,
+            lockedBy: null,
+            lastError: null,
+            completedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          });
+          count += 1;
+        }
+        return { count };
+      },
+    },
+
     audioAsset: {
       create: async ({ data }: { data: Record<string, any> }) => {
         const row: AudioAssetRow = {
@@ -2096,6 +2137,7 @@ export function createFakePrisma() {
       teacherLessonRecords,
       scheduledLessons,
       audioAssets,
+      storageDeletionJobs,
       analysisJobs,
       observations,
       interpretations,

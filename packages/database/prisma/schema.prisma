@@ -50,6 +50,13 @@ enum InvitationOutboxStatus {
   CANCELLED
 }
 
+enum StorageDeletionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 enum OrganizationInvitationStatus {
   PENDING
   ACCEPTED
@@ -1011,4 +1018,22 @@ model EmailTemplateRevision {
 
   @@unique([templateId, version])
   @@index([templateId, createdAt])
+}
+
+
+model StorageDeletionJob {
+  id            String               @id @default(uuid()) @db.Uuid
+  storageKey    String               @unique
+  status        StorageDeletionStatus @default(PENDING)
+  attempts      Int                  @default(0)
+  nextAttemptAt DateTime             @default(now())
+  leaseUntil    DateTime?
+  lockedBy      String?
+  lastError     String?
+  completedAt   DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([status, leaseUntil])
 }

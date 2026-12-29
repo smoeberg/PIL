@@ -114,3 +114,80 @@ export async function purgeExpiredTeacherLessonRecords(
     return deleted.count;
   });
 }
+
+
+type StorageDeletionPrisma = {
+  storageDeletionJob: {
+    findMany(args: {
+      where: { OR: ({ status: "PENDING" | "FAILED"; nextAttemptAt: { lte: Date } } | { status: "PROCESSING"; leaseUntil: { lte: Date } })[] };
+      orderBy: { createdAt: "asc" };
+      take: number;
+      select: { id: true; storageKey: true; status: true; leaseUntil: true; attempts: true };
+    }): Promise<{ id: string; storageKey: string; status: "PENDING" | "PROCESSING" | "FAILED"; leaseUntil: Date | null; attempts: number }[]>;
+    updateMany(args: { where: { id: string; OR: ({ status: "PENDING" | "FAILED"; nextAttemptAt: { lte: Date } } | { status: "PROCESSING"; leaseUntil: { lte: Date } })[] }; data: Record<string, unknown> }): Promise<{ count: number }>;
+    update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>;
+  };
+};
+
+/**
+ * Claims due deletion jobs with a compare-and-set lease, removes objects outside
+ * the database transaction, and records completion/retry state. Repeating remove
+ * after a crash is safe because storage deletion is idempotent.
+ */
+export async function processStorageDeletionJobs(
+  prisma: StorageDeletionPrisma,
+  storage: SourceStorage,
+  options: { now?: Date; workerId: string; batchSize?: number; leaseMs?: number } ,
+): Promise<{ completed: number; retried: number }> {
+  const now = options.now ?? new Date();
+  const batchSize = options.batchSize ?? 25;
+  const leaseMs = options.leaseMs ?? 60_000;
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 500) throw new Error("Invalid storage deletion batch size.");
+  if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) throw new Error("Invalid storage deletion lease.");
+  const due = await prisma.storageDeletionJob.findMany({
+    where: { OR: [
+      { status: "PENDING", nextAttemptAt: { lte: now } },
+      { status: "FAILED", nextAttemptAt: { lte: now } },
+      { status: "PROCESSING", leaseUntil: { lte: now } },
+    ] },
+    orderBy: { createdAt: "asc" },
+    take: batchSize,
+    select: { id: true, storageKey: true, status: true, leaseUntil: true, attempts: true },
+  });
+  let completed = 0;
+  let retried = 0;
+  for (const job of due) {
+    const claimed = await prisma.storageDeletionJob.updateMany({
+      where: { id: job.id, OR: [
+        { status: "PENDING", nextAttemptAt: { lte: now } },
+        { status: "FAILED", nextAttemptAt: { lte: now } },
+        { status: "PROCESSING", leaseUntil: { lte: now } },
+      ] },
+      data: { status: "PROCESSING", lockedBy: options.workerId, leaseUntil: new Date(now.getTime() + leaseMs), attempts: { increment: 1 } },
+    });
+    if (claimed.count !== 1) continue;
+    try {
+      await storage.remove(job.storageKey);
+      await prisma.storageDeletionJob.update({
+        where: { id: job.id },
+        data: { status: "COMPLETED", completedAt: new Date(), lockedBy: null, leaseUntil: null, lastError: null },
+      });
+      completed += 1;
+    } catch (error) {
+      const attempts = job.attempts;
+      const delayMs = Math.min(60 * 60 * 1000, 1_000 * (2 ** Math.min(attempts, 12)));
+      await prisma.storageDeletionJob.update({
+        where: { id: job.id },
+        data: {
+          status: "FAILED",
+          nextAttemptAt: new Date(now.getTime() + delayMs),
+          lockedBy: null,
+          leaseUntil: null,
+          lastError: (error instanceof Error ? error.message : "Storage deletion failed").slice(0, 500),
+        },
+      });
+      retried += 1;
+    }
+  }
+  return { completed, retried };
+}

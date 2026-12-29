@@ -2,7 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "@pil/database";
 import { startWorkerHealthServer } from "./worker-health.js";
 import { createConfiguredSourceStorage } from "./storage-factory.js";
-import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTeacherLessonRecords } from "./retention.js";
+import { processStorageDeletionJobs, purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTeacherLessonRecords } from "./retention.js";
 
 type RetentionPrisma =
   Parameters<typeof purgeExpiredAudioAssets>[0] &
@@ -11,6 +11,7 @@ type RetentionPrisma =
 
 export type RetentionCycleResult = {
   purgedAudioAssets: number | null;
+  deletedStorageObjects: number | null;
   purgedStudentScoreLayers: number | null;
   purgedTeacherJournalEntries: number | null;
 };
@@ -33,7 +34,7 @@ export async function runRetentionLoop(options: {
   signal: AbortSignal;
   onCycleStart?: () => void;
   onCycle?: (result: RetentionCycleResult) => void;
-  onError?: (scope: "audio" | "student-score-layers" | "teacher-journal", error: unknown) => void;
+  onError?: (scope: "audio" | "storage-deletions" | "student-score-layers" | "teacher-journal", error: unknown) => void;
 }): Promise<void> {
   if (!Number.isSafeInteger(options.intervalMs) || options.intervalMs < 1_000) {
     throw new Error("RETENTION_INTERVAL_MS skal være et heltal på mindst 1000 ms.");
@@ -46,6 +47,7 @@ export async function runRetentionLoop(options: {
     options.onCycleStart?.();
     const result: RetentionCycleResult = {
       purgedAudioAssets: null,
+      deletedStorageObjects: null,
       purgedStudentScoreLayers: null,
       purgedTeacherJournalEntries: null,
     };
@@ -54,6 +56,15 @@ export async function runRetentionLoop(options: {
       result.purgedAudioAssets = await purgeExpiredAudioAssets(options.prisma, options.storage);
     } catch (error) {
       options.onError?.("audio", error);
+    }
+
+    try {
+      const deletionResult = await processStorageDeletionJobs(options.prisma as never, options.storage, {
+        workerId: `retention-${process.pid}`,
+      });
+      result.deletedStorageObjects = deletionResult.completed;
+    } catch (error) {
+      options.onError?.("storage-deletions", error);
     }
 
     try {
