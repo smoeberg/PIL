@@ -2771,6 +2771,14 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(claim.statusCode, 200);
   const leaseToken = claim.json().leaseToken as string;
   const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
+  const observations = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: workerHeaders,
+    payload: { observations: [{ kind: "tempo", confidence: 0.8, payload: { bpm: 72 } }] },
+  });
+  assert.equal(observations.statusCode, 201);
+  const observationId = observations.json()[0].id as string;
   const interpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
