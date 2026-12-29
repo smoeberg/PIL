@@ -90,20 +90,19 @@ def _read_json(path: Path, label: str) -> dict[str, Any]:
 
 
 def _match_times(predicted: list[float], reference: list[float], tolerance: float) -> dict[str, Any]:
-    candidates = sorted(
-        (abs(p - r), pi, ri)
-        for pi, p in enumerate(predicted)
-        for ri, r in enumerate(reference)
-        if abs(p - r) <= tolerance
-    )
-    used_p: set[int] = set()
-    used_r: set[int] = set()
+    # Sorted two-pointer matching maximizes one-to-one matches for ordered times.
     pairs: list[tuple[int, int, float]] = []
-    for error, pi, ri in candidates:
-        if pi not in used_p and ri not in used_r:
-            used_p.add(pi)
-            used_r.add(ri)
-            pairs.append((pi, ri, error))
+    pi = ri = 0
+    while pi < len(predicted) and ri < len(reference):
+        delta = predicted[pi] - reference[ri]
+        if abs(delta) <= tolerance:
+            pairs.append((pi, ri, abs(delta)))
+            pi += 1
+            ri += 1
+        elif delta < -tolerance:
+            pi += 1
+        else:
+            ri += 1
     tp = len(pairs)
     fp = len(predicted) - tp
     fn = len(reference) - tp
