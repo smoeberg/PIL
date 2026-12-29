@@ -15,7 +15,7 @@ const threadSchema = {
 } as const;
 
 const messageSchema = {
-  params: { id: uuid },
+  params: idParams,
   body: {
     type: "object",
     required: ["body"],
