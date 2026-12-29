@@ -179,6 +179,9 @@ try {
     if (url.pathname === "/organization-admin/invitations" && method === "GET") {
       return fulfillJson(route, 200, { invitations: [] });
     }
+    if (url.pathname === "/teacher/reports/progress" && method === "GET") {
+      return fulfillJson(route, 200, { generatedAt: "2026-12-29T00:00:00.000Z", rows: [] });
+    }
     if (url.pathname === "/levels" && method === "GET") {
       return fulfillJson(route, 200, { levels: [] });
     }
