@@ -41,6 +41,8 @@ Minimumsskabeloner:
 
 Virksomhedsprofilens variabler er tilgængelige i alle skabeloner: `{{companyDisplayName}}`, `{{companyLegalName}}`, `{{companyCvrNumber}}`, `{{companyAddressLine1}}`, `{{companyPostalCode}}`, `{{companyCity}}`, `{{companyRegion}}`, `{{companyCountry}}`, `{{companyContactName}}`, `{{companyContactEmail}}`, `{{companyContactPhone}}` og `{{companyWebsite}}`. Manglende felter vises eksplicit som `Ikke konfigureret`.
 
+Virksomhedsprofilens variabler er tilgængelige i alle skabeloner: `{{companyDisplayName}}`, `{{companyLegalName}}`, `{{companyCvrNumber}}`, `{{companyAddressLine1}}`, `{{companyPostalCode}}`, `{{companyCity}}`, `{{companyRegion}}`, `{{companyCountry}}`, `{{companyContactName}}`, `{{companyContactEmail}}`, `{{companyContactPhone}}` og `{{companyWebsite}}`. Manglende felter vises eksplicit som `Ikke konfigureret`.
+
 Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte variabler og ikke evaluere kode eller udtryk. Tekstversionen må ikke fortolkes som HTML.
 
 ## Runtime
