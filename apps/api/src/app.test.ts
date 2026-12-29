@@ -2585,7 +2585,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     headers: workerHeaders,
     payload: {
       observations: [
-        { kind: "pitch", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
+        { kind: "note_accuracy", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
         { kind: "tempo", confidence: 0.75, anchor: { measureId: "p1-m3" } },
       ],
     },
@@ -2775,7 +2775,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Arbejd med langsom praksis af overgangen.", modelVersion: "mistral-small-latest" },
+    payload: { suggestion: "Arbejd med langsom praksis af overgangen.", modelVersion: "mistral-small-latest", observationIds: [observationId] },
   });
   assert.equal(interpretation.statusCode, 201);
   const interpretationId = interpretation.json().id as string;
