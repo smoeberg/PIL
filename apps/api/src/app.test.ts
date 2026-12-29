@@ -2594,6 +2594,14 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(observations.json().length, 2);
   const observationIds = observations.json().map((item: { id: string }) => item.id);
 
+  const missingObservation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: workerHeaders,
+    payload: { suggestion: "Forslag uden evidens" },
+  });
+  assert.equal(missingObservation.statusCode, 400);
+
   const foreignObservation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
