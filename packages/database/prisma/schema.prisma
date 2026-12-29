@@ -764,6 +764,7 @@ model AudioAnalysisJob {
   updatedAt                   DateTime              @updatedAt
   audioAsset                  AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)
   observations                AnalysisObservation[]
+  observationRequests         AnalysisObservationRequest[]
   interpretations             AIInterpretation[]
   basePieceVersion            PieceVersion?         @relation("AnalysisJobBasePieceVersion", fields: [basePieceVersionId], references: [id], onDelete: Restrict)
   studentScoreLayerRevision   ScoreLayerRevision?   @relation("AnalysisJobStudentScoreRevision", fields: [studentScoreLayerRevisionId], references: [id], onDelete: Restrict)
@@ -785,6 +786,17 @@ model AnalysisObservation {
   interpretations AIInterpretation[]
 
   @@index([jobId])
+}
+
+model AnalysisObservationRequest {
+  id        String             @id @default(uuid()) @db.Uuid
+  jobId     String             @db.Uuid
+  key       String
+  createdAt DateTime           @default(now())
+  job       AudioAnalysisJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, key])
+  @@index([jobId, createdAt])
 }
 
 model AIInterpretation {

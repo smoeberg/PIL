@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export type BridgeJob = {
   id: string;
   audioAssetId: string;
@@ -76,6 +78,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     path: string,
     body?: unknown,
     leaseToken?: string,
+    extraHeaders?: Record<string, string>,
   ): Promise<{ status: number; json: unknown; bytes: Buffer | null }> => {
     const response = await fetchImpl(`${base}${path}`, {
       method,
@@ -83,6 +86,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
         "x-api-key": options.apiKey,
         ...(leaseToken ? { "x-worker-lease-token": leaseToken } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...extraHeaders,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -93,8 +97,8 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     return { status: response.status, json: null, bytes: Buffer.from(await response.arrayBuffer()) };
   };
 
-  const requireOk = async (method: string, path: string, body?: unknown, leaseToken?: string): Promise<{ status: number; json: unknown }> => {
-    const result = await request(method, path, body, leaseToken);
+  const requireOk = async (method: string, path: string, body?: unknown, leaseToken?: string, extraHeaders?: Record<string, string>): Promise<{ status: number; json: unknown }> => {
+    const result = await request(method, path, body, leaseToken, extraHeaders);
     if (result.status < 200 || result.status >= 300) {
       const message =
         result.json && typeof result.json === "object" && "error" in result.json
@@ -142,7 +146,8 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
       return json as BridgeScoreSnapshot;
     },
     async postObservations(id, observations, leaseToken) {
-      const { json } = await requireOk("POST", `/bridge/analysis-jobs/${id}/observations`, { observations }, leaseToken);
+      const idempotencyKey = createHash("sha256").update(JSON.stringify({ jobId: id, observations })).digest("hex");
+      const { json } = await requireOk("POST", `/bridge/analysis-jobs/${id}/observations`, { observations }, leaseToken, { "idempotency-key": idempotencyKey });
       return Array.isArray(json) ? json.map((item) => String((item as { id: string }).id)) : [];
     },
     async postInterpretation(id, input, leaseToken) {

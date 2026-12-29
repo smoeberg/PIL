@@ -127,6 +127,12 @@ type ObservationRow = {
   payload: unknown;
   createdAt: Date;
 };
+type ObservationRequestRow = {
+  id: string;
+  jobId: string;
+  key: string;
+  createdAt: Date;
+};
 type InterpretationRow = {
   id: string;
   jobId: string;
@@ -230,6 +236,7 @@ export function createFakePrisma() {
   }[] = [];
   const analysisJobs: AnalysisJobRow[] = [];
   const observations: ObservationRow[] = [];
+  const observationRequests: ObservationRequestRow[] = [];
   const interpretations: InterpretationRow[] = [];
   const empiricalEvents: EmpiricalEventRow[] = [];
   const feedback: FeedbackRow[] = [];
@@ -1749,6 +1756,21 @@ export function createFakePrisma() {
       },
     },
 
+    analysisObservationRequest: {
+      createMany: async ({ data, skipDuplicates }: { data: { jobId: string; key: string }[]; skipDuplicates?: boolean }) => {
+        let count = 0;
+        for (const item of data) {
+          if (observationRequests.some((row) => row.jobId === item.jobId && row.key === item.key)) {
+            if (skipDuplicates) continue;
+            throw new Error("Unique constraint failed on AnalysisObservationRequest(jobId, key)");
+          }
+          observationRequests.push({ id: crypto.randomUUID(), ...item, createdAt: new Date() });
+          count += 1;
+        }
+        return { count };
+      },
+    },
+
     analysisObservation: {
       createMany: async ({ data }: { data: Omit<ObservationRow, "id" | "createdAt">[] }) => {
         for (const item of data) {
@@ -2180,6 +2202,7 @@ export function createFakePrisma() {
       storageDeletionJobs,
       analysisJobs,
       observations,
+      observationRequests,
       interpretations,
       empiricalEvents,
       feedback,

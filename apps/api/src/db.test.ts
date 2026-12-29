@@ -966,14 +966,26 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
   const leaseToken = claim.json().leaseToken as string;
   const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
 
+  const observationPayload = { observations: [{ kind: "note_accuracy", confidence: 0.9, payload: { midi: 67 } }] };
   const observations = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
-    headers: workerHeaders,
-    payload: { observations: [{ kind: "note_accuracy", confidence: 0.9, payload: { midi: 67 } }] },
+    headers: { ...workerHeaders, "idempotency-key": "db-batch-1" },
+    payload: observationPayload,
   });
   assert.equal(observations.statusCode, 201);
   const observationId = observations.json()[0].id as string;
+
+  const replayed = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: { ...workerHeaders, "idempotency-key": "db-batch-1" },
+    payload: observationPayload,
+  });
+  assert.equal(replayed.statusCode, 201);
+  assert.deepEqual(replayed.json().map((item: { id: string }) => item.id), [observationId]);
+  assert.equal(await prisma.analysisObservation.count({ where: { jobId } }), 1);
+  assert.equal(await prisma.analysisObservationRequest.count({ where: { jobId } }), 1);
 
   const interpretation = await app.inject({
     method: "POST",
