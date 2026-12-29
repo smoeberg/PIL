@@ -4,6 +4,49 @@ import { Prisma, type PrismaClient } from "@pil/database";
 import type { SourceStorage } from "./source-storage.js";
 import { canTransitionAnalysisJobPhase, type AnalysisJobPhase } from "./analysis-job-phase.js";
 
+export const VALIDATED_OBSERVATION_KINDS = [
+  "note_accuracy",
+  "rhythm",
+  "tempo",
+] as const;
+
+export type ValidatedObservationKind = (typeof VALIDATED_OBSERVATION_KINDS)[number];
+
+export type BridgeObservationEvidence = {
+  id: string;
+  kind: string;
+  confidence: number | null;
+};
+
+export function isValidatedObservationEvidence(observation: BridgeObservationEvidence): boolean {
+  return VALIDATED_OBSERVATION_KINDS.includes(observation.kind as ValidatedObservationKind) &&
+    observation.confidence !== null &&
+    Number.isFinite(observation.confidence) &&
+    observation.confidence >= 0.5 &&
+    observation.confidence <= 1;
+}
+
+export function validateInterpretationEvidence(
+  observationIds: string[] | undefined,
+  observations: BridgeObservationEvidence[],
+): string | null {
+  if (!observationIds || observationIds.length === 0) {
+    return "An AI interpretation requires at least one referenced Muse observation.";
+  }
+  if (new Set(observationIds).size !== observationIds.length) {
+    return "AI interpretation observation references must be unique.";
+  }
+  const byId = new Map(observations.map((observation) => [observation.id, observation]));
+  for (const id of observationIds) {
+    const observation = byId.get(id);
+    if (!observation) return "All referenced observations must belong to this analysis job.";
+    if (!isValidatedObservationEvidence(observation)) {
+      return "AI interpretations may only reference validated Muse observations with confidence >= 0.50.";
+    }
+  }
+  return null;
+}
+
 export type MuseBridgeOptions = {
   prisma: PrismaClient;
   apiKey: string | undefined;
@@ -355,6 +398,17 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (job.status !== "RUNNING") {
         return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before observations can be added." });
       }
+      for (const observation of body.observations) {
+        if (!isValidatedObservationEvidence({
+          id: "incoming",
+          kind: observation.kind,
+          confidence: observation.confidence ?? null,
+        })) {
+          return reply.code(400).send({
+            error: "Muse observations must use an allowed kind and validated confidence >= 0.50.",
+          });
+        }
+      }
       const created = await prisma.$transaction(async (tx) => {
         const fenced = await tx.audioAnalysisJob.updateMany({
           where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
@@ -407,15 +461,12 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (job.status !== "RUNNING") {
         return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before interpretations can be added." });
       }
-      if (body.observationIds && body.observationIds.length > 0) {
-        const found = await prisma.analysisObservation.findMany({
-          where: { id: { in: body.observationIds }, jobId: job.id },
-          select: { id: true },
-        });
-        if (found.length !== body.observationIds.length) {
-          return reply.code(400).send({ error: "All observations must belong to this analysis job." });
-        }
-      }
+      const evidence = await prisma.analysisObservation.findMany({
+        where: { jobId: job.id },
+        select: { id: true, kind: true, confidence: true },
+      });
+      const evidenceError = validateInterpretationEvidence(body.observationIds, evidence);
+      if (evidenceError) return reply.code(400).send({ error: evidenceError });
       const interpretation = await prisma.$transaction(async (tx) => {
         const fenced = await tx.audioAnalysisJob.updateMany({
           where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },

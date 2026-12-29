@@ -2585,7 +2585,7 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     headers: workerHeaders,
     payload: {
       observations: [
-        { kind: "pitch", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
+        { kind: "note_accuracy", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
         { kind: "tempo", confidence: 0.75, anchor: { measureId: "p1-m3" } },
       ],
     },
@@ -2593,6 +2593,14 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(observations.statusCode, 201);
   assert.equal(observations.json().length, 2);
   const observationIds = observations.json().map((item: { id: string }) => item.id);
+
+  const missingObservation = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/interpretations`,
+    headers: workerHeaders,
+    payload: { suggestion: "Forslag uden evidens" },
+  });
+  assert.equal(missingObservation.statusCode, 400);
 
   const foreignObservation = await app.inject({
     method: "POST",
@@ -2771,11 +2779,19 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
   assert.equal(claim.statusCode, 200);
   const leaseToken = claim.json().leaseToken as string;
   const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": leaseToken };
+  const observations = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: workerHeaders,
+    payload: { observations: [{ kind: "note_accuracy", confidence: 0.8, payload: { midi: 72 } }] },
+  });
+  assert.equal(observations.statusCode, 201);
+  const observationId = observations.json()[0].id as string;
   const interpretation = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Arbejd med langsom praksis af overgangen.", modelVersion: "mistral-small-latest" },
+    payload: { suggestion: "Arbejd med langsom praksis af overgangen.", modelVersion: "mistral-small-latest", observationIds: [observationId] },
   });
   assert.equal(interpretation.statusCode, 201);
   const interpretationId = interpretation.json().id as string;
@@ -2865,7 +2881,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Andet forslag" },
+    payload: { suggestion: "Andet forslag", observationIds: [observationId] },
   });
   const secondId = secondInterpretation.json().id as string;
   const studentReject = await app.inject({
@@ -2898,7 +2914,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Forslag der skal afvises." },
+    payload: { suggestion: "Forslag der skal afvises.", observationIds: [observationId] },
   });
   assert.equal(rejectedInterpretation.statusCode, 201);
   const rejectedId = rejectedInterpretation.json().id as string;
@@ -2950,7 +2966,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Forslag til samtidighedstest." },
+    payload: { suggestion: "Forslag til samtidighedstest.", observationIds: [observationId] },
   });
   const concurrentId = concurrentInterpretation.json().id as string;
   const concurrentUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;

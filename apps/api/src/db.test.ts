@@ -970,7 +970,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
     headers: workerHeaders,
-    payload: { observations: [{ kind: "pitch", confidence: 0.9, payload: { midi: 67 } }] },
+    payload: { observations: [{ kind: "note_accuracy", confidence: 0.9, payload: { midi: 67 } }] },
   });
   assert.equal(observations.statusCode, 201);
   const observationId = observations.json()[0].id as string;
@@ -993,7 +993,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest" },
+    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest", observationIds: [observationId] },
   });
   assert.equal(concurrentInterpretation.statusCode, 201);
   const concurrentId = concurrentInterpretation.json().id as string;
