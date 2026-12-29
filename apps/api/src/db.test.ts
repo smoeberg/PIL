@@ -2143,6 +2143,195 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
   }
 });
 
+test("kontosletning: verificeret nuværende adfærd for modeller uden explicit sletning", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const ids = {
+    teacher: "d1111111-1111-4111-8111-111111111111",
+    student: "d2222222-2222-4222-8222-222222222222",
+    organization: "d4444444-4444-4444-8444-444444444444",
+    relationship: "d3333333-3333-4333-8333-333333333333",
+    piece: "d5555555-5555-4555-8555-555555555501",
+    pieceVersion: "d5555555-5555-4555-8555-555555555502",
+    assignment: "d5555555-5555-4555-8555-555555555503",
+    session: "d6666666-6666-4666-8666-666666666601",
+    feedback: "d6666666-6666-4666-8666-666666666602",
+    note: "d6666666-6666-4666-8666-666666666603",
+    journal: "d6666666-6666-4666-8666-666666666604",
+    thread: "d7777777-7777-4777-8777-777777777701",
+    message: "d7777777-7777-4777-8777-777777777702",
+    studentNote: "d6666666-6666-4666-8666-666666666605",
+  };
+  const userIds = [ids.teacher, ids.student];
+  const emails = { teacher: "lifecycle-teacher@test.test", student: "lifecycle-student@test.test" };
+
+  const cleanup = async () => {
+    await prisma.message.deleteMany({ where: { threadId: ids.thread } });
+    await prisma.messageThread.deleteMany({ where: { id: ids.thread } });
+    await prisma.feedback.deleteMany({ where: { id: ids.feedback } });
+    await prisma.teacherNote.deleteMany({ where: { id: ids.note } });
+    await prisma.teacherLessonRecord.deleteMany({ where: { id: ids.journal } });
+    await prisma.practiceSession.deleteMany({ where: { id: ids.session } });
+    await prisma.membership.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.organization.deleteMany({ where: { id: ids.organization } });
+    await prisma.assignment.deleteMany({ where: { id: ids.assignment } });
+    await prisma.pieceVersion.deleteMany({ where: { id: ids.pieceVersion } });
+    await prisma.piece.deleteMany({ where: { id: ids.piece } });
+    await prisma.studentNote.deleteMany({ where: { id: ids.studentNote } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: ids.relationship } });
+    await prisma.auditEvent.deleteMany({
+      where: { OR: [{ actorId: { in: userIds } }, { resourceId: { in: Object.values(ids) } }] },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.create({ data: { id: ids.teacher, displayName: "Livscykluslærer", email: emails.teacher } });
+    await prisma.user.create({ data: { id: ids.student, displayName: "Livscykluselev", email: emails.student } });
+    await prisma.organization.create({ data: { id: ids.organization, name: "Livscyklus Musikskole", kind: "MUSIC_SCHOOL" } });
+    await prisma.membership.create({
+      data: { userId: ids.student, organizationId: ids.organization, role: "STUDENT" },
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: ids.piece, title: "Livscyklusnoder", composer: "Test", createdById: ids.teacher } });
+    await prisma.pieceVersion.create({ data: { id: ids.pieceVersion, pieceId: ids.piece, version: 1, sourceKind: "MANUAL" } });
+    await prisma.assignment.create({
+      data: { id: ids.assignment, relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, createdById: ids.teacher, title: "Livscykluslektie" },
+    });
+    await prisma.practiceSession.create({
+      data: { id: ids.session, assignmentId: ids.assignment, studentId: ids.student, reflection: "Privat refleksion før sletning" },
+    });
+    await prisma.feedback.create({
+      data: {
+        id: ids.feedback,
+        studentId: ids.student,
+        createdById: ids.teacher,
+        assignmentId: ids.assignment,
+        content: "Lærers feedback før sletning",
+        source: "TEACHER",
+        status: "SHARED",
+      },
+    });
+    await prisma.teacherNote.create({ data: { id: ids.note, relationshipId: ids.relationship, content: "Privat undervisernote" } });
+    await prisma.teacherLessonRecord.create({
+      data: { id: ids.journal, relationshipId: ids.relationship, lessonDate: new Date(), summary: "Privat journalpost" },
+    });
+    await prisma.messageThread.create({ data: { id: ids.thread, teacherId: ids.teacher, studentId: ids.student } });
+    await prisma.message.create({ data: { id: ids.message, threadId: ids.thread, senderId: ids.teacher, body: "Privat besked" } });
+    await prisma.studentNote.create({ data: { id: ids.studentNote, studentId: ids.student, content: "Elevnote der skal slettes" } });
+
+    const app = await buildServer({ prisma });
+    const studentToken = await login(app, emails.student);
+    const deleted = await app.inject({ method: "DELETE", url: "/me", headers: { authorization: `Bearer ${studentToken}` } });
+    assert.equal(deleted.statusCode, 200);
+
+    const anonymized = await prisma.user.findUnique({ where: { id: ids.student } });
+    assert.equal(anonymized?.status, "DELETED");
+    assert.equal(anonymized?.email, null);
+    assert.equal((await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: ids.relationship } })).status, "ENDED");
+    assert.equal(await prisma.studentNote.count({ where: { id: ids.studentNote } }), 0);
+
+    // Verificeret nuværende adfærd for modeller uden explicit sletningsregel.
+    // Hver række markerer et åbent spørgsmål til den dataansvarlige – ikke en
+    // godkendt retentionpolitik (se docs/audits/account-deletion-data-lifecycle-matrix.md).
+    const retainedSession = await prisma.practiceSession.findUnique({ where: { id: ids.session } });
+    assert.equal(retainedSession?.reflection, "Privat refleksion før sletning"); // BESLUTNING KRÆVES: øvesessioner og refleksioner
+    assert.equal(await prisma.feedback.count({ where: { id: ids.feedback } }), 1); // BESLUTNING KRÆVES: feedback
+    assert.equal(await prisma.teacherNote.count({ where: { id: ids.note } }), 1); // BESLUTNING KRÆVES: undervisernoter har ingen retention-worker
+    assert.equal(await prisma.teacherLessonRecord.count({ where: { id: ids.journal } }), 1); // retention-worker: 365 dage efter relations ophør
+    assert.equal(await prisma.membership.count({ where: { userId: ids.student, active: true } }), 1); // BESLUTNING KRÆVES: organisationsmedlemskab
+    assert.equal(await prisma.messageThread.count({ where: { id: ids.thread } }), 1); // BESLUTNING KRÆVES: beskeder
+    assert.equal(await prisma.message.count({ where: { id: ids.message } }), 1); // BESLUTNING KRÆVES: beskeder
+
+    await app.close();
+  } finally {
+    await cleanup();
+    await prisma.$disconnect();
+  }
+});
+
+test("storage deletion outbox retries after storage failure against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-outbox-retry-${Date.now()}`);
+  const storage = createLocalSourceStorage(storageDir);
+  const prisma = new PrismaClient();
+  const userId = "d8888888-8888-4888-8888-888888888888";
+  const email = "outbox-retry@test.test";
+
+  const cleanup = async () => {
+    const assets = await prisma.audioAsset.findMany({ where: { uploaderId: userId }, select: { id: true, storageKey: true } });
+    await prisma.storageDeletionJob.deleteMany({ where: { storageKey: { in: assets.map((asset) => asset.storageKey).filter((key): key is string => key !== null) } } });
+    await prisma.audioAsset.deleteMany({ where: { uploaderId: userId } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: userId } });
+    await prisma.user.deleteMany({ where: { id: userId } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.create({ data: { id: userId, displayName: "Outbox-elev", email } });
+    const file = await storage.put(Buffer.from("outbox-retry-audio"));
+    await prisma.audioAsset.create({
+      data: {
+        kind: "STUDENT_RECORDING",
+        uploaderId: userId,
+        format: "audio/webm",
+        storageKey: file.key,
+        checksum: file.checksum,
+        retentionUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    });
+
+    const app = await buildServer({ prisma, audioStorage: storage });
+    const token = await login(app, email);
+    const deleted = await app.inject({ method: "DELETE", url: "/me", headers: { authorization: `Bearer ${token}` } });
+    assert.equal(deleted.statusCode, 200);
+    const queued = await prisma.storageDeletionJob.findUnique({ where: { storageKey: file.key } });
+    assert.equal(queued?.status, "PENDING");
+    await app.close();
+
+    const failingStorage = {
+      ...storage,
+      remove: async () => {
+        throw new Error("storage nedbrud");
+      },
+    };
+    const failedRun = await processStorageDeletionJobs(prisma as never, failingStorage, { workerId: "outbox-retry-test" });
+    assert.deepEqual(failedRun, { completed: 0, retried: 1 });
+    const failedJob = await prisma.storageDeletionJob.findUniqueOrThrow({ where: { storageKey: file.key } });
+    assert.equal(failedJob.status, "FAILED");
+    assert.match(failedJob.lastError ?? "", /storage nedbrud/);
+    assert.ok(failedJob.nextAttemptAt && failedJob.nextAttemptAt > new Date());
+    await storage.get(file.key); // objektet er bevaret, så retry kan gennemføres
+
+    // Næste kørsel efter backoff-genstand: fejlen er rettet, og objektet slettes.
+    const retryRun = await processStorageDeletionJobs(prisma as never, storage, {
+      workerId: "outbox-retry-test",
+      now: new Date(Date.now() + 60_000),
+    });
+    assert.deepEqual(retryRun, { completed: 1, retried: 0 });
+    const completedJob = await prisma.storageDeletionJob.findUniqueOrThrow({ where: { storageKey: file.key } });
+    assert.equal(completedJob.status, "COMPLETED");
+    assert.ok(completedJob.completedAt);
+    await assert.rejects(() => storage.get(file.key));
+  } finally {
+    await cleanup();
+    await prisma.$disconnect();
+    await rm(storageDir, { recursive: true, force: true });
+  }
+});
+
 test("nodeupload, struktur og passageankre fungerer mod en rigtig database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");
