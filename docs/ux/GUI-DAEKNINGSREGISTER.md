@@ -1323,3 +1323,13 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - API'et eksponerer kun læsning og opdatering for aktive `PIL_ADMIN`-brugere. Opdateringer registreres i platformens auditlog med ændrede feltnavne – ikke de indtastede person- eller virksomhedsoplysninger.
 - Profilen er konfiguration, ikke en juridisk afgørelse: datafelterne fastslår ikke i sig selv, hvem der er dataansvarlig, databehandler eller kontraktpart. Disse roller skal godkendes særskilt.
 - Accept: tom database giver tom formular; ingen virksomhedsidentitet vises før administratorindtastning; CVR kan stå tomt; data kan læses tilbage; ugyldig e-mail afvises; andre roller får 403; auditloggen indeholder kun feltnavne.
+
+
+## 76. Aktuel status – virksomhedsprofil som afsenderidentitet i e-mail (P1)
+
+- Den globale SMTP-konfiguration gemmer kun teknisk transportopsætning og afsenderadresse. Det tidligere separate `fromName`-felt er fjernet, så der ikke findes en konkurrerende afsenderidentitet.
+- Afsendernavnet læses ved hver afsendelse fra `PlatformProfile.displayName`, ellers `PlatformProfile.legalName`. Hvis begge mangler, fejler afsendelsen lukket; der bruges ikke produktnavn eller miljøfallback.
+- Mailskabeloner kan anvende profilfelter for visningsnavn, juridisk navn, CVR, adresse, land, kontaktperson, e-mail, telefon og website. Ikke udfyldte værdier vises eksplicit som `Ikke konfigureret`. Profilværdier har forrang over eventuelle jobpayload-værdier.
+- Administration → E-mail viser den tekniske afsenderadresse og linker brugeren til virksomhedsprofilen for afsendernavnet. Skabeloneditoren viser alle tilgængelige profilvariabler.
+- Accept: API og begge invitations-workers bruger samme databasebaserede mailservice; manglende virksomhedsnavn blokerer afsendelse; HTML-variabler escapes; ukendte variabler afvises; ingen virksomhedsværdier seedes eller hardcodes.
+- Afgrænsning: GDPR-filerne er fortsat statiske arbejdsudkast. PDF-/aftalegenerering og juridisk godkendelse er ikke del af dette slice og skal bruge samme profilservice i en separat dokumentrenderer.
