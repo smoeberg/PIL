@@ -18,6 +18,12 @@ const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff
 const actionLabels: Record<string, string> = {
   "admin.user.disabled": "Brugerkonto deaktiveret",
   "admin.user.enabled": "Brugerkonto genaktiveret",
+  "admin.mail.config.updated": "Mailserverindstillinger opdateret",
+  "admin.mail.server.verified": "Mailserver verificeret",
+  "admin.mail.test.sent": "Testmail sendt",
+  "admin.mail.template.updated": "Mailskabelon opdateret",
+  "admin.mail.template.test.sent": "Skabelontestmail sendt",
+  "platform_profile.updated": "Virksomhedsprofil opdateret",
   "organization.created": "Organisation oprettet",
   "organization.member_role_changed": "Organisationsrolle ændret",
   "relationship.invited": "Undervisningsrelation inviteret",
