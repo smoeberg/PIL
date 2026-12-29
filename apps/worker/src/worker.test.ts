@@ -160,7 +160,7 @@ test("mistral-adapteren fortolker Muse-observationer og sender struktureret outp
 });
 
 test("mistral-adapteren afviser forslag uden Muse-observationer", async () => {
-  const adapter = createMistralAdapter({ apiKey: "test" });
+  const adapter = createMistralAdapter({ apiKey: "test", model: "mistral-small-latest" });
   await assert.rejects(
     adapter.suggest({ engineName: "muse", engineVersion: "0.1", observations: [] }),
     /uden musikalsk evidens/,
@@ -177,7 +177,7 @@ test("mistral-adapteren forsøger igen ved ugyldigt svar og fejler efter to fors
     );
   }) as unknown as typeof fetch;
 
-  const adapter = createMistralAdapter({ apiKey: "test", fetchImpl });
+  const adapter = createMistralAdapter({ apiKey: "test", model: "mistral-small-latest", fetchImpl });
   await assert.rejects(
     adapter.suggest({ observations: [{ kind: "tempo", confidence: 0.7 }] }),
     /efter to forsøg/,
@@ -296,7 +296,7 @@ test("runOnce markerer jobbet som FAILED uden Muse-motor, forslag kræver musika
   const server = await stubBridge(state);
 
   const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
-  const adapter = createMistralAdapter({ apiKey: "test" });
+  const adapter = createMistralAdapter({ apiKey: "test", model: "mistral-small-latest" });
 
   const result = await runOnce({ bridge, adapter, muse: null });
   assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
@@ -355,6 +355,7 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
   };
   const adapter = createMistralAdapter({
     apiKey: "test",
+    model: "mistral-small-latest",
     fetchImpl: (async () =>
       new Response("{}", { status: 500, headers: { "content-type": "application/json" } })) as unknown as typeof fetch,
   });

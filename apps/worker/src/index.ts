@@ -13,6 +13,8 @@ const runtimeApiKey = process.env.PIL_RUNTIME_API_KEY;
 const model = process.env.MISTRAL_MODEL;
 const intervalMs = Number(process.env.MUSE_WORKER_INTERVAL_MS ?? 5000);
 const museTimeoutMs = Number(process.env.MUSE_RUNTIME_TIMEOUT_MS ?? 900000);
+const bridgeTimeoutMs = Number(process.env.MUSE_BRIDGE_TIMEOUT_MS ?? 30000);
+const mistralTimeoutMs = Number(process.env.MISTRAL_TIMEOUT_MS ?? 60000);
 const concurrency = Number(process.env.MUSE_WORKER_CONCURRENCY ?? 1);
 
 if (!bridgeUrl || !bridgeApiKey) {
@@ -25,13 +27,19 @@ if (!transkunRuntimeUrl || !pm2sRuntimeUrl || !runtimeApiKey) {
 }
 if (!Number.isSafeInteger(intervalMs) || intervalMs < 250 ||
     !Number.isSafeInteger(museTimeoutMs) || museTimeoutMs < 1000 ||
+    !Number.isSafeInteger(bridgeTimeoutMs) || bridgeTimeoutMs < 1000 ||
+    !Number.isSafeInteger(mistralTimeoutMs) || mistralTimeoutMs < 1000 ||
     !Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 4) {
-  console.error("Muse worker interval eller runtime timeout er ugyldig.");
+  console.error("Muse worker interval eller timeout er ugyldig.");
+  process.exit(1);
+}
+if (mistralApiKey && !model) {
+  console.error("MISTRAL_MODEL skal være sat eksplicit, når MISTRAL_API_KEY er sat.");
   process.exit(1);
 }
 
-const adapter = mistralApiKey ? createMistralAdapter({ apiKey: mistralApiKey, model }) : null;
-const bridge = createBridgeClient({ baseUrl: bridgeUrl, apiKey: bridgeApiKey });
+const adapter = mistralApiKey && model ? createMistralAdapter({ apiKey: mistralApiKey, model, timeoutMs: mistralTimeoutMs }) : null;
+const bridge = createBridgeClient({ baseUrl: bridgeUrl, apiKey: bridgeApiKey, timeoutMs: bridgeTimeoutMs });
 const muse = createMusePipelineEngine({ transkunUrl: transkunRuntimeUrl, pm2sUrl: pm2sRuntimeUrl, runtimeApiKey, timeoutMs: museTimeoutMs });
 
 console.log(`PIL Muse-worker kører mod ${bridgeUrl} med Transkun ${transkunRuntimeUrl}, PM2S ${pm2sRuntimeUrl} og model ${adapter?.model ?? "disabled (no key)"}.`);
