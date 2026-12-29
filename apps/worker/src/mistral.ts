@@ -22,7 +22,8 @@ export type MistralSuggestInput = {
 
 export type MistralAdapterOptions = {
   apiKey: string;
-  model?: string;
+  model: string;
+  timeoutMs?: number;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
 };
@@ -36,7 +37,11 @@ const SYSTEM_PROMPT = [
 ].join(" ");
 
 export function createMistralAdapter(options: MistralAdapterOptions): MistralAdapter {
-  const model = options.model ?? "mistral-small-latest";
+  const model = options.model.trim();
+  if (model.length === 0) {
+    throw new Error("Mistral-adapteren kræver en eksplicit model (MISTRAL_MODEL) – ingen standardalias.");
+  }
+  const timeoutMs = options.timeoutMs ?? 60_000;
   const base = (options.baseUrl ?? "https://api.mistral.ai/v1").replace(/\/$/, "");
   const fetchImpl = options.fetchImpl ?? fetch;
 
@@ -57,6 +62,7 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
         authorization: `Bearer ${options.apiKey}`,
         "content-type": "application/json",
       },
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         temperature: 0.3,

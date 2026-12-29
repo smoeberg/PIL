@@ -62,12 +62,14 @@ export type BridgeClient = {
 export type BridgeClientOptions = {
   baseUrl: string;
   apiKey: string;
+  timeoutMs?: number;
   fetchImpl?: typeof fetch;
 };
 
 export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
   const fetchImpl = options.fetchImpl ?? fetch;
   const base = options.baseUrl.replace(/\/$/, "");
+  const timeoutMs = options.timeoutMs ?? 30_000;
 
   const request = async (
     method: string,
@@ -83,6 +85,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.headers.get("content-type")?.includes("application/json")) {
       return { status: response.status, json: await response.json(), bytes: null };
