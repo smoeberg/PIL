@@ -133,7 +133,7 @@ def send_alert(url: str, message: str) -> None:
         url, data=json.dumps({"text": message}).encode("utf-8"),
         headers={"Content-Type": "application/json"}, method="POST",
     )
-    last_error: BaseException | None = None
+    last_error: Exception | None = None
     for attempt in range(3):
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
