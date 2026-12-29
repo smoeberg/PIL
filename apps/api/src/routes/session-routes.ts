@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
-import type { PrismaClient } from "@pil/database";
-import { idParams, uuid } from "./shared.js";
+import { Prisma, type PrismaClient } from "@pil/database";
+import { idParams, uuid, parseListPageParams, cursorPageWhere, encodeListCursor } from "./shared.js";
 
 type CreateSessionBody = {
   assignmentId: string;
@@ -92,7 +92,9 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
   app.get(
     "/practice-sessions",
     { preHandler: [app.authenticate] },
-    async (request) => {
+    async (request, reply) => {
+      const page = parseListPageParams(request.query, reply);
+      if (!page) return;
       // Godkendte historikadgange udvider den aktive undervisers liste med
       // elevens tidligere øvesessioner (ADR 0007).
       const granted = await prisma.accessGrant.findMany({
@@ -109,22 +111,32 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
       const teacherRelationshipIds = activeRelationships
         .filter((item: { id: string; teacherId: string; studentId: string }) => item.teacherId === request.user.sub)
         .map((item: { id: string }) => item.id);
-      const sessions = await prisma.practiceSession.findMany({
-        where: {
-          OR: [
-            // Elevens egen øvehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
-            { studentId: request.user.sub },
-            { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
-            ...(grantedIds.length ? [{ studentId: { in: grantedIds } }] : []),
-            ...(teacherRelationshipIds.length ? [{ reflectionSharedWithRelationshipId: { in: teacherRelationshipIds } }] : []),
-          ],
-        },
+      const baseWhere: Prisma.PracticeSessionWhereInput = {
+        OR: [
+          // Elevens egen øvehistorik følger eleven på tværs af afsluttede relationer (ADR 0007).
+          { studentId: request.user.sub },
+          { assignment: { relationship: { teacherId: request.user.sub, status: "ACTIVE" } } },
+          ...(grantedIds.length ? [{ studentId: { in: grantedIds } }] : []),
+          ...(teacherRelationshipIds.length ? [{ reflectionSharedWithRelationshipId: { in: teacherRelationshipIds } }] : []),
+        ],
+      };
+      const rows = await prisma.practiceSession.findMany({
+        where: page.cursor
+          ? { AND: [baseWhere, cursorPageWhere(page.cursor, "startedAt") as Prisma.PracticeSessionWhereInput] }
+          : baseWhere,
         include: {
           progress: true,
           assignment: { include: { steps: { orderBy: { position: "asc" } }, relationship: true } },
         },
-        orderBy: { startedAt: "desc" },
+        orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+        take: page.limit + 1,
       });
+      const hasMore = rows.length > page.limit;
+      const sessions = hasMore ? rows.slice(0, page.limit) : rows;
+      if (hasMore && sessions.length > 0) {
+        const last = sessions[sessions.length - 1];
+        reply.header("x-next-cursor", encodeListCursor(last.id, last.startedAt));
+      }
 
       // En refleksion deles med én konkret aktiv relation – aldrig automatisk via
       // en aktiv lærerrelation eller et historiktilskud.
