@@ -176,6 +176,9 @@ try {
     if (url.pathname === "/organization-admin/audit" && method === "GET") {
       return fulfillJson(route, 200, { events: [] });
     }
+    if (url.pathname === "/organization-admin/invitations" && method === "GET") {
+      return fulfillJson(route, 200, { invitations: [] });
+    }
     if (url.pathname === "/levels" && method === "GET") {
       return fulfillJson(route, 200, { levels: [] });
     }
@@ -2256,6 +2259,7 @@ try {
   await studentProfile.locator(".goal-item").filter({ hasText: "Lektier" }).getByText("1", { exact: true }).waitFor();
   await studentProfile.locator(".goal-item").filter({ hasText: "Øvesessioner" }).getByText("1", { exact: true }).waitFor();
   await studentProfile.getByText("Øv takt 1–8", { exact: true }).first().waitFor();
+  await studentProfile.getByText(/20 min\..*1 af 1 trin gennemført/).first().waitFor();
   await studentProfile.getByText(/Elevens delte refleksion:/).waitFor();
   await studentProfile.getByText("Niveau 2 → 4: Øvet", { exact: true }).waitFor();
   await studentProfile.getByText(/Flot arbejde/).waitFor();
