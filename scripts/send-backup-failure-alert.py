@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Send a minimal, secret-free PIL systemd failure notification to a webhook."""
+import http.client
 import json
 import os
 import sys
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -49,7 +49,10 @@ def main() -> int:
                     raise RuntimeError(f"Webhook returned HTTP {response.status}")
             print(f"Delivered PIL backup failure alert for {sys.argv[1]} (attempt {attempt}).")
             return 0
-        except (urllib.error.URLError, TimeoutError, RuntimeError):
+        except (OSError, http.client.HTTPException, RuntimeError):
+            # urllib wraps many transport failures in URLError (an OSError),
+            # but a peer closing an established connection can raise
+            # http.client.RemoteDisconnected directly.
             if attempt == DELIVERY_ATTEMPTS:
                 break
             print(
