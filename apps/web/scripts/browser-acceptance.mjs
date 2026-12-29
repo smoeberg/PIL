@@ -2759,7 +2759,7 @@ try {
   let mailTemplatePayload = null;
   const mailConfig = {
     host: "smtp.example.com", port: 587, secure: false, username: "pil-mailer",
-    passwordConfigured: true, fromEmail: "no-reply@example.com", fromName: "PIL",
+    passwordConfigured: true, fromEmail: "no-reply@example.com",
     enabled: true, updatedAt: "2026-12-20T10:00:00.000Z",
   };
   const magicLinkTemplate = {
@@ -2819,8 +2819,8 @@ try {
   assert.equal(await mailPage.getByLabel("SMTP-vært", { exact: true }).inputValue(), "smtp.example.com");
   assert.equal(await mailPage.getByLabel("Port", { exact: true }).inputValue(), "587");
   assert.equal(await mailPage.getByLabel("SMTP-brugernavn", { exact: true }).inputValue(), "pil-mailer");
-  assert.equal(await mailPage.getByLabel("Afsenderadresse", { exact: true }).inputValue(), "no-reply@example.com");
-  assert.equal(await mailPage.getByLabel("Afsendernavn", { exact: true }).inputValue(), "PIL");
+  assert.equal(await mailPage.getByLabel("Teknisk afsenderadresse", { exact: true }).inputValue(), "no-reply@example.com");
+  assert.equal(await mailPage.getByLabel("Afsendernavn", { exact: true }).count(), 0);
   await mailPage.getByText("AKTIVERET", { exact: true }).waitFor();
   await mailPage.getByPlaceholder("Adgangskode gemt – udfyld kun ved ændring").waitFor();
   assert.equal(await mailPage.getByLabel("Emne", { exact: true }).inputValue(), "Dit login-link til PIL");
@@ -2834,12 +2834,12 @@ try {
   await mailPage.getByText("Mailserveren har accepteret testmailen til din administratoradresse.", { exact: true }).waitFor();
   console.log("PASS PIL administrator can verify the mail server and send a test mail");
 
-  await mailPage.getByLabel("Afsendernavn", { exact: true }).fill("PIL Musik");
+  await mailPage.getByLabel("Teknisk afsenderadresse", { exact: true }).fill("system@example.com");
   await mailPage.getByRole("button", { name: "Gem mailserver" }).click();
   await mailPage.getByText("Mailserverindstillingerne er gemt.", { exact: true }).waitFor();
   assert.deepEqual(mailConfigPayload, {
     host: "smtp.example.com", port: 587, secure: false, username: "pil-mailer",
-    fromEmail: "no-reply@example.com", fromName: "PIL Musik", enabled: true,
+    fromEmail: "system@example.com", enabled: true,
   });
   console.log("PASS PIL administrator saves mail server settings without exposing the password");
 
