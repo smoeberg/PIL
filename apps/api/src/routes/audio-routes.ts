@@ -312,10 +312,13 @@ export function registerAudioRoutes(
       if (asset.uploaderId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the uploader can delete this audio asset." });
       }
-      if (asset.storageKey) {
-        await audioStorage.remove(asset.storageKey);
-      }
-      await prisma.audioAsset.delete({ where: { id: asset.id } });
+      const storageKey = asset.storageKey;
+      await prisma.$transaction(async (tx) => {
+        if (storageKey) {
+          await tx.storageDeletionJob.createMany({ data: [{ storageKey }], skipDuplicates: true });
+        }
+        await tx.audioAsset.delete({ where: { id: asset.id } });
+      });
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "audio_asset.deleted", resource: "AudioAsset", resourceId: asset.id },
       });
