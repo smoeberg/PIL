@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `afbf9a8aa6d8fdeec5ab811cd2ae6be245ee598b`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `19196e2bd178be1083617c9596f579d3665b4d00`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–72; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–73; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -39,7 +39,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | COM-01 | Offentlig forside og indgang | Findes | Bruger kan forstå PIL's formål og finde login. |
 | COM-02 | Magic-link-login | Findes | Login, udløb, genbrug, fejl og gensendt link er forståelige og sikre. |
-| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation må ikke fremstilles som leveret, hvis mail ikke er sendt. API opretter atomisk invitation + outbox-opgave; lærersiden viser kø-/fejl-/SMTP-accepteret status. **Mangler før denne rettelse:** lærersiden genindlæste ikke status efter den asynkrone workerbehandling; læreren kunne derfor blive stående med “i kø”, selv efter afsendelse eller fejl. |
+| COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation fremstilles ikke som leveret, hvis mail ikke er sendt. API opretter atomisk invitation + outbox-opgave; lærersiden viser kø-/fejl-/SMTP-accepteret status (QUEUED/SENT/FAILED) samt gensendelse ved fejl. Organisationsinvitationens køstatus er browseraccepttestet; reel ende-til-ende-verifikation af workerens asynkrone statusopdatering mangler fortsat. |
 | COM-04 | Rollebaseret landing og navigation | Findes – kode, enhedstest og browseraccept | Magic-link-login, dev-login og portal-gates bruger samme rollebaserede landing: `PIL_ADMIN` til `/admin`, aktivt organisationsadmin-medlemskab til `/organization-admin`, ellers `TEACHER` til `/teacher` og `STUDENT` til `/student`. Ukendt rolle og organisationsadministrator uden aktivt medlemskab sendes til neutral indgang. Browseraccept verificerer magic-link, dev-login og portal-gates for de fire roller samt neutral indgang for organisationsadministrator uden medlemskab og ukendt rolle. |
 | COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
 | COM-06 | Notifikationscenter | Mangler | Invitationer, feedback, nye lektier, analyseafslutning og vigtige systembeskeder kan ses og markeres læst. |
@@ -1291,3 +1291,10 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 146 bestået i 29 testfiler.
 - `CI=true pnpm --filter @pil/api test` – 198 bestået med embedded PostgreSQL.
 - `pnpm lint` og `pnpm typecheck` – bestået. Ingen produktionskode ændret, så build er ikke påkrævet.
+
+## 73. Aktuel status – registerpræcisering for e-maillevering (P3)
+
+**Baseline:** `main` ved `19196e2bd178be1083617c9596f579d3665b4d00` (efter merged PR #366). Dokumentationsændring uden kodeændringer.
+
+- COM-03-rækken er præciseret: den forældede historiknote om manglende genindlæsning efter workerbehandling er fjernet, og rækken beskriver nu den aktuelle verificerede statusvisning (QUEUED/SENT/FAILED samt gensendelse ved fejl) og organisationsinvitationens browseraccepttestede køstatus. Reel ende-til-ende-verifikation af workerens asynkrone statusopdatering står fortsat som åbent punkt.
+- Verifikation af denne ændring: genlæsning af registeret mod statusvisningen i `apps/web/app/teacher/page.tsx` og organisationsflowets browseraccept; ingen kodeændret, så test-suites er ikke påkrævet.
