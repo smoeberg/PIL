@@ -204,7 +204,7 @@ export type StudentApprovedAnalysis = {
 };
 
 export type Message = {id:string;senderId:string;body:string;readAt:string|null;createdAt:string};
-export type MessageThread = {id:string;teacher:{id:string;displayName:string|null};student:{id:string;displayName:string|null};updatedAt:string;lastMessage:Message|null};
+export type MessageThread = {id:string;teacher:{id:string;displayName:string|null};student:{id:string;displayName:string|null};updatedAt:string;lastMessage:Message|null;unreadCount:number};
 
 export type AnalysisJob = {
   id: string;

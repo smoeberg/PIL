@@ -1982,7 +1982,19 @@ export function createFakePrisma() {
     },
 
     messageThread: {
-      findMany: async ({where,include,orderBy}:{where:{OR:{teacherId?:string;studentId?:string}[]};include?:any;orderBy?:{updatedAt:"asc"|"desc"}}) => {const ids=where.OR.flatMap(c=>[c.teacherId,c.studentId].filter(Boolean) as string[]);return messageThreads.filter(t=>ids.includes(t.teacherId)||ids.includes(t.studentId)).sort((a,b)=>orderBy?.updatedAt==="asc"?a.updatedAt.getTime()-b.updatedAt.getTime():b.updatedAt.getTime()-a.updatedAt.getTime()).map(t=>({...t,teacher:users[t.teacherId]?{id:t.teacherId,displayName:users[t.teacherId].displayName}:null,student:users[t.studentId]?{id:t.studentId,displayName:users[t.studentId].displayName}:null,messages:include?.messages?messages.filter(m=>m.threadId===t.id).sort((a,b)=>b.createdAt.getTime()-a.createdAt.getTime()).slice(0,include.messages.take??undefined).map(m=>({...m})):[]}));},
+      findMany: async ({where,include,orderBy}:{where:{OR:{teacherId?:string;studentId?:string}[]};include?:any;orderBy?:{updatedAt:"asc"|"desc"}}) => {
+        const ids=where.OR.flatMap(c=>[c.teacherId,c.studentId].filter(Boolean) as string[]);
+        return messageThreads
+          .filter(t=>ids.includes(t.teacherId)||ids.includes(t.studentId))
+          .sort((a,b)=>orderBy?.updatedAt==="asc"?a.updatedAt.getTime()-b.updatedAt.getTime():b.updatedAt.getTime()-a.updatedAt.getTime())
+          .map(t=>({
+            ...t,
+            teacher:users[t.teacherId]?{id:t.teacherId,displayName:users[t.teacherId].displayName}:null,
+            student:users[t.studentId]?{id:t.studentId,displayName:users[t.studentId].displayName}:null,
+            messages:include?.messages?messages.filter(m=>m.threadId===t.id).sort((a,b)=>b.createdAt.getTime()-a.createdAt.getTime()).slice(0,include.messages.take??undefined).map(m=>({...m})):[],
+            _count:{messages:include?._count?.select?.messages?messages.filter(m=>m.threadId===t.id&&m.senderId!==include._count.select.messages.where.senderId.not&&m.readAt===null).length:0},
+          }));
+      },
       findUnique: async ({where,include,select}:{where:{id:string};include?:any;select?:any}) => {const t=messageThreads.find(x=>x.id===where.id);if(!t)return null;if(select)return{id:t.id,teacherId:t.teacherId,studentId:t.studentId};return{...t,teacher:users[t.teacherId]?{id:t.teacherId,displayName:users[t.teacherId].displayName}:null,student:users[t.studentId]?{id:t.studentId,displayName:users[t.studentId].displayName}:null,messages:include?.messages?messages.filter(m=>m.threadId===t.id).sort((a,b)=>a.createdAt.getTime()-b.createdAt.getTime()).map(m=>({...m})):undefined};},
       upsert: async ({where,create}:{where:{teacherId_studentId:{teacherId:string;studentId:string}};create:{teacherId:string;studentId:string}}) => {let t=messageThreads.find(x=>x.teacherId===where.teacherId_studentId.teacherId&&x.studentId===where.teacherId_studentId.studentId);if(!t){t={id:crypto.randomUUID(),teacherId:create.teacherId,studentId:create.studentId,createdAt:new Date(),updatedAt:new Date()};messageThreads.push(t)}return{...t,teacher:users[t.teacherId]?{id:t.teacherId,displayName:users[t.teacherId].displayName}:null,student:users[t.studentId]?{id:t.studentId,displayName:users[t.studentId].displayName}:null};},
       update: async ({where,data}:{where:{id:string};data:{updatedAt?:Date}}) => {const t=messageThreads.find(x=>x.id===where.id);if(!t)throw new Error("Record not found");if(data.updatedAt)t.updatedAt=data.updatedAt;return{...t};}
@@ -2119,7 +2131,19 @@ export function createFakePrisma() {
   };
 
   const prismaWithTransaction = prisma as typeof prisma & { $transaction: (fn: (tx: typeof prisma) => Promise<unknown>) => Promise<unknown> };
-  prismaWithTransaction.$transaction = async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma);
+  prismaWithTransaction.$transaction = async (fn: (tx: typeof prisma) => Promise<unknown>) => {
+    const threadSnapshot = messageThreads.map((row) => ({ ...row }));
+    const messageSnapshot = messages.map((row) => ({ ...row }));
+    const auditSnapshot = auditEvents.map((row) => ({ ...row }));
+    try {
+      return await fn(prisma);
+    } catch (error) {
+      messageThreads.splice(0, messageThreads.length, ...threadSnapshot);
+      messages.splice(0, messages.length, ...messageSnapshot);
+      auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
+      throw error;
+    }
+  };
 
   return {
     prisma: prisma as unknown as PrismaClient,

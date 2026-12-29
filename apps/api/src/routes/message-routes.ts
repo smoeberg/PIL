@@ -53,6 +53,13 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
           take: 1,
           select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
         },
+        _count: {
+          select: {
+            messages: {
+              where: { senderId: { not: request.user.sub }, readAt: null },
+            },
+          },
+        },
       },
       orderBy: { updatedAt: "desc" },
     });
@@ -63,6 +70,7 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
       student: thread.student,
       updatedAt: thread.updatedAt,
       lastMessage: thread.messages[0] ?? null,
+      unreadCount: thread._count.messages,
     }));
   });
 
@@ -119,6 +127,10 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
     schema: messageSchema,
   }, async (request, reply) => {
     const body = request.body as MessageBody;
+    const trimmedBody = body.body.trim();
+    if (!trimmedBody) {
+      return reply.code(400).send({ error: "Message body cannot be empty." });
+    }
     const thread = await prisma.messageThread.findUnique({
       where: { id: request.params.id },
       select: { id: true, teacherId: true, studentId: true },
@@ -133,18 +145,21 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
       return reply.code(409).send({ error: "The teaching relationship is no longer active." });
     }
 
-    const message = await prisma.message.create({
-      data: { threadId: thread.id, senderId: request.user.sub, body: body.body.trim() },
-      select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
-    });
-    await prisma.messageThread.update({ where: { id: thread.id }, data: { updatedAt: new Date() } });
-    await prisma.auditEvent.create({
-      data: {
-        actorId: request.user.sub,
-        action: "message.created",
-        resource: "MessageThread",
-        resourceId: thread.id,
-      },
+    const message = await prisma.$transaction(async (tx) => {
+      const created = await tx.message.create({
+        data: { threadId: thread.id, senderId: request.user.sub, body: trimmedBody },
+        select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
+      });
+      await tx.messageThread.update({ where: { id: thread.id }, data: { updatedAt: new Date() } });
+      await tx.auditEvent.create({
+        data: {
+          actorId: request.user.sub,
+          action: "message.created",
+          resource: "MessageThread",
+          resourceId: thread.id,
+        },
+      });
+      return created;
     });
     return reply.code(201).send(message);
   });

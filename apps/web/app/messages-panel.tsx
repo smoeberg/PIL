@@ -47,20 +47,26 @@ export default function MessagesPanel({ me }: { me: Me }) {
     const load = async () => {
       try {
         const thread = await fetchMessageThread(selectedId);
-        if (!cancelled) {
-          setMessages(thread.messages);
+        if (cancelled) return;
+        setMessages(thread.messages);
+        const hasUnread = thread.messages.some(
+          (message) => message.senderId !== me.user.id && !message.readAt,
+        );
+        if (hasUnread) {
           await markMessageThreadRead(selectedId);
-          await refresh();
+          if (!cancelled) await refresh();
         }
       } catch {
         if (!cancelled) setNotice("Kunne ikke hente samtalen.");
       }
     };
     void load();
+    const timer = window.setInterval(() => void load(), 10000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
-  }, [selectedId, refresh]);
+  }, [selectedId, refresh, me.user.id]);
 
   async function openOrCreate() {
     if (!participantId) return;
@@ -127,7 +133,7 @@ export default function MessagesPanel({ me }: { me: Me }) {
             {threads.length === 0 && <p className="task-desc">Ingen samtaler endnu.</p>}
             {threads.map((thread) => {
               const name = (isTeacher ? thread.student.displayName : thread.teacher.displayName) ?? "Samtale";
-              const unread = thread.lastMessage && thread.lastMessage.senderId !== me.user.id && !thread.lastMessage.readAt;
+              const unread = thread.unreadCount > 0;
               return (
                 <button
                   type="button"
