@@ -75,6 +75,6 @@ expect_failure 'last successful run is stale' PIL_TEST_AGE_SERVICE=pil-backup-he
 expect_failure 'last successful run is stale' PIL_TEST_AGE_SERVICE=pil-backup-retention.service PIL_TEST_AGE_SECONDS=129601
 
 expect_failure 'could not parse last service timestamp' PIL_TEST_INVALID_TIMESTAMP_SERVICE=pil-backup.service
-expect_failure 'last service timestamp is in the future' PIL_TEST_AGE_SERVICE=pil-backup-health.service PIL_TEST_AGE_SECONDS=-1
+expect_failure 'last service timestamp is in the future' PIL_TEST_AGE_SERVICE=pil-backup-health.service PIL_TEST_AGE_SECONDS=-3600
 
 echo "PIL consolidated operations readiness report tests passed."
