@@ -1,6 +1,9 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pretty_midi
+from fastapi.testclient import TestClient
 from fastapi import HTTPException
 import main
 
@@ -164,6 +167,38 @@ class RuntimeSerializationTests(unittest.TestCase):
 
 
 class RuntimeAuthenticationTests(unittest.TestCase):
+    def test_transcribe_http_route_requires_key_and_accepts_valid_key(self):
+        previous = main.RUNTIME_API_KEY
+        main.RUNTIME_API_KEY = "expected-secret"
+
+        def fake_transkun(command, **kwargs):
+            pretty_midi.PrettyMIDI().write(command[4])
+            return SimpleNamespace(returncode=0)
+
+        try:
+            client = TestClient(main.app)
+            upload = {"audio": ("performance.wav", b"test-audio", "audio/wav")}
+
+            missing = client.post("/v1/transcribe", files=upload)
+            wrong = client.post(
+                "/v1/transcribe",
+                files=upload,
+                headers={"x-api-key": "wrong-secret"},
+            )
+            with patch("main.subprocess.run", side_effect=fake_transkun):
+                accepted = client.post(
+                    "/v1/transcribe",
+                    files=upload,
+                    headers={"x-api-key": "expected-secret"},
+                )
+
+            self.assertEqual(missing.status_code, 401)
+            self.assertEqual(wrong.status_code, 401)
+            self.assertEqual(accepted.status_code, 200)
+            self.assertEqual(accepted.json()["events"], [])
+        finally:
+            main.RUNTIME_API_KEY = previous
+
     def test_inference_authentication_fails_closed_and_compares_keys(self):
         previous = main.RUNTIME_API_KEY
         try:

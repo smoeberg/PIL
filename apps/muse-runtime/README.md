@@ -16,7 +16,8 @@ curl http://127.0.0.1:8001/healthz
 Submit a supported audio file (WAV, MP3, FLAC, M4A, OGG, or WebM):
 
 ```bash
-curl -F "audio=@performance.wav" http://127.0.0.1:8001/v1/transcribe
+curl -H "x-api-key: $PIL_RUNTIME_API_KEY" \
+  -F "audio=@performance.wav" http://127.0.0.1:8001/v1/transcribe
 ```
 
 The response preserves MIDI pitch, velocity, raw onset/offset seconds, and
@@ -96,9 +97,12 @@ Run the manifest validation tests with:
 python apps/muse-runtime/test_manifest.py
 ```
 
-With the runtime available at `http://127.0.0.1:8001`:
+With the runtime available at `http://127.0.0.1:8001`, export the same
+secret configured in the runtime container. The evaluator sends it as
+`x-api-key` and never writes it to the report:
 
 ```bash
+export PIL_RUNTIME_API_KEY="same-secret-as-runtime"
 python apps/muse-runtime/evaluate_transcriptions.py \
   --manifest ./dataset/manifest.jsonl \
   --runtime-url http://127.0.0.1:8001 \

@@ -40,7 +40,7 @@ DEFAULT_BOOTSTRAP_METRICS = (
 )
 
 
-def transcribe(runtime_url: str, audio_path: Path, timeout: int) -> dict[str, Any]:
+def transcribe(runtime_url: str, audio_path: Path, timeout: int, api_key: str) -> dict[str, Any]:
     boundary = uuid.uuid4().hex
     content_type = mimetypes.guess_type(audio_path.name)[0] or "application/octet-stream"
     payload = audio_path.read_bytes()
@@ -52,7 +52,10 @@ def transcribe(runtime_url: str, audio_path: Path, timeout: int) -> dict[str, An
     request = urllib.request.Request(
         runtime_url.rstrip("/") + "/v1/transcribe",
         data=body,
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "x-api-key": api_key,
+        },
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -711,13 +714,17 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
+    runtime_api_key = os.getenv("PIL_RUNTIME_API_KEY", "")
+    if not runtime_api_key:
+        parser.error("PIL_RUNTIME_API_KEY must be set to authenticate with the Transkun runtime")
+
     manifest = load_manifest(args.manifest)
     manifest_sha256 = hashlib.sha256(args.manifest.read_bytes()).hexdigest()
     recordings: list[dict[str, Any]] = []
     for item in manifest:
         audio_path = resolve_manifest_path(args.manifest, item["audio"])
         midi_path = resolve_manifest_path(args.manifest, item["reference_midi"])
-        response = transcribe(args.runtime_url, audio_path, args.timeout_seconds)
+        response = transcribe(args.runtime_url, audio_path, args.timeout_seconds, runtime_api_key)
         result = evaluate_recording(
             response["events"],
             reference_events(midi_path),

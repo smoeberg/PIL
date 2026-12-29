@@ -129,6 +129,40 @@ def report_recordings() -> list[dict]:
     ]
 
 
+class RuntimeRequestAuthenticationTests(unittest.TestCase):
+    def test_transcribe_sends_runtime_api_key_header(self) -> None:
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "schema": "pil.transkun-performance-midi",
+                    "version": 1,
+                    "events": [],
+                }).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            audio_path = Path(directory) / "performance.wav"
+            audio_path.write_bytes(b"test-audio")
+            with patch("evaluate_transcriptions.urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
+                result = evaluator.transcribe(
+                    "http://127.0.0.1:8001/",
+                    audio_path,
+                    12,
+                    "test-runtime-secret",
+                )
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "http://127.0.0.1:8001/v1/transcribe")
+        self.assertEqual(request.get_header("X-api-key"), "test-runtime-secret")
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 12)
+        self.assertEqual(result["events"], [])
+
+
 class TranscriptionEvaluationTests(unittest.TestCase):
     def test_raw_feature_uses_conservative_minimum_across_merged_intervals(self) -> None:
         event = {
@@ -443,6 +477,7 @@ class EvaluationReportTests(unittest.TestCase):
                 ]
                 with (
                     patch("sys.argv", argv),
+                    patch.dict("os.environ", {"PIL_RUNTIME_API_KEY": "test-runtime-secret"}),
                     patch.object(evaluator, "transcribe", return_value={"events": predicted}),
                     patch.object(evaluator, "reference_events", return_value=reference),
                     patch("builtins.print"),
