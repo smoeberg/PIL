@@ -37,7 +37,6 @@ type MailConfig = {
   username: string | null;
   encryptedPassword: string | null;
   fromEmail: string;
-  fromName: string;
   enabled: boolean;
 };
 
