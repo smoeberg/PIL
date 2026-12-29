@@ -1,0 +1,29 @@
+name: Muse context benchmark tests
+
+on:
+  pull_request:
+    paths:
+      - "apps/muse-runtime/evaluate_context.py"
+      - "apps/muse-runtime/test_evaluate_context.py"
+      - ".github/workflows/muse-context-benchmark.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/muse-runtime/evaluate_context.py"
+      - "apps/muse-runtime/test_evaluate_context.py"
+      - ".github/workflows/muse-context-benchmark.yml"
+
+jobs:
+  evaluator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile evaluator and tests
+        working-directory: apps/muse-runtime
+        run: python -m py_compile evaluate_context.py test_evaluate_context.py
+      - name: Run offline context benchmark tests
+        working-directory: apps/muse-runtime
+        run: python -m unittest -v test_evaluate_context
