@@ -346,7 +346,7 @@ export function logout() {
   if (typeof window !== "undefined") window.location.assign("/login");
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function apiFetchResponse(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("content-type")) headers.set("content-type", "application/json");
 
@@ -359,8 +359,31 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
     }
     throw new ApiError(response.status, `API-kald fejlede (${response.status}).`);
   }
+  return response;
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await apiFetchResponse(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+// Følger x-next-cursor, indtil alle sider er hentet, så liste-endpoints
+// altid returnerer det fulde resultat på trods af serverside paginering.
+// Første side hentes uden query-parametre, så eksisterende API-mocks og
+// klienter, der matcher den præcise URL, fortsætter med at virke.
+export async function apiFetchAllPages<T>(path: string): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    const pagedPath = cursor ? `${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}` : path;
+    const response = await apiFetchResponse(pagedPath);
+    const page = (await response.json()) as T[];
+    items.push(...page);
+    const next = response.headers.get("x-next-cursor");
+    if (!next || page.length === 0) return items;
+    cursor = next;
+  }
 }
 
 export async function devLogin(email: string) {
@@ -511,7 +534,7 @@ export type PracticeSession = {
 };
 
 export async function fetchPracticeSessions(): Promise<PracticeSession[]> {
-  return apiFetch<PracticeSession[]>("/practice-sessions");
+  return apiFetchAllPages<PracticeSession>("/practice-sessions");
 }
 
 export type Relationship = {
@@ -701,7 +724,7 @@ export async function postFeedback(
 }
 
 export async function fetchStudentApprovedAnalyses(): Promise<StudentApprovedAnalysis[]> {
-  return apiFetch<StudentApprovedAnalysis[]>("/student/analysis-jobs");
+  return apiFetchAllPages<StudentApprovedAnalysis>("/student/analysis-jobs");
 }
 
 export async function fetchStudentAnalysisJobStatuses(): Promise<AnalysisJobStatus[]> {
@@ -710,7 +733,7 @@ export async function fetchStudentAnalysisJobStatuses(): Promise<AnalysisJobStat
 }
 
 export async function fetchTeacherAnalysisJobs(): Promise<TeacherAnalysisJob[]> {
-  return apiFetch<TeacherAnalysisJob[]>("/teacher/analysis-jobs");
+  return apiFetchAllPages<TeacherAnalysisJob>("/teacher/analysis-jobs");
 }
 
 export async function fetchScoreLayers(assignmentId: string): Promise<ScoreLayersResponse> {
@@ -769,7 +792,7 @@ export async function decideTeacherInterpretation(
 }
 
 export async function fetchAudioAssets(): Promise<AudioAsset[]> {
-  return apiFetch<AudioAsset[]>("/audio-assets");
+  return apiFetchAllPages<AudioAsset>("/audio-assets");
 }
 
 export async function postAudioAsset(input: AudioAssetInput): Promise<AudioAsset> {

@@ -3,7 +3,7 @@ import type { PrismaClient } from "@pil/database";
 import type { SourceStorage } from "../source-storage.js";
 import type { NormalizedMeasure } from "../musicxml.js";
 import { AnchorValidationError, parseOptionalMusicalAnchor } from "../musical-anchor.js";
-import { idParams, uuid } from "./shared.js";
+import { idParams, uuid, parseListPageParams, cursorPageWhere, encodeListCursor } from "./shared.js";
 import { Prisma } from "@pil/database";
 
 type CreateAudioAssetBody = {
@@ -123,9 +123,10 @@ export function registerAudioRoutes(
   app.get(
     "/audio-assets",
     { preHandler: [app.authenticate] },
-    async (request) => {
-      return prisma.audioAsset.findMany({
-        where: {
+    async (request, reply) => {
+      const page = parseListPageParams(request.query, reply);
+      if (!page) return;
+      const baseWhere: Prisma.AudioAssetWhereInput = {
           OR: [
             { uploaderId: request.user.sub },
             {
@@ -142,7 +143,11 @@ export function registerAudioRoutes(
               assignment: { relationship: { status: "ACTIVE", teacherId: request.user.sub } },
             },
           ],
-        },
+      };
+      const rows = await prisma.audioAsset.findMany({
+        where: page.cursor
+          ? { AND: [baseWhere, cursorPageWhere(page.cursor, "createdAt") as Prisma.AudioAssetWhereInput] }
+          : baseWhere,
         select: {
           id: true,
           kind: true,
@@ -164,8 +169,16 @@ export function registerAudioRoutes(
             select: { id: true, version: true, piece: { select: { id: true, title: true } } },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: page.limit + 1,
       });
+      const hasMore = rows.length > page.limit;
+      const items = hasMore ? rows.slice(0, page.limit) : rows;
+      if (hasMore && items.length > 0) {
+        const last = items[items.length - 1];
+        reply.header("x-next-cursor", encodeListCursor(last.id, last.createdAt));
+      }
+      return items;
     },
   );
 
@@ -434,13 +447,18 @@ export function registerAudioRoutes(
       if (student?.role !== "STUDENT") {
         return reply.code(403).send({ error: "Kun elever kan hente deres godkendte analysefeedback." });
       }
-      const jobs = await prisma.audioAnalysisJob.findMany({
-        where: {
-          audioAsset: {
-            uploaderId: request.user.sub,
-            kind: "STUDENT_RECORDING",
-          },
+      const page = parseListPageParams(request.query, reply);
+      if (!page) return;
+      const baseWhere: Prisma.AudioAnalysisJobWhereInput = {
+        audioAsset: {
+          uploaderId: request.user.sub,
+          kind: "STUDENT_RECORDING",
         },
+      };
+      const rows = await prisma.audioAnalysisJob.findMany({
+        where: page.cursor
+          ? { AND: [baseWhere, cursorPageWhere(page.cursor, "createdAt") as Prisma.AudioAnalysisJobWhereInput] }
+          : baseWhere,
         select: {
           id: true,
           status: true,
@@ -473,8 +491,15 @@ export function registerAudioRoutes(
             orderBy: { createdAt: "asc" },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: page.limit + 1,
       });
+      const hasMore = rows.length > page.limit;
+      const jobs = hasMore ? rows.slice(0, page.limit) : rows;
+      if (hasMore && jobs.length > 0) {
+        const last = jobs[jobs.length - 1];
+        reply.header("x-next-cursor", encodeListCursor(last.id, last.createdAt));
+      }
       return jobs.map((job) => ({
         ...job,
         interpretations: job.interpretations.flatMap((interpretation) => {
@@ -505,16 +530,21 @@ export function registerAudioRoutes(
       if (teacher?.role !== "TEACHER") {
         return reply.code(403).send({ error: "Kun undervisere kan hente analyseoversigten." });
       }
-      const jobs = await prisma.audioAnalysisJob.findMany({
-        where: {
-          audioAsset: {
-            kind: "STUDENT_RECORDING",
-            sharingScope: { in: ["TEACHER", "ASSIGNMENT"] },
-            assignment: {
-              relationship: { status: "ACTIVE", teacherId: request.user.sub },
-            },
+      const page = parseListPageParams(request.query, reply);
+      if (!page) return;
+      const baseWhere: Prisma.AudioAnalysisJobWhereInput = {
+        audioAsset: {
+          kind: "STUDENT_RECORDING",
+          sharingScope: { in: ["TEACHER", "ASSIGNMENT"] },
+          assignment: {
+            relationship: { status: "ACTIVE", teacherId: request.user.sub },
           },
         },
+      };
+      const rows = await prisma.audioAnalysisJob.findMany({
+        where: page.cursor
+          ? { AND: [baseWhere, cursorPageWhere(page.cursor, "createdAt") as Prisma.AudioAnalysisJobWhereInput] }
+          : baseWhere,
         include: {
           audioAsset: {
             select: {
@@ -541,8 +571,15 @@ export function registerAudioRoutes(
             include: { observations: true },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: page.limit + 1,
       });
+      const hasMore = rows.length > page.limit;
+      const jobs = hasMore ? rows.slice(0, page.limit) : rows;
+      if (hasMore && jobs.length > 0) {
+        const last = jobs[jobs.length - 1];
+        reply.header("x-next-cursor", encodeListCursor(last.id, last.createdAt));
+      }
       return jobs;
     },
   );

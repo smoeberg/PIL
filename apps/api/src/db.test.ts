@@ -537,6 +537,112 @@ test("practice session lifecycle is enforced against a real database", async (t)
   await prisma.$disconnect();
 });
 
+test("list endpoints paginate with cursor against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const assetIds: string[] = [];
+  const sessionIds: string[] = [];
+  for (let index = 0; index < 3; index += 1) {
+    const created = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: { authorization: `Bearer ${teacherToken}` },
+      payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: `Pagineringslektie ${index}` },
+    });
+    assert.equal(created.statusCode, 201);
+    const assignmentId = created.json().id as string;
+
+    const recording = await app.inject({
+      method: "POST",
+      url: "/audio-assets",
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+    });
+    assert.equal(recording.statusCode, 201);
+    assetIds.push(recording.json().id as string);
+
+    const session = await app.inject({
+      method: "POST",
+      url: "/practice-sessions",
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { assignmentId },
+    });
+    assert.equal(session.statusCode, 201);
+    sessionIds.push(session.json().id as string);
+  }
+
+  const collectPages = async (path: string): Promise<string[]> => {
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const response: Awaited<ReturnType<typeof app.inject>> = await app.inject({
+        method: "GET",
+        url: `${path}?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+        headers: { authorization: `Bearer ${studentToken}` },
+      });
+      assert.equal(response.statusCode, 200);
+      const body = response.json() as { id: string }[];
+      assert.ok(Array.isArray(body));
+      assert.ok(body.length <= 2);
+      ids.push(...body.map((item) => item.id));
+      const nextCursor = response.headers["x-next-cursor"];
+      cursor = typeof nextCursor === "string" ? nextCursor : null;
+      if (!cursor) return ids;
+    }
+    throw new Error("Pagination did not terminate.");
+  };
+
+  // The shared database may contain earlier fixtures for the same student, so
+  // assert page integrity (no duplicates) and inclusion of this test's rows.
+  const assetPageIds = await collectPages("/audio-assets");
+  assert.equal(new Set(assetPageIds).size, assetPageIds.length);
+  for (const id of assetIds) assert.ok(assetPageIds.includes(id));
+
+  const sessionPageIds = await collectPages("/practice-sessions");
+  assert.equal(new Set(sessionPageIds).size, sessionPageIds.length);
+  for (const id of sessionIds) assert.ok(sessionPageIds.includes(id));
+
+  const firstPage = await app.inject({
+    method: "GET",
+    url: "/audio-assets?limit=2",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(firstPage.statusCode, 200);
+  assert.equal(firstPage.json().length, 2);
+  assert.ok(firstPage.headers["x-next-cursor"]);
+
+  const invalidCursor = await app.inject({
+    method: "GET",
+    url: "/audio-assets?cursor=not-a-cursor",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(invalidCursor.statusCode, 400);
+
+  const invalidLimit = await app.inject({
+    method: "GET",
+    url: "/audio-assets?limit=0",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(invalidLimit.statusCode, 400);
+
+  const excessiveLimit = await app.inject({
+    method: "GET",
+    url: "/audio-assets?limit=101",
+    headers: { authorization: `Bearer ${studentToken}` },
+  });
+  assert.equal(excessiveLimit.statusCode, 400);
+
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("relationship lifecycle works against a real database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");
