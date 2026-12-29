@@ -57,8 +57,8 @@ export default function AdminMailPage() {
       ? { link: "https://pil.example/login?preview=1" }
       : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
     Object.assign(values, {
-      companyDisplayName: "Virksomhedsnavn fra profilen",
-      companyLegalName: "Juridisk navn fra profilen",
+      companyDisplayName: "Testværdi",
+      companyLegalName: "Testværdi",
       companyCvrNumber: "Ikke konfigureret",
       companyAddressLine1: "Ikke konfigureret",
       companyPostalCode: "Ikke konfigureret",
