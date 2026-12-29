@@ -951,6 +951,25 @@ model ScoreLayerProposal {
 }
 
 
+// Global platform business identity. No profile row or business values are seeded;
+// an authorized platform administrator creates it through the administration UI.
+model PlatformProfile {
+  id           Int      @id @default(1)
+  displayName  String?
+  legalName    String?
+  cvrNumber    String?
+  addressLine1 String?
+  postalCode   String?
+  city         String?
+  region       String?
+  country      String?
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+  website      String?
+  updatedAt    DateTime @updatedAt
+}
+
 // Global platform mail configuration. The credential is authenticated
 // ciphertext; the encryption key is supplied only by the deployment.
 model MailServerConfig {
