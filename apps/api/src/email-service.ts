@@ -1,6 +1,7 @@
 import { createDecipheriv, createCipheriv, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import type { PrismaClient } from "@pil/database";
+import { loadPlatformProfile, platformProfileTemplateVariables, requirePlatformSenderName } from "./platform-profile.js";
 
 const GLOBAL_CONFIG_ID = "global";
 
@@ -101,7 +102,9 @@ export function createDatabaseMailer(
   prisma: PrismaClient,
   log: { info(message: string): void; warn(message: string): void },
 ) {
-  async function send(input: { to: string; subject: string; text: string; html?: string | null }) {
+  async function send(input: { to: string; subject: string; text: string; html?: string | null }, senderName?: string) {
+    const profile = await loadPlatformProfile(prisma);
+    const resolvedSenderName = senderName ?? requirePlatformSenderName(profile);
     const config = await prisma.mailServerConfig.findUnique({ where: { id: GLOBAL_CONFIG_ID } });
     if (!config || !config.enabled) {
       // Environment fallback is retained only for local development while
@@ -117,7 +120,7 @@ export function createDatabaseMailer(
             : undefined,
         });
         try {
-          await transporter.sendMail({ from: process.env.SMTP_FROM, to: input.to, subject: input.subject, text: input.text, html: input.html ?? undefined });
+          await transporter.sendMail({ from: { address: process.env.SMTP_FROM, name: resolvedSenderName }, to: input.to, subject: input.subject, text: input.text, html: input.html ?? undefined });
           return true;
         } finally {
           transporter.close();
@@ -129,7 +132,7 @@ export function createDatabaseMailer(
     const transporter = transporterFor(config);
     try {
       await transporter.sendMail({
-        from: { address: config.fromEmail, name: config.fromName },
+        from: { address: config.fromEmail, name: resolvedSenderName },
         to: input.to,
         subject: input.subject,
         text: input.text,
@@ -145,10 +148,22 @@ export function createDatabaseMailer(
   return {
     sendMail: send,
     async sendTemplateMail(input: TemplateMail) {
+      const profile = await loadPlatformProfile(prisma);
+      const senderName = requirePlatformSenderName(profile);
+      const variables = {
+        ...input.variables,
+        ...platformProfileTemplateVariables(profile),
+      };
       const activeTemplate = await prisma.emailTemplate.findUnique({
         where: { key_locale: { key: input.key, locale: "da-DK" } },
       });
-      if (!activeTemplate) return send({ to: input.to, ...input.fallback });
+      if (!activeTemplate) {
+        return send({
+          to: input.to,
+          subject: renderEmailTemplate(input.fallback.subject, variables),
+          text: renderEmailTemplate(input.fallback.text, variables),
+        }, senderName);
+      }
       let templateContent: { subject: string; textBody: string; htmlBody: string | null } = activeTemplate;
       if (input.version !== undefined && activeTemplate.version !== input.version) {
         const revision = await prisma.emailTemplateRevision.findUnique({
@@ -157,11 +172,11 @@ export function createDatabaseMailer(
         if (!revision) throw new Error("Den fastlåste mailskabelonversion findes ikke længere.");
         templateContent = revision;
       }
-      const subject = renderEmailTemplate(templateContent.subject, input.variables);
+      const subject = renderEmailTemplate(templateContent.subject, variables);
       if (/[\r\n]/.test(subject)) throw new Error("Mailskabelonens emne må ikke indeholde linjeskift.");
-      const text = renderEmailTemplate(templateContent.textBody, input.variables);
-      const html = templateContent.htmlBody ? renderEmailTemplate(templateContent.htmlBody, input.variables, true) : undefined;
-      return send({ to: input.to, subject, text, html });
+      const text = renderEmailTemplate(templateContent.textBody, variables);
+      const html = templateContent.htmlBody ? renderEmailTemplate(templateContent.htmlBody, variables, true) : undefined;
+      return send({ to: input.to, subject, text, html }, senderName);
     },
   };
 }
