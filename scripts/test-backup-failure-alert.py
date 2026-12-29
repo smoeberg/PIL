@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -21,6 +22,13 @@ class Handler(BaseHTTPRequestHandler):
         received["content_type"] = self.headers.get("Content-Type")
         received["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         status = response_statuses.pop(0) if response_statuses else 204
+        if status is None:
+            # Simulate a peer dropping an established connection before it
+            # sends an HTTP response (RemoteDisconnected on the client).
+            self.close_connection = True
+            self.connection.shutdown(socket.SHUT_RDWR)
+            self.connection.close()
+            return
         self.send_response(status)
         self.end_headers()
 
@@ -58,6 +66,21 @@ try:
     assert request_count == 2, request_count
     assert "attempt 2" in result.stdout, result.stdout
     assert received["body"] == {"text": "PIL backup alert: systemd unit pil-backup.service failed."}
+
+    # A dropped connection must also be retried, not terminate the sender.
+    received.clear()
+    response_statuses[:] = [None, 204]
+    request_count = 0
+    result = subprocess.run(
+        [sys.executable, str(script), "pil-backup-retention.service"],
+        env=env, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert request_count == 2, request_count
+    assert "attempt 2" in result.stdout, result.stdout
+    assert received["body"] == {
+        "text": "PIL backup alert: systemd unit pil-backup-retention.service failed."
+    }
 
     missing = env.copy()
     missing.pop("PIL_BACKUP_ALERT_WEBHOOK_URL")
