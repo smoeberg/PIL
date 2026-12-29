@@ -74,6 +74,14 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
 
+      const openSession = await prisma.practiceSession.findFirst({
+        where: { assignmentId: body.assignmentId, studentId: request.user.sub, endedAt: null },
+        select: { id: true },
+      });
+      if (openSession) {
+        return reply.code(409).send({ error: "An open practice session already exists for this assignment. Finish it before starting a new one." });
+      }
+
       const session = await prisma.practiceSession.create({
         data: { assignmentId: body.assignmentId, studentId: request.user.sub },
       });
@@ -162,6 +170,21 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
       if (existing.studentId !== request.user.sub) {
         return reply.code(403).send({ error: "Only the session's student can update it." });
       }
+      let endedAt: Date | undefined;
+      if (body.endedAt !== undefined) {
+        if (existing.endedAt !== null) {
+          return reply.code(409).send({ error: "Practice session is already ended." });
+        }
+        const parsed = new Date(body.endedAt);
+        if (parsed.getTime() <= existing.startedAt.getTime()) {
+          return reply.code(400).send({ error: "endedAt must be after the session's startedAt." });
+        }
+        const now = Date.now();
+        if (parsed.getTime() > now + 60_000) {
+          return reply.code(400).send({ error: "endedAt must not be in the future." });
+        }
+        endedAt = new Date(Math.min(parsed.getTime(), now));
+      }
       if (body.endedAt !== undefined || body.reflection !== undefined) {
         const sessionAssignment = await prisma.assignment.findUnique({
           where: { id: existing.assignmentId },
@@ -214,7 +237,7 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
       const updated = await prisma.practiceSession.update({
         where: { id: request.params.id },
         data: {
-          endedAt: body.endedAt ? new Date(body.endedAt) : undefined,
+          endedAt,
           reflection: body.reflection,
           ...(shareTargetId !== undefined ? { reflectionSharedWithRelationshipId: shareTargetId } : {}),
         },
