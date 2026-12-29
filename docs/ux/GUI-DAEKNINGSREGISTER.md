@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `d6c447e9517966d64b57b56a80085b72d8ee5493`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `a440143186e792a8b49e06fa2132f1536fd0f22f`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–76; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–77; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -1337,3 +1337,17 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey (134 PASS), herunder 2 nye sletnings-PASS.
 
+
+## 77. Aktuel status – browseraccept af virksomhedsprofilen i PIL-admin (P2)
+
+**Baseline:** `main` ved `a440143186e792a8b49e06fa2132f1536fd0f22f` (efter merged PR #372). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Ny browseraccept for `/admin/platform-profile` (introduceret i PR #371/#373): tom tilstand uden forudfyldte oplysninger ("Ikke konfigureret"), gem med fuld PUT-payload og notice, "Oplysninger indtastet"-status, persistence efter reload ("Sidst gemt"), ærlige gem- og loadfejl samt redirect for ikke-administratorer.
+- Ingen produktionskode eller API-kontrakt ændret i dette slice; accepten dokumenterer den eksisterende side fra afsnit 75.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey (140 PASS), herunder 6 nye platform-profile-PASS.
+- `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 208 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
