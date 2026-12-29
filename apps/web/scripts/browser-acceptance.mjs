@@ -176,6 +176,9 @@ try {
     if (url.pathname === "/organization-admin/audit" && method === "GET") {
       return fulfillJson(route, 200, { events: [] });
     }
+    if (url.pathname === "/organization-admin/invitations" && method === "GET") {
+      return fulfillJson(route, 200, { invitations: [] });
+    }
     if (url.pathname === "/levels" && method === "GET") {
       return fulfillJson(route, 200, { levels: [] });
     }
