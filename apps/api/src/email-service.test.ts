@@ -73,7 +73,7 @@ test("platform profile variables expose missing fields explicitly", () => {
     postalCode: null, city: null, region: null, country: null, contactName: null,
     contactEmail: null, contactPhone: null, website: null,
   });
-  assert.equal(variables.companyDisplayName, "Eira test");
+  assert.equal(variables.companyDisplayName, "Eksempelnavn");
   assert.equal(variables.companyLegalName, "Ikke konfigureret");
   assert.equal(variables.companyCvrNumber, "Ikke konfigureret");
 });
