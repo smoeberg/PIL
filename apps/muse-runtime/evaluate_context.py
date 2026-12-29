@@ -107,8 +107,8 @@ def _match_times(predicted: list[float], reference: list[float], tolerance: floa
     tp = len(pairs)
     fp = len(predicted) - tp
     fn = len(reference) - tp
-    precision = tp / (tp + fp) if tp + fp else None
-    recall = tp / (tp + fn) if tp + fn else None
+    precision = tp / (tp + fp) if tp + fp else (0.0 if fn else None)
+    recall = tp / (tp + fn) if tp + fn else (0.0 if fp else None)
     f1 = 2 * precision * recall / (precision + recall) if precision is not None and recall is not None and precision + recall else (0.0 if precision is not None and recall is not None else None)
     errors = [item[2] for item in pairs]
     tempo_errors: list[float] = []
