@@ -2,12 +2,14 @@
 """Check PIL Compose services, mail queues and host disk space."""
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -131,12 +133,26 @@ def send_alert(url: str, message: str) -> None:
         url, data=json.dumps({"text": message}).encode("utf-8"),
         headers={"Content-Type": "application/json"}, method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            if not 200 <= response.status < 300:
+    last_error: BaseException | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                if 200 <= response.status < 300:
+                    return
                 raise RuntimeError(f"Webhook returned HTTP {response.status}.")
-    except (urllib.error.URLError, TimeoutError) as error:
-        raise RuntimeError("Could not deliver PIL operations webhook alert.") from error
+        except urllib.error.HTTPError as error:
+            # Retry rate limits and server-side failures; a permanent client
+            # rejection cannot be fixed by sending the same alert again.
+            if error.code not in (408, 429) and error.code < 500:
+                raise RuntimeError(f"Webhook rejected PIL operations alert (HTTP {error.code}).") from error
+            last_error = error
+        except (urllib.error.URLError, OSError, http.client.HTTPException, TimeoutError) as error:
+            last_error = error
+
+        if attempt < 2:
+            time.sleep(2 ** attempt)
+
+    raise RuntimeError("Could not deliver PIL operations webhook alert after 3 attempts.") from last_error
 
 
 def write_state(path: Path, incidents: list[str]) -> None:
