@@ -1,5 +1,6 @@
 import type { BridgeClient, BridgeObservationInput, BridgeScoreSnapshot } from "./bridge-client.js";
 import type { MistralAdapter } from "./mistral.js";
+import { isTemporaryFailure } from "./errors.js";
 
 export type MuseObservation = {
   kind: string;
@@ -138,9 +139,13 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       await stopHeartbeat();
       const message = error instanceof Error ? error.message : String(error);
       if (!leaseLost) {
-        // The status endpoint atomically sets both status and phase to FAILED.
-        // Pre-setting FAILED would make that terminal transition reject itself.
-        await bridge.failJob(job.id, message, leaseToken).catch(() => undefined);
+        if (isTemporaryFailure(error)) {
+          await bridge.retryJob(job.id, message, leaseToken).catch(() => undefined);
+        } else {
+          // The status endpoint atomically sets both status and phase to FAILED.
+          // Pre-setting FAILED would make that terminal transition reject itself.
+          await bridge.failJob(job.id, message, leaseToken).catch(() => undefined);
+        }
       }
       failed += 1;
       log?.(`Job ${job.id} fejlede: ${message}`);

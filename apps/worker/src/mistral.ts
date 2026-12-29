@@ -1,3 +1,5 @@
+import { HttpRequestError, isTemporaryFailure } from "./errors.js";
+
 export type MistralSuggestion = {
   suggestion: string;
   confidence?: number;
@@ -74,7 +76,7 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
       }),
     });
     if (!response.ok) {
-      throw new Error(`Mistral API svarede ${response.status}.`);
+      throw new HttpRequestError(`Mistral API svarede ${response.status}.`, response.status);
     }
     const payload = (await response.json()) as {
       choices?: { message?: { content?: string } }[];
@@ -119,6 +121,15 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
         } catch (error) {
           lastError = error;
         }
+      }
+      if (lastError instanceof HttpRequestError) {
+        throw new HttpRequestError(
+          `Mistral-adapteren kunne ikke frembringe et struktureret forslag efter to forsøg: ${lastError.message}`,
+          lastError.status,
+        );
+      }
+      if (isTemporaryFailure(lastError)) {
+        throw lastError;
       }
       throw new Error(
         `Mistral-adapteren kunne ikke frembringe et struktureret forslag efter to forsøg: ${

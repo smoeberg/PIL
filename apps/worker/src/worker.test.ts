@@ -88,6 +88,23 @@ function stubBridge(state: StubState): Promise<Server> {
         state.interpretations.push({ jobId: job.id, ...body });
         return send(201, { id: "interpretation-1", ...body });
       }
+      if (request.method === "POST" && parts.length === 4 && parts[3] === "retry") {
+        const chunks: Buffer[] = [];
+        for await (const chunk of request) chunks.push(chunk as Buffer);
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as { error?: string };
+        if (job.status !== "RUNNING") return send(409, { error: "Analysis job must be RUNNING." });
+        const attempts = state.claimCount.get(job.id) ?? 1;
+        if (attempts >= 3) {
+          job.status = "FAILED";
+          job.phase = "FAILED";
+          job.error = `Midlertidig fejl efter ${attempts} forsøg (maks 3): ${body.error ?? ""}`;
+        } else {
+          job.status = "PENDING";
+          job.phase = "QUEUED";
+          job.error = body.error ?? null;
+        }
+        return send(200, { id: job.id, status: job.status, attempts });
+      }
       if (request.method === "PATCH" && parts.length === 4 && parts[3] === "status") {
         const chunks: Buffer[] = [];
         for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -357,14 +374,14 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
     apiKey: "test",
     model: "mistral-small-latest",
     fetchImpl: (async () =>
-      new Response("{}", { status: 500, headers: { "content-type": "application/json" } })) as unknown as typeof fetch,
+      new Response("{}", { status: 400, headers: { "content-type": "application/json" } })) as unknown as typeof fetch,
   });
 
   const result = await runOnce({ bridge, adapter, muse });
   assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
   const failedJob = state.jobs.find((job) => job.id === jobId(2));
   assert.equal(failedJob?.status, "FAILED");
-  assert.match(failedJob?.error ?? "", /Mistral API svarede 500/);
+  assert.match(failedJob?.error ?? "", /Mistral API svarede 400/);
   assert.equal(state.interpretations.length, 0);
 
   const runWithoutAdapter = await runOnce({ bridge, adapter: null });
@@ -373,6 +390,98 @@ test("runOnce markerer jobbet som FAILED med fejlbesked når adapteren fejler, o
 });
 
 
+
+test("runOnce genkøer jobbet ved midlertidig Mistral-fejl i stedet for at fejle det", async () => {
+  const state: StubState = {
+    jobs: [{
+      id: jobId(7),
+      audioAssetId: assetId(7),
+      engineName: "muse",
+      engineVersion: "0.1",
+      status: "PENDING",
+      phase: "QUEUED",
+      createdAt: new Date().toISOString(),
+    }],
+    audio: new Map([[assetId(7), Buffer.from("data")]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(7),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 1,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [] },
+      measures: [],
+      baseScoreEvents: [],
+    },
+  };
+  const server = await stubBridge(state);
+  const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  const muse = { analyze: async () => [{ kind: "tempo", confidence: 0.8 }] };
+  const adapter = createMistralAdapter({
+    apiKey: "test",
+    model: "mistral-small-latest",
+    fetchImpl: (async () =>
+      new Response("{}", { status: 503, headers: { "content-type": "application/json" } })) as unknown as typeof fetch,
+  });
+
+  const result = await runOnce({ bridge, adapter, muse });
+  assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
+  const retriedJob = state.jobs.find((job) => job.id === jobId(7));
+  assert.equal(retriedJob?.status, "PENDING");
+  assert.equal(retriedJob?.phase, "QUEUED");
+  assert.match(retriedJob?.error ?? "", /Mistral API svarede 503/);
+  assert.equal(state.interpretations.length, 0);
+  await new Promise((resolve) => server.close(resolve));
+});
+
+test("runOnce markerer jobbet som FAILED når midlertidige fejl har nået maksimum forsøg", async () => {
+  const state: StubState = {
+    jobs: [{
+      id: jobId(8),
+      audioAssetId: assetId(8),
+      engineName: "muse",
+      engineVersion: "0.1",
+      status: "PENDING",
+      phase: "QUEUED",
+      createdAt: new Date().toISOString(),
+    }],
+    audio: new Map([[assetId(8), Buffer.from("data")]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map([[jobId(8), 2]]),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: jobId(8),
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "student-revision-1",
+      studentLayerRevision: 1,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [] },
+      measures: [],
+      baseScoreEvents: [],
+    },
+  };
+  const server = await stubBridge(state);
+  const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  const muse = { analyze: async () => [{ kind: "tempo", confidence: 0.8 }] };
+  const adapter = createMistralAdapter({
+    apiKey: "test",
+    model: "mistral-small-latest",
+    fetchImpl: (async () =>
+      new Response("{}", { status: 503, headers: { "content-type": "application/json" } })) as unknown as typeof fetch,
+  });
+
+  const result = await runOnce({ bridge, adapter, muse });
+  assert.deepEqual(result, { seen: 1, completed: 0, failed: 1 });
+  const failedJob = state.jobs.find((job) => job.id === jobId(8));
+  assert.equal(failedJob?.status, "FAILED");
+  assert.match(failedJob?.error ?? "", /maks 3/);
+  await new Promise((resolve) => server.close(resolve));
+});
 
 test("runOnce afslutter uden forslag når Muse afstår uden validerede observationer", async () => {
   const state: StubState = {

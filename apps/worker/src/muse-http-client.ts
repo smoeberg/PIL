@@ -1,5 +1,6 @@
 import type { MuseEngine, MuseObservation } from "./worker.js";
 import type { BridgeScoreSnapshot } from "./bridge-client.js";
+import { HttpRequestError } from "./errors.js";
 
 export type MuseHttpEngineOptions = {
   baseUrl: string;
@@ -66,7 +67,7 @@ export function createMuseHttpEngine(options: MuseHttpEngineOptions): MuseEngine
       });
       if (!response.ok) {
         const detail = (await response.text()).slice(0, 1000);
-        throw new Error(`Muse runtime svarede HTTP ${response.status}: ${detail}`);
+        throw new HttpRequestError(`Muse runtime svarede HTTP ${response.status}: ${detail}`, response.status);
       }
       const result: unknown = await response.json();
       if (!isRecord(result) || result.schema !== "pil.muse-observations" || result.version !== 1) {

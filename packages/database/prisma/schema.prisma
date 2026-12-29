@@ -760,6 +760,7 @@ model AudioAnalysisJob {
   attempts                    Int                   @default(0)
   leaseUntil                  DateTime?
   leaseToken                  String?               @db.Uuid
+  nextAttemptAt               DateTime?
   createdAt                   DateTime              @default(now())
   updatedAt                   DateTime              @updatedAt
   audioAsset                  AudioAsset            @relation(fields: [audioAssetId], references: [id], onDelete: Cascade)

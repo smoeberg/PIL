@@ -1,6 +1,7 @@
 import { alignCurrentStudentScore } from "@pil/music-analysis";
 import type { MuseEngine } from "./worker.js";
 import type { BridgeScoreSnapshot } from "./bridge-client.js";
+import { HttpRequestError } from "./errors.js";
 
 type TranskunEvent = {
   eventId: string;
@@ -132,7 +133,7 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!transcriptionResponse.ok) {
-        throw new Error(`Transkun runtime svarede HTTP ${transcriptionResponse.status}.`);
+        throw new HttpRequestError(`Transkun runtime svarede HTTP ${transcriptionResponse.status}.`, transcriptionResponse.status);
       }
       const transcription = parseTranskun(await transcriptionResponse.json());
       if (transcription.events.length < 2) return [];
@@ -144,7 +145,7 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!contextResponse.ok) {
-        throw new Error(`PM2S runtime svarede HTTP ${contextResponse.status}.`);
+        throw new HttpRequestError(`PM2S runtime svarede HTTP ${contextResponse.status}.`, contextResponse.status);
       }
       const context = parsePm2s(await contextResponse.json(), transcription.events.map((event) => event.eventId));
       if (context.status !== "AVAILABLE") return [];

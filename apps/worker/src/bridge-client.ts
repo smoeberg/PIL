@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { HttpRequestError } from "./errors.js";
 
 export type BridgeJob = {
   id: string;
@@ -59,6 +60,7 @@ export type BridgeClient = {
   postInterpretation(id: string, input: BridgeInterpretationInput, leaseToken: string): Promise<void>;
   completeJob(id: string, leaseToken: string): Promise<void>;
   failJob(id: string, error: string, leaseToken: string): Promise<void>;
+  retryJob(id: string, error: string, leaseToken: string): Promise<void>;
 };
 
 export type BridgeClientOptions = {
@@ -104,7 +106,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
         result.json && typeof result.json === "object" && "error" in result.json
           ? String((result.json as { error: unknown }).error)
           : `HTTP ${result.status}`;
-      throw new Error(`Bridge ${method} ${path} fejlede: ${message}`);
+      throw new HttpRequestError(`Bridge ${method} ${path} fejlede: ${message}`, result.status);
     }
     return { status: result.status, json: result.json };
   };
@@ -132,7 +134,7 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
           result.json && typeof result.json === "object" && "error" in result.json
             ? String((result.json as { error: unknown }).error)
             : `HTTP ${result.status}`;
-        throw new Error(`Bridge GET audio fejlede: ${message}`);
+        throw new HttpRequestError(`Bridge GET audio fejlede: ${message}`, result.status);
       }
       return result.bytes;
     },
@@ -158,6 +160,9 @@ export function createBridgeClient(options: BridgeClientOptions): BridgeClient {
     },
     async failJob(id, error, leaseToken) {
       await requireOk("PATCH", `/bridge/analysis-jobs/${id}/status`, { status: "FAILED", error }, leaseToken);
+    },
+    async retryJob(id, error, leaseToken) {
+      await requireOk("POST", `/bridge/analysis-jobs/${id}/retry`, { error }, leaseToken);
     },
   };
 }

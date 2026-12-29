@@ -2518,6 +2518,83 @@ test("muse bridge observation posts are idempotent with Idempotency-Key", async 
   await app.close();
 });
 
+test("muse bridge retry endpoint requeues temporary failures with backoff and fails at max attempts", async () => {
+  const { prisma, state } = setupFake();
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Retry" },
+  });
+  const assignmentId = created.json().id as string;
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+  });
+  const assetId = recording.json().id as string;
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("retry-fixture"),
+  });
+  assert.equal(upload.statusCode, 200);
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {},
+  });
+  assert.equal(job.statusCode, 202);
+  const jobId = job.json().id as string;
+  const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
+  assert.equal(claim.statusCode, 200);
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": claim.json().leaseToken as string };
+
+  const first = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/retry`,
+    headers: workerHeaders,
+    payload: { error: "Mistral API svarede 503." },
+  });
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.json().status, "PENDING");
+  assert.ok(first.json().nextAttemptAt);
+  const queuedJob = state.analysisJobs.find((item) => item.id === jobId);
+  assert.equal(queuedJob?.status, "PENDING");
+  assert.ok(queuedJob?.nextAttemptAt);
+
+  const blockedClaim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
+  assert.equal(blockedClaim.statusCode, 409);
+
+  if (queuedJob) queuedJob.nextAttemptAt = new Date(Date.now() - 1000);
+  const reclamed = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
+  assert.equal(reclamed.statusCode, 200);
+  const secondWorkerHeaders = { ...bridgeHeaders, "x-worker-lease-token": reclamed.json().leaseToken as string };
+
+  const exhaustedJob = state.analysisJobs.find((item) => item.id === jobId);
+  if (exhaustedJob) exhaustedJob.attempts = 3;
+  const exhausted = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/retry`,
+    headers: secondWorkerHeaders,
+    payload: { error: "Transkun runtime svarede HTTP 503." },
+  });
+  assert.equal(exhausted.statusCode, 200);
+  assert.equal(exhausted.json().status, "FAILED");
+  assert.equal(exhaustedJob?.status, "FAILED");
+  assert.match(exhaustedJob?.error ?? "", /maks 3/);
+  await app.close();
+});
+
 test("muse bridge requires a configured API key", async () => {
   const unconfigured = await buildServer({ prisma: setupFake().prisma });
   const withoutKey = await unconfigured.inject({ method: "GET", url: "/bridge/analysis-jobs" });
@@ -4296,7 +4373,7 @@ test("teacher analysis queue is private to the active teacher and omits storage 
   state.analysisJobs.push({
     id: jobId, audioAssetId: assetId, basePieceVersionId: null, studentScoreLayerRevisionId: null,
     engineName: "test-engine", engineVersion: "1", status: "COMPLETED", phase: "COMPLETED", error: null,
-    attempts: 1, leaseUntil: null, createdAt, updatedAt: createdAt,
+    attempts: 1, leaseUntil: null, nextAttemptAt: null, createdAt, updatedAt: createdAt,
   });
   state.observations.push({
     id: observationId, jobId, kind: "RHYTHM", anchor: null, confidence: 0.9,
@@ -4973,6 +5050,7 @@ test("admin operations exposes bounded analysis job metadata without student or 
     error: "private analysis stack trace",
     attempts: 2,
     leaseUntil: null,
+    nextAttemptAt: null,
     createdAt,
     updatedAt: createdAt,
   });

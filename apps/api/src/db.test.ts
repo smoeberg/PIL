@@ -1168,6 +1168,113 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
 
 });
 
+test("analysis jobs retry temporary failures with backoff against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma, museBridgeApiKey: "muse-db-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-db-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Retry-backoff-test" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", durationSec: 30, sharingScope: "TEACHER" },
+  });
+  assert.equal(recording.statusCode, 201);
+  const assetId = recording.json().id as string;
+  const recordingUpload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("db-retry-audio-fixture"),
+  });
+  assert.equal(recordingUpload.statusCode, 200);
+
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { engineName: "muse", engineVersion: "0.1" },
+  });
+  assert.equal(job.statusCode, 202);
+  const jobId = job.json().id as string;
+
+  const claim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(claim.statusCode, 200);
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": claim.json().leaseToken as string };
+  let row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(row?.attempts, 1);
+
+  const retry = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/retry`,
+    headers: workerHeaders,
+    payload: { error: "Mistral API svarede 503." },
+  });
+  assert.equal(retry.statusCode, 200);
+  assert.equal(retry.json().status, "PENDING");
+  row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(row?.status, "PENDING");
+  assert.equal(row?.phase, "QUEUED");
+  assert.ok(row?.nextAttemptAt);
+  assert.ok(row.nextAttemptAt! > new Date());
+
+  const blockedClaim = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(blockedClaim.statusCode, 409);
+
+  await prisma.audioAnalysisJob.update({
+    where: { id: jobId },
+    data: { nextAttemptAt: new Date(Date.now() - 1000) },
+  });
+  const reclamed = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/claim`,
+    headers: bridgeHeaders,
+  });
+  assert.equal(reclamed.statusCode, 200);
+  row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(row?.attempts, 2);
+  assert.equal(row?.nextAttemptAt, null);
+
+  await prisma.audioAnalysisJob.update({ where: { id: jobId }, data: { attempts: 3 } });
+  const exhausted = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/retry`,
+    headers: { ...bridgeHeaders, "x-worker-lease-token": reclamed.json().leaseToken as string },
+    payload: { error: "Transkun runtime svarede HTTP 503." },
+  });
+  assert.equal(exhausted.statusCode, 200);
+  assert.equal(exhausted.json().status, "FAILED");
+  row = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
+  assert.equal(row?.status, "FAILED");
+  assert.match(row?.error ?? "", /maks 3/);
+
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("analysis jobs recover from a crashed worker via lease and attempt limits", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");
