@@ -55,6 +55,17 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
             await tx.scoreLayer.deleteMany({ where: { id: { in: studentLayerIds } } });
           }
         }
+        // Preserve storage keys in a durable outbox before deleting asset metadata.
+        // The outbox rows and account deletion commit atomically.
+        const storageKeys = ownAssets
+          .map((asset: { storageKey: string | null }) => asset.storageKey)
+          .filter((key: string | null): key is string => key !== null);
+        if (storageKeys.length) {
+          await tx.storageDeletionJob.createMany({
+            data: storageKeys.map((storageKey: string) => ({ storageKey })),
+            skipDuplicates: true,
+          });
+        }
         await tx.audioAsset.deleteMany({ where: { uploaderId: userId } });
         await tx.empiricalEvent.deleteMany({ where: { studentRef: userId } });
         await tx.studentNote.deleteMany({ where: { studentId: userId } });
@@ -68,12 +79,6 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
           data: { actorId: userId, action: "user.deleted", resource: "User", resourceId: userId },
         });
       });
-
-      for (const asset of ownAssets) {
-        if (asset.storageKey) {
-          await audioStorage.remove(asset.storageKey);
-        }
-      }
 
       reply.clearCookie(SESSION_COOKIE, { path: "/" });
       return reply.code(200).send({ status: "DELETED" });
