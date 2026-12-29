@@ -5397,14 +5397,22 @@ test("teacher-student messaging is limited to the active relationship and suppor
   });
   assert.equal(outsiderRead.statusCode, 403);
 
+  const studentReply = await app.inject({
+    method: "POST",
+    url: `/messages/threads/${threadId}/messages`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { body: "Det gør jeg." },
+  });
+  assert.equal(studentReply.statusCode, 201);
+
   const list = await app.inject({
     method: "GET",
     url: "/messages/threads",
     headers: { authorization: `Bearer ${studentToken}` },
   });
   assert.equal(list.statusCode, 200);
-  assert.equal(list.json()[0].lastMessage.body, "Husk den langsomme skala i dag.");
-  assert.equal(list.json()[0].lastMessage.readAt, null);
+  assert.equal(list.json()[0].lastMessage.body, "Det gør jeg.");
+  assert.equal(list.json()[0].lastMessage.senderId, ids.student);
   assert.equal(list.json()[0].unreadCount, 1);
 
   const read = await app.inject({
@@ -5422,17 +5430,17 @@ test("teacher-student messaging is limited to the active relationship and suppor
   });
   assert.equal(readList.json()[0].unreadCount, 0);
 
-  const reply = await app.inject({
+  const teacherReply = await app.inject({
     method: "POST",
     url: `/messages/threads/${threadId}/messages`,
-    headers: { authorization: `Bearer ${studentToken}` },
-    payload: { body: "Det gør jeg." },
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { body: "Godt arbejde." },
   });
-  assert.equal(reply.statusCode, 201);
-  assert.equal(state.messages.length, 2);
+  assert.equal(teacherReply.statusCode, 201);
+  assert.equal(state.messages.length, 3);
   assert.deepEqual(
     state.auditEvents.filter((event) => event.resourceId === threadId).map((event) => event.action),
-    ["message.created", "message.created"],
+    ["message.created", "message.created", "message.created"],
   );
 
   const outsiderCreate = await app.inject({

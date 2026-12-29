@@ -440,11 +440,31 @@ export async function downloadTeacherProgressReport(query = ""): Promise<Blob> {
   return response.blob();
 }
 
-export async function fetchMessageThreads():Promise<MessageThread[]>{return apiFetch<MessageThread[]>("/messages/threads");}
-export async function createMessageThread(participantId:string):Promise<MessageThread>{return apiFetch<MessageThread>("/messages/threads",{method:"POST",body:JSON.stringify({participantId})});}
-export async function fetchMessageThread(threadId:string):Promise<MessageThread&{messages:Message[]}>{return apiFetch<MessageThread&{messages:Message[]}>(`/messages/threads/${threadId}`);}
-export async function sendMessage(threadId:string,body:string):Promise<Message>{return apiFetch<Message>(`/messages/threads/${threadId}/messages`,{method:"POST",body:JSON.stringify({body})});}
-export async function markMessageThreadRead(threadId:string):Promise<void>{await apiFetch(`/messages/threads/${threadId}/read`,{method:"POST"});}
+export async function fetchMessageThreads(): Promise<MessageThread[]> {
+  return apiFetch<MessageThread[]>("/messages/threads");
+}
+
+export async function createMessageThread(participantId: string): Promise<Pick<MessageThread, "id">> {
+  return apiFetch<Pick<MessageThread, "id">>("/messages/threads", {
+    method: "POST",
+    body: JSON.stringify({ participantId }),
+  });
+}
+
+export async function fetchMessageThread(threadId: string): Promise<MessageThread & { messages: Message[] }> {
+  return apiFetch<MessageThread & { messages: Message[] }>(`/messages/threads/${threadId}`);
+}
+
+export async function sendMessage(threadId: string, body: string): Promise<Message> {
+  return apiFetch<Message>(`/messages/threads/${threadId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export async function markMessageThreadRead(threadId: string): Promise<void> {
+  await apiFetch(`/messages/threads/${threadId}/read`, { method: "POST" });
+}
 export async function fetchStudentProgression(studentId: string): Promise<StudentProgression | null> {
   try {
     const response = await apiFetch<{ progression: StudentProgression }>(`/students/${studentId}/progression`);
