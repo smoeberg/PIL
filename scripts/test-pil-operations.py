@@ -86,6 +86,38 @@ try:
     monitor.send_alert(f"http://127.0.0.1:{server.server_port}/hook", "PIL test alert")
     assert received == [{"text": "PIL test alert"}]
 
+    # A peer can accept the TCP connection and then close it before sending
+    # an HTTP response. The monitor must retry rather than lose the alert.
+    dropped_attempts = []
+    retry_received = []
+    class DropFirstHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            dropped_attempts.append(body)
+            if len(dropped_attempts) == 1:
+                self.connection.shutdown(2)
+                self.connection.close()
+                self.close_connection = True
+                return
+            retry_received.append(json.loads(body))
+            self.send_response(204)
+            self.end_headers()
+        def log_message(self, *_args):
+            pass
+
+    retry_server = HTTPServer(("127.0.0.1", 0), DropFirstHandler)
+    retry_thread = threading.Thread(target=retry_server.serve_forever, daemon=True)
+    retry_thread.start()
+    try:
+        with patch.object(monitor.time, "sleep"):
+            monitor.send_alert(f"http://127.0.0.1:{retry_server.server_port}/hook", "retry alert")
+        assert len(dropped_attempts) == 2
+        assert retry_received == [{"text": "retry alert"}]
+    finally:
+        retry_server.shutdown()
+        retry_thread.join(timeout=2)
+        retry_server.server_close()
+
     with tempfile.TemporaryDirectory() as directory:
         state = Path(directory) / "nested" / "state.json"
         monitor.write_state(state, ["api unhealthy"])
