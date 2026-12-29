@@ -4191,7 +4191,7 @@ test("global mail administration is denied to teacher, student and organization 
   const teacherWrite = await app.inject({
     method: "PUT", url: "/admin/mail/config",
     headers: { authorization: `Bearer ${teacherToken}` },
-    payload: { host: "smtp.example.test", port: 587, fromEmail: "mail@example.test", fromName: "PIL" },
+    payload: { host: "smtp.example.test", port: 587, fromEmail: "mail@example.test" },
   });
   assert.equal(teacherWrite.statusCode, 403);
 

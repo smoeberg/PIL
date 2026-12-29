@@ -987,7 +987,6 @@ model MailServerConfig {
   username          String?
   encryptedPassword String?
   fromEmail         String
-  fromName          String
   enabled           Boolean  @default(false)
   updatedAt         DateTime @updatedAt
 }
