@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { PrismaClient } from "@pil/database";
 import { createConfiguredSourceStorage } from "./storage-factory.js";
+import { processStorageDeletionJobs } from "./retention.js";
 
 const ids = {
   teacher: "a1111111-1111-4111-8111-111111111111",
