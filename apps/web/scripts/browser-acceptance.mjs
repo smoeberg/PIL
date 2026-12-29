@@ -1089,6 +1089,11 @@ try {
     steps: [],
   };
   const changeStudentLink = { relationshipId: "rel-new", student: { id: "student-change", displayName: "Alma Elev" } };
+  let changeAccessGrants = [{
+    id: "grant-1", status: "PENDING", createdAt: "2026-12-28T05:00:00.000Z", updatedAt: "2026-12-28T05:00:00.000Z",
+    student: { id: "student-change", displayName: "Alma Elev", email: "alma@example.test" },
+    teacher: { id: "teacher-new", displayName: "Ny Lærer", email: "ny-laerer@example.test" },
+  }];
   await teacherChangePage.route(`${apiUrl}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -1114,6 +1119,7 @@ try {
       ]);
     }
     if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, [changeAssignment]);
+    if (path === "/access-grants" && method === "GET") return fulfillJson(route, 200, changeAccessGrants);
     if (path === "/teacher/students/student-change/notes" && method === "GET") {
       return fulfillJson(route, 200, [{
         id: "note-new", relationshipId: "rel-new", content: "Nuværende lærers note",
@@ -1129,7 +1135,21 @@ try {
   await changeNotesPanel.locator("article").getByText("Nuværende lærers note", { exact: true }).waitFor();
   assert.equal(await teacherChangePage.getByText("Tidligere lærers private note", { exact: true }).count(), 0);
   await teacherChangePage.getByText(/afsluttede\/tilbagekaldte relationer i historikken/).waitFor();
+  await teacherChangePage.getByText("Adgang til elevens tidligere historik afventer elevens godkendelse. Du kan se data fra den aktive undervisningsrelation.", { exact: true }).waitFor();
   console.log("PASS new teacher sees current profile data and no previous teacher notes");
+  console.log("PASS new teacher sees pending history access status");
+
+  changeAccessGrants = [{ ...changeAccessGrants[0], status: "GRANTED" }];
+  await teacherChangePage.reload({ waitUntil: "networkidle" });
+  await teacherChangePage.getByRole("button", { name: "Vis profil" }).click();
+  await teacherChangePage.getByText("Eleven har givet dig adgang til elevens tidligere historik.", { exact: true }).waitFor();
+  console.log("PASS teacher sees history access granted by the student");
+
+  changeAccessGrants = [{ ...changeAccessGrants[0], status: "REVOKED" }];
+  await teacherChangePage.reload({ waitUntil: "networkidle" });
+  await teacherChangePage.getByRole("button", { name: "Vis profil" }).click();
+  await teacherChangePage.getByText("Eleven har tilbagekaldt adgangen til elevens tidligere historik.", { exact: true }).waitFor();
+  console.log("PASS teacher sees history access revoked by the student");
   await teacherChangePage.close();
 
   const formerTeacherPage = await browser.newPage();

@@ -5,7 +5,7 @@ import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
 import { buildTeacherStudentHistory, filterTeacherStudentHistory, type TeacherHistoryFilter, type TeacherJournalRecord } from "./teacher-student-history";
 import TeacherLessonJournal from "./teacher-lesson-journal";
-import type { Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
+import type { AccessGrant, Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
 
 type TeacherNote = { id: string; content: string; createdAt: string; updatedAt: string };
 
@@ -35,6 +35,7 @@ export default function TeacherStudentProfile(props: Props) {
   const data = getTeacherStudentProfileData({ ...props, studentId: student.id });
   const name = student.displayName ?? "Elev";
   const [privateNotes, setPrivateNotes] = useState<TeacherNote[]>([]);
+  const [accessGrants, setAccessGrants] = useState<AccessGrant[]>([]);
   const [notesLoading, setNotesLoading] = useState(true);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -55,6 +56,14 @@ export default function TeacherStudentProfile(props: Props) {
   const visibleHistory = filteredHistory.slice(0, 40);
 
   const notesUrl = `/teacher/students/${student.id}/notes`;
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<AccessGrant[]>("/access-grants")
+      .then((items) => { if (!cancelled) setAccessGrants(items); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  const historyGrant = accessGrants.find((grant) => grant.student.id === student.id);
   useEffect(() => {
     let cancelled = false;
     setNotesLoading(true);
@@ -156,6 +165,13 @@ export default function TeacherStudentProfile(props: Props) {
         </div>
         <span className="mini-tag">{filteredHistory.length} {filteredHistory.length === 1 ? "hændelse" : "hændelser"}</span>
       </div>
+      {historyGrant && (
+        <p className="task-desc" role="status" style={{ marginTop: 8 }}>
+          {historyGrant.status === "PENDING" && "Adgang til elevens tidligere historik afventer elevens godkendelse. Du kan se data fra den aktive undervisningsrelation."}
+          {historyGrant.status === "GRANTED" && "Eleven har givet dig adgang til elevens tidligere historik."}
+          {historyGrant.status === "REVOKED" && "Eleven har tilbagekaldt adgangen til elevens tidligere historik."}
+        </p>
+      )}
       <div className="filter-row" role="group" aria-label="Filtrér undervisningshistorik">
         {historyFilters.map((filter) => (
           <button
