@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `f7332954880e18d297b6c7457acf8392f41cf69c`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `753450231f89b3d421446aa5fa0afc43b0c4455c`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–70; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–71; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -104,7 +104,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-06 | Tidligere lærerrelationer | Delvist – API- og browseraccepttestet | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere læreres private noter. PostgreSQL-integrationstests verificerer, at kun den aktive lærers noter returneres, at tidligere lærere og lærere uden relation får 404, at elever får 403, og at progression kræver aktiv relation. Browseraccept verificerer lærerprofilen ved lærerskift uden tidligere læreres noter og uden profiladgang for tidligere lærere. |
 | TCH-07 | Invitere elev | Findes | Invitation oprettes, afsendelse spores, og fejl vises korrekt. |
 | TCH-08 | Afslutte relation | Findes | Afslutning er bekræftet, auditeret og afskærer fremtidig adgang efter reglerne. |
-| TCH-09 | Adgang til elevhistorik | Delvist | Lærer kan anmode om adgang; status og begrænsninger er tydelige indtil elevens godkendelse. |
+| TCH-09 | Adgang til elevhistorik | Delvist – browseraccepttestet | Lærer kan anmode om adgang; status og begrænsninger er tydelige indtil elevens godkendelse. Elevens godkendelsesflow findes, og lærerens elevprofil viser nu adgangsstatus fra `/access-grants`: afventer godkendelse (med note om at aktiv relations data er synlig), godkendt og tilbagekaldt. Browseraccept verificerer alle tre statuser. |
 | TCH-10 | Elevens øvesessioner | Delvist | Lærer kan se delte sessioner, tidslinje, varighed og elevens fremskridt. |
 | TCH-11 | Elevens refleksioner | Delvist – browseraccepttestet | Refleksioner er private som standard; eleven kan dele en refleksion med sin aktuelle undervisningsrelation og tilbagekalde delingen. Browser learning journey verificerer deling, lærerens synlighed i elevprofilen, tilbagekaldelse og fravær af teksten i lærerens projektion efter tilbagekaldelse med route-mocks. Fulde historikfiltre og reel API/database-E2E for hele portalflowet mangler fortsat. |
 | TCH-12 | Lærerens private undervisningsnoter | Delvist – browseraccepttestet | Læreren kan oprette, læse, redigere og slette egne noter på den aktive elevprofil. API kontrollerer lærerrolle, aktiv relation og noteophav. Browseraccept verificerer opret, redigering og sletning med bekræftelse samt tomtilstand med route-mocks. Retentionpolitik og audit-review mangler fortsat. |
@@ -1263,3 +1263,17 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 196 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder `PASS student sees today, this week and later lesson groups with homework`.
+
+## 71. Aktuel status – lærerens visning af historikadgang (P2)
+
+**Baseline:** `main` ved `753450231f89b3d421446aa5fa0afc43b0c4455c` (efter merged PR #363). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Lærerens elevprofil henter nu `/access-grants` og viser adgangsstatus for elevens tidligere historik ved siden af historie-sektionen: "afventer elevens godkendelse" (med note om at data fra den aktive relation er synlig), "godkendt" og "tilbagekaldt". Panelet vises kun, når der findes en anmodning for eleven.
+- Browseraccept verificerer alle tre statuser gennem reloads med route-mocks i lærerskift-flowet. Ingen API-ændringer; elevens eget godkendelsesflow er uændret.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test` – 146 bestået i 29 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 198 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey med loopback Next.js og Playwright, herunder 3 nye adgangsstatus-PASS.
