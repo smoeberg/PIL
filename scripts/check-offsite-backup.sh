@@ -54,11 +54,14 @@ remote_backup="${destination%/}/$latest"
 rclone copy "$remote_backup" "$tmp_dir" \
   --include "pil-db.dump.age" \
   --include "pil-files.tar.gz.age" \
+  --include "pil-s3-objects.tar.gz.age" \
   --include "SHA256SUMS.age"
 
 for name in pil-db.dump.age pil-files.tar.gz.age SHA256SUMS.age; do
   [[ -s "$tmp_dir/$name" ]] || { echo "Remote backup is missing or has an empty artifact: $name" >&2; exit 1; }
 done
+# The S3 archive is optional for local-storage installations. If it is listed
+# in SHA256SUMS.age, the checksum verification below requires it to be present.
 if ! (cd "$tmp_dir" && sha256sum --check --status SHA256SUMS.age); then
   echo "Latest remote PIL backup failed its encrypted-artifact checksum verification: $latest" >&2
   exit 1
