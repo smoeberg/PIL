@@ -166,8 +166,8 @@ def _alignment_metrics(prediction: Any, reference: Any) -> dict[str, Any]:
     tp = len(expected & predicted)
     fp = len(predicted - expected)
     fn = len(expected - predicted)
-    precision = tp / (tp + fp) if tp + fp else None
-    recall = tp / (tp + fn) if tp + fn else None
+    precision = tp / (tp + fp) if tp + fp else (0.0 if fn else None)
+    recall = tp / (tp + fn) if tp + fn else (0.0 if fp else None)
     f1 = 2 * precision * recall / (precision + recall) if precision is not None and recall is not None and precision + recall else (0.0 if precision is not None and recall is not None else None)
     return {
         "status": prediction.get("status", "ABSTAINED") if isinstance(prediction, dict) else "ABSTAINED",
@@ -187,8 +187,8 @@ def _sum_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 
 def _prf(counts: dict[str, int]) -> dict[str, float | None]:
     tp, fp, fn = counts["truePositives"], counts["falsePositives"], counts["falseNegatives"]
-    precision = tp / (tp + fp) if tp + fp else None
-    recall = tp / (tp + fn) if tp + fn else None
+    precision = tp / (tp + fp) if tp + fp else (0.0 if fn else None)
+    recall = tp / (tp + fn) if tp + fn else (0.0 if fp else None)
     f1 = 2 * precision * recall / (precision + recall) if precision is not None and recall is not None and precision + recall else (0.0 if precision is not None and recall is not None else None)
     return {"truePositives": tp, "falsePositives": fp, "falseNegatives": fn, "precision": precision, "recall": recall, "f1": f1}
 
