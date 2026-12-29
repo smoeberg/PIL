@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { PrismaClient } from "@pil/database";
 import { createConfiguredSourceStorage } from "./storage-factory.js";
+import { processStorageDeletionJobs } from "./retention.js";
 
 const ids = {
   teacher: "a1111111-1111-4111-8111-111111111111",
@@ -58,6 +59,7 @@ async function cleanup() {
   for (const asset of assets) if (asset.storageKey) keys.add(asset.storageKey);
   for (const key of keys) await storage.remove(key).catch(() => undefined);
 
+  await prisma.storageDeletionJob.deleteMany({ where: { storageKey: { in: [...keys] } } });
   await prisma.audioAsset.deleteMany({ where: { uploaderId: { in: userIds } } });
   await prisma.studentNote.deleteMany({ where: { studentId: ids.student } });
   await prisma.empiricalEvent.deleteMany({ where: { studentRef: ids.student } });
@@ -156,6 +158,7 @@ async function verifyDatabase() {
   assert.equal(await prisma.audioAsset.count({ where: { uploaderId: ids.student } }), 0);
   assert.equal(await prisma.audioAsset.count({ where: { uploaderId: ids.teacher } }), 1);
 
+  await processStorageDeletionJobs(prisma, storage, { workerId: "account-deletion-e2e" });
   const studentKey = studentStorageKey;
   const teacherKey = teacherStorageKey;
   assert.ok(studentKey);
