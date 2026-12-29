@@ -145,19 +145,26 @@ def _alignment_metrics(prediction: Any, reference: Any) -> dict[str, Any]:
         raise ValueError("Alignment matches must be arrays.")
     def pairs(items: list[Any], field: str) -> set[tuple[str, str]]:
         output: set[tuple[str, str]] = set()
+        score_ids: set[str] = set()
+        performance_ids: set[str] = set()
         for item in items:
             if not isinstance(item, dict):
                 raise ValueError(f"{field} entries must be objects.")
             score_id, performance_id = item.get("scoreEventId"), item.get("performanceEventId")
             if not isinstance(score_id, str) or not score_id or not isinstance(performance_id, str) or not performance_id:
                 raise ValueError(f"{field} entries require scoreEventId and performanceEventId.")
-            pair = (score_id, performance_id)
-            if pair in output:
-                raise ValueError(f"{field} contains duplicate event pairs.")
-            output.add(pair)
+            if score_id in score_ids or performance_id in performance_ids:
+                raise ValueError(f"{field} must be a one-to-one event mapping.")
+            score_ids.add(score_id)
+            performance_ids.add(performance_id)
+            output.add((score_id, performance_id))
         return output
     expected = pairs(expected_pairs, "reference.alignment.matches")
     predicted = pairs(predicted_pairs, "prediction.alignment.matches")
+    if isinstance(prediction, dict) and prediction.get("status") not in {"ALIGNED", "ABSTAINED"}:
+        raise ValueError("prediction.alignment.status must be ALIGNED or ABSTAINED.")
+    if isinstance(prediction, dict) and prediction.get("status") == "ABSTAINED" and (predicted or prediction.get("missedScoreEventIds") or prediction.get("extraPerformanceEventIds")):
+        raise ValueError("An abstained alignment must not contain event mappings or deviation IDs.")
     expected_missed = _id_set(reference.get("missedScoreEventIds", []), "reference.alignment.missedScoreEventIds")
     expected_extra = _id_set(reference.get("extraPerformanceEventIds", []), "reference.alignment.extraPerformanceEventIds")
     predicted_missed = _id_set(prediction.get("missedScoreEventIds", []), "prediction.alignment.missedScoreEventIds") if isinstance(prediction, dict) else set()
