@@ -9,6 +9,8 @@ import TeacherAnalysisReview from "./analysis-review";
 import TeacherStudentProfile from "./student-profile";
 import TeacherLessonCalendar from "./lesson-calendar";
 import TeacherReportsPanel from "./reports-panel";
+import AssignmentEditForm from "./assignment-edit-form";
+import { goalsFromProgression } from "./assignment-edit";
 import { activeStudentIds, recentPracticeSessions, teacherStats } from "../teacher-stats";
 import { anchorLabel, type AnchorLike } from "../musical-anchors";
 import { formatRecordedSeconds } from "../media-recorder";
@@ -30,7 +32,6 @@ import {
   useRoleGate,
   postAudioAsset,
   postFeedback,
-  patchAssignment,
   patchFeedback,
   postPiece,
   postTeacherDecision,
@@ -94,7 +95,6 @@ export default function TeacherPage() {
   const [inviteNote,setInviteNote]=useState<string|null>(null);
   const [confirmEndRelId,setConfirmEndRelId]=useState<string|null>(null);
   const [goalId,setGoalId]=useState("");
-  const [editingTitle,setEditingTitle]=useState("");
   const [confirmDeleteId,setConfirmDeleteId]=useState<string|null>(null);
   const [goalPick,setGoalPick]=useState<Record<string,{goalId:string;status:"NOT_STARTED"|"IN_PROGRESS"|"ACHIEVED"}>>({});
   const [sessions,setSessions]=useState<PracticeSession[]>([]);
@@ -312,15 +312,6 @@ export default function TeacherPage() {
     finally{setReferenceSaving(false);}
   }
 
-  async function saveAssignmentTitle(id:string){
-    if(!editingTitle.trim())return;
-    try{
-      const updated=await patchAssignment(id,{title:editingTitle.trim()});
-      setApiAssignments(current=>current?.map(a=>a.id===id?{...a,title:updated.title}:a)??current);
-      setEditingAssignmentId(null);setEditingTitle("");
-      setApiNote("Lektien er opdateret.");
-    }catch{setApiNote("Kunne ikke opdatere lektien.");}
-  }
   async function removeAssignment(id:string){
     try{
       await deleteAssignment(id);
@@ -488,11 +479,11 @@ export default function TeacherPage() {
         <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
           {editingAssignmentId===a.id
-            ?<span style={{display:"flex",gap:8,flex:1}}><input value={editingTitle} onChange={e=>setEditingTitle(e.target.value)} style={{flex:1}}/><button className="text-link" onClick={()=>void saveAssignmentTitle(a.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingAssignmentId(null);setEditingTitle("");}}>Annuller</button></span>
+            ?<AssignmentEditForm assignment={a} goalOptions={goalsFromProgression(progressions[me?.teacherOf.find(link=>link.relationshipId===a.relationship.id)?.student.id ?? ""])} onSaved={(updated)=>{setApiAssignments(current=>current?.map(item=>item.id===updated.id?updated:item)??current);setEditingAssignmentId(null);setApiNote("Lektien er opdateret.");}} onCancel={()=>setEditingAssignmentId(null)}/>
             :<span>{a.title}{a.levelGoal&&<span className="mini-tag" style={{marginLeft:8}}>{a.levelGoal.area.title} · {a.levelGoal.title}</span>}</span>}
           <span>
             {a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin
-            {editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setEditingAssignmentId(a.id);setEditingTitle(a.title);}}>Rediger</button>}
+            {editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>setEditingAssignmentId(a.id)}>Rediger</button>}
             {a.pieceVersion&&editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>setScoreAssignmentId(scoreAssignmentId===a.id?null:a.id)}>Vis noder</button>}
             {confirmDeleteId===a.id
               ?<button className="text-link" style={{marginLeft:8}} onClick={()=>void removeAssignment(a.id)}>Bekræft sletning?</button>
