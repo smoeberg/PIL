@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from evaluate_context import evaluate, load_manifest
+from evaluate_context import _match_times, evaluate, load_manifest
 
 
 def write_json(path: Path, value: dict) -> None:
@@ -14,6 +14,12 @@ def write_json(path: Path, value: dict) -> None:
 
 
 class ContextBenchmarkTests(unittest.TestCase):
+    def test_time_matching_maximizes_one_to_one_matches(self) -> None:
+        result = _match_times([0.0, 0.09], [0.08, 0.17], 0.1)
+        self.assertEqual(result["truePositives"], 2)
+        self.assertEqual(result["falsePositives"], 0)
+        self.assertEqual(result["falseNegatives"], 0)
+
     def make_dataset(self, root: Path, *, abstain: bool = False) -> Path:
         entries = []
         for split, group in (("train", "p1"), ("validation", "p2"), ("test", "p3")):
