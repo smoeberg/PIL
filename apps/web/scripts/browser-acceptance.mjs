@@ -1263,6 +1263,57 @@ try {
   console.log("PASS edited lesson persists after reload");
   await lessonEditPage.close();
 
+  const lessonDeletePage = await browser.newPage();
+  lessonDeletePage.on("pageerror", (error) => pageErrors.push(`[lessonDeletePage] ${error.message}`));
+  let deleteAssignments = [
+    {
+      id: "assignment-delete-clean", title: "Ren lektie", instructions: null, dueAt: null,
+      relationship: { id: "rel-delete" }, pieceVersion: null, levelGoal: null, passages: [], steps: [],
+    },
+    {
+      id: "assignment-delete-session", title: "Lektie med sessioner", instructions: null, dueAt: null,
+      relationship: { id: "rel-delete" }, pieceVersion: null, levelGoal: null, passages: [], steps: [],
+    },
+  ];
+  await lessonDeletePage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-delete", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [],
+        teacherOf: [{ relationshipId: "rel-delete", student: { id: "student-delete", displayName: "Alma Elev" } }],
+        studentOf: [],
+      });
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, deleteAssignments);
+    if (path === "/assignments/assignment-delete-clean" && method === "DELETE") {
+      deleteAssignments = deleteAssignments.filter((item) => item.id !== "assignment-delete-clean");
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/assignments/assignment-delete-session" && method === "DELETE") {
+      return fulfillJson(route, 409, { error: "Assignment has practice sessions and cannot be deleted." });
+    }
+    return fulfillJson(route, 404, { error: `Unmocked lesson delete request: ${method} ${path}` });
+  });
+  await lessonDeletePage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const lessonDeletePanel = lessonDeletePage.locator("#lektier-api");
+  await lessonDeletePanel.getByText("Ren lektie", { exact: true }).waitFor();
+  const cleanRow = lessonDeletePanel.locator(".goal-item").filter({ hasText: "Ren lektie" });
+  await cleanRow.getByRole("button", { name: "Slet", exact: true }).click();
+  await cleanRow.getByRole("button", { name: "Bekræft sletning?" }).click();
+  await lessonDeletePage.getByText("Lektien er slettet.", { exact: true }).waitFor();
+  assert.equal(await lessonDeletePanel.getByText("Ren lektie", { exact: true }).count(), 0);
+  console.log("PASS teacher deletes a lesson after confirmation");
+  const sessionRow = lessonDeletePanel.locator(".goal-item").filter({ hasText: "Lektie med sessioner" });
+  await sessionRow.getByRole("button", { name: "Slet", exact: true }).click();
+  await sessionRow.getByRole("button", { name: "Bekræft sletning?" }).click();
+  await lessonDeletePage.getByText("Lektien kan ikke slettes – den har øvesessioner.", { exact: true }).waitFor();
+  await lessonDeletePanel.getByText("Lektie med sessioner", { exact: true }).waitFor();
+  console.log("PASS teacher keeps a lesson with practice sessions when deletion fails");
+  await lessonDeletePage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(`[organizationPage] ${error.message}`));
   let currentMemberRole = "TEACHER";
