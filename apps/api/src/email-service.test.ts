@@ -69,7 +69,7 @@ test("queued invitation uses the template version captured when it was queued", 
 
 test("platform profile variables expose missing fields explicitly", () => {
   const variables = platformProfileTemplateVariables({
-    displayName: "Eira test", legalName: null, cvrNumber: null, addressLine1: null,
+    displayName: "Eksempelnavn", legalName: null, cvrNumber: null, addressLine1: null,
     postalCode: null, city: null, region: null, country: null, contactName: null,
     contactEmail: null, contactPhone: null, website: null,
   });
