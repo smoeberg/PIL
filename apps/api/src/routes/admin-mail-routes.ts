@@ -6,7 +6,7 @@ import { encryptSmtpPassword, renderEmailTemplate, verifyConfiguredMailServer } 
 const configSchema = {
   body: {
     type: "object",
-    required: ["host", "port", "fromEmail", "fromName"],
+    required: ["host", "port", "fromEmail"],
     additionalProperties: false,
     properties: {
       host: { type: "string", minLength: 1, maxLength: 255 },
@@ -15,7 +15,6 @@ const configSchema = {
       username: { type: ["string", "null"], maxLength: 255 },
       password: { type: "string", maxLength: 1000 },
       fromEmail: { type: "string", format: "email", maxLength: 255 },
-      fromName: { type: "string", minLength: 1, maxLength: 255 },
       enabled: { type: "boolean" },
     },
   },
@@ -53,7 +52,7 @@ export function registerAdminMailRoutes(
       config: config ? {
         host: config.host, port: config.port, secure: config.secure,
         username: config.username, passwordConfigured: Boolean(config.encryptedPassword),
-        fromEmail: config.fromEmail, fromName: config.fromName, enabled: config.enabled,
+        fromEmail: config.fromEmail, enabled: config.enabled,
         updatedAt: config.updatedAt,
       } : null,
       templates,
@@ -68,7 +67,7 @@ export function registerAdminMailRoutes(
     if (!admin) return;
     const body = request.body as {
       host: string; port: number; secure?: boolean; username?: string | null;
-      password?: string; fromEmail: string; fromName: string; enabled?: boolean;
+      password?: string; fromEmail: string; enabled?: boolean;
     };
     let encryptedPassword: string | undefined;
     if (body.password) {
@@ -84,13 +83,13 @@ export function registerAdminMailRoutes(
         create: {
           id: "global", host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
           username: body.username?.trim() || null, encryptedPassword: encryptedPassword ?? null,
-          fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
+          fromEmail: body.fromEmail.trim().toLowerCase(), enabled: body.enabled ?? false,
         },
         update: {
           host: body.host.trim(), port: body.port, secure: body.secure ?? body.port === 465,
           username: body.username?.trim() || null,
           ...(encryptedPassword ? { encryptedPassword } : {}),
-          fromEmail: body.fromEmail.trim().toLowerCase(), fromName: body.fromName.trim(), enabled: body.enabled ?? false,
+          fromEmail: body.fromEmail.trim().toLowerCase(), enabled: body.enabled ?? false,
         },
       });
       await tx.auditEvent.create({
@@ -105,7 +104,7 @@ export function registerAdminMailRoutes(
     return {
       host: saved.host, port: saved.port, secure: saved.secure, username: saved.username,
       passwordConfigured: Boolean(saved.encryptedPassword), fromEmail: saved.fromEmail,
-      fromName: saved.fromName, enabled: saved.enabled, updatedAt: saved.updatedAt,
+      enabled: saved.enabled, updatedAt: saved.updatedAt,
     };
   });
 
@@ -169,6 +168,20 @@ export function registerAdminMailRoutes(
     const sampleVariables: Record<string, string> = key === "magic_link"
       ? { link: "https://pil.example/login?preview=1" }
       : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
+    Object.assign(sampleVariables, {
+      companyDisplayName: "Testværdi",
+      companyLegalName: "Testværdi",
+      companyCvrNumber: "Testværdi",
+      companyAddressLine1: "Testværdi",
+      companyPostalCode: "Testværdi",
+      companyCity: "Testværdi",
+      companyRegion: "Testværdi",
+      companyCountry: "Testværdi",
+      companyContactName: "Testværdi",
+      companyContactEmail: "test@example.test",
+      companyContactPhone: "Testværdi",
+      companyWebsite: "https://example.test",
+    });
     const requiredVariables = key === "magic_link" ? ["link"] : ["teacherName", "loginUrl"];
     if (requiredVariables.some((name) => !body.textBody.includes(`{{${name}}}`))) {
       return reply.code(400).send({ error: "Skabelonens tekstversion mangler en nødvendig variabel." });
