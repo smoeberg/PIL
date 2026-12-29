@@ -663,18 +663,22 @@ export function createFakePrisma() {
         };
       },
       findFirst: async ({ where }: { where: { id?: string; status?: string | { in: string[] }; teacherId?: string; studentId?: string; organizationId?: string | null; OR?: { teacherId?: string; studentId?: string }[] } }) => {
-        const teacherFilter = where.teacherId ?? where.OR?.find((clause) => "teacherId" in clause)?.teacherId;
-        const studentFilter = where.studentId ?? where.OR?.find((clause) => "studentId" in clause)?.studentId;
         const statuses = typeof where.status === "string" ? [where.status] : (where.status?.in ?? []);
         return (
-          Object.values(relationships).find(
-            (link) =>
-              (where.id === undefined || link.id === where.id) &&
-              (statuses.length === 0 || statuses.includes(link.status)) &&
-              (where.organizationId === undefined || link.organizationId === where.organizationId) &&
-              (!teacherFilter || link.teacherId === teacherFilter) &&
-              (!studentFilter || link.studentId === studentFilter),
-          ) ?? null
+          Object.values(relationships).find((link) => {
+            if (where.id !== undefined && link.id !== where.id) return false;
+            if (statuses.length > 0 && !statuses.includes(link.status)) return false;
+            if (where.organizationId !== undefined && link.organizationId !== where.organizationId) return false;
+            if (where.teacherId !== undefined && link.teacherId !== where.teacherId) return false;
+            if (where.studentId !== undefined && link.studentId !== where.studentId) return false;
+            if (where.OR?.length) {
+              return where.OR.some((clause) =>
+                (clause.teacherId === undefined || link.teacherId === clause.teacherId) &&
+                (clause.studentId === undefined || link.studentId === clause.studentId),
+              );
+            }
+            return true;
+          }) ?? null
         );
       },
       updateMany: async ({ where, data }: { where: { id?: string; teacherId?: string; studentId?: string; status?: string; OR?: { teacherId?: string; studentId?: string }[] }; data: { status?: string; endsAt?: Date } }) => {
