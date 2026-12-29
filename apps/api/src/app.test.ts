@@ -5285,3 +5285,42 @@ test("teacher progress report is scoped to active students and exports minimal C
   assert.equal(state.relationships[ids.relationship].status, "ACTIVE");
   await app.close();
 });
+
+
+test("platform company profile is empty until configured and is editable only by PIL admins", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const adminToken = await login(app, emails.pilAdmin);
+  const teacherToken = await login(app, emails.teacher);
+
+  const initial = await app.inject({ method: "GET", url: "/admin/platform-profile", headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(initial.statusCode, 200);
+  assert.equal(initial.json().profile, null);
+  assert.equal(state.platformProfiles.length, 0);
+
+  const forbidden = await app.inject({ method: "GET", url: "/admin/platform-profile", headers: { authorization: `Bearer ${teacherToken}` } });
+  assert.equal(forbidden.statusCode, 403);
+
+  const payload = {
+    displayName: "Example Platform Name", legalName: null, cvrNumber: null,
+    addressLine1: "Example Street 1", postalCode: "8000", city: "Aarhus", region: null,
+    country: "Denmark", contactName: "Platform Contact", contactEmail: "contact@example.test",
+    contactPhone: null, website: null,
+  };
+  const saved = await app.inject({ method: "PUT", url: "/admin/platform-profile", headers: { authorization: `Bearer ${adminToken}` }, payload });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.json().profile.displayName, payload.displayName);
+  assert.equal(saved.json().profile.cvrNumber, null);
+  assert.equal(state.platformProfiles.length, 1);
+  assert.deepEqual(state.auditEvents.at(-1)?.metadata, { changedFields: Object.keys(payload) });
+
+  const readBack = await app.inject({ method: "GET", url: "/admin/platform-profile", headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(readBack.statusCode, 200);
+  assert.equal(readBack.json().profile.addressLine1, "Example Street 1");
+
+  const invalidEmail = await app.inject({ method: "PUT", url: "/admin/platform-profile", headers: { authorization: `Bearer ${adminToken}` }, payload: { ...payload, contactEmail: "not-an-email" } });
+  assert.equal(invalidEmail.statusCode, 400);
+  const teacherUpdate = await app.inject({ method: "PUT", url: "/admin/platform-profile", headers: { authorization: `Bearer ${teacherToken}` }, payload });
+  assert.equal(teacherUpdate.statusCode, 403);
+  await app.close();
+});
