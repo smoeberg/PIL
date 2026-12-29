@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { levelGoalsCatalog, pianoLevelCatalog, PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
 import { createLocalSourceStorage } from "./source-storage.js";
-import { purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTeacherLessonRecords } from "./retention.js";
+import { processStorageDeletionJobs, purgeExpiredAudioAssets, purgeExpiredStudentScoreLayers, purgeExpiredTeacherLessonRecords } from "./retention.js";
 
 const ids = {
   teacher: "a1111111-a111-4a11-8a11-a11111111111",
@@ -1767,6 +1767,16 @@ test("sletning af konto og retention for lyd fungerer mod en rigtig database", a
     assert.equal(await prisma.studentNote.count({ where: { studentId: retentionIds.student } }), 0);
     assert.equal(await prisma.empiricalEvent.count({ where: { studentRef: retentionIds.student } }), 0);
     assert.equal(await prisma.audioAsset.count({ where: { uploaderId: retentionIds.student } }), 0);
+    const queuedDeletion = await prisma.storageDeletionJob.findUnique({ where: { storageKey: studentFile.key } });
+    assert.equal(queuedDeletion?.status, "PENDING");
+
+    const deletionResult = await processStorageDeletionJobs(prisma as never, storage, {
+      workerId: "account-deletion-db-test",
+    });
+    assert.deepEqual(deletionResult, { completed: 1, retried: 0 });
+    const completedDeletion = await prisma.storageDeletionJob.findUnique({ where: { storageKey: studentFile.key } });
+    assert.equal(completedDeletion?.status, "COMPLETED");
+    assert.ok(completedDeletion?.completedAt);
     await assert.rejects(() => storage.get(studentFile.key));
 
     // Elevlaget (og dets revisioner/forslag) er slettet med kontoen;
