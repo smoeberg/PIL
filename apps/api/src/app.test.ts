@@ -2775,7 +2775,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/observations`,
     headers: workerHeaders,
-    payload: { observations: [{ kind: "tempo", confidence: 0.8, payload: { bpm: 72 } }] },
+    payload: { observations: [{ kind: "note_accuracy", confidence: 0.8, payload: { midi: 72 } }] },
   });
   assert.equal(observations.statusCode, 201);
   const observationId = observations.json()[0].id as string;
