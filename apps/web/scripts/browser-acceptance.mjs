@@ -2537,6 +2537,48 @@ try {
           resourceId: "user-1",
           occurredAt: "2026-12-17T11:00:00.000Z",
           actor: null,
+        }, {
+          id: "audit-event-3",
+          action: "platform_profile.updated",
+          resource: "PlatformProfile",
+          resourceId: "1",
+          occurredAt: "2026-12-17T10:00:00.000Z",
+          actor: { displayName: "PIL Admin", email: "pil-admin@example.test" },
+        }, {
+          id: "audit-event-4",
+          action: "admin.mail.config.updated",
+          resource: "MailServerConfig",
+          resourceId: "global",
+          occurredAt: "2026-12-17T09:00:00.000Z",
+          actor: { displayName: "PIL Admin", email: "pil-admin@example.test" },
+        }, {
+          id: "audit-event-5",
+          action: "admin.mail.server.verified",
+          resource: "MailServerConfig",
+          resourceId: "global",
+          occurredAt: "2026-12-17T08:00:00.000Z",
+          actor: { displayName: "PIL Admin", email: "pil-admin@example.test" },
+        }, {
+          id: "audit-event-6",
+          action: "admin.mail.test.sent",
+          resource: "MailServerConfig",
+          resourceId: "global",
+          occurredAt: "2026-12-17T07:00:00.000Z",
+          actor: { displayName: "PIL Admin", email: "pil-admin@example.test" },
+        }, {
+          id: "audit-event-7",
+          action: "admin.mail.template.updated",
+          resource: "EmailTemplate",
+          resourceId: "template-1",
+          occurredAt: "2026-12-17T06:00:00.000Z",
+          actor: { displayName: "PIL Admin", email: "pil-admin@example.test" },
+        }, {
+          id: "audit-event-8",
+          action: "admin.mail.template.test.sent",
+          resource: "EmailTemplate",
+          resourceId: "magic_link",
+          occurredAt: "2026-12-17T05:00:00.000Z",
+          actor: { displayName: "PIL Admin", email: "pil-admin@example.test" },
         }],
       }),
     });
@@ -2610,7 +2652,7 @@ try {
   await adminPage.getByRole("row").filter({ hasText: "Test Lærer" }).waitFor();
   await adminPage.getByText("TeacherLessonRecord", { exact: true }).waitFor();
   assert.equal(await adminPage.getByText("privateContent", { exact: true }).count(), 0, "Audit view must not expose event metadata.");
-  assert.equal(await adminPage.locator("tbody tr").count(), 2);
+  assert.equal(await adminPage.locator("tbody tr").count(), 8);
   await adminPage.getByLabel("Søg i auditloggen").fill("System");
   await adminPage.getByRole("row").filter({ hasText: "System" }).waitFor();
   assert.equal(await adminPage.locator("tbody tr").count(), 1);
@@ -2621,6 +2663,24 @@ try {
   await adminPage.getByRole("row").filter({ hasText: "Brugerkonto deaktiveret" }).waitFor();
   assert.equal(await adminPage.locator("tbody tr").count(), 1);
   console.log("PASS PIL administrator can inspect, search and filter the redacted platform audit log");
+
+  for (const [action, label] of [
+    ["platform_profile.updated", "Virksomhedsprofil opdateret"],
+    ["admin.mail.config.updated", "Mailserverindstillinger opdateret"],
+    ["admin.mail.server.verified", "Mailserver verificeret"],
+    ["admin.mail.test.sent", "Testmail sendt"],
+    ["admin.mail.template.updated", "Mailskabelon opdateret"],
+    ["admin.mail.template.test.sent", "Skabelontestmail sendt"],
+  ]) {
+    await adminPage.getByLabel("Filtrér efter hændelse").selectOption(action);
+    await adminPage.getByRole("cell", { name: label, exact: true }).waitFor();
+    assert.equal(await adminPage.locator("tbody tr").count(), 1);
+  }
+  await adminPage.getByLabel("Filtrér efter hændelse").selectOption("ALL");
+  await adminPage.getByLabel("Søg i auditloggen").fill("Mailserverindstillinger");
+  await adminPage.getByRole("cell", { name: "Mailserverindstillinger opdateret", exact: true }).waitFor();
+  assert.equal(await adminPage.locator("tbody tr").count(), 1);
+  console.log("PASS PIL administrator sees Danish labels for mail and platform profile audit events");
 
   for (const [path, heading] of [
     ["/admin/users", "Brugeradministration"],

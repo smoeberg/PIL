@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `a440143186e792a8b49e06fa2132f1536fd0f22f`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `65673d94f89c04f1f3a3555602983b8b8cab2050`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 151 webtests i 30 filer. API-suiten er kørt med 208 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–77; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–78; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -164,10 +164,10 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
 | ADM-04 | Organisationer | Delvist – oprettelse browseraccepttestet | PIL-administratorer kan oprette en `MUSIC_SCHOOL` via `POST /admin/organizations` og en formular på `/admin/organizations`. Oprettelsen validerer og trimner navnet, opdaterer listen og logger `organization.created` atomisk. Deaktivering og vedligeholdelse mangler fortsat. |
 | ADM-05 | Undervisningsrelationer | Delvist – read-only API og browseraccept | PIL-administratorer kan søge og filtrere relationsmetadata via `/admin/relationships`; API’et eksponerer kun sikre id’er, statusser og visningsnavne. Private noter, optagelser, feedback, analyse og invitationsfejltekst er ikke eksponeret. Ændring af relationer og rettigheder er fortsat uden for scope. |
-| ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. |
+| ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. Browseraccept verificerer også danske etiketter for platformprofil- og mailadministrationens hændelser. |
 | ADM-07 | Analysejob og worker | Delvist – read-only browseraccept | Aggregeret kø-/workerstatus og seneste fejl vises. Read-only driftstatus på `/admin/operations` er browseraccepttestet: kømetrics, dead letters, retries, udløbne leases, ældste ventende samt seneste analysejob med lease/retention, inkl. opdatering, tom- og fejltilstand. Jobliste med retries, lease-håndtering og genkørsel mangler fortsat. |
 | ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
-| ADM-09 | E-maillevering | Delvist – browseraccepttestet | Mailserver, afsender og mailskabeloner kan konfigureres i `/admin/mail`. Browseraccept verificerer konfiguration, gemning uden password-eksponering, forbindelsestest, testmail, skabelonforhåndsvisning med variabel-erstatning, revisionsindlæsning, ny skabelonversion og ærlig loadfejltilstand uden falsk konfiguration. Samlet overvågning af outbox, retries og fejlsøgning mangler fortsat. |
+| ADM-09 | E-maillevering | Delvist – browseraccepttestet | Mailserver, afsender og mailskabeloner kan konfigureres i `/admin/mail`. Browseraccept verificerer konfiguration, gemning uden password-eksponering, forbindelsestest, testmail, skabelonforhåndsvisning med variabel-erstatning, revisionsindlæsning, ny skabelonversion og ærlig loadfejltilstand uden falsk konfiguration. Auditloggen viser danske etiketter for mailserver-, testmail- og skabelonhændelser. Samlet overvågning af outbox, retries og fejlsøgning mangler fortsat. |
 | ADM-10 | Fillager | Mangler | Kapacitet, fejlede uploads, checksum og retentionstatus. |
 | ADM-11 | Retention og slettejobs | Delvist | Retention-workerstatus vises; planlagte og gennemførte slettejobs mangler. |
 | ADM-12 | Backup og restore | Mangler | Backupstatus og dokumenterede restore-kontroller. |
@@ -1348,6 +1348,20 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 ### Verifikation af dette slice
 
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey (140 PASS), herunder 6 nye platform-profile-PASS.
+- `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler.
+- `CI=true pnpm --filter @pil/api test` – 208 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+
+## 78. Aktuel status – danske audit-etiketter for mail og virksomhedsprofil (P2)
+
+**Baseline:** `main` ved `65673d94f89c04f1f3a3555602983b8b8cab2050`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Platformens auditlog oversætter nu de eksisterende hændelser `platform_profile.updated`, `admin.mail.config.updated`, `admin.mail.server.verified`, `admin.mail.test.sent`, `admin.mail.template.updated` og `admin.mail.template.test.sent` til danske etiketter.
+- Browseraccept verificerer etiketterne i hændelsestabellen, filter på hver hændelse og søgning på den danske etiket. Ingen API-kontrakt eller audit-metadata er ændret, og rå metadata eksponeres fortsat ikke.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey, herunder `PASS PIL administrator sees Danish labels for mail and platform profile audit events`.
 - `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler.
 - `CI=true pnpm --filter @pil/api test` – 208 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
