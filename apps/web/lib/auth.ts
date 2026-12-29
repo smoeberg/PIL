@@ -370,12 +370,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 
 // Følger x-next-cursor, indtil alle sider er hentet, så liste-endpoints
 // altid returnerer det fulde resultat på trods af serverside paginering.
+// Første side hentes uden query-parametre, så eksisterende API-mocks og
+// klienter, der matcher den præcise URL, fortsætter med at virke.
 export async function apiFetchAllPages<T>(path: string): Promise<T[]> {
   const items: T[] = [];
   let cursor: string | null = null;
   for (;;) {
-    const separator = path.includes("?") ? "&" : "?";
-    const pagedPath = `${path}${separator}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const pagedPath = cursor ? `${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}` : path;
     const response = await apiFetchResponse(pagedPath);
     const page = (await response.json()) as T[];
     items.push(...page);

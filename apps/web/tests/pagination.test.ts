@@ -16,7 +16,7 @@ describe("apiFetchAllPages", () => {
     const items = await apiFetchAllPages<{ id: string }>("/audio-assets");
 
     expect(items).toEqual([{ id: "1" }]);
-    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe(`${apiBaseUrl}/audio-assets?limit=100`);
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe(`${apiBaseUrl}/audio-assets`);
   });
 
   it("følger x-next-cursor, indtil alle sider er hentet", async () => {
@@ -36,6 +36,7 @@ describe("apiFetchAllPages", () => {
 
     expect(items).toEqual([{ id: "1" }, { id: "2" }, { id: "3" }]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(`${apiBaseUrl}/audio-assets?limit=100&cursor=next-page`);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${apiBaseUrl}/audio-assets`);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(`${apiBaseUrl}/audio-assets?cursor=next-page`);
   });
 });
