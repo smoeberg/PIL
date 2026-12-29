@@ -2665,6 +2665,7 @@ try {
   await adminPage.getByRole("link", { name: "Brugere", exact: true }).waitFor();
   await adminPage.getByRole("link", { name: "E-mail", exact: true }).waitFor();
   await adminPage.getByRole("link", { name: "Driftsstatus", exact: true }).waitFor();
+  await adminPage.getByRole("link", { name: "Retention", exact: true }).first().waitFor();
   await adminPage.getByRole("link", { name: /Undervisningsrelationer/ }).waitFor();
   const refreshResponse = adminPage.waitForResponse((response) =>
     response.url().includes("/admin/operations") && response.request().method() === "GET",
@@ -2725,6 +2726,69 @@ try {
   await adminPage.getByRole("link", { name: "Tilbage til PIL-admin" }).click();
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
   console.log("PASS PIL admin subpages link back to the admin dashboard");
+
+  const retentionPage = await browser.newPage();
+  retentionPage.on("pageerror", (error) => pageErrors.push(`[retentionPage] ${error.message}`));
+  let retentionShouldFail = false;
+  let retentionJobs = [{
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    status: "PENDING",
+    attempts: 2,
+    nextAttemptAt: "2026-12-30T10:00:00.000Z",
+    leaseUntil: null,
+    completedAt: null,
+    createdAt: "2026-12-29T09:00:00.000Z",
+    updatedAt: "2026-12-29T09:30:00.000Z",
+    storageKey: "private-storage-key",
+    lastError: "private error",
+  }, {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+    status: "COMPLETED",
+    attempts: 1,
+    nextAttemptAt: "2026-12-29T09:00:00.000Z",
+    leaseUntil: null,
+    completedAt: "2026-12-29T09:45:00.000Z",
+    createdAt: "2026-12-29T09:00:00.000Z",
+    updatedAt: "2026-12-29T09:45:00.000Z",
+    storageKey: "another-private-key",
+    lastError: null,
+  }];
+  await retentionPage.route("**/me", (route) => route.fulfill({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify({
+      user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+      memberships: [], teacherOf: [], studentOf: [],
+    }),
+  }));
+  await retentionPage.route("**/admin/retention", (route) => {
+    if (route.request().resourceType() === "document") return route.continue();
+    if (retentionShouldFail) return fulfillJson(route, 500, { error: "Simuleret retentionfejl" });
+    return fulfillJson(route, 200, {
+      generatedAt: "2026-12-29T10:00:00.000Z",
+      jobs: retentionJobs,
+    });
+  });
+  await retentionPage.goto(`${baseUrl}/admin/retention`, { waitUntil: "networkidle" });
+  await retentionPage.getByRole("heading", { name: "Retention og sletning" }).waitFor();
+  await retentionPage.locator("tbody tr").filter({ hasText: "Planlagt" }).waitFor();
+  await retentionPage.locator("tbody tr").filter({ hasText: "Gennemført" }).waitFor();
+  assert.equal(await retentionPage.getByText("private-storage-key", { exact: true }).count(), 0);
+  assert.equal(await retentionPage.getByText("private error", { exact: true }).count(), 0);
+  assert.equal(await retentionPage.getByRole("link", { name: "Tilbage til PIL-admin" }).getAttribute("href"), "/admin");
+  console.log("PASS admin sees scheduled and completed retention jobs without storage keys");
+
+  retentionJobs = [];
+  await retentionPage.reload({ waitUntil: "networkidle" });
+  await retentionPage.getByText("Der er endnu ingen sletningsjob.", { exact: true }).waitFor();
+  console.log("PASS retention shows an empty state");
+
+  retentionShouldFail = true;
+  await retentionPage.reload({ waitUntil: "networkidle" });
+  await retentionPage.getByText("Retentionjobbene kunne ikke hentes. Kontrollér API-forbindelsen.", { exact: true }).waitFor();
+  assert.equal(await retentionPage.getByText("Der er endnu ingen sletningsjob.", { exact: true }).count(), 0);
+  console.log("PASS retention load error does not show a false empty state");
+  await retentionPage.close();
 
   const operationsPage = await browser.newPage();
   operationsPage.on("pageerror", (error) => pageErrors.push(`[operationsPage] ${error.message}`));
