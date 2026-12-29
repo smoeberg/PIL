@@ -12,7 +12,7 @@ Restore kræver, at destinationens S3-bucket er tom. Objektindhold og manifest v
 
 Kodehullet for S3-eksport/import i Compose- og age-backup er lukket. CI verificerer både S3 roundtrip med RustFS og et komplet backup-/restoreforløb på uafhængige Ubuntu-hosts. En konkret installation skal stadig gennemføre sin egen planlagte restore-øvelse, før den erklæres produktionsklar.
 
-Rclone-destinationen for off-site-backup er et separat mål. At backup-arkiverne uploades til en S3-kompatibel destination betyder ikke, at PIL's aktive objektbucket automatisk bliver sikkerhedskopieret.
+Rclone-destinationen for off-site-backup er et separat mål fra PIL's aktive objektbucket. Backup-scriptet eksporterer dog objekterne fra den aktive bucket til `pil-s3-objects.tar.gz`, når S3-storage er konfigureret; dette arkiv krypteres sammen med database- og filarkivet og uploades derefter til rclone-destinationen. Der udføres altså ikke en direkte bucket-replikering hos S3-leverandøren: det er PIL's konsistente backup-/eksportflow, der medtager objektdata. CI dækker eksport, kryptering, off-site-testkopi og cross-host restore med syntetiske data, ikke en konkret produktionskonto eller produktionsrestore.
 
 ## 2. Krav før S3-baseret drift kan godkendes
 

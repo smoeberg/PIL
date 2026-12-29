@@ -23,7 +23,7 @@ Kritiske kendte huller:
 - Der er ikke dokumenteret evaluering på virkelige klaveroptagelser.
 - Rå CRF-marginaler er ikke kalibreret confidence.
 - Worker afstår bevidst fra musikalske observationer; produktions-entrypoint skal ikke omgå denne sikkerhed.
-- Off-site-backupdokumentationen siger eksplicit, at aktiv S3-bucket ikke er dækket af den nuværende backup.
+- S3-objekter fra den aktive PIL-bucket eksporteres til `pil-s3-objects.tar.gz`, når S3-storage er aktivt, og indgår derefter i den age-krypterede backup og off-site-upload. CI verificerer dette med syntetiske data og cross-host restore. Det er ikke det samme som en automatisk kopi af bucketten hos S3-leverandøren eller en verificeret produktionsrestore: konkret produktionskonto/destination, recovery credentials og separat-host restore med installationens egne data mangler stadig.
 - Backupkontrol af checksum er ikke det samme som en gennemført produktionsrestore.
 
 ## Prioritering og gates
