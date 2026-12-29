@@ -130,7 +130,7 @@ try {
   console.log("PASS login page renders login and teacher-registration forms");
 
   const roleLandingPage = await browser.newPage();
-  roleLandingPage.on("pageerror", (error) => pageErrors.push(`[roleLandingPage] ${error.message}`));
+  roleLandingPage.on("pageerror", (error) => pageErrors.push(`[roleLandingPage] ${error.stack ?? error.message} (URL: ${roleLandingPage.url()})`));
   const apiOrigin = new URL(apiUrl).origin;
   let roleLandingMe = null;
   let roleLandingToken = 0;
