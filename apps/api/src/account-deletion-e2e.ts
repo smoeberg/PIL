@@ -158,7 +158,7 @@ async function verifyDatabase() {
   assert.equal(await prisma.audioAsset.count({ where: { uploaderId: ids.student } }), 0);
   assert.equal(await prisma.audioAsset.count({ where: { uploaderId: ids.teacher } }), 1);
 
-  await processStorageDeletionJobs(prisma, storage, { workerId: "account-deletion-e2e" });
+  await processStorageDeletionJobs(prisma as never, storage, { workerId: "account-deletion-e2e" });
   const studentKey = studentStorageKey;
   const teacherKey = teacherStorageKey;
   assert.ok(studentKey);
