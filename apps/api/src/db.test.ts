@@ -993,7 +993,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest" },
+    payload: { suggestion: "Forslag til samtidighedstest.", modelVersion: "mistral-small-latest", observationIds: [observationId] },
   });
   assert.equal(concurrentInterpretation.statusCode, 201);
   const concurrentId = concurrentInterpretation.json().id as string;
