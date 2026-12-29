@@ -6,7 +6,7 @@ import { encryptSmtpPassword, renderEmailTemplate, verifyConfiguredMailServer } 
 const configSchema = {
   body: {
     type: "object",
-    required: ["host", "port", "fromEmail", "fromName"],
+    required: ["host", "port", "fromEmail"],
     additionalProperties: false,
     properties: {
       host: { type: "string", minLength: 1, maxLength: 255 },
