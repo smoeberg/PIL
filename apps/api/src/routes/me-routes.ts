@@ -4,7 +4,7 @@ import type { SourceStorage } from "../source-storage.js";
 import { SESSION_COOKIE } from "./session-cookie.js";
 
 export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; audioStorage: SourceStorage }) {
-  const { prisma, audioStorage } = deps;
+  const { prisma } = deps;
 
   app.delete(
     "/me",
