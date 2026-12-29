@@ -6,7 +6,7 @@ import { apiFetch, destinationForMe, type Me } from "../../../lib/auth";
 
 type MailConfig = {
   host: string; port: number; secure: boolean; username: string | null;
-  passwordConfigured: boolean; fromEmail: string; fromName: string;
+  passwordConfigured: boolean; fromEmail: string;
   enabled: boolean; updatedAt?: string;
 };
 type EmailTemplate = {
@@ -42,7 +42,6 @@ export default function AdminMailPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [fromEmail, setFromEmail] = useState("");
-  const [fromName, setFromName] = useState("PIL");
   const [enabled, setEnabled] = useState(false);
   const [selectedKey, setSelectedKey] = useState<"magic_link" | "invitation">("magic_link");
   const [subject, setSubject] = useState("");
@@ -57,6 +56,20 @@ export default function AdminMailPage() {
     const values: Record<string, string> = selectedKey === "magic_link"
       ? { link: "https://pil.example/login?preview=1" }
       : { teacherName: "Testunderviser", loginUrl: "https://pil.example/login" };
+    Object.assign(values, {
+      companyDisplayName: "Virksomhedsnavn fra profilen",
+      companyLegalName: "Juridisk navn fra profilen",
+      companyCvrNumber: "Ikke konfigureret",
+      companyAddressLine1: "Ikke konfigureret",
+      companyPostalCode: "Ikke konfigureret",
+      companyCity: "Ikke konfigureret",
+      companyRegion: "Ikke konfigureret",
+      companyCountry: "Ikke konfigureret",
+      companyContactName: "Ikke konfigureret",
+      companyContactEmail: "Ikke konfigureret",
+      companyContactPhone: "Ikke konfigureret",
+      companyWebsite: "Ikke konfigureret",
+    });
     return textBody.replace(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g, (_match, key: string) => values[key] ?? `{{${key}}}`);
   }, [textBody, selectedKey]);
 
@@ -67,7 +80,7 @@ export default function AdminMailPage() {
     if (data.config) {
       setHost(data.config.host); setPort(String(data.config.port)); setSecure(data.config.secure);
       setUsername(data.config.username ?? ""); setFromEmail(data.config.fromEmail);
-      setFromName(data.config.fromName); setEnabled(data.config.enabled);
+      setEnabled(data.config.enabled);
     }
   }, []);
 
@@ -105,7 +118,7 @@ export default function AdminMailPage() {
         body: JSON.stringify({
           host, port: Number(port), secure, username: username || null,
           ...(password ? { password } : {}),
-          fromEmail, fromName, enabled,
+          fromEmail, enabled,
         }),
       });
       setConfig(saved); setPassword("");
@@ -161,8 +174,8 @@ export default function AdminMailPage() {
             <label style={labelStyle}>SMTP-adgangskode<input style={inputStyle} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={config?.passwordConfigured ? "Adgangskode gemt – udfyld kun ved ændring" : "Adgangskode"} /></label>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <label style={labelStyle}>Afsenderadresse<input style={inputStyle} type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} required placeholder="no-reply@example.com" /></label>
-            <label style={labelStyle}>Afsendernavn<input style={inputStyle} value={fromName} onChange={(e) => setFromName(e.target.value)} required /></label>
+            <label style={labelStyle}>Teknisk afsenderadresse<input style={inputStyle} type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} required placeholder="no-reply@example.com" /></label>
+            <p className="panel-hint">Afsendernavnet hentes fra den databasebaserede virksomhedsprofil. Udfyld visningsnavn eller juridisk navn under Administration → Virksomhedsprofil.</p>
           </div>
           <label style={{ display: "flex", gap: 9, alignItems: "center", fontSize: 13, color: "#34463b" }}><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Aktivér mailafsendelse fra PIL</label>
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
@@ -180,7 +193,7 @@ export default function AdminMailPage() {
           <button type="button" style={{ ...buttonStyle, background: selectedKey === "invitation" ? "#315f4c" : "#e8eee8", color: selectedKey === "invitation" ? "#fff" : "#315f4c" }} onClick={() => setSelectedKey("invitation")}>Elevinvitation</button>
         </div>
         <form onSubmit={saveTemplate} style={{ display: "grid", gap: 13 }}>
-          <p className="panel-hint">Tilgængelige variabler: {selectedKey === "magic_link" ? "{{link}}" : "{{teacherName}}, {{loginUrl}}"}. Sprog: dansk.</p>
+          <p className="panel-hint">Variabler: {{link}}, {{teacherName}}, {{loginUrl}} samt {{companyDisplayName}}, {{companyLegalName}}, {{companyCvrNumber}}, {{companyAddressLine1}}, {{companyPostalCode}}, {{companyCity}}, {{companyRegion}}, {{companyCountry}}, {{companyContactName}}, {{companyContactEmail}}, {{companyContactPhone}} og {{companyWebsite}}. Manglende profilfelter vises som “Ikke konfigureret”. Sprog: dansk.</p>
           <label style={labelStyle}>Emne<input style={inputStyle} value={subject} onChange={(e) => setSubject(e.target.value)} required /></label>
           <label style={labelStyle}>Tekstversion<textarea style={{ ...inputStyle, minHeight: 180, resize: "vertical" }} value={textBody} onChange={(e) => setTextBody(e.target.value)} required /></label>
           <label style={labelStyle}>HTML-version (valgfri)<textarea style={{ ...inputStyle, minHeight: 130, resize: "vertical" }} value={htmlBody} onChange={(e) => setHtmlBody(e.target.value)} placeholder="<p>Hej ...</p>" /></label>
