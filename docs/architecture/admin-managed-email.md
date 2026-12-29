@@ -41,7 +41,6 @@ Minimumsskabeloner:
 
 Virksomhedsprofilens variabler er tilgængelige i alle skabeloner: `{{companyDisplayName}}`, `{{companyLegalName}}`, `{{companyCvrNumber}}`, `{{companyAddressLine1}}`, `{{companyPostalCode}}`, `{{companyCity}}`, `{{companyRegion}}`, `{{companyCountry}}`, `{{companyContactName}}`, `{{companyContactEmail}}`, `{{companyContactPhone}}` og `{{companyWebsite}}`. Manglende felter vises eksplicit som `Ikke konfigureret`.
 
-Virksomhedsprofilens variabler er tilgængelige i alle skabeloner: `{{companyDisplayName}}`, `{{companyLegalName}}`, `{{companyCvrNumber}}`, `{{companyAddressLine1}}`, `{{companyPostalCode}}`, `{{companyCity}}`, `{{companyRegion}}`, `{{companyCountry}}`, `{{companyContactName}}`, `{{companyContactEmail}}`, `{{companyContactPhone}}` og `{{companyWebsite}}`. Manglende felter vises eksplicit som `Ikke konfigureret`.
 
 Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte variabler og ikke evaluere kode eller udtryk. Tekstversionen må ikke fortolkes som HTML.
 
@@ -60,7 +59,7 @@ Navigation: **Administration → E-mail**
 
 1. Mailserver
    - SMTP-host, port, TLS/SSL, brugernavn, adgangskode og teknisk afsenderadresse
-   - Afsendernavn hentes fra Administration → Virksomhedsprofil. Afsendernavn kommer fra virksomhedsprofilen.
+   - Afsendernavn hentes fra Administration → Virksomhedsprofil.
    - Aktiver/deaktiver
    - Test forbindelse (SMTP verify)
    - Send testmail til den aktuelle PIL-administrators adresse
@@ -102,9 +101,9 @@ Alle ændringer registreres i `AuditEvent` med actor, handling og ressource. Aud
 ## Udrulning
 
 1. Generér en nøgle med `openssl rand -base64 32`; gem resultatet som `SMTP_CREDENTIALS_ENCRYPTION_KEY` i deployment-secret store. Brug samme nøgle til API og invitations-worker. Gem en sikker backup; mister man nøglen, kan SMTP-adgangskoden ikke dekrypteres.
-2. Kør database migrationerne `20261219120000_admin_managed_email` og `20261219130000_invitation_email_template_snapshot`.
+2. Kør database migrationerne i rækkefølge, herunder `20261219120000_admin_managed_email`, `20261219130000_invitation_email_template_snapshot` og `20261229130000_platform_profile_email_sender`.
 3. Sørg for, at mindst én betroet platformkonto har rollen `PIL_ADMIN` via en kontrolleret database-/administrativ bootstrap-procedure.
 4. Deploy API og invitations-worker med samme secret.
-5. Konfigurer SMTP i Administration → E-mail, verificér forbindelsen, og send testmail.
+5. Udfyld først visningsnavn eller juridisk navn i Administration → Virksomhedsprofil. Konfigurér derefter SMTP i Administration → E-mail, verificér forbindelsen, og send testmail.
 6. Bekræft invitations- og magic-link-flow i et testmiljø.
 7. Fjern først derefter SMTP-miljøvariabler fra produktion.
