@@ -145,4 +145,35 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
       },
     };
   });
+
+  app.get("/admin/retention", { preHandler: [app.authenticate] }, async (request, reply) => {
+    if (!await requirePilAdmin(request, reply)) return;
+    const jobs = await prisma.storageDeletionJob.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 25,
+      select: {
+        id: true,
+        status: true,
+        attempts: true,
+        nextAttemptAt: true,
+        leaseUntil: true,
+        completedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    return {
+      generatedAt: new Date().toISOString(),
+      jobs: jobs.map((job) => ({
+        id: job.id,
+        status: job.status,
+        attempts: job.attempts,
+        nextAttemptAt: job.nextAttemptAt.toISOString(),
+        leaseUntil: job.leaseUntil?.toISOString() ?? null,
+        completedAt: job.completedAt?.toISOString() ?? null,
+        createdAt: job.createdAt.toISOString(),
+        updatedAt: job.updatedAt.toISOString(),
+      })),
+    };
+  });
 }
