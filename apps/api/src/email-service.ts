@@ -102,8 +102,7 @@ export function createDatabaseMailer(
   log: { info(message: string): void; warn(message: string): void },
 ) {
   async function send(input: { to: string; subject: string; text: string; html?: string | null }, senderName?: string) {
-    const profile = await loadPlatformProfile(prisma);
-    const resolvedSenderName = senderName ?? requirePlatformSenderName(profile);
+    const resolvedSenderName = senderName ?? requirePlatformSenderName(await loadPlatformProfile(prisma));
     const config = await prisma.mailServerConfig.findUnique({ where: { id: GLOBAL_CONFIG_ID } });
     if (!config || !config.enabled) {
       // Environment fallback is retained only for local development while
