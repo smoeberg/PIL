@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `f8698f91a12b2ea0d21efc7af57e6f23f5167d0b`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** `main` ved `d8a02de5ecbaabdf8d95423f9275a2dcfe8baac4`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 151 webtests i 30 filer. API-suiten er kørt med 209 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–80; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–79; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -1381,9 +1381,18 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 208 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 
-## 80. Aktuel status – read-only retention og sletningsjob i PIL-admin (P2)
+## 80. Aktuel status – virksomhedsprofil som afsenderidentitet i e-mail (P1)
 
-**Baseline:** `main` ved `f8698f91a12b2ea0d21efc7af57e6f23f5167d0b`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+- Den globale SMTP-konfiguration gemmer kun teknisk transportopsætning og afsenderadresse. Det tidligere separate `fromName`-felt er fjernet, så der ikke findes en konkurrerende afsenderidentitet.
+- Afsendernavnet læses ved hver afsendelse fra `PlatformProfile.displayName`, ellers `PlatformProfile.legalName`. Hvis begge mangler, fejler afsendelsen lukket; der bruges ikke produktnavn eller miljøfallback.
+- Mailskabeloner kan anvende profilfelter for visningsnavn, juridisk navn, CVR, adresse, land, kontaktperson, e-mail, telefon og website. Ikke udfyldte værdier vises eksplicit som `Ikke konfigureret`. Profilværdier har forrang over eventuelle jobpayload-værdier.
+- Administration → E-mail viser den tekniske afsenderadresse og linker brugeren til virksomhedsprofilen for afsendernavnet. Skabeloneditoren viser alle tilgængelige profilvariabler.
+- Accept: API og begge invitations-workers bruger samme databasebaserede mailservice; manglende virksomhedsnavn blokerer afsendelse; HTML-variabler escapes; ukendte variabler afvises; ingen virksomhedsværdier seedes eller hardcodes.
+- Afgrænsning: GDPR-filerne er fortsat statiske arbejdsudkast. PDF-/aftalegenerering og juridisk godkendelse er ikke del af dette slice og skal bruge samme profilservice i en separat dokumentrenderer.
+
+## 81. Aktuel status – read-only retention og sletningsjob i PIL-admin (P2)
+
+**Baseline:** `main` ved `fc21a40ffa801b8d17378a6b4850a2999d9d461e`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
 
 - Ny read-only side `/admin/retention` viser de seneste 25 storage deletion jobs med status, forsøg, næste forsøg, lease, gennemførelsestidspunkt og oprettelsestidspunkt.
 - Ny `GET /admin/retention` er beskyttet af samme aktive `PIL_ADMIN`-kontrol som driftsstatus. Den eksponerer bevidst ikke `storageKey`, `lastError`, elevidentitet eller filindhold.
@@ -1395,3 +1404,4 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler.
 - `CI=true pnpm --filter @pil/api test` – 209 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+
