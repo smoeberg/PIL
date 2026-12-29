@@ -1351,3 +1351,13 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler.
 - `CI=true pnpm --filter @pil/api test` – 208 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+
+
+## 78. Aktuel status – virksomhedsprofil som afsenderidentitet i e-mail (P1)
+
+- Den globale SMTP-konfiguration gemmer kun teknisk transportopsætning og afsenderadresse. Det tidligere separate `fromName`-felt er fjernet, så der ikke findes en konkurrerende afsenderidentitet.
+- Afsendernavnet læses ved hver afsendelse fra `PlatformProfile.displayName`, ellers `PlatformProfile.legalName`. Hvis begge mangler, fejler afsendelsen lukket; der bruges ikke produktnavn eller miljøfallback.
+- Mailskabeloner kan anvende profilfelter for visningsnavn, juridisk navn, CVR, adresse, land, kontaktperson, e-mail, telefon og website. Ikke udfyldte værdier vises eksplicit som `Ikke konfigureret`. Profilværdier har forrang over eventuelle jobpayload-værdier.
+- Administration → E-mail viser den tekniske afsenderadresse og linker brugeren til virksomhedsprofilen for afsendernavnet. Skabeloneditoren viser alle tilgængelige profilvariabler.
+- Accept: API og begge invitations-workers bruger samme databasebaserede mailservice; manglende virksomhedsnavn blokerer afsendelse; HTML-variabler escapes; ukendte variabler afvises; ingen virksomhedsværdier seedes eller hardcodes.
+- Afgrænsning: GDPR-filerne er fortsat statiske arbejdsudkast. PDF-/aftalegenerering og juridisk godkendelse er ikke del af dette slice og skal bruge samme profilservice i en separat dokumentrenderer.

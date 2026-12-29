@@ -19,7 +19,7 @@ En singleton-række for den globale server:
 
 - host, port, secure/TLS
 - username og krypteret password
-- fromEmail og fromName
+- fromEmail (teknisk afsenderadresse); afsendernavn læses fra PlatformProfile
 - enabled
 - updatedAt
 
@@ -39,12 +39,15 @@ Minimumsskabeloner:
 - `magic_link` – variabel `{{link}}`
 - `invitation` – variabler `{{teacherName}}` og `{{loginUrl}}`
 
+Virksomhedsprofilens variabler er tilgængelige i alle skabeloner: `{{companyDisplayName}}`, `{{companyLegalName}}`, `{{companyCvrNumber}}`, `{{companyAddressLine1}}`, `{{companyPostalCode}}`, `{{companyCity}}`, `{{companyRegion}}`, `{{companyCountry}}`, `{{companyContactName}}`, `{{companyContactEmail}}`, `{{companyContactPhone}}` og `{{companyWebsite}}`. Manglende felter vises eksplicit som `Ikke konfigureret`.
+
+
 Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte variabler og ikke evaluere kode eller udtryk. Tekstversionen må ikke fortolkes som HTML.
 
 ## Runtime
 
 - API og invitations-worker skal bruge samme databasebaserede mailservice.
-- Mailkonfigurationen indlæses ved afsendelse, så ændringer fra administrationen træder i kraft uden genstart.
+- Mailkonfigurationen og PlatformProfile indlæses ved afsendelse, så ændringer fra administrationen træder i kraft uden genstart. Afsendernavnet er displayName eller, hvis dette mangler, legalName. Hvis begge mangler, fejler afsendelsen lukket; der findes ingen standardafsender. Profilværdier overskriver variabler fra jobpayloads.
 - En manglende databasekonfiguration kan i en overgangsperiode falde tilbage til eksisterende miljøvariabler i lokale miljøer. En eksplicit deaktiveret databasekonfiguration må aldrig falde tilbage til miljøvariabler.
 - Magic-link-mails bruger den aktive skabelon ved afsendelse. Invitations-outboxen gemmer skabelonversionen ved køoprettelse; worker bruger den fastlåste version, også hvis administratoren redigerer skabelonen, før mailen sendes.
 - Outboxen gemmer ikke SMTP-hemmeligheder eller rå magic-link-token.
@@ -55,7 +58,8 @@ Skabelonrenderer skal escape HTML-variabler i HTML-versionen, afvise ukendte var
 Navigation: **Administration → E-mail**
 
 1. Mailserver
-   - SMTP-host, port, TLS/SSL, brugernavn, adgangskode, afsenderadresse og afsendernavn
+   - SMTP-host, port, TLS/SSL, brugernavn, adgangskode og teknisk afsenderadresse
+   - Afsendernavn hentes fra Administration → Virksomhedsprofil.
    - Aktiver/deaktiver
    - Test forbindelse (SMTP verify)
    - Send testmail til den aktuelle PIL-administrators adresse
@@ -97,9 +101,9 @@ Alle ændringer registreres i `AuditEvent` med actor, handling og ressource. Aud
 ## Udrulning
 
 1. Generér en nøgle med `openssl rand -base64 32`; gem resultatet som `SMTP_CREDENTIALS_ENCRYPTION_KEY` i deployment-secret store. Brug samme nøgle til API og invitations-worker. Gem en sikker backup; mister man nøglen, kan SMTP-adgangskoden ikke dekrypteres.
-2. Kør database migrationerne `20261219120000_admin_managed_email` og `20261219130000_invitation_email_template_snapshot`.
+2. Kør database migrationerne i rækkefølge, herunder `20261219120000_admin_managed_email`, `20261219130000_invitation_email_template_snapshot` og `20261229130000_platform_profile_email_sender`.
 3. Sørg for, at mindst én betroet platformkonto har rollen `PIL_ADMIN` via en kontrolleret database-/administrativ bootstrap-procedure.
 4. Deploy API og invitations-worker med samme secret.
-5. Konfigurer SMTP i Administration → E-mail, verificér forbindelsen, og send testmail.
+5. Udfyld først visningsnavn eller juridisk navn i Administration → Virksomhedsprofil. Konfigurér derefter SMTP i Administration → E-mail, verificér forbindelsen, og send testmail.
 6. Bekræft invitations- og magic-link-flow i et testmiljø.
 7. Fjern først derefter SMTP-miljøvariabler fra produktion.
