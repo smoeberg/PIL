@@ -190,6 +190,7 @@ export function createFakePrisma() {
 
   const users: Record<string, UserRow> = {};
   const organizations: { id: string; name: string; kind: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null; createdAt: Date }[] = [];
+  const platformProfiles: { id: number; displayName: string | null; legalName: string | null; cvrNumber: string | null; addressLine1: string | null; postalCode: string | null; city: string | null; region: string | null; country: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; website: string | null; updatedAt: Date }[] = [];
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
   const invitationEmailOutbox: InvitationOutboxRow[] = [];
@@ -559,6 +560,16 @@ export function createFakePrisma() {
         };
         Object.assign(row, updates, { updatedAt: new Date() });
         return { count: 1 };
+      },
+    },
+
+    platformProfile: {
+      findUnique: async ({ where }: { where: { id: number } }) => platformProfiles.find((item) => item.id === where.id) ?? null,
+      upsert: async ({ where, create, update }: { where: { id: number }; create: Omit<(typeof platformProfiles)[number], "updatedAt">; update: Partial<Omit<(typeof platformProfiles)[number], "id" | "updatedAt">> }) => {
+        let row = platformProfiles.find((item) => item.id === where.id);
+        if (row) Object.assign(row, update, { updatedAt: new Date() });
+        else { row = { ...create, updatedAt: new Date() }; platformProfiles.push(row); }
+        return { ...row };
       },
     },
 
@@ -2062,6 +2073,7 @@ export function createFakePrisma() {
     state: {
       users,
       organizations,
+      platformProfiles,
       memberships,
       relationships,
       invitationEmailOutbox,
