@@ -115,6 +115,7 @@ type AnalysisJobRow = {
   error: string | null;
   attempts: number;
   leaseUntil: Date | null;
+  nextAttemptAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -1561,6 +1562,7 @@ export function createFakePrisma() {
           error: null,
           attempts: 0,
           leaseUntil: null,
+          nextAttemptAt: null,
           createdAt: new Date(),
           updatedAt: new Date(),
         };
@@ -1708,7 +1710,7 @@ export function createFakePrisma() {
         data,
       }: {
         where: { id: string };
-        data: { status?: string; phase?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
+        data: { status?: string; phase?: string; error?: string | null; leaseUntil?: Date | null; nextAttemptAt?: Date | null; attempts?: number | { increment: number } };
       }) => {
         const job = analysisJobs.find((item) => item.id === where.id);
         if (!job) throw new Error("Record not found");
@@ -1716,6 +1718,7 @@ export function createFakePrisma() {
         if (data.phase !== undefined) job.phase = data.phase;
         if (data.error !== undefined) job.error = data.error;
         if (data.leaseUntil !== undefined) job.leaseUntil = data.leaseUntil;
+        if (data.nextAttemptAt !== undefined) job.nextAttemptAt = data.nextAttemptAt;
         if (data.attempts !== undefined) {
           job.attempts = typeof data.attempts === "object" ? job.attempts + data.attempts.increment : data.attempts;
         }
@@ -1731,8 +1734,9 @@ export function createFakePrisma() {
           status?: string;
           attempts?: { lt?: number; gte?: number };
           leaseUntil?: { lt?: Date };
+          OR?: { nextAttemptAt?: { lte?: Date } | null }[];
         };
-        data: { status?: string; phase?: string; error?: string | null; leaseUntil?: Date | null; attempts?: number | { increment: number } };
+        data: { status?: string; phase?: string; error?: string | null; leaseUntil?: Date | null; nextAttemptAt?: Date | null; attempts?: number | { increment: number } };
       }) => {
         const matches = analysisJobs.filter(
           (item) =>
@@ -1740,13 +1744,18 @@ export function createFakePrisma() {
             (!where.status || item.status === where.status) &&
             (!where.attempts?.lt || item.attempts < where.attempts.lt) &&
             (!where.attempts?.gte || item.attempts >= where.attempts.gte) &&
-            (!where.leaseUntil?.lt || (item.leaseUntil !== null && item.leaseUntil < where.leaseUntil.lt)),
+            (!where.leaseUntil?.lt || (item.leaseUntil !== null && item.leaseUntil < where.leaseUntil.lt)) &&
+            (!where.OR || where.OR.some((condition) =>
+              (condition.nextAttemptAt === null && item.nextAttemptAt === null) ||
+              (condition.nextAttemptAt?.lte !== undefined && item.nextAttemptAt !== null && item.nextAttemptAt <= condition.nextAttemptAt.lte),
+            )),
         );
         for (const job of matches) {
           if (data.status !== undefined) job.status = data.status;
           if (data.phase !== undefined) job.phase = data.phase;
           if (data.error !== undefined) job.error = data.error;
           if (data.leaseUntil !== undefined) job.leaseUntil = data.leaseUntil;
+          if (data.nextAttemptAt !== undefined) job.nextAttemptAt = data.nextAttemptAt;
           if (data.attempts !== undefined) {
             job.attempts = typeof data.attempts === "object" ? job.attempts + data.attempts.increment : data.attempts;
           }

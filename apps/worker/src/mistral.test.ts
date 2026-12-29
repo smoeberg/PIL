@@ -42,7 +42,7 @@ test("Mistral-adapteren afbryder hængende API-kald ved timeout", async () => {
     });
     await assert.rejects(
       adapter.suggest({ observations: [{ kind: "tempo", confidence: 0.7 }] }),
-      /efter to forsøg/,
+      /timeout/i,
     );
   } finally {
     server.closeAllConnections();
