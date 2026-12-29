@@ -27,8 +27,14 @@ case "$command" in
     elif [[ "$property" == "--property=ExecMainExitTimestamp" ]]; then
       if [[ "${PIL_TEST_UNRUN_SERVICE:-}" == "$unit" ]]; then
         printf '\n'
+      elif [[ "${PIL_TEST_INVALID_TIMESTAMP_SERVICE:-}" == "$unit" ]]; then
+        printf 'not-a-systemd-timestamp\n'
       else
-        printf 'Wed 2026-12-23 06:15:00 CET\n'
+        age=0
+        if [[ "${PIL_TEST_AGE_SERVICE:-}" == "$unit" ]]; then
+          age="${PIL_TEST_AGE_SECONDS:-0}"
+        fi
+        printf '%s\n' "$(date -u -d "@$((PIL_TEST_NOW_EPOCH - age))" '+%a %Y-%m-%d %H:%M:%S UTC')"
       fi
     else
       exit 2
@@ -39,28 +45,36 @@ esac
 STUB
 chmod +x "$tmp/systemctl"
 export PIL_SYSTEMCTL_BIN="$tmp/systemctl"
+export PIL_TEST_NOW_EPOCH="$(date +%s)"
 
 bash "$repo_root/scripts/report-pil-operations-readiness.sh" > "$tmp/healthy.out"
-grep -q '^OK      pil-operations-health.timer' "$tmp/healthy.out"
-grep -q '^OK      pil-backup.timer' "$tmp/healthy.out"
+for timer in pil-operations-health pil-backup pil-backup-health pil-backup-retention; do
+  grep -q "^OK      $timer.timer" "$tmp/healthy.out"
+done
+grep -q 'Freshness limits: operations 15m; backup 36h; backup health 8h; retention 36h.' "$tmp/healthy.out"
 grep -q 'Manual acceptance still required:' "$tmp/healthy.out"
 
-if PIL_TEST_INACTIVE_UNIT=pil-backup-health.timer bash "$repo_root/scripts/report-pil-operations-readiness.sh" > "$tmp/inactive.out"; then
-  echo "Expected inactive timer to fail readiness report." >&2
-  exit 1
-fi
-grep -q '^FAIL    pil-backup-health.timer' "$tmp/inactive.out"
+expect_failure() {
+  local expected="$1"
+  shift
+  if env "$@" bash "$repo_root/scripts/report-pil-operations-readiness.sh" > "$tmp/case.out"; then
+    echo "Expected readiness failure containing: $expected" >&2
+    exit 1
+  fi
+  grep -Fq "$expected" "$tmp/case.out"
+}
 
-if PIL_TEST_FAILED_SERVICE=pil-backup.service bash "$repo_root/scripts/report-pil-operations-readiness.sh" > "$tmp/failed.out"; then
-  echo "Expected failed service result to fail readiness report." >&2
-  exit 1
-fi
-grep -q 'last service result: failed' "$tmp/failed.out"
+expect_failure 'FAIL    pil-backup-health.timer' PIL_TEST_INACTIVE_UNIT=pil-backup-health.timer
+expect_failure 'last service result: failed' PIL_TEST_FAILED_SERVICE=pil-backup.service
+expect_failure 'PENDING pil-backup-retention.timer' PIL_TEST_UNRUN_SERVICE=pil-backup-retention.service
 
-if PIL_TEST_UNRUN_SERVICE=pil-backup-retention.service bash "$repo_root/scripts/report-pil-operations-readiness.sh" > "$tmp/pending.out"; then
-  echo "Expected a service that has never run to remain pending." >&2
-  exit 1
-fi
-grep -q '^PENDING pil-backup-retention.timer' "$tmp/pending.out"
+# Every timer has an independent freshness budget. Test just beyond each limit.
+expect_failure 'last successful run is stale' PIL_TEST_AGE_SERVICE=pil-operations-health.service PIL_TEST_AGE_SECONDS=901
+expect_failure 'last successful run is stale' PIL_TEST_AGE_SERVICE=pil-backup.service PIL_TEST_AGE_SECONDS=129601
+expect_failure 'last successful run is stale' PIL_TEST_AGE_SERVICE=pil-backup-health.service PIL_TEST_AGE_SECONDS=28801
+expect_failure 'last successful run is stale' PIL_TEST_AGE_SERVICE=pil-backup-retention.service PIL_TEST_AGE_SECONDS=129601
+
+expect_failure 'could not parse last service timestamp' PIL_TEST_INVALID_TIMESTAMP_SERVICE=pil-backup.service
+expect_failure 'last service timestamp is in the future' PIL_TEST_AGE_SERVICE=pil-backup-health.service PIL_TEST_AGE_SECONDS=-1
 
 echo "PIL consolidated operations readiness report tests passed."
