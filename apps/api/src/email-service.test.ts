@@ -50,6 +50,11 @@ test("queued invitation uses the template version captured when it was queued", 
       },
     },
     mailServerConfig: { findUnique: async () => null },
+    platformProfile: { findUnique: async () => ({
+      displayName: "Testvirksomhed", legalName: null, cvrNumber: null, addressLine1: null,
+      postalCode: null, city: null, region: null, country: null, contactName: null,
+      contactEmail: null, contactPhone: null, website: null,
+    }) },
   } as unknown as PrismaClient;
   const mailer = createDatabaseMailer(prisma, { info: () => {}, warn: () => {} });
   const accepted = await mailer.sendTemplateMail({
