@@ -36,6 +36,7 @@ import { registerAdminPlatformProfileRoutes } from "./routes/admin-platform-prof
 import { registerAdminRelationshipRoutes } from "./routes/admin-relationship-routes.js";
 import { registerOrganizationAdminRoutes } from "./routes/organization-admin-routes.js";
 import { registerOrganizationInvitationRoutes } from "./routes/organization-invitation-routes.js";
+import { registerMessageRoutes } from "./routes/message-routes.js";
 import { registerReportRoutes } from "./routes/report-routes.js";
 
 
@@ -173,6 +174,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerAdminRelationshipRoutes(app, { prisma });
   registerOrganizationAdminRoutes(app, { prisma });
   registerOrganizationInvitationRoutes(app, { prisma });
+  registerMessageRoutes(app, { prisma });
   registerReportRoutes(app, { prisma });
   registerLevelRoutes(app, { prisma });
   registerRelationshipRoutes(app, { prisma });

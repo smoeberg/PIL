@@ -1,0 +1,174 @@
+import type { FastifyInstance } from "fastify";
+import type { PrismaClient } from "@pil/database";
+import { idParams, uuid } from "./shared.js";
+
+type ThreadBody = { participantId: string };
+type MessageBody = { body: string };
+
+const threadSchema = {
+  body: {
+    type: "object",
+    required: ["participantId"],
+    additionalProperties: false,
+    properties: { participantId: uuid },
+  },
+} as const;
+
+const messageSchema = {
+  params: { id: uuid },
+  body: {
+    type: "object",
+    required: ["body"],
+    additionalProperties: false,
+    properties: { body: { type: "string", minLength: 1, maxLength: 4000 } },
+  },
+} as const;
+
+export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: PrismaClient }) {
+  const { prisma } = deps;
+
+  const assertActiveRelationship = async (userId: string, participantId: string) => {
+    const relationship = await prisma.teachingRelationship.findFirst({
+      where: {
+        status: "ACTIVE",
+        OR: [
+          { teacherId: userId, studentId: participantId },
+          { teacherId: participantId, studentId: userId },
+        ],
+      },
+    });
+    return relationship;
+  };
+
+  app.get("/messages/threads", { preHandler: [app.authenticate] }, async (request) => {
+    const threads = await prisma.messageThread.findMany({
+      where: {
+        OR: [{ teacherId: request.user.sub }, { studentId: request.user.sub }],
+      },
+      include: {
+        teacher: { select: { id: true, displayName: true } },
+        student: { select: { id: true, displayName: true } },
+        messages: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    return threads.map((thread) => ({
+      id: thread.id,
+      teacher: thread.teacher,
+      student: thread.student,
+      updatedAt: thread.updatedAt,
+      lastMessage: thread.messages[0] ?? null,
+    }));
+  });
+
+  app.post("/messages/threads", { preHandler: [app.authenticate], schema: threadSchema }, async (request, reply) => {
+    const body = request.body as ThreadBody;
+    if (body.participantId === request.user.sub) {
+      return reply.code(400).send({ error: "You cannot start a conversation with yourself." });
+    }
+
+    const relationship = await assertActiveRelationship(request.user.sub, body.participantId);
+    if (!relationship) {
+      return reply.code(403).send({ error: "Messaging is only available between active teacher and student." });
+    }
+
+    const teacherId = relationship.teacherId;
+    const studentId = relationship.studentId;
+    const thread = await prisma.messageThread.upsert({
+      where: { teacherId_studentId: { teacherId, studentId } },
+      create: { teacherId, studentId },
+      update: {},
+      include: {
+        teacher: { select: { id: true, displayName: true } },
+        student: { select: { id: true, displayName: true } },
+      },
+    });
+
+    return reply.code(201).send(thread);
+  });
+
+  app.get<{ Params: { id: string } }>("/messages/threads/:id", {
+    preHandler: [app.authenticate],
+    schema: { params: idParams },
+  }, async (request, reply) => {
+    const thread = await prisma.messageThread.findUnique({
+      where: { id: request.params.id },
+      include: {
+        teacher: { select: { id: true, displayName: true } },
+        student: { select: { id: true, displayName: true } },
+        messages: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
+        },
+      },
+    });
+    if (!thread) return reply.code(404).send({ error: "Conversation not found." });
+    if (thread.teacherId !== request.user.sub && thread.studentId !== request.user.sub) {
+      return reply.code(403).send({ error: "You are not part of this conversation." });
+    }
+    return thread;
+  });
+
+  app.post<{ Params: { id: string } }>("/messages/threads/:id/messages", {
+    preHandler: [app.authenticate],
+    schema: messageSchema,
+  }, async (request, reply) => {
+    const body = request.body as MessageBody;
+    const thread = await prisma.messageThread.findUnique({
+      where: { id: request.params.id },
+      select: { id: true, teacherId: true, studentId: true },
+    });
+    if (!thread) return reply.code(404).send({ error: "Conversation not found." });
+    if (thread.teacherId !== request.user.sub && thread.studentId !== request.user.sub) {
+      return reply.code(403).send({ error: "You are not part of this conversation." });
+    }
+
+    const relationship = await assertActiveRelationship(thread.teacherId, thread.studentId);
+    if (!relationship) {
+      return reply.code(409).send({ error: "The teaching relationship is no longer active." });
+    }
+
+    const message = await prisma.message.create({
+      data: { threadId: thread.id, senderId: request.user.sub, body: body.body.trim() },
+      select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
+    });
+    await prisma.messageThread.update({ where: { id: thread.id }, data: { updatedAt: new Date() } });
+    await prisma.auditEvent.create({
+      data: {
+        actorId: request.user.sub,
+        action: "message.created",
+        resource: "MessageThread",
+        resourceId: thread.id,
+      },
+    });
+    return reply.code(201).send(message);
+  });
+
+  app.post<{ Params: { id: string } }>("/messages/threads/:id/read", {
+    preHandler: [app.authenticate],
+    schema: { params: idParams },
+  }, async (request, reply) => {
+    const thread = await prisma.messageThread.findUnique({
+      where: { id: request.params.id },
+      select: { id: true, teacherId: true, studentId: true },
+    });
+    if (!thread) return reply.code(404).send({ error: "Conversation not found." });
+    if (thread.teacherId !== request.user.sub && thread.studentId !== request.user.sub) {
+      return reply.code(403).send({ error: "You are not part of this conversation." });
+    }
+    const result = await prisma.message.updateMany({
+      where: {
+        threadId: thread.id,
+        senderId: { not: request.user.sub },
+        readAt: null,
+      },
+      data: { readAt: new Date() },
+    });
+    return { updated: result.count };
+  });
+}
