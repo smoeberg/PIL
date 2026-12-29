@@ -127,6 +127,7 @@ for name in "${retained[@]}"; do
   rclone copy "${destination%/}/$name" "$target" \
     --include "pil-db.dump.age" \
     --include "pil-files.tar.gz.age" \
+    --include "pil-s3-objects.tar.gz.age" \
     --include "SHA256SUMS.age"
   for artifact in pil-db.dump.age pil-files.tar.gz.age SHA256SUMS.age; do
     [[ -s "$target/$artifact" ]] || {

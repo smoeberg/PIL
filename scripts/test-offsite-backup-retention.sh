@@ -19,9 +19,21 @@ case "$command" in
   copy)
     source="$1"
     target="$2"
+    shift 2
     root="${PIL_RETENTION_TEST_REMOTE_ROOT}/${source#*:}"
     mkdir -p "$target"
-    cp "$root"/* "$target"/
+    includes=()
+    while (($#)); do
+      if [[ "$1" == "--include" ]]; then
+        includes+=("$2")
+        shift 2
+      else
+        shift
+      fi
+    done
+    for artifact in "${includes[@]}"; do
+      [[ ! -f "$root/$artifact" ]] || cp "$root/$artifact" "$target/"
+    done
     ;;
   purge)
     target="$1"
@@ -39,11 +51,17 @@ chmod +x "$tmp/bin/rclone"
 
 make_backup() {
   local name="$1"
+  local include_s3="${2:-false}"
   local dir="$tmp/remote/pil-backups/$name"
   mkdir -p "$dir"
   printf 'synthetic database %s' "$name" > "$dir/pil-db.dump.age"
   printf 'synthetic files %s' "$name" > "$dir/pil-files.tar.gz.age"
-  (cd "$dir" && sha256sum pil-db.dump.age pil-files.tar.gz.age > SHA256SUMS.age)
+  if [[ "$include_s3" == "true" ]]; then
+    printf 'synthetic S3 objects %s' "$name" > "$dir/pil-s3-objects.tar.gz.age"
+    (cd "$dir" && sha256sum pil-db.dump.age pil-files.tar.gz.age pil-s3-objects.tar.gz.age > SHA256SUMS.age)
+  else
+    (cd "$dir" && sha256sum pil-db.dump.age pil-files.tar.gz.age > SHA256SUMS.age)
+  fi
 }
 
 today="$(date -u +%Y%m%d)"
@@ -52,7 +70,7 @@ two_days_ago="$(date -u -d '2 days ago' +%Y%m%d)T020000Z"
 forty_days_ago="$(date -u -d '40 days ago' +%Y%m%d)T020000Z"
 sixty_days_ago="$(date -u -d '60 days ago' +%Y%m%d)T020000Z"
 old_month="$(date -u -d "$(date -u +%Y-%m-01) -13 months" +%Y%m)15T020000Z"
-make_backup "$today_name"
+make_backup "$today_name" true
 make_backup "$two_days_ago"
 make_backup "$forty_days_ago"
 make_backup "$sixty_days_ago"
