@@ -1389,7 +1389,6 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - Administration → E-mail viser den tekniske afsenderadresse og linker brugeren til virksomhedsprofilen for afsendernavnet. Skabeloneditoren viser alle tilgængelige profilvariabler.
 - Accept: API og begge invitations-workers bruger samme databasebaserede mailservice; manglende virksomhedsnavn blokerer afsendelse; HTML-variabler escapes; ukendte variabler afvises; ingen virksomhedsværdier seedes eller hardcodes.
 - Afgrænsning: GDPR-filerne er fortsat statiske arbejdsudkast. PDF-/aftalegenerering og juridisk godkendelse er ikke del af dette slice og skal bruge samme profilservice i en separat dokumentrenderer.
-
 ## 81. Aktuel status – read-only retention og sletningsjob i PIL-admin (P2)
 
 **Baseline:** `main` ved `fc21a40ffa801b8d17378a6b4850a2999d9d461e`. Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
@@ -1404,4 +1403,5 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler.
 - `CI=true pnpm --filter @pil/api test` – 209 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+
 
