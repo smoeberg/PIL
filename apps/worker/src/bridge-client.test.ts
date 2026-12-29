@@ -14,6 +14,22 @@ test("Bridge-clienten sender timeout-signal med API-kaldet", async () => {
   assert.ok(seenSignal instanceof AbortSignal);
 });
 
+test("Bridge-clienten sender en deterministisk Idempotency-Key med observationer", async () => {
+  const keys: (string | undefined)[] = [];
+  const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+    keys.push((init?.headers as Record<string, string>)["idempotency-key"]);
+    return new Response(JSON.stringify([{ id: "obs-1" }]), { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  const bridge = createBridgeClient({ baseUrl: "http://bridge.invalid", apiKey: "test-key", fetchImpl });
+  const observations = [{ kind: "tempo", confidence: 0.8 }];
+  assert.deepEqual(await bridge.postObservations("job-1", observations, "lease-1"), ["obs-1"]);
+  await bridge.postObservations("job-1", observations, "lease-1");
+  await bridge.postObservations("job-1", [{ kind: "pitch" }], "lease-1");
+  assert.equal(keys[0]?.length, 64);
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], keys[2]);
+});
+
 test("Bridge-clienten afbryder hængende API-kald ved timeout", async () => {
   const server = createServer(() => {
     // Svar bevidst aldrig – kaldet skal afbrydes af clientens timeout.

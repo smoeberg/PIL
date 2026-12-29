@@ -409,12 +409,26 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           });
         }
       }
+      const idempotencyKey = request.headers["idempotency-key"];
+      if (idempotencyKey !== undefined &&
+          (typeof idempotencyKey !== "string" || idempotencyKey.length === 0 || idempotencyKey.length > 200)) {
+        return reply.code(400).send({ error: "Idempotency-Key must be a non-empty string of at most 200 characters." });
+      }
       const created = await prisma.$transaction(async (tx) => {
         const fenced = await tx.audioAnalysisJob.updateMany({
           where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
           data: { updatedAt: new Date() },
         });
         if (fenced.count === 0) return null;
+        if (typeof idempotencyKey === "string") {
+          const claimed = await tx.analysisObservationRequest.createMany({
+            data: [{ jobId: job.id, key: idempotencyKey }],
+            skipDuplicates: true,
+          });
+          if (claimed.count === 0) {
+            return tx.analysisObservation.findMany({ where: { jobId: job.id }, orderBy: { createdAt: "asc" } });
+          }
+        }
         await tx.analysisObservation.createMany({
           data: body.observations.map((observation) => ({
             jobId: job.id,

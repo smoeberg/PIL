@@ -2443,6 +2443,77 @@ test("draft feedback is hidden from the student until shared", async () => {
   await app.close();
 });
 
+test("muse bridge observation posts are idempotent with Idempotency-Key", async () => {
+  const { prisma, state } = setupFake();
+  const { storage } = memoryStorage();
+  const app = await buildServer({ prisma, audioStorage: storage, museBridgeApiKey: "muse-test-key" });
+  const bridgeHeaders = { "x-api-key": "muse-test-key" };
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Idempotens" },
+  });
+  const assignmentId = created.json().id as string;
+  const recording = await app.inject({
+    method: "POST",
+    url: "/audio-assets",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { kind: "STUDENT_RECORDING", assignmentId, format: "audio/webm", sharingScope: "PRIVATE" },
+  });
+  const assetId = recording.json().id as string;
+  const upload = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/file`,
+    headers: { authorization: `Bearer ${studentToken}`, "content-type": "application/octet-stream" },
+    payload: Buffer.from("idempotency-fixture"),
+  });
+  assert.equal(upload.statusCode, 200);
+  const job = await app.inject({
+    method: "POST",
+    url: `/audio-assets/${assetId}/analysis-jobs`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: {},
+  });
+  assert.equal(job.statusCode, 202);
+  const jobId = job.json().id as string;
+  const claim = await app.inject({ method: "POST", url: `/bridge/analysis-jobs/${jobId}/claim`, headers: bridgeHeaders });
+  assert.equal(claim.statusCode, 200);
+  const workerHeaders = { ...bridgeHeaders, "x-worker-lease-token": claim.json().leaseToken as string };
+
+  const payload = { observations: [{ kind: "tempo", confidence: 0.8 }] };
+  const post = (key: string) => app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: { ...workerHeaders, "idempotency-key": key },
+    payload,
+  });
+
+  const first = await post("batch-1");
+  assert.equal(first.statusCode, 201);
+  assert.equal(first.json().length, 1);
+  const firstIds = first.json().map((item: { id: string }) => item.id);
+
+  const replay = await post("batch-1");
+  assert.equal(replay.statusCode, 201);
+  assert.deepEqual(replay.json().map((item: { id: string }) => item.id), firstIds);
+  assert.equal(state.observations.length, 1);
+  assert.equal(state.observationRequests.length, 1);
+
+  const newBatch = await post("batch-2");
+  assert.equal(newBatch.statusCode, 201);
+  assert.equal(newBatch.json().length, 2);
+  assert.equal(state.observations.length, 2);
+  assert.equal(state.observationRequests.length, 2);
+
+  const invalidKey = await post("x".repeat(201));
+  assert.equal(invalidKey.statusCode, 400);
+  await app.close();
+});
+
 test("muse bridge requires a configured API key", async () => {
   const unconfigured = await buildServer({ prisma: setupFake().prisma });
   const withoutKey = await unconfigured.inject({ method: "GET", url: "/bridge/analysis-jobs" });
