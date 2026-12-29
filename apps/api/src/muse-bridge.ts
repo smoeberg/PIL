@@ -398,6 +398,17 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       if (job.status !== "RUNNING") {
         return reply.code(409).send({ error: "Analysis job must be claimed as RUNNING before observations can be added." });
       }
+      for (const observation of body.observations) {
+        if (!isValidatedObservationEvidence({
+          id: "incoming",
+          kind: observation.kind,
+          confidence: observation.confidence ?? null,
+        })) {
+          return reply.code(400).send({
+            error: "Muse observations must use an allowed kind and validated confidence >= 0.50.",
+          });
+        }
+      }
       const created = await prisma.$transaction(async (tx) => {
         const fenced = await tx.audioAnalysisJob.updateMany({
           where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
