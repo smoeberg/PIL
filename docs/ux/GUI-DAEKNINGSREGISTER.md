@@ -6,7 +6,7 @@
 
 **Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 140 webtests i 28 filer. API-suiten er kørt med 188 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–73; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–74; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -117,7 +117,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | TCH-19 | Licens og kildeproveniens | Delvist – reference-lyd browseraccepttestet | Læreren kan angive kilde/proveniens og rettighedsstatus (`UNKNOWN`, `OWN_WORK`, `LICENSED`, `THIRD_PARTY`) før reference-lyd tilknyttes. Browseraccept verificerer standard `UNKNOWN`, POST med `LICENSED`, nulstilling til `UNKNOWN` og synlig licens/proveniens/deling i lydlisten. Øvrige repertoire-/licensflows og reel API/database-E2E mangler fortsat. |
 | TCH-20 | Oprette lektie | Findes | Kan vælge elev, nodeversion, mål, titel og øvetrin. |
 | TCH-21 | Komplet lektieeditor | Delvist | Kan angive passager, instruktion, hånd, tempo, fokus, reference-lyd og mål. |
-| TCH-22 | Redigere lektie | Delvist | Alle relevante felter kan redigeres med versions-/historikregler. |
+| TCH-22 | Redigere lektie | Delvist – editor browseraccepttestet | Læreren kan redigere lektiens titel, instruktioner, frist og læringsmål i en editorformular; gem sender PATCH med alle felter (tom frist/mål som null), og ændringerne persisteres efter reload. Browseraccept verificerer payload og visning. Passager/trin/tempo/hånd og arkivering (TCH-23) mangler fortsat. |
 | TCH-23 | Slette/arkivere lektie | Delvist | Sletning og arkivering følger historik- og retentionregler. |
 | TCH-24 | Lærerens scorelag/annotationer | Findes – kode og browseraccept | `ScoreLayersPanel` understøtter lærerlag, rettelser, annotationer og revisionshistorik. Browseraccept verificerer visning af begge lag, tonehøjderettelse og note i lærerlaget med revisions-CAS, revisionshistorik, forslag til eleven, konfliktnotice med genindlæsning og ærlig loadfejl. Nodegrundlaget forbliver uændret. |
 | TCH-25 | Elevens scorelag og forslag | Findes – kode og browseraccept | Elevlaget og lærerforslag kan vises, og eleven kan godkende eller afvise. Browseraccept verificerer visning af begge lag og lærerens noter, godkendelse med ny gældende revision, afvisning uden ændring, udløbne forslag ved konflikt (409) samt elevens egen rettelse i elevlaget og ærlig loadfejl. Komplet nodeforankret flow mangler fortsat. |
@@ -1298,3 +1298,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 - COM-03-rækken er præciseret: den forældede historiknote om manglende genindlæsning efter workerbehandling er fjernet, og rækken beskriver nu den aktuelle verificerede statusvisning (QUEUED/SENT/FAILED samt gensendelse ved fejl) og organisationsinvitationens browseraccepttestede køstatus. Reel ende-til-ende-verifikation af workerens asynkrone statusopdatering står fortsat som åbent punkt.
 - Verifikation af denne ændring: genlæsning af registeret mod statusvisningen i `apps/web/app/teacher/page.tsx` og organisationsflowets browseraccept; ingen kodeændret, så test-suites er ikke påkrævet.
+
+## 74. Aktuel status – lektie-editor med instruktioner, frist og mål (P2)
+
+**Baseline:** `main` ved `19196e2bd178be1083617c9596f579d3665b4d00` (efter merged PR #368). Ændringerne i denne branch tælles først som merged efter PR og grøn CI.
+
+- Lærerportalen har nu en editorformular (`AssignmentEditForm`) til redigering af lektiens titel, instruktioner, frist (`datetime-local`) og læringsmål (valgfri, fra elevens progression via `goalsFromProgression`). Gem sender `PATCH /assignments/:id` med alle felter via `buildAssignmentPatch` (tom instruktion/frist/mål som null); API'et understøtter allerede felterne, så ingen API-ændring er nødvendig.
+- `Assignment`-typen er udvidet med valgfri `dueAt`, og `patchAssignment` understøtter nu `levelGoalId`.
+- Ny enhedstest `assignment-edit.test.ts` (5 tests) dækker datetime-konvertering, payload-bygning og mål-samling. Browseraccept verificerer forudfyldte felter, PATCH-payload, opdateret visning og persistence efter reload.
+- Ikke medtaget: passager/trin/tempo/hånd og arkivering (TCH-23) — separate slices.
+
+### Verifikation af dette slice
+
+- `pnpm --filter @pil/web test` – 151 bestået i 30 testfiler (146 eksisterende + 5 nye).
+- `CI=true pnpm --filter @pil/api test` – 198 bestået med embedded PostgreSQL.
+- `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey (132 PASS), herunder `PASS teacher edits lesson title, instructions, deadline and goal` og `PASS edited lesson persists after reload`.

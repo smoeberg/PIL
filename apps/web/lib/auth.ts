@@ -40,6 +40,7 @@ export type Assignment = {
   id: string;
   title: string;
   instructions: string | null;
+  dueAt?: string | null;
   relationship: { id: string };
   pieceVersion: { id: string; piece: { title: string; composer: string | null } };
   levelGoal: { id: string; code: string; title: string; area: { id: string; code: string; title: string } } | null;
@@ -595,7 +596,7 @@ export async function fetchFeedback(): Promise<Feedback[]> {
 
 export async function patchAssignment(
   assignmentId: string,
-  input: { title?: string; instructions?: string | null; dueAt?: string | null },
+  input: { title?: string; instructions?: string | null; dueAt?: string | null; levelGoalId?: string | null },
 ): Promise<Assignment> {
   return apiFetch<Assignment>(`/assignments/${assignmentId}`, {
     method: "PATCH",

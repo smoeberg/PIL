@@ -1183,6 +1183,83 @@ try {
   console.log("PASS former teacher without an active relationship cannot open the student profile");
   await formerTeacherPage.close();
 
+  const lessonEditPage = await browser.newPage();
+  lessonEditPage.on("pageerror", (error) => pageErrors.push(`[lessonEditPage] ${error.message}`));
+  let editPatchPayload = null;
+  let editAssignments = [{
+    id: "assignment-edit",
+    title: "Oprindelig lektie",
+    instructions: "Gammel instruktion",
+    dueAt: "2026-12-30T12:00:00.000Z",
+    relationship: { id: "rel-edit" },
+    pieceVersion: { id: "version-edit", piece: { title: "Teststykke", composer: null } },
+    levelGoal: null,
+    passages: [],
+    steps: [],
+  }];
+  await lessonEditPage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "teacher-edit", displayName: "Test Lærer", email: "teacher@example.test", role: "TEACHER" },
+        memberships: [],
+        teacherOf: [{ relationshipId: "rel-edit", student: { id: "student-edit", displayName: "Alma Elev" } }],
+        studentOf: [],
+      });
+    }
+    if (path === "/assignments" && method === "GET") return fulfillJson(route, 200, editAssignments);
+    if (path === "/assignments/assignment-edit" && method === "PATCH") {
+      editPatchPayload = request.postDataJSON();
+      const updated = {
+        ...editAssignments[0],
+        title: editPatchPayload.title,
+        instructions: editPatchPayload.instructions,
+        dueAt: editPatchPayload.dueAt,
+        levelGoal: editPatchPayload.levelGoalId ? { id: editPatchPayload.levelGoalId, code: "G2", title: "Hold tempoet", area: { id: "area-1", code: "TECH", title: "Teknik" } } : null,
+      };
+      editAssignments = [updated];
+      return fulfillJson(route, 200, updated);
+    }
+    if (path === "/teacher/students/student-edit/progression" && method === "GET") {
+      const area = { id: "area-1", code: "TECH", title: "Teknik", goals: [{ id: "goal-1", code: "G1", title: "Spil jævnt", description: null }] };
+      return fulfillJson(route, 200, {
+        progression: {
+          id: "profile-edit", currentLevelId: "level-2", targetLevelId: "level-4", areaProgress: [],
+          currentLevel: { number: 2, title: "Begynder", areas: [area] },
+          targetLevel: { number: 4, title: "Øvet", areas: [{ ...area, goals: [...area.goals, { id: "goal-2", code: "G2", title: "Hold tempoet", description: null }] }] },
+          history: [],
+        },
+      });
+    }
+    return fulfillJson(route, 404, { error: `Unmocked lesson edit request: ${method} ${path}` });
+  });
+  await lessonEditPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const lessonEditPanel = lessonEditPage.locator("#lektier-api");
+  await lessonEditPanel.getByText("Oprindelig lektie", { exact: true }).waitFor();
+  await lessonEditPage.getByRole("button", { name: "Rediger", exact: true }).click();
+  assert.equal(await lessonEditPage.getByLabel("Lektietitel", { exact: true }).inputValue(), "Oprindelig lektie");
+  assert.equal(await lessonEditPage.getByLabel("Lektieinstruktioner", { exact: true }).inputValue(), "Gammel instruktion");
+  assert.match(await lessonEditPage.getByLabel("Lektiefrist", { exact: true }).inputValue(), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  await lessonEditPage.getByLabel("Lektietitel", { exact: true }).fill("Ny lektietitel");
+  await lessonEditPage.getByLabel("Lektieinstruktioner", { exact: true }).fill("Ny instruktion");
+  await lessonEditPage.getByLabel("Lektiefrist", { exact: true }).fill("2026-12-31T10:30");
+  await lessonEditPage.getByLabel("Lektielæringsmål", { exact: true }).selectOption("goal-2");
+  await lessonEditPage.getByRole("button", { name: "Gem", exact: true }).click();
+  await lessonEditPage.getByText("Lektien er opdateret.", { exact: true }).waitFor();
+  assert.equal(editPatchPayload.title, "Ny lektietitel");
+  assert.equal(editPatchPayload.instructions, "Ny instruktion");
+  assert.equal(editPatchPayload.levelGoalId, "goal-2");
+  assert.match(editPatchPayload.dueAt, /^2026-12-3[01]T.*Z$/);
+  await lessonEditPanel.getByText("Ny lektietitel").first().waitFor();
+  await lessonEditPanel.getByText("Teknik · Hold tempoet", { exact: true }).waitFor();
+  console.log("PASS teacher edits lesson title, instructions, deadline and goal");
+  await lessonEditPage.reload({ waitUntil: "networkidle" });
+  await lessonEditPanel.getByText("Ny lektietitel").first().waitFor();
+  console.log("PASS edited lesson persists after reload");
+  await lessonEditPage.close();
+
   const organizationPage = await browser.newPage();
   organizationPage.on("pageerror", (error) => pageErrors.push(`[organizationPage] ${error.message}`));
   let currentMemberRole = "TEACHER";
