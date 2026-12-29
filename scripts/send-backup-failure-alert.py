@@ -3,9 +3,14 @@
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+
+DELIVERY_ATTEMPTS = 3
+RETRY_DELAYS_SECONDS = (1, 2)
 
 
 def main() -> int:
@@ -36,16 +41,28 @@ def main() -> int:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            if not 200 <= response.status < 300:
-                raise RuntimeError(f"Webhook returned HTTP {response.status}")
-    except (urllib.error.URLError, TimeoutError, RuntimeError) as error:
-        print("Could not deliver PIL backup failure alert (network or HTTP error).", file=sys.stderr)
-        return 1
 
-    print(f"Delivered PIL backup failure alert for {sys.argv[1]}.")
-    return 0
+    for attempt in range(1, DELIVERY_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                if not 200 <= response.status < 300:
+                    raise RuntimeError(f"Webhook returned HTTP {response.status}")
+            print(f"Delivered PIL backup failure alert for {sys.argv[1]} (attempt {attempt}).")
+            return 0
+        except (urllib.error.URLError, TimeoutError, RuntimeError):
+            if attempt == DELIVERY_ATTEMPTS:
+                break
+            print(
+                f"Backup alert delivery failed (attempt {attempt}/{DELIVERY_ATTEMPTS}); retrying.",
+                file=sys.stderr,
+            )
+            time.sleep(RETRY_DELAYS_SECONDS[attempt - 1])
+
+    print(
+        f"Could not deliver PIL backup failure alert after {DELIVERY_ATTEMPTS} attempts (network or HTTP error).",
+        file=sys.stderr,
+    )
+    return 1
 
 
 if __name__ == "__main__":

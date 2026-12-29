@@ -42,7 +42,7 @@ sudo bash scripts/install-offsite-backup-health-timer.sh
 sudo bash scripts/install-offsite-backup-retention-timer.sh
 ```
 
-Ved fejl sendes kun navnet på den fejlede systemd-service – ikke logs, backupindhold eller credentials. Webhook-kaldet bruger HTTPS, JSON og en timeout på 10 sekunder. Hvis URL ikke er konfigureret, skrives en tydelig besked i journalen, men der sendes ingen ekstern alarm. Fejl i selve webhook-leveringen ses i journalen for den tilhørende `pil-backup-alert@...`-service.
+Ved fejl sendes kun navnet på den fejlede systemd-service – ikke logs, backupindhold eller credentials. Webhook-kaldet bruger HTTPS, JSON og en timeout på 10 sekunder. Ved netværksfejl eller HTTP-fejl forsøges leveringen op til tre gange med henholdsvis ét og to sekunders pause mellem forsøgene. Hvis alle forsøg fejler, returnerer alarmservicen en fejl, og detaljerne kan ses i journalen for den tilhørende `pil-backup-alert@...`-service. Hvis URL ikke er konfigureret, skrives en tydelig besked i journalen, men der sendes ingen ekstern alarm.
 
 ## Kontrol og fejlhåndtering
 
