@@ -8,6 +8,7 @@ import LevelsOverview from "../levels-overview";
 import TeacherAnalysisReview from "./analysis-review";
 import TeacherStudentProfile from "./student-profile";
 import TeacherLessonCalendar from "./lesson-calendar";
+import MessagesPanel from "../messages-panel";
 import TeacherReportsPanel from "./reports-panel";
 import AssignmentEditForm from "./assignment-edit-form";
 import { goalsFromProgression } from "./assignment-edit";
@@ -407,6 +408,7 @@ export default function TeacherPage() {
     { href: "/teacher", label: "Overblik", icon: "⌂", active: true },
     { href: "#elever", label: "Mine elever", icon: "♙" },
     { href: "#kalender", label: "Kalender", icon: "◷" },
+    { href: "#beskeder", label: "Beskeder", icon: "✉" },
     { href: "#rapporter", label: "Rapporter", icon: "▥" },
     { href: "#lektier-api", label: "Lektier", icon: "▤" },
     { href: "#niveauer", label: "Niveauer", icon: "↗" },
@@ -414,6 +416,7 @@ export default function TeacherPage() {
     <main className="main-area">
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       {me && <TeacherAnalysisReview />}
+      {me && <MessagesPanel me={me} />}
       {me && <TeacherReportsPanel />}
       <section className="grid-4">
         <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:"–"}</div><div className="stat-foot">Aktive undervisningsrelationer</div></div>

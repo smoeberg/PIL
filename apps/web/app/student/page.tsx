@@ -5,6 +5,7 @@ import StudentAccount from "./student-account";
 import StudentLessonSchedule from "./lesson-schedule";
 import PracticeCoach from "./practice-coach";
 import StudentAudioLibrary from "./student-audio-library";
+import MessagesPanel from "../messages-panel";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -420,6 +421,7 @@ export default function StudentPage(){
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
     { href: "#ovecoach", label: "Øvecoach", icon: "♫" },
     { href: "#undervisning", label: "Undervisning", icon: "◷" },
+    { href: "#beskeder", label: "Beskeder", icon: "✉" },
     { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
     { href: "#progression", label: "Min progression", icon: "↗" },
      { href: "#historik", label: "Min historik", icon: "◷" },
@@ -556,6 +558,7 @@ export default function StudentPage(){
     <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
    </section>}
    {me&&<StudentLessonSchedule />}
+   {me&&<MessagesPanel me={me} />}
    {me&&<StudentApprovedAnalysis />}
    {me&&<StudentAccount displayName={me.user.displayName} email={me.user.email} />}
    <section className="grid-4" style={{marginTop:16}}>
