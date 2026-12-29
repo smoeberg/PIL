@@ -1028,6 +1028,10 @@ export function createFakePrisma() {
           });
       },
       findUnique: async ({ where }: { where: { id: string } }) => sessions.find((session) => session.id === where.id) ?? null,
+      findFirst: async ({ where }: { where: { assignmentId: string; studentId: string; endedAt: null } }) =>
+        sessions.find((session) =>
+          session.assignmentId === where.assignmentId && session.studentId === where.studentId && session.endedAt === null,
+        ) ?? null,
       count: async ({ where }: { where?: { assignmentId?: string } } = {}) =>
         sessions.filter((session) => !where?.assignmentId || session.assignmentId === where.assignmentId).length,
       update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string; reflectionSharedWithRelationshipId?: string | null } }) => {

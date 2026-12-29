@@ -453,6 +453,90 @@ test("endpoints work against a real database", async (t) => {
   await prisma.$disconnect();
 });
 
+test("practice session lifecycle is enforced against a real database", async (t) => {
+  if (!(await canConnect())) {
+    t.skip("DATABASE_URL is not set or the database is unreachable.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Lifecycle-test" },
+  });
+  assert.equal(created.statusCode, 201);
+  const assignmentId = created.json().id as string;
+
+  const first = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(first.statusCode, 201);
+  const sessionId = first.json().id as string;
+  const startedAt = new Date(first.json().startedAt as string).getTime();
+
+  const second = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(second.statusCode, 409);
+
+  const beforeStart = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date(startedAt - 1000).toISOString() },
+  });
+  assert.equal(beforeStart.statusCode, 400);
+
+  const future = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date(Date.now() + 3_600_000).toISOString() },
+  });
+  assert.equal(future.statusCode, 400);
+
+  const validEnd = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date().toISOString() },
+  });
+  assert.equal(validEnd.statusCode, 200);
+  const endedRow = await prisma.practiceSession.findUnique({ where: { id: sessionId } });
+  assert.ok(endedRow?.endedAt);
+  assert.ok(endedRow.endedAt.getTime() >= startedAt);
+
+  const reend = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date().toISOString() },
+  });
+  assert.equal(reend.statusCode, 409);
+
+  const afterEnd = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(afterEnd.statusCode, 201);
+
+  await app.close();
+  await prisma.$disconnect();
+});
+
 test("relationship lifecycle works against a real database", async (t) => {
   if (!(await canConnect())) {
     t.skip("DATABASE_URL is not set or the database is unreachable.");

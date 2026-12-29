@@ -1585,6 +1585,89 @@ test("only the assigned student can run practice sessions", async () => {
   await app.close();
 });
 
+test("practice sessions enforce one open session and server-validated endedAt", async () => {
+  const { prisma } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+  const studentToken = await login(app, emails.student);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/assignments",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Sessionlivscyklus" },
+  });
+  const assignmentId = created.json().id as string;
+
+  const first = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(first.statusCode, 201);
+  const sessionId = first.json().id as string;
+  const startedAt = new Date(first.json().startedAt as string).getTime();
+
+  const second = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(second.statusCode, 409);
+
+  const beforeStart = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date(startedAt - 1000).toISOString() },
+  });
+  assert.equal(beforeStart.statusCode, 400);
+
+  const atStart = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date(startedAt).toISOString() },
+  });
+  assert.equal(atStart.statusCode, 400);
+
+  const future = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date(Date.now() + 3_600_000).toISOString() },
+  });
+  assert.equal(future.statusCode, 400);
+
+  const validEnd = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date().toISOString() },
+  });
+  assert.equal(validEnd.statusCode, 200);
+  assert.ok(validEnd.json().endedAt);
+
+  const reend = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionId}`,
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { endedAt: new Date().toISOString() },
+  });
+  assert.equal(reend.statusCode, 409);
+
+  const afterEnd = await app.inject({
+    method: "POST",
+    url: "/practice-sessions",
+    headers: { authorization: `Bearer ${studentToken}` },
+    payload: { assignmentId },
+  });
+  assert.equal(afterEnd.statusCode, 201);
+  await app.close();
+});
+
 test("reflection sharing targets the relationship attached to the session assignment", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
