@@ -1524,7 +1524,14 @@ test("audio sharing and deletion work against a real database and storage", asyn
     assert.equal(await prisma.audioAsset.count({ where: { id: assetId } }), 0);
     assert.equal(await prisma.audioAnalysisJob.count({ where: { audioAssetId: assetId } }), 0);
     assert.equal((await prisma.feedback.findUniqueOrThrow({ where: { id: feedbackId } })).audioAssetId, null);
-    await assert.rejects(storage.get(storedBeforeDelete.storageKey!));
+    const queuedDeletion = await prisma.storageDeletionJob.findUnique({ where: { storageKey: storedBeforeDelete.storageKey! } });
+    assert.equal(queuedDeletion?.status, "PENDING");
+    await storage.get(storedBeforeDelete.storageKey!);
+    const deletionResult = await processStorageDeletionJobs(prisma as never, storage, { workerId: "audio-delete-db-test" });
+    assert.deepEqual(deletionResult, { completed: 1, retried: 0 });
+    const completedDeletion = await prisma.storageDeletionJob.findUnique({ where: { storageKey: storedBeforeDelete.storageKey! } });
+    assert.equal(completedDeletion?.status, "COMPLETED");
+    await assert.rejects(() => storage.get(storedBeforeDelete.storageKey!));
     const audits = await prisma.auditEvent.findMany({ where: { resource: "AudioAsset", resourceId: assetId } });
     assert.ok(audits.some((event) => event.action === "audio_asset.sharing_updated"));
     assert.ok(audits.some((event) => event.action === "audio_asset.deleted"));
