@@ -30,6 +30,8 @@ Alle kommandoer køres fra PIL-repositoryets rod. Backupforudsætninger og root-
 
 Timerne er uafhængige. Health-checken skal kontrollere backupservicen og dens output; retention-servicen skal overvåges særskilt. En implementeret installer betyder ikke, at timeren er aktiveret på en konkret server.
 
+Readiness-rapporten (`bash scripts/report-pil-operations-readiness.sh`) kontrollerer også alderen på seneste vellykkede servicekørsel: højst 15 minutter for operations-health, 36 timer for daglig backup, 8 timer for backup-health og 36 timer for retention. En timer uden tidligere servicekørsel vises som `PENDING`; ugyldige eller fremtidige tidsstempler og for gamle kørsler giver `FAIL`. Grænserne overvåger timerdriften og erstatter ikke backupens separate 36-timers freshness-/integritetskontrol.
+
 Kontrollér efter installation:
 
 ```bash
