@@ -1314,3 +1314,12 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `CI=true pnpm --filter @pil/api test` – 198 bestået med embedded PostgreSQL.
 - `pnpm lint`, `pnpm typecheck` og `pnpm --filter @pil/web build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået for browseraccept og learning journey (132 PASS), herunder `PASS teacher edits lesson title, instructions, deadline and goal` og `PASS edited lesson persists after reload`.
+
+
+## 75. Aktuel status – central virksomhedsprofil for PIL-platformen (P1)
+
+- Platformens virksomhedsidentitet er adskilt fra kundernes `Organization`-poster. Den gemmes i den globale `PlatformProfile`-model, som er en singleton med databasehåndhævet id=1.
+- Der oprettes ingen profilrække og indlæses ingen standardværdier ved migration, seed eller opstart. Navn, juridisk navn, CVR, adresse, land og kontaktoplysninger er tomme, indtil en aktiv PIL-administrator gemmer dem i `/admin/platform-profile`.
+- API'et eksponerer kun læsning og opdatering for aktive `PIL_ADMIN`-brugere. Opdateringer registreres i platformens auditlog med ændrede feltnavne – ikke de indtastede person- eller virksomhedsoplysninger.
+- Profilen er konfiguration, ikke en juridisk afgørelse: datafelterne fastslår ikke i sig selv, hvem der er dataansvarlig, databehandler eller kontraktpart. Disse roller skal godkendes særskilt.
+- Accept: tom database giver tom formular; ingen virksomhedsidentitet vises før administratorindtastning; CVR kan stå tomt; data kan læses tilbage; ugyldig e-mail afvises; andre roller får 403; auditloggen indeholder kun feltnavne.
