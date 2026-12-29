@@ -2864,6 +2864,84 @@ try {
   console.log("PASS mail admin load error does not show a false configuration");
   await mailPage.close();
 
+  const platformProfilePage = await browser.newPage();
+  platformProfilePage.on("pageerror", (error) => pageErrors.push(`[platformProfilePage] ${error.message}`));
+  let platformProfile = null;
+  let platformProfileGetShouldFail = false;
+  let platformProfilePutShouldFail = false;
+  let platformProfilePayload = null;
+  await platformProfilePage.route(`${apiUrl}/**`, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const method = request.method();
+    if (path === "/me" && method === "GET") {
+      return fulfillJson(route, 200, {
+        user: { id: "pil-admin", displayName: "PIL Admin", email: "pil-admin@example.test", role: "PIL_ADMIN" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    if (path === "/admin/platform-profile" && method === "GET") {
+      if (platformProfileGetShouldFail) return fulfillJson(route, 500, { error: "Simuleret profilfejl" });
+      return fulfillJson(route, 200, { profile: platformProfile });
+    }
+    if (path === "/admin/platform-profile" && method === "PUT") {
+      if (platformProfilePutShouldFail) return fulfillJson(route, 500, { error: "Simuleret gemfejl" });
+      platformProfilePayload = request.postDataJSON();
+      platformProfile = { id: 1, ...platformProfilePayload, updatedAt: "2026-12-29T06:00:00.000Z" };
+      return fulfillJson(route, 200, { profile: platformProfile });
+    }
+    return fulfillJson(route, 404, { error: `Unmocked platform profile request: ${method} ${path}` });
+  });
+  await platformProfilePage.goto(`${baseUrl}/admin/platform-profile`, { waitUntil: "networkidle" });
+  await platformProfilePage.getByRole("heading", { name: "Virksomhedsprofil" }).waitFor();
+  await platformProfilePage.getByText("Ikke konfigureret", { exact: true }).waitFor();
+  await platformProfilePage.getByText("Der er endnu ikke gemt en virksomhedsprofil.", { exact: true }).waitFor();
+  assert.equal(await platformProfilePage.getByLabel("Virksomhedsnavn / navn udadtil", { exact: true }).inputValue(), "");
+  console.log("PASS admin sees an empty platform profile form");
+  await platformProfilePage.getByLabel("Virksomhedsnavn / navn udadtil", { exact: true }).fill("PIL ApS");
+  await platformProfilePage.getByLabel("CVR-nummer", { exact: true }).fill("12345678");
+  await platformProfilePage.getByLabel("Kontakt-e-mail", { exact: true }).fill("kontakt@pil.example");
+  await platformProfilePage.getByRole("button", { name: "Gem virksomhedsoplysninger" }).click();
+  await platformProfilePage.getByText("Virksomhedsprofilen er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(platformProfilePayload, {
+    displayName: "PIL ApS", legalName: "", cvrNumber: "12345678", addressLine1: "", postalCode: "",
+    city: "", region: "", country: "", contactName: "", contactEmail: "kontakt@pil.example",
+    contactPhone: "", website: "",
+  });
+  await platformProfilePage.getByText("Oplysninger indtastet", { exact: true }).waitFor();
+  console.log("PASS admin saves platform profile details");
+  await platformProfilePage.reload({ waitUntil: "networkidle" });
+  assert.equal(await platformProfilePage.getByLabel("Virksomhedsnavn / navn udadtil", { exact: true }).inputValue(), "PIL ApS");
+  await platformProfilePage.getByText(/Sidst gemt/).waitFor();
+  console.log("PASS saved platform profile persists after reload");
+  platformProfilePutShouldFail = true;
+  await platformProfilePage.getByLabel("Virksomhedsnavn / navn udadtil", { exact: true }).fill("Andet navn");
+  await platformProfilePage.getByRole("button", { name: "Gem virksomhedsoplysninger" }).click();
+  await platformProfilePage.getByText("Virksomhedsprofilen kunne ikke gemmes. Kontrollér oplysningerne, og prøv igen.", { exact: true }).waitFor();
+  console.log("PASS platform profile shows an honest save error");
+  platformProfileGetShouldFail = true;
+  await platformProfilePage.reload({ waitUntil: "networkidle" });
+  await platformProfilePage.getByText("Virksomhedsprofilen kunne ikke hentes.", { exact: true }).waitFor();
+  console.log("PASS platform profile shows an honest load error");
+  await platformProfilePage.close();
+
+  const platformProfileStudentPage = await browser.newPage();
+  platformProfileStudentPage.on("pageerror", (error) => pageErrors.push(`[platformProfileStudentPage] ${error.message}`));
+  await platformProfileStudentPage.route(`${apiUrl}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/me") {
+      return fulfillJson(route, 200, {
+        user: { id: "student-1", displayName: "Test Elev", email: "elev@example.test", role: "STUDENT" },
+        memberships: [], teacherOf: [], studentOf: [],
+      });
+    }
+    return route.continue();
+  });
+  await platformProfileStudentPage.goto(`${baseUrl}/admin/platform-profile`, { waitUntil: "domcontentloaded" });
+  await platformProfileStudentPage.waitForURL((url) => url.pathname === "/student", { timeout: 15_000 });
+  console.log("PASS non-admin is redirected away from the platform profile page");
+  await platformProfileStudentPage.close();
+
   const adminUsersPage = await browser.newPage();
   adminUsersPage.on("pageerror", (error) => pageErrors.push(`[adminUsersPage] ${error.message}`));
   let managedUsers = [
