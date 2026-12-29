@@ -2873,7 +2873,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Andet forslag" },
+    payload: { suggestion: "Andet forslag", observationIds: [observationId] },
   });
   const secondId = secondInterpretation.json().id as string;
   const studentReject = await app.inject({
@@ -2906,7 +2906,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Forslag der skal afvises." },
+    payload: { suggestion: "Forslag der skal afvises.", observationIds: [observationId] },
   });
   assert.equal(rejectedInterpretation.statusCode, 201);
   const rejectedId = rejectedInterpretation.json().id as string;
@@ -2958,7 +2958,7 @@ test("kun underviseren kan beslutte AI-forslag, og mere evidens skjuler feedback
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/interpretations`,
     headers: workerHeaders,
-    payload: { suggestion: "Forslag til samtidighedstest." },
+    payload: { suggestion: "Forslag til samtidighedstest.", observationIds: [observationId] },
   });
   const concurrentId = concurrentInterpretation.json().id as string;
   const concurrentUrl = `/analysis-jobs/${jobId}/interpretations/${concurrentId}/decision`;
