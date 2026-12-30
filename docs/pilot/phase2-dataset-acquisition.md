@@ -1,8 +1,8 @@
 # Phase 2 — Muse benchmark dataset acquisition protocol
 
-Status: **ready for data collection; no real student recordings are included in the repository.**
+Status: **ready for adult-volunteer data collection after source/legal approval; child and student recordings remain blocked.** No real student recordings are included in the repository.
 
-This protocol turns the Phase 2 benchmark contract into an executable data-collection checklist. The repository must remain free of identifiable or otherwise restricted student recordings.
+This protocol turns the Phase 2 benchmark contract into an executable data-collection checklist. The repository must remain free of identifiable or otherwise restricted recordings.
 
 ## 1. Dataset unit
 
@@ -20,8 +20,9 @@ The manifest is JSONL and is validated by apps/muse-runtime/manifest.py against 
 ## 2. Collection order
 
 1. **Approve source and legal basis before ingest.**
-   - Prefer adult recordings with documented permission for benchmark evaluation.
-   - Child recordings are blocked unless the required consent is approved and documented.
+   - Start with adult volunteers and documented permission for benchmark evaluation.
+   - The manifest validator accepts only `subject_type=adult` or `subject_type=synthetic`; adult recordings must have `consent_status=approved`.
+   - Child recordings are rejected by both the runtime manifest validator and JSON Schema, even if a consent field is marked approved. Re-enabling child data requires a separate governance decision and reviewed code/schema change; consent alone is not sufficient.
    - Do not ingest real student recordings until the project GDPR/DPIA/DPA/data-governance gate is approved.
 2. **Capture or obtain the original audio.**
    - Preserve the original file as the benchmark source.
@@ -69,7 +70,8 @@ A recording is **not benchmark-ready** if any of the following is true:
 - reference MIDI has not received independent QC;
 - performer identity cannot be represented by a stable pseudonymous group;
 - legal basis/access approval is missing;
-- child consent is missing where applicable;
+- adult consent is missing;
+- the performer is a child (currently prohibited by the manifest contract);
 - audio or MIDI is incomplete/corrupt;
 - the reference MIDI does not represent the performed events sufficiently for note-level comparison;
 - split assignment is ambiguous;
