@@ -833,8 +833,8 @@ test("PostgreSQL AI decisions recheck teacher access after a concurrent relation
   let gateDecisionRead = false;
   let releaseGate!: () => void;
   let reachedGate!: () => void;
-  let gateReached = new Promise<void>((resolve) => { reachedGate = resolve; });
-  let gateReleased = new Promise<void>((resolve) => { releaseGate = resolve; });
+  const gateReached = new Promise<void>((resolve) => { reachedGate = resolve; });
+  const gateReleased = new Promise<void>((resolve) => { releaseGate = resolve; });
 
   const cleanup = async () => {
     await prisma.audioAnalysisJob.deleteMany({ where: { id: race.job } });
