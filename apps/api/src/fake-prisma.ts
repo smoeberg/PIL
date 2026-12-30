@@ -294,7 +294,12 @@ export function createFakePrisma() {
       if (sql.includes('FROM "TeachingRelationship"')) {
         const relationship = relationships[String(values[0])];
         return relationship
-          ? [{ id: relationship.id, teacherId: relationship.teacherId, status: relationship.status }]
+          ? [{
+              id: relationship.id,
+              teacherId: relationship.teacherId,
+              studentId: relationship.studentId,
+              status: relationship.status,
+            }]
           : [];
       }
       if (sql.includes('FROM "ScoreLayer"')) {

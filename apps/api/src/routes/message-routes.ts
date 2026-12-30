@@ -145,7 +145,29 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
       return reply.code(409).send({ error: "The teaching relationship is no longer active." });
     }
 
-    const message = await prisma.$transaction(async (tx) => {
+    const messageResult = await prisma.$transaction(async (tx) => {
+      // Serialize message creation with relationship termination. The preliminary
+      // relationship read above is only an authorization fast-path and may be stale.
+      const lockedRelationships = await tx.$queryRaw<Array<{
+        id: string;
+        teacherId: string;
+        studentId: string;
+        status: string;
+      }>>`SELECT "id", "teacherId", "studentId", "status"
+         FROM "TeachingRelationship"
+         WHERE "id" = ${relationship.id}::uuid
+         FOR UPDATE`;
+      const lockedRelationship = lockedRelationships[0];
+      if (
+        !lockedRelationship ||
+        lockedRelationships.length !== 1 ||
+        lockedRelationship.status !== "ACTIVE" ||
+        lockedRelationship.teacherId !== thread.teacherId ||
+        lockedRelationship.studentId !== thread.studentId
+      ) {
+        return { kind: "relationship-ended" as const };
+      }
+
       const created = await tx.message.create({
         data: { threadId: thread.id, senderId: request.user.sub, body: trimmedBody },
         select: { id: true, senderId: true, body: true, readAt: true, createdAt: true },
@@ -159,9 +181,12 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
           resourceId: thread.id,
         },
       });
-      return created;
+      return { kind: "created" as const, message: created };
     });
-    return reply.code(201).send(message);
+    if (messageResult.kind === "relationship-ended") {
+      return reply.code(409).send({ error: "The teaching relationship is no longer active; the message was not sent." });
+    }
+    return reply.code(201).send(messageResult.message);
   });
 
   app.post<{ Params: { id: string } }>("/messages/threads/:id/read", {
