@@ -1314,3 +1314,184 @@ test("PostgreSQL lesson scheduling and journal writes recheck relationship acces
     await prisma.$disconnect();
   }
 });
+
+
+
+test("PostgreSQL teacher feedback creation and publishing recheck relationship access after a concurrent end", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    teacher: "f5151515-1515-4515-8515-151515151515",
+    student: "f6262626-2626-4626-8626-262626262626",
+    relationship: "f7373737-3737-4737-8737-373737373737",
+    piece: "f8484848-4848-4848-8484-484848484848",
+    version: "f9595959-5959-4959-8959-595959595959",
+    assignment: "fa6a6a6a-6a6a-4a6a-8a6a-6a6a6a6a6a6a",
+    feedback: "fb7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b",
+  };
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  type Gate = { target: "assignment" | "feedback"; id: string; reached: Promise<void>; release: () => void; released: Promise<void>; triggered: boolean };
+  let activeGate: Gate | null = null;
+  let releaseActiveGate = () => {};
+  const armGate = (target: Gate["target"], id: string): Gate => {
+    let reachedResolve!: () => void;
+    let releasedResolve!: () => void;
+    const gate: Gate = {
+      target,
+      id,
+      reached: new Promise<void>((resolve) => { reachedResolve = resolve; }),
+      released: new Promise<void>((resolve) => { releasedResolve = resolve; }),
+      release: () => releasedResolve(),
+      triggered: false,
+    };
+    Object.assign(gate, { trigger: () => reachedResolve() });
+    activeGate = gate;
+    releaseActiveGate = gate.release;
+    return gate;
+  };
+  const cleanup = async () => {
+    await prisma.feedback.deleteMany({ where: { id: race.feedback } });
+    await prisma.assignment.deleteMany({ where: { id: race.assignment } });
+    await prisma.pieceVersion.deleteMany({ where: { id: race.version } });
+    await prisma.piece.deleteMany({ where: { id: race.piece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: race.teacher } });
+    await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: race.teacher, email: "feedback-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.student, email: "feedback-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({
+      data: { id: race.piece, title: "Feedback race piece", createdById: race.teacher },
+    });
+    await prisma.pieceVersion.create({
+      data: { id: race.version, pieceId: race.piece, version: 1, sourceKind: "MANUAL" },
+    });
+    await prisma.assignment.create({
+      data: {
+        id: race.assignment,
+        relationshipId: race.relationship,
+        pieceVersionId: race.version,
+        createdById: race.teacher,
+        title: "Feedback race assignment",
+      },
+    });
+    await prisma.feedback.create({
+      data: {
+        id: race.feedback,
+        studentId: race.student,
+        assignmentId: race.assignment,
+        createdById: race.teacher,
+        content: "Draft feedback",
+        status: "DRAFT",
+      },
+    });
+
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "assignment" || property === "feedback") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findUnique") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { id?: string } };
+                  const gate = activeGate;
+                  const targetName = property === "assignment" ? "assignment" : "feedback";
+                  if (gate && !gate.triggered && gate.target === targetName && query.where?.id === gate.id) {
+                    gate.triggered = true;
+                    (gate as Gate & { trigger: () => void }).trigger();
+                    await gate.released;
+                    if (activeGate === gate) activeGate = null;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/dev-login",
+      payload: { email: "feedback-race-teacher@integration.test" },
+    });
+    assert.equal(login.statusCode, 200, login.body);
+    const auth = { authorization: `Bearer ${login.json().token as string}` };
+
+    const createGate = armGate("assignment", race.assignment);
+    const pendingCreate = app.inject({
+      method: "POST",
+      url: `/assignments/${race.assignment}/feedback`,
+      headers: auth,
+      payload: { content: "Must not be created after relationship end", status: "SHARED" },
+    });
+    await createGate.reached;
+    const endedBeforeCreate = await app.inject({
+      method: "POST", url: `/relationships/${race.relationship}/end`, headers: auth,
+    });
+    assert.equal(endedBeforeCreate.statusCode, 200, endedBeforeCreate.body);
+    createGate.release();
+    const createResponse = await pendingCreate;
+    assert.equal(createResponse.statusCode, 409, createResponse.body);
+    assert.equal(await prisma.feedback.count({
+      where: { assignmentId: race.assignment, content: "Must not be created after relationship end" },
+    }), 0);
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.teacher, action: "teacher_feedback.created" },
+    }), 0);
+
+    await prisma.teachingRelationship.update({
+      where: { id: race.relationship }, data: { status: "ACTIVE", endsAt: null, startsAt: new Date() },
+    });
+    const updateGate = armGate("feedback", race.feedback);
+    const pendingPublish = app.inject({
+      method: "PATCH",
+      url: `/feedback/${race.feedback}`,
+      headers: auth,
+      payload: { status: "SHARED" },
+    });
+    await updateGate.reached;
+    const endedBeforePublish = await app.inject({
+      method: "POST", url: `/relationships/${race.relationship}/end`, headers: auth,
+    });
+    assert.equal(endedBeforePublish.statusCode, 200, endedBeforePublish.body);
+    updateGate.release();
+    const publishResponse = await pendingPublish;
+    assert.equal(publishResponse.statusCode, 409, publishResponse.body);
+    assert.equal((await prisma.feedback.findUnique({ where: { id: race.feedback } }))?.status, "DRAFT");
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.teacher, action: "teacher_feedback.published", resourceId: race.feedback },
+    }), 0);
+  } finally {
+    releaseActiveGate();
+    activeGate = null;
+    if (app) await app.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});
