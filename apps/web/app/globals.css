@@ -101,3 +101,5 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .organization-admin-page .panel-head{align-items:flex-start}
   .organization-admin-page .panel-head>div:first-child{width:100%}
 }
+
+.account-form{display:grid;gap:9px;max-width:560px}.account-form .form-label{font-size:11px;font-weight:700;color:#66736a;margin-top:8px}.account-form .form-input{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff;padding:11px 12px;color:var(--ink);font:13px 'DM Sans',sans-serif}.account-form .form-input[readonly]{background:#f5f6f2;color:#69766d}.account-form .head-actions{margin-top:12px;flex-wrap:wrap}
