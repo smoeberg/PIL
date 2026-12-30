@@ -105,7 +105,16 @@ try {
   const feedbackPanel = maria.page.locator("#progression");
   await feedbackPanel.getByLabel("Lektie").selectOption({ label: "G-dur skala og Menuet i G" });
   await feedbackPanel.getByLabel("Feedback til eleven").fill(sharedFeedback);
+  const feedbackResponsePromise = maria.page.waitForResponse((response) =>
+    response.request().method() === "POST" && /\/assignments\/[^/]+\/feedback$/.test(new URL(response.url()).pathname),
+  );
   await feedbackPanel.getByRole("button", { name: "Del feedback", exact: true }).click();
+  const feedbackResponse = await feedbackResponsePromise;
+  assert.equal(
+    feedbackResponse.status(),
+    201,
+    `Teacher feedback API request failed: ${feedbackResponse.status()} ${await feedbackResponse.text()}`,
+  );
   await feedbackPanel.getByText("Feedbacken er delt med eleven.", { exact: true }).waitFor();
   await mariaProfile.getByText(sharedFeedback, { exact: true }).waitFor();
   const notificationAfterResponse = await alma.context.request.get(`${apiUrl}/notifications`);
