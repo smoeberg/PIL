@@ -108,23 +108,50 @@ export function registerScheduledLessonRoutes(app: FastifyInstance, deps: { pris
     if (!validInterval(startsAt, endsAt)) return reply.code(400).send({ error: "Lesson end must be after its start." });
     if (!validTimeZone(body.timeZone)) return reply.code(400).send({ error: "A valid IANA time zone is required." });
 
-    const lesson = await prisma.scheduledLesson.create({
-      data: {
-        relationshipId: relationship.id,
-        startsAt,
-        endsAt,
-        timeZone: body.timeZone,
-        title: body.title?.trim() || null,
-      },
-      include: {
-        relationship: { select: { id: true, teacherId: true, studentId: true } },
-        assignments: { select: { id: true, title: true, instructions: true, dueAt: true } },
-      },
+    const result = await prisma.$transaction(async (tx) => {
+      // Serialize lesson creation with relationship termination. The preliminary
+      // read above is only an authorization fast-path and may be stale.
+      const lockedRelationships = await tx.$queryRaw<Array<{
+        id: string;
+        teacherId: string;
+        studentId: string;
+        status: string;
+      }>>`SELECT "id", "teacherId", "studentId", "status"
+         FROM "TeachingRelationship"
+         WHERE "id" = ${relationship.id}::uuid
+         FOR UPDATE`;
+      const locked = lockedRelationships[0];
+      if (
+        lockedRelationships.length !== 1 ||
+        !locked ||
+        locked.status !== "ACTIVE" ||
+        locked.teacherId !== request.user.sub
+      ) {
+        return { kind: "relationship-ended" as const };
+      }
+
+      const lesson = await tx.scheduledLesson.create({
+        data: {
+          relationshipId: relationship.id,
+          startsAt,
+          endsAt,
+          timeZone: body.timeZone,
+          title: body.title?.trim() || null,
+        },
+        include: {
+          relationship: { select: { id: true, teacherId: true, studentId: true } },
+          assignments: { select: { id: true, title: true, instructions: true, dueAt: true } },
+        },
+      });
+      await tx.auditEvent.create({
+        data: { actorId: request.user.sub, action: "scheduled_lesson.created", resource: "ScheduledLesson", resourceId: lesson.id },
+      });
+      return { kind: "created" as const, lesson };
     });
-    await prisma.auditEvent.create({
-      data: { actorId: request.user.sub, action: "scheduled_lesson.created", resource: "ScheduledLesson", resourceId: lesson.id },
-    });
-    return reply.code(201).send(lesson);
+    if (result.kind === "relationship-ended") {
+      return reply.code(409).send({ error: "The teaching relationship is no longer active; the lesson was not created." });
+    }
+    return reply.code(201).send(result.lesson);
   });
 
   app.patch<{ Params: { id: string } }>(
@@ -141,30 +168,70 @@ export function registerScheduledLessonRoutes(app: FastifyInstance, deps: { pris
       if (!existing) return reply.code(404).send({ error: "Lesson not found." });
       const relationship = await activeTeacherRelationship(request.user.sub, existing.relationshipId);
       if (!relationship) return reply.code(403).send({ error: "Only the assigned teacher on an active relationship can change this lesson." });
-      if (existing.status !== "SCHEDULED") return reply.code(409).send({ error: "Only scheduled lessons can be changed." });
 
-      const startsAt = body.startsAt ? new Date(body.startsAt) : existing.startsAt;
-      const endsAt = body.endsAt ? new Date(body.endsAt) : existing.endsAt;
-      const timeZone = body.timeZone ?? existing.timeZone;
-      if (!validInterval(startsAt, endsAt)) return reply.code(400).send({ error: "Lesson end must be after its start." });
-      if (!validTimeZone(timeZone)) return reply.code(400).send({ error: "A valid IANA time zone is required." });
+      const result = await prisma.$transaction(async (tx) => {
+        // Use the same lock as relationship termination and lesson creation.
+        const lockedRelationships = await tx.$queryRaw<Array<{
+          id: string;
+          teacherId: string;
+          studentId: string;
+          status: string;
+        }>>`SELECT "id", "teacherId", "studentId", "status"
+           FROM "TeachingRelationship"
+           WHERE "id" = ${relationship.id}::uuid
+           FOR UPDATE`;
+        const locked = lockedRelationships[0];
+        if (
+          lockedRelationships.length !== 1 ||
+          !locked ||
+          locked.status !== "ACTIVE" ||
+          locked.teacherId !== request.user.sub
+        ) {
+          return { kind: "relationship-ended" as const };
+        }
 
-      const lesson = await prisma.scheduledLesson.update({
-        where: { id: existing.id },
-        data: {
-          startsAt, endsAt, timeZone,
-          ...(body.title !== undefined ? { title: body.title?.trim() || null } : {}),
-          ...(body.status ? { status: body.status } : {}),
-        },
-        include: {
-          relationship: { select: { id: true, teacherId: true, studentId: true } },
-          assignments: { select: { id: true, title: true, instructions: true, dueAt: true } },
-        },
+        // Re-read after acquiring the relationship lock so concurrent lesson
+        // updates cannot use stale status or timestamps.
+        const current = await tx.scheduledLesson.findUnique({ where: { id: existing.id } });
+        if (!current || current.relationshipId !== relationship.id) {
+          return { kind: "not-found" as const };
+        }
+        if (current.status !== "SCHEDULED") {
+          return { kind: "not-scheduled" as const };
+        }
+
+        const startsAt = body.startsAt ? new Date(body.startsAt) : current.startsAt;
+        const endsAt = body.endsAt ? new Date(body.endsAt) : current.endsAt;
+        const timeZone = body.timeZone ?? current.timeZone;
+        if (!validInterval(startsAt, endsAt)) return { kind: "invalid-interval" as const };
+        if (!validTimeZone(timeZone)) return { kind: "invalid-time-zone" as const };
+
+        const lesson = await tx.scheduledLesson.update({
+          where: { id: current.id },
+          data: {
+            startsAt, endsAt, timeZone,
+            ...(body.title !== undefined ? { title: body.title?.trim() || null } : {}),
+            ...(body.status ? { status: body.status } : {}),
+          },
+          include: {
+            relationship: { select: { id: true, teacherId: true, studentId: true } },
+            assignments: { select: { id: true, title: true, instructions: true, dueAt: true } },
+          },
+        });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: body.status === "CANCELLED" ? "scheduled_lesson.cancelled" : "scheduled_lesson.updated", resource: "ScheduledLesson", resourceId: lesson.id },
+        });
+        return { kind: "updated" as const, lesson };
       });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: body.status === "CANCELLED" ? "scheduled_lesson.cancelled" : "scheduled_lesson.updated", resource: "ScheduledLesson", resourceId: lesson.id },
-      });
-      return lesson;
+
+      if (result.kind === "relationship-ended") {
+        return reply.code(409).send({ error: "The teaching relationship is no longer active; the lesson was not changed." });
+      }
+      if (result.kind === "not-found") return reply.code(404).send({ error: "Lesson not found." });
+      if (result.kind === "not-scheduled") return reply.code(409).send({ error: "Only scheduled lessons can be changed." });
+      if (result.kind === "invalid-interval") return reply.code(400).send({ error: "Lesson end must be after its start." });
+      if (result.kind === "invalid-time-zone") return reply.code(400).send({ error: "A valid IANA time zone is required." });
+      return result.lesson;
     },
   );
 }
