@@ -48,10 +48,8 @@ def build_preflight_report(
     all_levels = {item["level"] for item in recordings}
     expected_levels = {"beginner", "intermediate", "advanced"}
     missing_levels = sorted(expected_levels - all_levels)
-    if missing_levels:
-        failures.append(
-            "dataset is missing level coverage: " + ", ".join(missing_levels)
-        )
+    for level in missing_levels:
+        failures.append(f"dataset is missing level coverage: {level}")
 
     report = {
         "schema": "pil.muse-benchmark-preflight-report",

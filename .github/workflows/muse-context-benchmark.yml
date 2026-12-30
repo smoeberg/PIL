@@ -5,12 +5,24 @@ on:
     paths:
       - "apps/muse-runtime/evaluate_context.py"
       - "apps/muse-runtime/test_evaluate_context.py"
+      - "apps/muse-runtime/manifest.py"
+      - "apps/muse-runtime/test_manifest.py"
+      - "apps/muse-runtime/benchmark_preflight.py"
+      - "apps/muse-runtime/test_benchmark_preflight.py"
+      - "apps/muse-runtime/evaluate_transcriptions.py"
+      - "apps/muse-runtime/test_evaluation.py"
       - ".github/workflows/muse-context-benchmark.yml"
   push:
     branches: [main]
     paths:
       - "apps/muse-runtime/evaluate_context.py"
       - "apps/muse-runtime/test_evaluate_context.py"
+      - "apps/muse-runtime/manifest.py"
+      - "apps/muse-runtime/test_manifest.py"
+      - "apps/muse-runtime/benchmark_preflight.py"
+      - "apps/muse-runtime/test_benchmark_preflight.py"
+      - "apps/muse-runtime/evaluate_transcriptions.py"
+      - "apps/muse-runtime/test_evaluation.py"
       - ".github/workflows/muse-context-benchmark.yml"
 
 jobs:
@@ -21,9 +33,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile evaluator and tests
+      - name: Compile runtime modules and tests
         working-directory: apps/muse-runtime
-        run: python -m py_compile evaluate_context.py test_evaluate_context.py
-      - name: Run offline context benchmark tests
+        run: python -m py_compile manifest.py benchmark_preflight.py evaluate_context.py evaluate_transcriptions.py test_manifest.py test_benchmark_preflight.py test_evaluate_context.py test_evaluation.py
+      - name: Run stdlib runtime tests
         working-directory: apps/muse-runtime
-        run: python -m unittest -v test_evaluate_context
+        run: python -m unittest -v test_manifest test_benchmark_preflight test_evaluate_context
+      - name: Install evaluator test dependencies
+        run: pip install numpy scipy pretty_midi
+      - name: Run evaluator tests
+        working-directory: apps/muse-runtime
+        run: python -m unittest -v test_evaluation
