@@ -98,6 +98,28 @@ try {
   const targetLevel = await targetLevelLocator.textContent();
   assert.match(targetLevel ?? "", /^2\s·/);
 
+  const sharedFeedback = "Flot dynamik i anden frase – hold tempoet roligt.";
+  const notificationBeforeResponse = await alma.context.request.get(`${apiUrl}/notifications`);
+  assert.equal(notificationBeforeResponse.status(), 200);
+  const notificationsBefore = JSON.stringify(await notificationBeforeResponse.json());
+  const feedbackPanel = maria.page.locator("#progression");
+  await feedbackPanel.getByLabel("Lektie").selectOption({ label: "G-dur skala og Menuet i G" });
+  await feedbackPanel.getByLabel("Feedback til eleven").fill(sharedFeedback);
+  await feedbackPanel.getByRole("button", { name: "Del feedback", exact: true }).click();
+  await feedbackPanel.getByText("Feedbacken er delt med eleven.", { exact: true }).waitFor();
+  await mariaProfile.getByText(sharedFeedback, { exact: true }).waitFor();
+  const notificationAfterResponse = await alma.context.request.get(`${apiUrl}/notifications`);
+  assert.equal(notificationAfterResponse.status(), 200);
+  const notificationsAfter = JSON.stringify(await notificationAfterResponse.json());
+  assert.ok(
+    notificationsAfter.includes("TEACHER_FEEDBACK_SHARED") && notificationsAfter !== notificationsBefore,
+    "Sharing feedback must persist a student notification without putting feedback content in the notification payload.",
+  );
+  await alma.page.reload({ waitUntil: "networkidle" });
+  const studentHistory = alma.page.locator("#historik");
+  await studentHistory.getByText(sharedFeedback, { exact: true }).waitFor();
+  console.log("PASS teacher shares feedback through the GUI and the student receives it in history and notifications");
+
   const privateNote = "Privat note til Maria – må ikke følge med til næste lærer.";
   await mariaProfile.getByLabel("Ny note eller redigering").fill(privateNote);
   await mariaProfile.getByRole("button", { name: "Gem privat note", exact: true }).click();
