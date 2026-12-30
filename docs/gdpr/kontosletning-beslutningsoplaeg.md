@@ -24,8 +24,8 @@ For hver model beskrives:
 - **Spørgsmål:** Skelner politikken mellem lærer-skabt og AI-skabt feedback? Må feedback bevares, når eleven ikke længere er aktiv? Hvordan minimeres identifikationslinks?
 
 ### 3. TeacherNote (private undervisernoter)
-- **Nuværende adfærd:** Noter bevares, mens relationsrækken findes. Relations afsluttes, men slettes ikke — og i modsætning til lektionsjournalen findes **ingen retention-worker for noter**. Verificeret ved test.
-- **Muligheder:** Slet ved relations ophør/kontosletning; indfør retention-worker svarende til journalen; behold med begrundelse.
+- **Nuværende adfærd:** Et draft-implementation sletter private undervisernoter i relationer, hvor brugeren er lærer eller elev, ved `DELETE /me` og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev noter bevaret, mens relationsrækken findes; relationen afsluttes, men slettes ikke. I modsætning til lektionsjournalen findes **ingen retention-worker for noter**. Adfærden er verificeret ved test.
+- **Muligheder:** Slet noter i relationer, hvor brugeren er lærer eller elev (draft'et); indfør retention-worker svarende til journalen; anonymisér eller behold med begrundelse.
 - **Spørgsmål:** Skal private undervisernoter have samme retention som lektionsjournalen (365 dage), eller slettes tidligere? Hvem har adgang efter elevens exit?
 
 ### 4. TeacherLessonRecord (lektionsjournal)

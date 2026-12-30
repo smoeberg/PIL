@@ -1361,6 +1361,20 @@ export function createFakePrisma() {
         teacherNotes.push(row);
         return { ...row };
       },
+      deleteMany: async ({ where }: { where: { relationship: { OR: { teacherId?: string; studentId?: string }[] } } }) => {
+        const before = teacherNotes.length;
+        for (let index = teacherNotes.length - 1; index >= 0; index -= 1) {
+          const note = teacherNotes[index];
+          const relationship = relationships[note.relationshipId];
+          const matches = relationship && where.relationship.OR.some(
+            (clause) =>
+              (clause.teacherId !== undefined && relationship.teacherId === clause.teacherId) ||
+              (clause.studentId !== undefined && relationship.studentId === clause.studentId),
+          );
+          if (matches) teacherNotes.splice(index, 1);
+        }
+        return { count: before - teacherNotes.length };
+      },
       findMany: async ({ where, orderBy }: { where: { relationshipId: string }; orderBy?: { updatedAt: "desc" | "asc" } }) =>
         teacherNotes.filter((note) => note.relationshipId === where.relationshipId)
           .sort((a, b) => orderBy?.updatedAt === "desc" ? b.updatedAt.getTime() - a.updatedAt.getTime() : a.updatedAt.getTime() - b.updatedAt.getTime())
