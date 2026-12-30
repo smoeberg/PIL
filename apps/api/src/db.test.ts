@@ -2172,11 +2172,15 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     area: "d6666666-6666-4666-8666-666666666611",
     goal: "d6666666-6666-4666-8666-666666666612",
     areaProgress: "d6666666-6666-4666-8666-666666666613",
+    invitationSent: "d6666666-6666-4666-8666-666666666614",
+    invitationReceived: "d6666666-6666-4666-8666-666666666615",
   };
   const userIds = [ids.teacher, ids.student];
   const emails = { teacher: "lifecycle-teacher@test.test", student: "lifecycle-student@test.test" };
 
   const cleanup = async () => {
+    await prisma.organizationInvitationEmailOutbox.deleteMany({ where: { invitationId: { in: [ids.invitationSent, ids.invitationReceived] } } });
+    await prisma.organizationInvitation.deleteMany({ where: { id: { in: [ids.invitationSent, ids.invitationReceived] } } });
     await prisma.studentAreaProgress.deleteMany({ where: { id: ids.areaProgress } });
     await prisma.teacherProgressDecision.deleteMany({ where: { id: ids.decision } });
     await prisma.aiProgressAssessment.deleteMany({ where: { id: ids.assessment } });
@@ -2212,6 +2216,19 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     await prisma.organization.create({ data: { id: ids.organization, name: "Livscyklus Musikskole", kind: "MUSIC_SCHOOL" } });
     await prisma.membership.create({
       data: { userId: ids.student, organizationId: ids.organization, role: "STUDENT" },
+    });
+    const invitationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await prisma.organizationInvitation.create({
+      data: { id: ids.invitationSent, organizationId: ids.organization, inviterId: ids.student, email: "invited-by-student@test.test", role: "STUDENT", tokenHash: "lifecycle-invitation-sent-hash", expiresAt: invitationExpiresAt },
+    });
+    await prisma.organizationInvitationEmailOutbox.create({
+      data: { invitationId: ids.invitationSent, tokenCiphertext: "sent-token-ciphertext" },
+    });
+    await prisma.organizationInvitation.create({
+      data: { id: ids.invitationReceived, organizationId: ids.organization, inviterId: ids.teacher, email: emails.student, role: "STUDENT", tokenHash: "lifecycle-invitation-received-hash", expiresAt: invitationExpiresAt },
+    });
+    await prisma.organizationInvitationEmailOutbox.create({
+      data: { invitationId: ids.invitationReceived, tokenCiphertext: "received-token-ciphertext" },
     });
     await prisma.teachingRelationship.create({
       data: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
@@ -2293,6 +2310,10 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     // Aktive medlemskaber deaktiveres, mens organisationsrækken bevares (draft afventer godkendelse).
     assert.equal(await prisma.membership.count({ where: { userId: ids.student, active: true } }), 0);
     assert.equal(await prisma.membership.count({ where: { userId: ids.student } }), 1);
+    // Invitationer sendt af eller adresseret til brugeren slettes med mail-outbox (draft afventer godkendelse).
+    assert.equal(await prisma.organizationInvitation.count({ where: { id: ids.invitationSent } }), 0);
+    assert.equal(await prisma.organizationInvitation.count({ where: { id: ids.invitationReceived } }), 0);
+    assert.equal(await prisma.organizationInvitationEmailOutbox.count({ where: { invitationId: { in: [ids.invitationSent, ids.invitationReceived] } } }), 0);
     // Samtaler og beskeder slettes, når brugeren er lærer eller elev (draft afventer godkendelse).
     assert.equal(await prisma.messageThread.count({ where: { id: ids.thread } }), 0);
     assert.equal(await prisma.message.count({ where: { id: ids.message } }), 0);

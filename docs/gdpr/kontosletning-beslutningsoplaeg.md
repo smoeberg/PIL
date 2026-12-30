@@ -35,7 +35,12 @@ For hver model beskrives:
 ### 5. Membership og organisationsdata
 - **Nuværende adfærd:** Et draft-implementation deaktiverer brugerens aktive medlemskaber ved `DELETE /me`, mens medlems- og organisationsrækker bevares, og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev aktive medlemskaber bevaret uændret. Adfærden er verificeret ved test.
 - **Muligheder:** Deaktivér aktive medlemskaber ved sletning (draft'et); slet medlemsrækker; anonymisér bruger-link; behold med begrundelse.
-- **Spørgsmål:** Hvordan fjernes slettede brugere fra organisationsrosters og adgangskontrolforespørgsler? Hvad sker der med åbne organisationsinvitationer, hvor brugeren er inviter, og med en organisations sidste aktive administrator?
+- **Spørgsmål:** Hvordan fjernes slettede brugere fra organisationsrosters og adgangskontrolforespørgsler? Hvad sker der med en organisations sidste aktive administrator?
+
+#### OrganizationInvitation og mail-outbox
+- **Nuværende adfærd:** Et draft-implementation sletter invitationer, hvor brugeren er inviter, eller hvor modtagerens normaliserede e-mail matcher brugerens e-mail, ved `DELETE /me`. Mail-outbox slettes via cascading med invitationen. Implementeringen afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev invitationer og outbox-rækker bevaret. Adfærden er verificeret ved test for både afsendte og modtagne invitationer.
+- **Muligheder:** Slet invitationer sendt af eller adresseret til brugeren (draft'et); revokér åbne invitationer; anonymisér eller behold med retention.
+- **Spørgsmål:** Skal accepterede og tilbagekaldte invitationshistorik også slettes? Er match på normaliseret e-mail tilstrækkeligt, og hvordan håndteres outbox-rækker med allerede sendte tokens?
 
 ### 6. MessageThread og Message (lærer-elev-beskeder)
 - **Nuværende adfærd:** Et draft-implementation sletter samtaler (`MessageThread`), hvor brugeren er lærer eller elev, ved `DELETE /me`; beskeder (`Message`) slettes via cascading med samtalen. Det fjerner også den anden parts kopi af samtalen. Implementeringen afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev samtaler og beskeder bevaret med relation til anonymiseret bruger. Adfærden er verificeret ved test.
