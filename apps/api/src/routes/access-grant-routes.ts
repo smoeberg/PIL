@@ -38,21 +38,32 @@ export function registerAccessGrantRoutes(app: FastifyInstance, deps: { prisma: 
       if (grant.status !== "PENDING") {
         return reply.code(409).send({ error: "Adgangsanmodningen er allerede behandlet." });
       }
-      const updated = await prisma.accessGrant.update({
-        where: { id: grant.id },
-        data: { status: "GRANTED" },
-        include: grantInclude,
+      const transition = await prisma.$transaction(async (tx) => {
+        const changed = await tx.accessGrant.updateMany({
+          where: { id: grant.id, studentId: request.user.sub, status: "PENDING" },
+          data: { status: "GRANTED" },
+        });
+        if (changed.count !== 1) return null;
+        const updated = await tx.accessGrant.findUnique({
+          where: { id: grant.id },
+          include: grantInclude,
+        });
+        if (!updated) throw new Error("Access grant disappeared during approval.");
+        await tx.auditEvent.create({
+          data: {
+            actorId: request.user.sub,
+            action: "history_access.granted",
+            resource: "AccessGrant",
+            resourceId: grant.id,
+            metadata: { studentId: grant.studentId, teacherId: grant.teacherId },
+          },
+        });
+        return updated;
       });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: request.user.sub,
-          action: "history_access.granted",
-          resource: "AccessGrant",
-          resourceId: grant.id,
-          metadata: { studentId: grant.studentId, teacherId: grant.teacherId },
-        },
-      });
-      return updated;
+      if (!transition) {
+        return reply.code(409).send({ error: "Adgangsanmodningen er allerede behandlet." });
+      }
+      return transition;
     },
   );
 
@@ -67,21 +78,32 @@ export function registerAccessGrantRoutes(app: FastifyInstance, deps: { prisma: 
       if (grant.status !== "GRANTED") {
         return reply.code(409).send({ error: "Adgangen er ikke aktiv." });
       }
-      const updated = await prisma.accessGrant.update({
-        where: { id: grant.id },
-        data: { status: "REVOKED" },
-        include: grantInclude,
+      const transition = await prisma.$transaction(async (tx) => {
+        const changed = await tx.accessGrant.updateMany({
+          where: { id: grant.id, studentId: request.user.sub, status: "GRANTED" },
+          data: { status: "REVOKED" },
+        });
+        if (changed.count !== 1) return null;
+        const updated = await tx.accessGrant.findUnique({
+          where: { id: grant.id },
+          include: grantInclude,
+        });
+        if (!updated) throw new Error("Access grant disappeared during revocation.");
+        await tx.auditEvent.create({
+          data: {
+            actorId: request.user.sub,
+            action: "history_access.revoked",
+            resource: "AccessGrant",
+            resourceId: grant.id,
+            metadata: { studentId: grant.studentId, teacherId: grant.teacherId },
+          },
+        });
+        return updated;
       });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: request.user.sub,
-          action: "history_access.revoked",
-          resource: "AccessGrant",
-          resourceId: grant.id,
-          metadata: { studentId: grant.studentId, teacherId: grant.teacherId },
-        },
-      });
-      return updated;
+      if (!transition) {
+        return reply.code(409).send({ error: "Adgangen er ikke aktiv." });
+      }
+      return transition;
     },
   );
 }
