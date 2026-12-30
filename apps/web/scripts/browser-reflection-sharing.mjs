@@ -87,7 +87,9 @@ try {
   await sharingPanel.getByText("Delt med din nuværende lærer", { exact: true }).waitFor();
   const mariaProfile = await openStudentProfile(maria.page);
   await mariaProfile.getByText(reflection, { exact: false }).waitFor();
-  await mariaProfile.getByText("G-dur skala og Menuet i G", { exact: false }).waitFor();
+  const seededAssignment = mariaProfile.getByText("G-dur skala og Menuet i G", { exact: false });
+  assert.ok(await seededAssignment.count() >= 1, "The seeded assignment must be visible in the student profile.");
+  await seededAssignment.first().waitFor({ state: "visible" });
   const profileStats = mariaProfile.locator(".goal-item");
   assert.equal(await profileStats.filter({ hasText: "Lektier" }).locator("strong").textContent(), "1");
   assert.equal(await profileStats.filter({ hasText: "Øvesessioner" }).locator("strong").textContent(), "1");
