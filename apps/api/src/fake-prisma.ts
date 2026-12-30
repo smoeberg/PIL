@@ -1292,6 +1292,25 @@ export function createFakePrisma() {
         row.updatedAt = new Date();
         return grantView(row);
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id?: string; studentId?: string; status?: string };
+        data: { status: string };
+      }) => {
+        const matches = accessGrants.filter(
+          (grant) =>
+            (!where.id || grant.id === where.id) &&
+            (!where.studentId || grant.studentId === where.studentId) &&
+            (!where.status || grant.status === where.status),
+        );
+        for (const grant of matches) {
+          grant.status = data.status;
+          grant.updatedAt = new Date();
+        }
+        return { count: matches.length };
+      },
       deleteMany: async ({ where }: { where: { OR: { studentId?: string; teacherId?: string }[] } }) => {
         let removed = 0;
         for (let index = accessGrants.length - 1; index >= 0; index -= 1) {
@@ -2288,6 +2307,7 @@ export function createFakePrisma() {
     const messageSnapshot = messages.map((row) => ({ ...row }));
     const scheduledLessonSnapshot = scheduledLessons.map((row) => ({ ...row }));
     const teacherLessonRecordSnapshot = teacherLessonRecords.map((row) => ({ ...row }));
+    const accessGrantSnapshot = accessGrants.map((row) => ({ ...row }));
     const auditSnapshot = auditEvents.map((row) => ({ ...row }));
     try {
       return await fn(prisma);
@@ -2296,6 +2316,7 @@ export function createFakePrisma() {
       messages.splice(0, messages.length, ...messageSnapshot);
       scheduledLessons.splice(0, scheduledLessons.length, ...scheduledLessonSnapshot);
       teacherLessonRecords.splice(0, teacherLessonRecords.length, ...teacherLessonRecordSnapshot);
+      accessGrants.splice(0, accessGrants.length, ...accessGrantSnapshot);
       auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
       throw error;
     }
