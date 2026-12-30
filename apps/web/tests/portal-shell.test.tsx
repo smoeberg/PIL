@@ -1,6 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import PortalShell from "../components/portal-shell";
+
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn().mockResolvedValue({ notifications: [], unreadCount: 0 }) }));
+vi.mock("../lib/auth", () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 
 afterEach(cleanup);
 
