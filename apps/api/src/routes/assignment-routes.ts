@@ -598,6 +598,17 @@ export function registerAssignmentRoutes(
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
       });
+      if (feedback.status === "SHARED") {
+        await prisma.notification.create({
+          data: {
+            userId: assignment.relationship.studentId,
+            type: "TEACHER_FEEDBACK_SHARED",
+            title: "Ny feedback fra din underviser",
+            body: "Din underviser har delt feedback på en øveopgave.",
+            href: "/student",
+          },
+        });
+      }
       return reply.code(201).send(feedback);
     },
   );
@@ -656,6 +667,17 @@ export function registerAssignmentRoutes(
           resourceId: feedback.id,
         },
       });
+      if (body.status === "SHARED" && feedback.status === "DRAFT") {
+        await prisma.notification.create({
+          data: {
+            userId: feedback.studentId,
+            type: "TEACHER_FEEDBACK_SHARED",
+            title: "Ny feedback fra din underviser",
+            body: "Din underviser har delt feedback på en øveopgave.",
+            href: "/student",
+          },
+        });
+      }
       return updated;
     },
   );
