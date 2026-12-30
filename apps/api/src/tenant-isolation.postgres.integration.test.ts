@@ -1611,18 +1611,18 @@ test("PostgreSQL assignment edits and deletion recheck relationship access after
       payload: { email: "assignment-mutation-teacher@integration.test" },
     });
     assert.equal(login.statusCode, 200, login.body);
-    const auth = { authorization: \`Bearer \${login.json().token as string}\` };
+    const auth = { authorization: `Bearer ${login.json().token as string}` };
 
     const patchGate = armGate(race.patchAssignment);
     const pendingPatch = app.inject({
       method: "PATCH",
-      url: \`/assignments/\${race.patchAssignment}\`,
+      url: `/assignments/${race.patchAssignment}`,
       headers: auth,
       payload: { title: "Must not change after relationship end" },
     });
     await patchGate.reached;
     const endedBeforePatch = await app.inject({
-      method: "POST", url: \`/relationships/\${race.patchRelationship}/end\`, headers: auth,
+      method: "POST", url: `/relationships/${race.patchRelationship}/end`, headers: auth,
     });
     assert.equal(endedBeforePatch.statusCode, 200, endedBeforePatch.body);
     patchGate.release();
@@ -1634,12 +1634,12 @@ test("PostgreSQL assignment edits and deletion recheck relationship access after
     const deleteGate = armGate(race.deleteAssignment);
     const pendingDelete = app.inject({
       method: "DELETE",
-      url: \`/assignments/\${race.deleteAssignment}\`,
+      url: `/assignments/${race.deleteAssignment}`,
       headers: auth,
     });
     await deleteGate.reached;
     const endedBeforeDelete = await app.inject({
-      method: "POST", url: \`/relationships/\${race.deleteRelationship}/end\`, headers: auth,
+      method: "POST", url: `/relationships/${race.deleteRelationship}/end`, headers: auth,
     });
     assert.equal(endedBeforeDelete.statusCode, 200, endedBeforeDelete.body);
     deleteGate.release();
