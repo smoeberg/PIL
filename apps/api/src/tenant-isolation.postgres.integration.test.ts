@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
+import { createLocalSourceStorage } from "./source-storage.js";
 
 process.env.JWT_SECRET ??= "tenant-isolation-postgres-test-secret";
 process.env.DEV_LOGIN_ENABLED = "true";
@@ -26,6 +27,9 @@ const ids = {
   audioB: "d1111111-1111-4111-8111-111111111111",
   jobB: "d2121212-1212-4212-8212-121212121212",
   feedbackB: "d3131313-1313-4313-8313-131313131313",
+  sessionA: "d6161616-1616-4616-8616-161616161616",
+  sessionB: "d4141414-1414-4414-8414-141414141414",
+  grantA: "d5151515-1515-4515-8515-151515151515",
 };
 
 const accounts = [
@@ -222,6 +226,256 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
       headers: { authorization: `Bearer ${adminAToken}` },
     });
     assert.equal(revokedAdminDenied.statusCode, 403);
+  } finally {
+    if (app) await app.close();
+    await cleanup();
+    await prisma.$disconnect();
+  }
+});
+
+test("PostgreSQL tenant isolation: writes reject foreign IDs in body and path, and files stay tenant-scoped", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+  const { rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const storageDir = path.join(os.tmpdir(), `pil-tenant-write-${Date.now()}`);
+  const storage = createLocalSourceStorage(storageDir);
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  const userIds = [ids.teacherA, ids.studentA, ids.teacherB, ids.studentB];
+
+  const cleanup = async () => {
+    await prisma.practiceSession.deleteMany({ where: { id: ids.sessionB } });
+    await prisma.audioAnalysisJob.deleteMany({ where: { audioAssetId: ids.audioB } });
+    await prisma.audioAsset.deleteMany({ where: { id: ids.audioB } });
+    await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB] } } });
+    await prisma.pieceVersion.deleteMany({ where: { id: { in: [ids.versionA, ids.versionB] } } });
+    await prisma.piece.deleteMany({ where: { id: { in: [ids.pieceA, ids.pieceB] } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB] } } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: ids.teacherA, email: "tenant-teacher-a@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: ids.studentA, email: "tenant-student-a@integration.test", role: "STUDENT", status: "ACTIVE" },
+        { id: ids.teacherB, email: "tenant-teacher-b@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: ids.studentB, email: "tenant-student-b@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.createMany({
+      data: [
+        { id: ids.relationshipA, teacherId: ids.teacherA, studentId: ids.studentA, status: "ACTIVE" },
+        { id: ids.relationshipB, teacherId: ids.teacherB, studentId: ids.studentB, status: "ACTIVE" },
+      ],
+    });
+    await prisma.piece.createMany({
+      data: [
+        { id: ids.pieceA, title: "Write test piece A", createdById: ids.teacherA },
+        { id: ids.pieceB, title: "Write test piece B", createdById: ids.teacherB },
+      ],
+    });
+    await prisma.pieceVersion.createMany({
+      data: [
+        { id: ids.versionA, pieceId: ids.pieceA, version: 1, sourceKind: "MANUAL" },
+        { id: ids.versionB, pieceId: ids.pieceB, version: 1, sourceKind: "MANUAL" },
+      ],
+    });
+    await prisma.assignment.createMany({
+      data: [
+        { id: ids.assignmentA, relationshipId: ids.relationshipA, pieceVersionId: ids.versionA, createdById: ids.teacherA, title: "Write test assignment A" },
+        { id: ids.assignmentB, relationshipId: ids.relationshipB, pieceVersionId: ids.versionB, createdById: ids.teacherB, title: "Write test assignment B" },
+      ],
+    });
+    const file = await storage.put(Buffer.from("tenant-b-private-audio"));
+    await prisma.audioAsset.create({
+      data: {
+        id: ids.audioB,
+        kind: "STUDENT_RECORDING",
+        uploaderId: ids.studentB,
+        assignmentId: ids.assignmentB,
+        format: "audio/wav",
+        sharingScope: "TEACHER",
+        storageKey: file.key,
+        checksum: file.checksum,
+      },
+    });
+    await prisma.practiceSession.create({
+      data: { id: ids.sessionB, assignmentId: ids.assignmentB, studentId: ids.studentB, reflection: "Tenant B private reflection" },
+    });
+
+    app = await buildServer({ prisma, audioStorage: storage });
+    const login = async (email: string) => {
+      const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+      assert.equal(response.statusCode, 200);
+      return response.json().token as string;
+    };
+    const [teacherAToken, studentAToken, studentBToken] = await Promise.all([
+      login("tenant-teacher-a@integration.test"),
+      login("tenant-student-a@integration.test"),
+      login("tenant-student-b@integration.test"),
+    ]);
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+    // ID-mutation i request body: lærer A kan ikke oprette lektie i lærer B's relation.
+    const foreignRelationship = await app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: auth(teacherAToken),
+      payload: { relationshipId: ids.relationshipB, pieceVersionId: ids.versionB, title: "Uautoriseret lektie" },
+    });
+    assert.equal(foreignRelationship.statusCode, 403);
+    assert.equal(await prisma.assignment.count({ where: { title: "Uautoriseret lektie" } }), 0);
+
+    // ID-mutation i body: elev A kan ikke starte øvesession i elev B's lektie.
+    const foreignSession = await app.inject({
+      method: "POST",
+      url: "/practice-sessions",
+      headers: auth(studentAToken),
+      payload: { assignmentId: ids.assignmentB },
+    });
+    assert.equal(foreignSession.statusCode, 403);
+    assert.equal(await prisma.practiceSession.count({ where: { assignmentId: ids.assignmentB, studentId: ids.studentA } }), 0);
+
+    // ID-mutation i path: elev A kan ikke ændre deling på elev B's lydaktiv.
+    const foreignShare = await app.inject({
+      method: "PATCH",
+      url: `/audio-assets/${ids.audioB}`,
+      headers: auth(studentAToken),
+      payload: { sharingScope: "PRIVATE" },
+    });
+    assert.equal(foreignShare.statusCode, 403);
+    assert.equal((await prisma.audioAsset.findUniqueOrThrow({ where: { id: ids.audioB } })).sharingScope, "TEACHER");
+
+    // Kendte fil-ID'er: kun ejeren (og den aktive lærer for B) må hente filen.
+    const foreignFileStudent = await app.inject({ method: "GET", url: `/audio-assets/${ids.audioB}/file`, headers: auth(studentAToken) });
+    assert.equal(foreignFileStudent.statusCode, 403);
+    const foreignFileTeacher = await app.inject({ method: "GET", url: `/audio-assets/${ids.audioB}/file`, headers: auth(teacherAToken) });
+    assert.equal(foreignFileTeacher.statusCode, 403);
+    const ownerFile = await app.inject({ method: "GET", url: `/audio-assets/${ids.audioB}/file`, headers: auth(studentBToken) });
+    assert.equal(ownerFile.statusCode, 200);
+    assert.equal(Buffer.compare(ownerFile.rawPayload, Buffer.from("tenant-b-private-audio")), 0);
+
+    // Kendte session-ID'er: lærer A's liste må aldrig indeholde elev B's sessioner.
+    const teacherSessionList = await app.inject({ method: "GET", url: "/practice-sessions", headers: auth(teacherAToken) });
+    assert.equal(teacherSessionList.statusCode, 200);
+    assert.ok(!teacherSessionList.json().some((session: { id: string }) => session.id === ids.sessionB));
+
+    await app.close();
+    app = undefined;
+  } finally {
+    if (app) await app.close();
+    await cleanup();
+    await prisma.$disconnect();
+    await rm(storageDir, { recursive: true, force: true });
+  }
+});
+
+test("PostgreSQL tenant isolation: ended relationships and revoked grants remove access per request", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  const userIds = [ids.teacherA, ids.studentA];
+
+  const cleanup = async () => {
+    await prisma.practiceSession.deleteMany({ where: { id: ids.sessionA } });
+    await prisma.accessGrant.deleteMany({ where: { id: ids.grantA } });
+    await prisma.assignment.deleteMany({ where: { id: ids.assignmentA } });
+    await prisma.pieceVersion.deleteMany({ where: { id: ids.versionA } });
+    await prisma.piece.deleteMany({ where: { id: ids.pieceA } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: ids.relationshipA } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: ids.teacherA, email: "tenant-teacher-a@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: ids.studentA, email: "tenant-student-a@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: ids.relationshipA, teacherId: ids.teacherA, studentId: ids.studentA, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: ids.pieceA, title: "Revocation piece A", createdById: ids.teacherA } });
+    await prisma.pieceVersion.create({ data: { id: ids.versionA, pieceId: ids.pieceA, version: 1, sourceKind: "MANUAL" } });
+    await prisma.assignment.create({
+      data: { id: ids.assignmentA, relationshipId: ids.relationshipA, pieceVersionId: ids.versionA, createdById: ids.teacherA, title: "Revocation assignment A" },
+    });
+    await prisma.practiceSession.create({
+      data: { id: ids.sessionA, assignmentId: ids.assignmentA, studentId: ids.studentA, reflection: "Session A reflection" },
+    });
+
+    app = await buildServer({ prisma });
+    const login = async (email: string) => {
+      const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+      assert.equal(response.statusCode, 200);
+      return response.json().token as string;
+    };
+    const [teacherAToken, studentAToken] = await Promise.all([
+      login("tenant-teacher-a@integration.test"),
+      login("tenant-student-a@integration.test"),
+    ]);
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+    const teacherSeesSession = async () => {
+      const response = await app!.inject({ method: "GET", url: "/practice-sessions", headers: auth(teacherAToken) });
+      assert.equal(response.statusCode, 200);
+      return (response.json() as { id: string }[]).some((session) => session.id === ids.sessionA);
+    };
+
+    assert.equal(await teacherSeesSession(), true);
+    const editWhileActive = await app.inject({
+      method: "PATCH",
+      url: `/assignments/${ids.assignmentA}`,
+      headers: auth(teacherAToken),
+      payload: { title: "Redigeret mens relation var aktiv" },
+    });
+    assert.equal(editWhileActive.statusCode, 200);
+
+    // Adgangen ændres mellem to operationer: hvert kald evaluerer adgangen forfra.
+    await prisma.teachingRelationship.update({
+      where: { id: ids.relationshipA },
+      data: { status: "ENDED", endsAt: new Date() },
+    });
+    assert.equal(await teacherSeesSession(), false);
+    const editAfterEnd = await app.inject({
+      method: "PATCH",
+      url: `/assignments/${ids.assignmentA}`,
+      headers: auth(teacherAToken),
+      payload: { title: "Uautoriseret redigering efter ophør" },
+    });
+    assert.equal(editAfterEnd.statusCode, 409);
+    assert.equal((await prisma.assignment.findUniqueOrThrow({ where: { id: ids.assignmentA } })).title, "Redigeret mens relation var aktiv");
+
+    // Elevens godkendte historikadgang genåbner læsning, tilbagekaldelse lukker den igen.
+    await prisma.accessGrant.create({
+      data: { id: ids.grantA, studentId: ids.studentA, teacherId: ids.teacherA, status: "PENDING" },
+    });
+    const approve = await app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/approve`, headers: auth(studentAToken) });
+    assert.equal(approve.statusCode, 200);
+    assert.equal(approve.json().status, "GRANTED");
+    assert.equal(await teacherSeesSession(), true);
+
+    const revoke = await app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/revoke`, headers: auth(studentAToken) });
+    assert.equal(revoke.statusCode, 200);
+    assert.equal(revoke.json().status, "REVOKED");
+    assert.equal(await teacherSeesSession(), false);
+
+    await app.close();
+    app = undefined;
   } finally {
     if (app) await app.close();
     await cleanup();
