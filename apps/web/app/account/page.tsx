@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import PortalShell from "../../components/portal-shell";
 import { apiFetch, logout, updateMyProfile, type Me } from "../../lib/auth";
 
@@ -25,7 +25,7 @@ export default function AccountPage() {
     return () => { active = false; };
   }, []);
 
-  async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextName = displayName.trim();
     if (!nextName || saving) return;
@@ -45,9 +45,7 @@ export default function AccountPage() {
   }
 
   return (
-    <PortalShell sectionLabel="KONTO" userLabel={me?.user.email ?? "Konto og profil"} navigation={[
-      { href: "/account", label: "Konto og profil", icon: "◎", active: true },
-    ]}>
+    <PortalShell sectionLabel="KONTO" userLabel={me?.user.email ?? "Konto og profil"} navigation={[]}>
       <main className="main-area">
         <header className="page-head">
           <div>
