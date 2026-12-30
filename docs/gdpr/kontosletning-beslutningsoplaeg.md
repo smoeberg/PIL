@@ -14,8 +14,8 @@ For hver model beskrives:
 ## Modeller med åbne beslutninger
 
 ### 1. PracticeSession og refleksioner
-- **Nuværende adfærd:** Øvesessioner, refleksioner og trin-status bevares og er fortsat knyttet til den anonymiserede bruger-id. Verificeret ved test.
-- **Muligheder:** Slet alle sessioner; anonymisér (fjern refleksionstekst, behold agregater); behold pædagogisk historik med retention.
+- **Nuværende adfærd:** Et draft-implementation sletter elevens øvesessioner, refleksioner og trin-status ved `DELETE /me` og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev sessionerne bevaret. Adfærden er verificeret ved test.
+- **Muligheder:** Slet alle sessioner (draft'et); anonymisér (fjern refleksionstekst, behold agregater); behold pædagogisk historik med retention.
 - **Spørgsmål:** Skal elevens refleksionstekster slettes ved kontosletning? Hvor længe må øvehistorik bevares, og til hvilket pædagogisk formål? Hvem må se den efter elevens exit?
 
 ### 2. Feedback (lærer- og AI-skabt)

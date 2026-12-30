@@ -2164,11 +2164,14 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     thread: "d7777777-7777-4777-8777-777777777701",
     message: "d7777777-7777-4777-8777-777777777702",
     studentNote: "d6666666-6666-4666-8666-666666666605",
+    step: "d6666666-6666-4666-8666-666666666606",
   };
   const userIds = [ids.teacher, ids.student];
   const emails = { teacher: "lifecycle-teacher@test.test", student: "lifecycle-student@test.test" };
 
   const cleanup = async () => {
+    await prisma.stepProgress.deleteMany({ where: { sessionId: ids.session } });
+    await prisma.practiceStep.deleteMany({ where: { id: ids.step } });
     await prisma.message.deleteMany({ where: { threadId: ids.thread } });
     await prisma.messageThread.deleteMany({ where: { id: ids.thread } });
     await prisma.feedback.deleteMany({ where: { id: ids.feedback } });
@@ -2207,6 +2210,12 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     await prisma.practiceSession.create({
       data: { id: ids.session, assignmentId: ids.assignment, studentId: ids.student, reflection: "Privat refleksion før sletning" },
     });
+    await prisma.practiceStep.create({
+      data: { id: ids.step, assignmentId: ids.assignment, position: 1, title: "Trin 1" },
+    });
+    await prisma.stepProgress.create({
+      data: { sessionId: ids.session, stepId: ids.step, completed: true },
+    });
     await prisma.feedback.create({
       data: {
         id: ids.feedback,
@@ -2237,11 +2246,15 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     assert.equal((await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: ids.relationship } })).status, "ENDED");
     assert.equal(await prisma.studentNote.count({ where: { id: ids.studentNote } }), 0);
 
+    // Øvesessioner, refleksioner og trin-status slettes med kontoen (cascade på StepProgress).
+    // Implementeringen er et draft, der afventer den dataansvarliges godkendelse
+    // af sletningsmuligheden (se docs/gdpr/kontosletning-beslutningsoplaeg.md).
+    assert.equal(await prisma.practiceSession.count({ where: { id: ids.session } }), 0);
+    assert.equal(await prisma.stepProgress.count({ where: { sessionId: ids.session } }), 0);
+
     // Verificeret nuværende adfærd for modeller uden explicit sletningsregel.
     // Hver række markerer et åbent spørgsmål til den dataansvarlige – ikke en
     // godkendt retentionpolitik (se docs/audits/account-deletion-data-lifecycle-matrix.md).
-    const retainedSession = await prisma.practiceSession.findUnique({ where: { id: ids.session } });
-    assert.equal(retainedSession?.reflection, "Privat refleksion før sletning"); // BESLUTNING KRÆVES: øvesessioner og refleksioner
     assert.equal(await prisma.feedback.count({ where: { id: ids.feedback } }), 1); // BESLUTNING KRÆVES: feedback
     assert.equal(await prisma.teacherNote.count({ where: { id: ids.note } }), 1); // BESLUTNING KRÆVES: undervisernoter har ingen retention-worker
     assert.equal(await prisma.teacherLessonRecord.count({ where: { id: ids.journal } }), 1); // retention-worker: 365 dage efter relations ophør

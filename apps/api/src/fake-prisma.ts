@@ -1039,6 +1039,19 @@ export function createFakePrisma() {
         sessions.find((session) =>
           session.assignmentId === where.assignmentId && session.studentId === where.studentId && session.endedAt === null,
         ) ?? null,
+      deleteMany: async ({ where }: { where: { studentId: string } }) => {
+        const before = sessions.length;
+        for (let index = sessions.length - 1; index >= 0; index -= 1) {
+          if (sessions[index].studentId === where.studentId) {
+            const sessionId = sessions[index].id;
+            sessions.splice(index, 1);
+            for (let progressIndex = stepProgress.length - 1; progressIndex >= 0; progressIndex -= 1) {
+              if (stepProgress[progressIndex].sessionId === sessionId) stepProgress.splice(progressIndex, 1);
+            }
+          }
+        }
+        return { count: before - sessions.length };
+      },
       count: async ({ where }: { where?: { assignmentId?: string } } = {}) =>
         sessions.filter((session) => !where?.assignmentId || session.assignmentId === where.assignmentId).length,
       update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string; reflectionSharedWithRelationshipId?: string | null } }) => {
