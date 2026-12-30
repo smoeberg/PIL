@@ -210,11 +210,20 @@ export function registerAssignmentRoutes(
         }
       }
 
-      const assignment = await prisma.$transaction(async (tx) => {
+      const assignmentResult = await prisma.$transaction(async (tx) => {
+        // Serialize assignment creation with relationship termination. The
+        // initial read above is only a fast failure; authorization is decided
+        // again while holding the relationship row lock.
+        const lockedRelationship = await tx.$queryRaw<Array<{ id: string; teacherId: string; status: string }>>`SELECT "id", "teacherId", "status" FROM "TeachingRelationship" WHERE "id" = ${body.relationshipId}::uuid FOR UPDATE`;
+        const currentRelationship = lockedRelationship[0];
+        if (!currentRelationship) return { kind: "relationship-not-found" as const };
+        if (currentRelationship.teacherId !== request.user.sub) return { kind: "relationship-forbidden" as const };
+        if (currentRelationship.status !== "ACTIVE") return { kind: "relationship-inactive" as const };
+
         // This row lock is shared with score uploads: whichever operation wins
         // defines whether the base version is still editable.
         const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "PieceVersion" WHERE "id" = ${body.pieceVersionId}::uuid FOR UPDATE`;
-        if (!locked.length) return null;
+        if (!locked.length) return { kind: "piece-version-not-found" as const };
 
         // Revalidate anchors against the structure protected by this lock. The
         // earlier validation is only a fast failure; it cannot guard a race.
@@ -232,70 +241,83 @@ export function registerAssignmentRoutes(
             parseOptionalMusicalAnchor(step.anchor, anchorStructure, body.pieceVersionId);
           }
         } catch (error) {
-          if (error instanceof AnchorValidationError) return { invalidAnchor: error.message };
+          if (error instanceof AnchorValidationError) return { kind: "invalid-anchor" as const, message: error.message };
           throw error;
         }
 
-        return tx.assignment.create({
-        data: {
-          scoreLayers: {
-            create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
-              kind,
-              basePieceVersionId: body.pieceVersionId,
-              currentRevision: 1,
-              createdById: request.user.sub,
-              // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
-              retentionUntil:
-                kind === "STUDENT" && scoreLayerRetentionDays
-                  ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
-                  : undefined,
-              revisions: {
-                create: {
-                  revision: 1,
-                  content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+        return {
+          kind: "created" as const,
+          assignment: await tx.assignment.create({
+            data: {
+              scoreLayers: {
+                create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
+                  kind,
+                  basePieceVersionId: body.pieceVersionId,
+                  currentRevision: 1,
                   createdById: request.user.sub,
-                },
+                  // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
+                  retentionUntil:
+                    kind === "STUDENT" && scoreLayerRetentionDays
+                      ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
+                      : undefined,
+                  revisions: {
+                    create: {
+                      revision: 1,
+                      content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                      createdById: request.user.sub,
+                    },
+                  },
+                })),
               },
-            })),
-          },
-          relationshipId: body.relationshipId,
-          pieceVersionId: body.pieceVersionId,
-          levelGoalId: body.levelGoalId,
-          createdById: request.user.sub,
-          title: body.title,
-          instructions: body.instructions,
-          dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
-          lessonId: body.lessonId,
-          passages: {
-            create: (body.passages ?? []).map((passage) => ({
-              anchor: passage.anchor as Prisma.InputJsonValue,
-              hand: passage.hand,
-              tempoBpm: passage.tempoBpm,
-              instruction: passage.instruction,
-            })),
-          },
-          steps: {
-            create: (body.steps ?? []).map((step, index) => ({
-              position: index + 1,
-              title: step.title,
-              instruction: step.instruction,
-              anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
-            })),
-          },
-        },
-        include: {
-          passages: true,
-          steps: { orderBy: { position: "asc" } },
-          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
-        },
-        });
+              relationshipId: body.relationshipId,
+              pieceVersionId: body.pieceVersionId,
+              levelGoalId: body.levelGoalId,
+              createdById: request.user.sub,
+              title: body.title,
+              instructions: body.instructions,
+              dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
+              lessonId: body.lessonId,
+              passages: {
+                create: (body.passages ?? []).map((passage) => ({
+                  anchor: passage.anchor as Prisma.InputJsonValue,
+                  hand: passage.hand,
+                  tempoBpm: passage.tempoBpm,
+                  instruction: passage.instruction,
+                })),
+              },
+              steps: {
+                create: (body.steps ?? []).map((step, index) => ({
+                  position: index + 1,
+                  title: step.title,
+                  instruction: step.instruction,
+                  anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
+                })),
+              },
+            },
+            include: {
+              passages: true,
+              steps: { orderBy: { position: "asc" } },
+              levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+            },
+          }),
+        };
       });
-      if (!assignment) {
+      if (assignmentResult.kind === "relationship-not-found") {
+        return reply.code(404).send({ error: "Teaching relationship not found." });
+      }
+      if (assignmentResult.kind === "relationship-forbidden") {
+        return reply.code(403).send({ error: "Only the assigned teacher can create assignments." });
+      }
+      if (assignmentResult.kind === "relationship-inactive") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      if (assignmentResult.kind === "piece-version-not-found") {
         return reply.code(404).send({ error: "Piece version not found." });
       }
-      if ("invalidAnchor" in assignment) {
-        return reply.code(400).send({ error: assignment.invalidAnchor });
+      if (assignmentResult.kind === "invalid-anchor") {
+        return reply.code(400).send({ error: assignmentResult.message });
       }
+      const assignment = assignmentResult.assignment;
 
       await prisma.auditEvent.create({
         data: {

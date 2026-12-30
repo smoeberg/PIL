@@ -30,6 +30,11 @@ const ids = {
   sessionA: "d6161616-1616-4616-8616-161616161616",
   sessionB: "d4141414-1414-4414-8414-141414141414",
   grantA: "d5151515-1515-4515-8515-151515151515",
+  raceTeacher: "d7171717-1717-4717-8717-171717171717",
+  raceStudent: "d8181818-1818-4818-8818-181818181818",
+  raceRelationship: "d9191919-1919-4919-8919-191919191919",
+  racePiece: "da1a1a1a-1a1a-41a1-81a1-1a1a1a1a1a1a",
+  raceVersion: "db2b2b2b-2b2b-42b2-82b2-2b2b2b2b2b2b",
 };
 
 const accounts = [
@@ -477,6 +482,124 @@ test("PostgreSQL tenant isolation: ended relationships and revoked grants remove
     await app.close();
     app = undefined;
   } finally {
+    if (app) await app.close();
+    await cleanup();
+    await prisma.$disconnect();
+  }
+});
+
+
+test("PostgreSQL tenant isolation: assignment creation rechecks relationship access after a concurrent end", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let releaseRead!: () => void;
+  let reachedRead!: () => void;
+  const readReached = new Promise<void>((resolve) => { reachedRead = resolve; });
+  const readReleased = new Promise<void>((resolve) => { releaseRead = resolve; });
+
+  const cleanup = async () => {
+    await prisma.assignment.deleteMany({ where: { relationshipId: ids.raceRelationship } });
+    await prisma.pieceVersion.deleteMany({ where: { id: ids.raceVersion } });
+    await prisma.piece.deleteMany({ where: { id: ids.racePiece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: ids.raceRelationship } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: ids.raceTeacher } });
+    await prisma.user.deleteMany({ where: { id: { in: [ids.raceTeacher, ids.raceStudent] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: ids.raceTeacher, email: "tenant-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: ids.raceStudent, email: "tenant-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: {
+        id: ids.raceRelationship,
+        teacherId: ids.raceTeacher,
+        studentId: ids.raceStudent,
+        status: "ACTIVE",
+      },
+    });
+    await prisma.piece.create({
+      data: { id: ids.racePiece, title: "Concurrent authorization piece", createdById: ids.raceTeacher },
+    });
+    await prisma.pieceVersion.create({
+      data: { id: ids.raceVersion, pieceId: ids.racePiece, version: 1, sourceKind: "MANUAL" },
+    });
+
+    // Pause the real request after its preliminary piece-version read, which
+    // occurs after the initial ACTIVE relationship check but before its write
+    // transaction. This gives the revocation a deterministic place in the race.
+    const gatedPrisma = new Proxy(prisma, {
+      get(target, property) {
+        if (property === "pieceVersion") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findUnique") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { id?: string } };
+                  if (query.where?.id === ids.raceVersion) {
+                    reachedRead();
+                    await readReleased;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/dev-login",
+      payload: { email: "tenant-race-teacher@integration.test" },
+    });
+    assert.equal(login.statusCode, 200);
+    const token = login.json().token as string;
+
+    const pendingCreate = app.inject({
+      method: "POST",
+      url: "/assignments",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        relationshipId: ids.raceRelationship,
+        pieceVersionId: ids.raceVersion,
+        title: "Must not be created after relationship end",
+      },
+    });
+
+    await readReached;
+    await prisma.teachingRelationship.update({
+      where: { id: ids.raceRelationship },
+      data: { status: "ENDED", endsAt: new Date() },
+    });
+    releaseRead();
+
+    const response = await pendingCreate;
+    assert.equal(response.statusCode, 409, response.body);
+    assert.equal(
+      await prisma.assignment.count({ where: { relationshipId: ids.raceRelationship } }),
+      0,
+    );
+  } finally {
+    releaseRead();
     if (app) await app.close();
     await cleanup();
     await prisma.$disconnect();

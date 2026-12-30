@@ -290,7 +290,14 @@ export function createFakePrisma() {
   const prisma = {
     $disconnect: async () => {},
     $queryRaw: async (query: TemplateStringsArray, ...values: unknown[]) => {
-      if (query.join("?").includes('FROM "ScoreLayer"')) {
+      const sql = query.join("?");
+      if (sql.includes('FROM "TeachingRelationship"')) {
+        const relationship = relationships[String(values[0])];
+        return relationship
+          ? [{ id: relationship.id, teacherId: relationship.teacherId, status: relationship.status }]
+          : [];
+      }
+      if (sql.includes('FROM "ScoreLayer"')) {
         const assignmentId = values[0] as string;
         const layer = scoreLayers.find((item) => item.assignmentId === assignmentId && item.kind === "STUDENT");
         return layer ? [{ id: layer.id }] : [];
