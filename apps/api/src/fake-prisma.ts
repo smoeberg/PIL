@@ -3,6 +3,7 @@ import { Prisma, pianoLevelCatalog, type PrismaClient } from "@pil/database";
 type LevelAreaRow = { id: string; levelId: string; code: string; position: number; title: string };
 type LevelRow = { id: string; number: number; title: string; description: string; areas: LevelAreaRow[] };
 type UserRow = { id: string; displayName: string | null; email: string | null; status?: string; role?: string };
+type ExternalIdentityRow = { id: string; userId: string; issuer: string; subject: string; createdAt: Date };
 type ProfileRow = {
   id: string;
   studentId: string;
@@ -199,6 +200,7 @@ export function createFakePrisma() {
   }));
 
   const users: Record<string, UserRow> = {};
+  const externalIdentities: ExternalIdentityRow[] = [];
   const organizations: { id: string; name: string; kind: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null; createdAt: Date }[] = [];
   const platformProfiles: { id: number; displayName: string | null; legalName: string | null; cvrNumber: string | null; addressLine1: string | null; postalCode: string | null; city: string | null; region: string | null; country: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; website: string | null; updatedAt: Date }[] = [];
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
@@ -441,6 +443,16 @@ export function createFakePrisma() {
         memberships.filter((item) => item.organizationId === where.organizationId &&
           (where.active === undefined || item.active === where.active) &&
           (!where.role || item.role === where.role)).length,
+    },
+
+    externalIdentity: {
+      deleteMany: async ({ where }: { where: { userId: string } }) => {
+        const before = externalIdentities.length;
+        for (let index = externalIdentities.length - 1; index >= 0; index -= 1) {
+          if (externalIdentities[index].userId === where.userId) externalIdentities.splice(index, 1);
+        }
+        return { count: before - externalIdentities.length };
+      },
     },
 
     user: {
@@ -2351,6 +2363,7 @@ export function createFakePrisma() {
     prisma: prisma as unknown as PrismaClient,
     state: {
       users,
+      externalIdentities,
       organizations,
       platformProfiles,
       memberships,

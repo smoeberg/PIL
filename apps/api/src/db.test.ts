@@ -2174,11 +2174,13 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     areaProgress: "d6666666-6666-4666-8666-666666666613",
     invitationSent: "d6666666-6666-4666-8666-666666666614",
     invitationReceived: "d6666666-6666-4666-8666-666666666615",
+    externalIdentity: "d6666666-6666-4666-8666-666666666616",
   };
   const userIds = [ids.teacher, ids.student];
   const emails = { teacher: "lifecycle-teacher@test.test", student: "lifecycle-student@test.test" };
 
   const cleanup = async () => {
+    await prisma.externalIdentity.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.organizationInvitationEmailOutbox.deleteMany({ where: { invitationId: { in: [ids.invitationSent, ids.invitationReceived] } } });
     await prisma.organizationInvitation.deleteMany({ where: { id: { in: [ids.invitationSent, ids.invitationReceived] } } });
     await prisma.studentAreaProgress.deleteMany({ where: { id: ids.areaProgress } });
@@ -2213,6 +2215,9 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     await cleanup();
     await prisma.user.create({ data: { id: ids.teacher, displayName: "Livscykluslærer", email: emails.teacher } });
     await prisma.user.create({ data: { id: ids.student, displayName: "Livscykluselev", email: emails.student } });
+    await prisma.externalIdentity.create({
+      data: { id: ids.externalIdentity, userId: ids.student, issuer: "lifecycle-issuer", subject: "lifecycle-subject" },
+    });
     await prisma.organization.create({ data: { id: ids.organization, name: "Livscyklus Musikskole", kind: "MUSIC_SCHOOL" } });
     await prisma.membership.create({
       data: { userId: ids.student, organizationId: ids.organization, role: "STUDENT" },
@@ -2297,6 +2302,8 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     assert.equal(anonymized?.email, null);
     assert.equal((await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: ids.relationship } })).status, "ENDED");
     assert.equal(await prisma.studentNote.count({ where: { id: ids.studentNote } }), 0);
+    // Eksterne identiteter slettes med kontoen (draft afventer godkendelse).
+    assert.equal(await prisma.externalIdentity.count({ where: { id: ids.externalIdentity } }), 0);
 
     // Øvesessioner, refleksioner og trin-status slettes med kontoen (cascade på StepProgress).
     // Implementeringen er et draft, der afventer den dataansvarliges godkendelse
