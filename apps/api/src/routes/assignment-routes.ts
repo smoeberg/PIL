@@ -649,6 +649,17 @@ export function registerAssignmentRoutes(
         await tx.auditEvent.create({
           data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
         });
+        if (feedback.status === "SHARED") {
+          await tx.notification.create({
+            data: {
+              userId: relationship.studentId,
+              type: "TEACHER_FEEDBACK_SHARED",
+              title: "Ny feedback fra din underviser",
+              body: "Din underviser har delt feedback på en øveopgave.",
+              href: "/student",
+            },
+          });
+        }
         return feedback;
       });
       if (!result) {
@@ -734,6 +745,17 @@ export function registerAssignmentRoutes(
             resourceId: feedback.id,
           },
         });
+        if (body.status === "SHARED" && feedback.status === "DRAFT") {
+          await tx.notification.create({
+            data: {
+              userId: feedback.studentId,
+              type: "TEACHER_FEEDBACK_SHARED",
+              title: "Ny feedback fra din underviser",
+              body: "Din underviser har delt feedback på en øveopgave.",
+              href: "/student",
+            },
+          });
+        }
         return current;
       });
       if (!updated) {
