@@ -63,8 +63,9 @@ For hver model beskrives:
 - **Spørgsmål:** Hvilke progressionsevidens og lærerbeslutninger er nødvendige at bevare, og i hvor lang tid? Skal lærerens rækker på andre elevers profiler også slettes, hvordan håndteres evidens, som eleven ikke ejer, og skal `ProgressEvidence.storageKey`-objekter slettes via storage outbox?
 
 ### 10. AuditEvent
-- **Nuværende adfærd:** Bevares; `user.deleted`-hændelse skrives med actor- og ressource-id.
-- **Spørgsmål:** Hvad er formålet med audit-loggen, og hvor længe må direkte identifikatorer bevares?
+- **Nuværende adfærd:** Eksisterende hændelser bevares, og `user.deleted` skrives med actor- og ressource-id. Dette er verificeret ved PostgreSQL-test. Der er **ikke** lavet en minimering i dette beslutningsudkast: audit-loggen har både direkte id-kolonner og JSON-metadata med blandt andet `studentId`, `teacherId` og `relationshipId`.
+- **Muligheder:** Behold loggen med en godkendt retentionperiode; design en metadata-bevidst pseudonymisering; slet hændelser kun med dokumenteret retsgrundlag og uden at miste nødvendig sporbarhed.
+- **Spørgsmål:** Hvad er formålet med audit-loggen, og hvor længe må direkte identifikatorer bevares? Hvordan pseudonymiseres både `actorId`/`resourceId` og id-værdier i metadata uden at bryde sporbarheden?
 
 ### 11. ExternalIdentity
 - **Nuværende adfærd:** Et draft-implementation sletter brugerens `ExternalIdentity`-rækker ved `DELETE /me` og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev issuer- og subject-identifikatorer bevaret. Adfærden er verificeret ved test.

@@ -2311,6 +2311,10 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     assert.equal(await prisma.studentNote.count({ where: { id: ids.studentNote } }), 0);
     // Eksterne identiteter slettes med kontoen (draft afventer godkendelse).
     assert.equal(await prisma.externalIdentity.count({ where: { id: ids.externalIdentity } }), 0);
+    const deletionAudit = await prisma.auditEvent.findFirst({
+      where: { action: "user.deleted", actorId: ids.student, resource: "User", resourceId: ids.student },
+    });
+    assert.ok(deletionAudit); // Nuværende adfærd: audit-id'er bevares; minimering afventer godkendelse.
 
     // Øvesessioner, refleksioner og trin-status slettes med kontoen (cascade på StepProgress).
     // Implementeringen er et draft, der afventer den dataansvarliges godkendelse
