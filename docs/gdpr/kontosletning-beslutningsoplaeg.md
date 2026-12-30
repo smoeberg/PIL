@@ -38,9 +38,9 @@ For hver model beskrives:
 - **Spørgsmål:** Hvordan fjernes slettede brugere fra organisationsrosters og adgangskontrolforespørgsler? Hvad sker der med åbne organisationsinvitationer, hvor brugeren er inviter, og med en organisations sidste aktive administrator?
 
 ### 6. MessageThread og Message (lærer-elev-beskeder)
-- **Nuværende adfærd:** Samtaler og beskeder bevares med relation til anonymiseret bruger. Verificeret ved test.
-- **Muligheder:** Slet; anonymisér; behold med retention.
-- **Spørgsmål:** Hvad er behandlingsgrundlaget for at bevare beskeder efter kontosletning? Hvordan håndteres læse-status og afsender-id?
+- **Nuværende adfærd:** Et draft-implementation sletter samtaler (`MessageThread`), hvor brugeren er lærer eller elev, ved `DELETE /me`; beskeder (`Message`) slettes via cascading med samtalen. Det fjerner også den anden parts kopi af samtalen. Implementeringen afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev samtaler og beskeder bevaret med relation til anonymiseret bruger. Adfærden er verificeret ved test.
+- **Muligheder:** Slet samtaler og beskeder for brugerens deltagelse (draft'et); anonymisér; behold med retention.
+- **Spørgsmål:** Hvad er behandlingsgrundlaget for at bevare beskeder efter kontosletning? Hvordan håndteres læse-status og afsender-id, og skal den anden parts kopi af samtalen også slettes?
 
 ### 7. TeachingRelationship (identifikatorer efter ophør)
 - **Nuværende adfærd:** Aktive relationer sættes til `ENDED` med `endsAt`; lærer-/elev-id'er bevares på rækken.

@@ -2096,7 +2096,22 @@ export function createFakePrisma() {
       },
       findUnique: async ({where,include,select}:{where:{id:string};include?:any;select?:any}) => {const t=messageThreads.find(x=>x.id===where.id);if(!t)return null;if(select)return{id:t.id,teacherId:t.teacherId,studentId:t.studentId};return{...t,teacher:users[t.teacherId]?{id:t.teacherId,displayName:users[t.teacherId].displayName}:null,student:users[t.studentId]?{id:t.studentId,displayName:users[t.studentId].displayName}:null,messages:include?.messages?messages.filter(m=>m.threadId===t.id).sort((a,b)=>a.createdAt.getTime()-b.createdAt.getTime()).map(m=>({...m})):undefined};},
       upsert: async ({where,create}:{where:{teacherId_studentId:{teacherId:string;studentId:string}};create:{teacherId:string;studentId:string}}) => {let t=messageThreads.find(x=>x.teacherId===where.teacherId_studentId.teacherId&&x.studentId===where.teacherId_studentId.studentId);if(!t){t={id:crypto.randomUUID(),teacherId:create.teacherId,studentId:create.studentId,createdAt:new Date(),updatedAt:new Date()};messageThreads.push(t)}return{...t,teacher:users[t.teacherId]?{id:t.teacherId,displayName:users[t.teacherId].displayName}:null,student:users[t.studentId]?{id:t.studentId,displayName:users[t.studentId].displayName}:null};},
-      update: async ({where,data}:{where:{id:string};data:{updatedAt?:Date}}) => {const t=messageThreads.find(x=>x.id===where.id);if(!t)throw new Error("Record not found");if(data.updatedAt)t.updatedAt=data.updatedAt;return{...t};}
+      update: async ({where,data}:{where:{id:string};data:{updatedAt?:Date}}) => {const t=messageThreads.find(x=>x.id===where.id);if(!t)throw new Error("Record not found");if(data.updatedAt)t.updatedAt=data.updatedAt;return{...t};},
+      deleteMany: async ({where}:{where:{OR:{teacherId?:string;studentId?:string}[]}}) => {
+        const ids = new Set(messageThreads
+          .filter((thread) => where.OR.some((clause) =>
+            (clause.teacherId !== undefined && thread.teacherId === clause.teacherId) ||
+            (clause.studentId !== undefined && thread.studentId === clause.studentId),
+          ))
+          .map((thread) => thread.id));
+        for (let index = messageThreads.length - 1; index >= 0; index -= 1) {
+          if (ids.has(messageThreads[index].id)) messageThreads.splice(index, 1);
+        }
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          if (ids.has(messages[index].threadId)) messages.splice(index, 1);
+        }
+        return { count: ids.size };
+      }
     },
     message: {
       create: async ({data,select}:{data:{threadId:string;senderId:string;body:string};select?:any})=>{const m={id:crypto.randomUUID(),threadId:data.threadId,senderId:data.senderId,body:data.body,readAt:null,createdAt:new Date()};messages.push(m);return select?{id:m.id,senderId:m.senderId,body:m.body,readAt:m.readAt,createdAt:m.createdAt}:{...m};},
