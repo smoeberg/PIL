@@ -180,13 +180,24 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       }
 
       const nextRevision = request.body.expectedRevision + 1;
-      const created = await prisma.$transaction(async (tx) => {
+      const writeResult = await prisma.$transaction(async (tx) => {
+        if (kind === "TEACHER") {
+          // Serialize teacher edits with relationship termination. The
+          // preliminary authorization above is only a fast failure; the
+          // decision must be repeated while holding the relationship lock.
+          const locked = await tx.$queryRaw<Array<{ id: string; teacherId: string; status: string }>>`SELECT "id", "teacherId", "status" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+          const relationship = locked[0];
+          if (!relationship) return { kind: "relationship-missing" as const };
+          if (relationship.teacherId !== request.user.sub) return { kind: "relationship-forbidden" as const };
+          if (relationship.status !== "ACTIVE") return { kind: "relationship-inactive" as const };
+        }
+
         const changed = await tx.scoreLayer.updateMany({
           where: { id: layer.id, currentRevision: request.body.expectedRevision },
           data: { currentRevision: nextRevision },
         });
-        if (changed.count !== 1) return null;
-        return tx.scoreLayerRevision.create({
+        if (changed.count !== 1) return { kind: "stale" as const };
+        const revision = await tx.scoreLayerRevision.create({
           data: {
             layerId: layer.id,
             revision: nextRevision,
@@ -195,9 +206,18 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
             parentRevisionId: parentRevision.id,
           },
         });
+        return { kind: "created" as const, revision };
       });
-      if (!created) return reply.code(409).send({ error: "Score layer changed concurrently. Reload before editing." });
-      return reply.code(201).send(created);
+      if (writeResult.kind === "relationship-forbidden") {
+        return reply.code(403).send({ error: "Only the assigned teacher may edit this score layer." });
+      }
+      if (writeResult.kind === "relationship-missing" || writeResult.kind === "relationship-inactive") {
+        return reply.code(409).send({ error: "Teaching relationship is no longer active." });
+      }
+      if (writeResult.kind === "stale") {
+        return reply.code(409).send({ error: "Score layer changed concurrently. Reload before editing." });
+      }
+      return reply.code(201).send(writeResult.revision);
     },
   );
 
@@ -233,16 +253,41 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
         return reply.code(400).send({ error: "A proposal must target an existing student correction in the selected revision." });
       }
 
-      const created = await prisma.scoreLayerProposal.create({
-        data: {
-          layerId: layer.id,
-          targetRevisionId: targetRevision.id,
-          changes: proposal,
-          reason: request.body.reason,
-          createdById: request.user.sub,
-        },
+      const createResult = await prisma.$transaction(async (tx) => {
+        // Use the same relationship-first lock order as assignment creation.
+        // This serializes proposal creation with the relationship end route.
+        const locked = await tx.$queryRaw<Array<{ id: string; teacherId: string; status: string }>>`SELECT "id", "teacherId", "status" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+        const relationship = locked[0];
+        if (!relationship) return { kind: "relationship-missing" as const };
+        if (relationship.teacherId !== request.user.sub) return { kind: "relationship-forbidden" as const };
+        if (relationship.status !== "ACTIVE") return { kind: "relationship-inactive" as const };
+
+        // Pin the proposal only if the selected student revision is still
+        // current. FOR UPDATE serializes this check with student revision CAS.
+        const current = await tx.$queryRaw<Array<{ id: string; currentRevision: number }>>`SELECT "id", "currentRevision" FROM "ScoreLayer" WHERE "id" = ${layer.id}::uuid AND "currentRevision" = ${request.body.expectedRevision} FOR UPDATE`;
+        if (!current.length) return { kind: "stale" as const };
+
+        const created = await tx.scoreLayerProposal.create({
+          data: {
+            layerId: layer.id,
+            targetRevisionId: targetRevision.id,
+            changes: proposal,
+            reason: request.body.reason,
+            createdById: request.user.sub,
+          },
+        });
+        return { kind: "created" as const, proposal: created };
       });
-      return reply.code(201).send(created);
+      if (createResult.kind === "relationship-forbidden") {
+        return reply.code(403).send({ error: "Only the assigned teacher may propose a student correction." });
+      }
+      if (createResult.kind === "relationship-missing" || createResult.kind === "relationship-inactive") {
+        return reply.code(409).send({ error: "Teaching relationship is no longer active." });
+      }
+      if (createResult.kind === "stale") {
+        return reply.code(409).send({ error: "Student score layer revision is stale. Reload before proposing." });
+      }
+      return reply.code(201).send(createResult.proposal);
     },
   );
 
