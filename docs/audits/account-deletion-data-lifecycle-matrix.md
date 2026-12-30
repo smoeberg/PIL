@@ -4,6 +4,7 @@
 - **Scope:** `DELETE /me`, related retention workers, and the Prisma data model.
 - **Rule:** “Observed” describes code behavior only. “Decision required” means the data controller must approve the purpose, legal basis, retention period, and handling before production use.
 - **No policy is inferred from a database cascade.** A cascade is a technical deletion mechanism, not a retention decision.
+- **Controller decision brief:** `docs/gdpr/kontosletning-beslutningsoplaeg.md` structures the open decisions per model with test-verified current behavior.
 
 ## Executive findings
 
