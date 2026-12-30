@@ -64,6 +64,11 @@ For hver model beskrives:
 - **Nuværende adfærd:** Bevares; `user.deleted`-hændelse skrives med actor- og ressource-id.
 - **Spørgsmål:** Hvad er formålet med audit-loggen, og hvor længe må direkte identifikatorer bevares?
 
+### 11. ExternalIdentity
+- **Nuværende adfærd:** Et draft-implementation sletter brugerens `ExternalIdentity`-rækker ved `DELETE /me` og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev issuer- og subject-identifikatorer bevaret. Adfærden er verificeret ved test.
+- **Muligheder:** Slet identitetsrækkerne (draft'et); revokér ved identity-provider; behold med begrundet retention.
+- **Spørgsmål:** Skal provider-side revocation gennemføres før eller efter databasesletning? Hvilke issuer/subject-identifikatorer må bevares til audit eller sikkerhedsformål?
+
 ## Tværgående spørgsmål til den dataansvarlige
 
 1. Hvilken enhed er formel dataansvarlig, og hvilket retsgrundlag gælder for hver datakategori?
