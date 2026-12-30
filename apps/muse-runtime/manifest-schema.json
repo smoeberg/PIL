@@ -17,18 +17,42 @@
     "provenance"
   ],
   "properties": {
-    "id": { "$ref": "#/$defs/nonEmptyString" },
-    "split": { "enum": ["train", "validation", "test"] },
-    "group_id": { "$ref": "#/$defs/nonEmptyString" },
-    "audio": { "$ref": "#/$defs/nonEmptyString" },
-    "reference_midi": { "$ref": "#/$defs/nonEmptyString" },
-    "instrument": { "$ref": "#/$defs/nonEmptyString" },
-    "recording_device": { "$ref": "#/$defs/nonEmptyString" },
-    "room": { "$ref": "#/$defs/nonEmptyString" },
-    "noise": { "$ref": "#/$defs/nonEmptyString" },
-    "repertoire": { "$ref": "#/$defs/nonEmptyString" },
-    "level": { "$ref": "#/$defs/nonEmptyString" },
-    "annotation_uncertainty": { "$ref": "#/$defs/nonEmptyString" },
+    "id": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "split": {
+      "enum": ["train", "validation", "test"]
+    },
+    "group_id": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "audio": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "reference_midi": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "instrument": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "recording_device": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "room": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "noise": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "repertoire": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "level": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "annotation_uncertainty": {
+      "$ref": "#/$defs/nonEmptyString"
+    },
     "provenance": {
       "type": "object",
       "required": [
@@ -42,19 +66,39 @@
         "reference_midi_qc"
       ],
       "properties": {
-        "source": { "$ref": "#/$defs/nonEmptyString" },
-        "subject_type": { "enum": ["adult", "synthetic"] },
-        "consent_status": { "enum": ["approved", "not-applicable"] },
-        "legal_basis": { "$ref": "#/$defs/nonEmptyString" },
-        "access_approved": { "type": "boolean", "const": true },
-        "retention": { "$ref": "#/$defs/nonEmptyString" },
-        "original_recording": { "type": "boolean", "const": true },
+        "source": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "subject_type": {
+          "enum": ["adult", "synthetic"]
+        },
+        "consent_status": {
+          "enum": ["approved", "not-applicable"]
+        },
+        "legal_basis": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "access_approved": {
+          "type": "boolean",
+          "const": true
+        },
+        "retention": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "original_recording": {
+          "type": "boolean",
+          "const": true
+        },
         "reference_midi_qc": {
           "type": "object",
           "required": ["status", "reviewer_id"],
           "properties": {
-            "status": { "const": "independent" },
-            "reviewer_id": { "$ref": "#/$defs/nonEmptyString" }
+            "status": {
+              "const": "independent"
+            },
+            "reviewer_id": {
+              "$ref": "#/$defs/nonEmptyString"
+            }
           }
         }
       }
@@ -66,14 +110,22 @@
         "properties": {
           "provenance": {
             "required": ["subject_type"],
-            "properties": { "subject_type": { "const": "adult" } }
+            "properties": {
+              "subject_type": {
+                "const": "adult"
+              }
+            }
           }
         }
       },
       "then": {
         "properties": {
           "provenance": {
-            "properties": { "consent_status": { "const": "approved" } }
+            "properties": {
+              "consent_status": {
+                "const": "approved"
+              }
+            }
           }
         }
       }
@@ -83,14 +135,22 @@
         "properties": {
           "provenance": {
             "required": ["subject_type"],
-            "properties": { "subject_type": { "const": "synthetic" } }
+            "properties": {
+              "subject_type": {
+                "const": "synthetic"
+              }
+            }
           }
         }
       },
       "then": {
         "properties": {
           "provenance": {
-            "properties": { "consent_status": { "const": "not-applicable" } }
+            "properties": {
+              "consent_status": {
+                "const": "not-applicable"
+              }
+            }
           }
         }
       }
