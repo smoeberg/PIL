@@ -19,13 +19,21 @@ test("kun feedback der deles med eleven opretter en elevnotifikation", async () 
     role: "TEACHER",
     status: "ACTIVE",
   };
+  const relationshipId = "44444444-4444-4444-8444-444444444444";
+  const transactionClient = Object.assign({}, prisma, {
+    $queryRaw: async () => [{ id: relationshipId, teacherId, studentId, status: "ACTIVE" }],
+  });
+  Object.assign(prisma, {
+    $transaction: async (callback: (tx: typeof prisma) => Promise<unknown>) =>
+      callback(transactionClient as typeof prisma),
+  });
   const notifications: Array<{ userId: string; type: string; title: string; body: string | null; href: string | null }> = [];
   let createdFeedbackId = 0;
   Object.assign(prisma, {
     assignment: {
       findUnique: async () => ({
         id: assignmentId,
-        relationship: { id: "44444444-4444-4444-8444-444444444444", teacherId, studentId, status: "ACTIVE" },
+        relationship: { id: relationshipId, teacherId, studentId, status: "ACTIVE" },
         pieceVersionId: null,
       }),
     },
