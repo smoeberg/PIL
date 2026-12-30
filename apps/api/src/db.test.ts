@@ -2299,7 +2299,11 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
 
     const anonymized = await prisma.user.findUnique({ where: { id: ids.student } });
     assert.equal(anonymized?.status, "DELETED");
+    assert.equal(anonymized?.displayName, null);
     assert.equal(anonymized?.email, null);
+    assert.equal(anonymized?.role, "STUDENT");
+    assert.ok(anonymized?.createdAt);
+    assert.ok(anonymized?.updatedAt);
     const endedRelationship = await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: ids.relationship } });
     assert.equal(endedRelationship.status, "ENDED");
     assert.equal(endedRelationship.teacherId, ids.teacher);

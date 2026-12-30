@@ -53,8 +53,9 @@ For hver model beskrives:
 - **Spørgsmål:** Hvor længe må lærer/elev-parringen bevares efter ophør? Kan id'erne pseudonymiseres uden at bryde ADR 0007's krav om ophav og de restrictive relationer?
 
 ### 8. User-rækken (delvis anonymisering)
-- **Nuværende adfærd:** `status=DELETED`, `displayName` og `email` ryddes; rolle og timestamps bevares.
-- **Spørgsmål:** Er rolle og timestamps nødvendige? Er der indirekte re-identifikationsrisiko gennem tilbageværende id-links i ovenstående modeller?
+- **Nuværende adfærd:** `status=DELETED`, og `displayName` samt `email` ryddes. Autentificering afviser ikke-aktive brugere. Rækken, id, rolle og timestamps bevares; dette er verificeret ved PostgreSQL-test. Der er **ikke** lavet en yderligere schemaændring i dette beslutningsudkast, fordi rækken har restrictive relationer, og role-enum’et ikke har en anonymiseret værdi.
+- **Muligheder:** Behold den delvise anonymisering med en godkendt begrundelse; design en separat pseudonymiserings-/schema-løsning; slet rækken først efter en komplet relations- og retentionanalyse.
+- **Spørgsmål:** Er rolle, timestamps og de tilbageværende id-links nødvendige? Hvordan vurderes den indirekte re-identifikationsrisiko gennem de øvrige modeller?
 
 ### 9. ProgressEvidence og progressionsbeslutninger
 - **Nuværende adfærd:** Et draft-implementation sletter den slettede lærers egne `TeacherProgressDecision`- og `AiProgressAssessment`-rækker. Derefter slettes den slettede elevs `StudentLevelProfile`, så profilens `ProgressEvidence`, vurderinger, beslutninger og områdeprogress cascading slettes. Implementeringen afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev progressionen bevaret uden eksplicit håndtering i `DELETE /me`. Adfærden er verificeret ved test.
