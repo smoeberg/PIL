@@ -660,7 +660,21 @@ export function registerAudioRoutes(
       if (body.status !== "ADJUSTED" && body.adjustedText !== undefined) {
         return reply.code(400).send({ error: "adjustedText må kun bruges ved en ADJUSTED-beslutning." });
       }
-      const updated = await prisma.$transaction(async (tx) => {
+      const decisionResult = await prisma.$transaction(async (tx) => {
+        // Serialize the decision with relationship termination. The relationship row
+        // must be locked and revalidated in this transaction; the earlier read above
+        // is only a fast authorization check and can become stale before this write.
+        const relationshipId = link?.id;
+        if (!relationshipId) return { kind: "relationship-ended" as const };
+        const lockedRelationship = await tx.$queryRaw<Array<{ id: string; teacherId: string; status: string }>>`SELECT "id", "teacherId", "status" FROM "TeachingRelationship" WHERE "id" = ${relationshipId}::uuid FOR UPDATE`;
+        if (
+          lockedRelationship.length !== 1 ||
+          lockedRelationship[0]!.status !== "ACTIVE" ||
+          lockedRelationship[0]!.teacherId !== request.user.sub
+        ) {
+          return { kind: "relationship-ended" as const };
+        }
+
         // Compare-and-set against the version the teacher actually saw.
         // Reading the current version inside this request would allow an old view to overwrite
         // a newer decision when requests arrive sequentially.
@@ -672,11 +686,11 @@ export function registerAudioRoutes(
             decisionVersion: { increment: 1 },
           },
         });
-        if (decisionUpdate.count !== 1) return null;
+        if (decisionUpdate.count !== 1) return { kind: "decision-conflict" as const };
         const interpretationUpdate = await tx.aIInterpretation.findUnique({
           where: { id: interpretation.id },
         });
-        if (!interpretationUpdate) return null;
+        if (!interpretationUpdate) return { kind: "decision-conflict" as const };
         const asset = interpretation.job.audioAsset;
         await tx.empiricalEvent.create({
           data: {
@@ -702,12 +716,15 @@ export function registerAudioRoutes(
             resourceId: interpretation.id,
           },
         });
-        return interpretationUpdate;
+        return { kind: "updated" as const, interpretation: interpretationUpdate };
       });
-      if (!updated) {
+      if (decisionResult.kind === "relationship-ended") {
+        return reply.code(409).send({ error: "The teaching relationship is no longer active; the AI decision was not saved." });
+      }
+      if (decisionResult.kind === "decision-conflict") {
         return reply.code(409).send({ error: "This interpretation was decided by another request. Reload before trying again." });
       }
-      return updated;
+      return decisionResult.interpretation;
     },
   );
 
