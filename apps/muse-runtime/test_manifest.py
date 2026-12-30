@@ -66,11 +66,6 @@ class ManifestValidationTests(unittest.TestCase):
         )
         return path
 
-    def write_entry(self, **provenance_changes: str) -> Path:
-        entry = self.entry()
-        entry["provenance"].update(provenance_changes)
-        return self.write_manifest([entry])
-
     def test_valid_synthetic_entries_with_disjoint_performers(self) -> None:
         entries = [
             self.entry("synthetic-train-001", "train", "synthetic-performer-a"),
@@ -170,6 +165,15 @@ class ManifestValidationTests(unittest.TestCase):
                 entry["provenance"][field] = value
                 with self.assertRaises(ManifestValidationError):
                     load_manifest(self.write_manifest([entry]))
+
+    def test_adult_recordings_with_approved_consent_are_accepted(self) -> None:
+        entry = self.entry()
+        entry["provenance"]["subject_type"] = "adult"
+        entry["provenance"]["consent_status"] = "approved"
+
+        loaded = load_manifest(self.write_manifest([entry]))
+
+        self.assertEqual(loaded[0]["provenance"]["subject_type"], "adult")
 
     def test_child_recordings_are_rejected_even_with_approved_consent(self) -> None:
         entry = self.entry()
