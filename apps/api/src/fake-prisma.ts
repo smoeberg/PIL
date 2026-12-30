@@ -1979,6 +1979,18 @@ export function createFakePrisma() {
           audioAsset: feedbackAudioAssetView(row.audioAssetId),
         };
       },
+      deleteMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string }[] } }) => {
+        const before = feedback.length;
+        for (let index = feedback.length - 1; index >= 0; index -= 1) {
+          const item = feedback[index];
+          const matches = where.OR.some((clause) =>
+            (clause.studentId !== undefined && item.studentId === clause.studentId) ||
+            (clause.createdById !== undefined && item.createdById === clause.createdById),
+          );
+          if (matches) feedback.splice(index, 1);
+        }
+        return { count: before - feedback.length };
+      },
       findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string; status?: { in: string[] } }[] } }) => {
         const studentClause = where.OR.find((clause) => clause.studentId);
         const creatorFilter = where.OR.find((clause) => clause.createdById)?.createdById;
