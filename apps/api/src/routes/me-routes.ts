@@ -102,6 +102,7 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
         await tx.teacherNote.deleteMany({
           where: { relationship: { OR: [{ teacherId: userId }, { studentId: userId }] } },
         });
+        await tx.membership.updateMany({ where: { userId, active: true }, data: { active: false } });
         await tx.empiricalEvent.deleteMany({ where: { studentRef: userId } });
         await tx.studentNote.deleteMany({ where: { studentId: userId } });
         await tx.loginToken.deleteMany({ where: { userId } });

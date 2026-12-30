@@ -388,9 +388,10 @@ export function createFakePrisma() {
         }
         return { ...row };
       },
-      updateMany: async ({ where, data }: { where: { id?: string; organizationId?: string; active?: boolean; role?: string }; data: { active?: boolean; role?: string } }) => {
+      updateMany: async ({ where, data }: { where: { id?: string; userId?: string; organizationId?: string; active?: boolean; role?: string }; data: { active?: boolean; role?: string } }) => {
         const matches = memberships.filter((item) =>
           (!where.id || item.id === where.id) &&
+          (!where.userId || item.userId === where.userId) &&
           (!where.organizationId || item.organizationId === where.organizationId) &&
           (where.active === undefined || item.active === where.active) &&
           (!where.role || item.role === where.role));
