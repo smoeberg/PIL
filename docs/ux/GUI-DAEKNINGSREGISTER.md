@@ -98,7 +98,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | TCH-01 | Lærer-dashboard | Findes | Viser aktive elever, lektier, øveaktivitet og opmærksomhedspunkter. |
 | TCH-02 | Elevoversigt | Findes | Viser aktive elever og relevante statusser. |
-| TCH-03 | Individuel elevprofil | Findes – kode og browseraccept | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccept verificerer profilåbning/lukning, relevante måltal og at data fra andre relationer, elever og ikke-delte refleksioner ikke vises. Reel API/database-E2E for hele profilflowet mangler fortsat. |
+| TCH-03 | Individuel elevprofil | Findes – browseraccept og udvalgt reel API/database-E2E | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccept verificerer profilåbning/lukning, relevante måltal og at data fra andre relationer, elever og ikke-delte refleksioner ikke vises. Den reelle browser → API → PostgreSQL-rejse verificerer nu også lektie, øvesession, målniveau, delt refleksion og lærerens relationsbundne private note samt isolation ved lærerskift (PR #427). Fuld reel E2E-dækning af alle profilsektioner og feedbackforløbet mangler fortsat. |
 | TCH-04 | Elevens permanente læringsprofil | Delvist | Historik følger eleven på tværs af lærerskift og er ikke bundet til relationen. |
 | TCH-05 | Elevens læringshistorik | Delvist – historikfiltre browseraccepttestet | Profilen viser godkendte progressionsbeslutninger, lektier, øvesessioner, refleksioner, feedback og undervisningsjournal. Browseraccept verificerer filtre for alle hændelser, øvesessioner, progression, feedback og journal samt en ærlig tomfiltertilstand. Adgang ved lærerskift for noter og progression er API-testet (se TCH-06); reel API/database-E2E for hele historikflowet mangler fortsat. |
 | TCH-06 | Tidligere lærerrelationer | Delvist – API- og browseraccepttestet | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere læreres private noter. PostgreSQL-integrationstests verificerer, at kun den aktive lærers noter returneres, at tidligere lærere og lærere uden relation får 404, at elever får 403, og at progression kræver aktiv relation. Browseraccept verificerer lærerprofilen ved lærerskift uden tidligere læreres noter og uden profiladgang for tidligere lærere. |
@@ -1421,3 +1421,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
   - Delt lærerfeedback opretter `TEACHER_FEEDBACK_SHARED` til eleven, når feedback oprettes direkte som delt eller en kladde publiceres. Kladder og allerede delt feedback udløser ikke dubletter; notifikationen indeholder ikke feedbackteksten (PR #419).
 - **Fortsat åbent:** Notifikationer ved nye lektier, afsluttede analysejob og vigtige systembeskeder. COM-06 er derfor **Delvist**, ikke færdigt.
 - API- og UI-grundlaget er dækket af tests. På baseline-committen `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b` er S3 storage integration grøn; CI er fortsat i gang, og Docker app images-workflowet står i kø. Dette dokument ændrer ikke produktionskode eller API-kontrakter.
+
+
+## 83. Aktuel status – TCH-03 reel browser-/PostgreSQL-verifikation
+
+**Baseline:** `main` efter merged PR #427 (merge commit `18bc768f7f06367ee4a6d306ce7cfdb910d9c4be`). Dokumentationsændring uden produktionskode eller API-kontraktændringer.
+
+- `browser-reflection-sharing.mjs` kører nu den udvidede lærer-/elevrejse mod den reelle API og PostgreSQL: elevens refleksion er privat som standard, eleven deler den eksplicit, og den aktive lærer ser den i elevprofilen.
+- Profilens lektie, øvesession og målniveau kontrolleres mod seedede data og en reel progression-opdatering.
+- Den aktive lærer kan oprette en privat undervisningsnote; efter relationsophør kan en ny lærer ikke se den tidligere lærers note eller elevens ikke-delte refleksion. Når eleven deler refleksionen igen, får den nye lærer kun den delte refleksion – ikke den tidligere lærers private note eller den gamle relations øve-/lektiehistorik.
+- Testen kontrollerer også, at browseren ikke producerer ukontrollerede JavaScript-fejl.
+- Dette lukker det tidligere generelle hul for reel API/database-verifikation af TCH-03's centrale profil- og adgangsgrænser. Det er ikke en påstand om fuld E2E af alle profilsektioner: især hele feedbackforløbet og alle historik-/fejltilstande skal fortsat verificeres særskilt.
+
+### Verifikation
+
+- PR #427: `test(web): verify TCH-03 student profile against PostgreSQL` – merged.
+- På merge-committen bestod `browser-reflection-sharing`, Compose API-to-Muse Golden Path, backup/restore, S3-roundtrip og Ubuntu 22.04/24.04 install contracts. Øvrige checks og image-builds var stadig i gang ved seneste kontrol; fuld post-merge CI-status skal derfor ikke betegnes som grøn endnu.
