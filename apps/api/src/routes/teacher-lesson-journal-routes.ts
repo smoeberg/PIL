@@ -95,7 +95,29 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
       const datePart = (type: "year" | "month" | "day") => dateParts.find((part) => part.type === type)?.value;
       const lessonDate = new Date(datePart("year") + "-" + datePart("month") + "-" + datePart("day") + "T12:00:00.000Z");
       try {
-        const entry = await prisma.$transaction(async (tx) => {
+        const result = await prisma.$transaction(async (tx) => {
+          // Serialize journal creation with relationship termination. The
+          // preliminary activeRelationship read above may become stale.
+          const lockedRelationships = await tx.$queryRaw<Array<{
+            id: string;
+            teacherId: string;
+            studentId: string;
+            status: string;
+          }>>`SELECT "id", "teacherId", "studentId", "status"
+             FROM "TeachingRelationship"
+             WHERE "id" = ${relationship.id}::uuid
+             FOR UPDATE`;
+          const locked = lockedRelationships[0];
+          if (
+            lockedRelationships.length !== 1 ||
+            !locked ||
+            locked.status !== "ACTIVE" ||
+            locked.teacherId !== request.user.sub ||
+            locked.studentId !== request.params.studentId
+          ) {
+            return { kind: "relationship-ended" as const };
+          }
+
           const created = await tx.teacherLessonRecord.create({
             data: {
               relationshipId: relationship.id,
@@ -110,9 +132,12 @@ export function registerTeacherLessonJournalRoutes(app: FastifyInstance, deps: {
           await tx.auditEvent.create({
             data: { actorId: request.user.sub, action: "teacher_lesson_record.created", resource: "TeacherLessonRecord", resourceId: created.id },
           });
-          return created;
+          return { kind: "created" as const, entry: created };
         });
-        return reply.code(201).send(entry);
+        if (result.kind === "relationship-ended") {
+          return reply.code(409).send({ error: "The teaching relationship is no longer active; the journal entry was not created." });
+        }
+        return reply.code(201).send(result.entry);
       } catch (error) {
         if (isUniqueConstraintError(error)) {
           return reply.code(409).send({ error: "Undervisningstiden er allerede journalført." });
