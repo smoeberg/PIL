@@ -33,9 +33,9 @@ For hver model beskrives:
 - **Spørgsmål:** Er 365 dage godkendt af den dataansvarlige? Gælder reglen også ved lærerens kontosletning?
 
 ### 5. Membership og organisationsdata
-- **Nuværende adfærd:** Aktive medlemskaber bevares uændret efter kontosletning. Verificeret ved test.
-- **Muligheder:** Deaktivér medlemskaber ved sletning; anonymisér bruger-link; behold med begrundelse.
-- **Spørgsmål:** Hvordan fjernes slettede brugere fra organisationsrosters og adgangskontrolforespørgsler? Hvad sker der med åbne organisationsinvitationer, hvor brugeren er inviter?
+- **Nuværende adfærd:** Et draft-implementation deaktiverer brugerens aktive medlemskaber ved `DELETE /me`, mens medlems- og organisationsrækker bevares, og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev aktive medlemskaber bevaret uændret. Adfærden er verificeret ved test.
+- **Muligheder:** Deaktivér aktive medlemskaber ved sletning (draft'et); slet medlemsrækker; anonymisér bruger-link; behold med begrundelse.
+- **Spørgsmål:** Hvordan fjernes slettede brugere fra organisationsrosters og adgangskontrolforespørgsler? Hvad sker der med åbne organisationsinvitationer, hvor brugeren er inviter, og med en organisations sidste aktive administrator?
 
 ### 6. MessageThread og Message (lærer-elev-beskeder)
 - **Nuværende adfærd:** Samtaler og beskeder bevares med relation til anonymiseret bruger. Verificeret ved test.
