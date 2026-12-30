@@ -51,8 +51,9 @@ For hver model beskrives:
 - **Spørgsmål:** Er rolle og timestamps nødvendige? Er der indirekte re-identifikationsrisiko gennem tilbageværende id-links i ovenstående modeller?
 
 ### 9. ProgressEvidence og progressionsbeslutninger
-- **Nuværende adfærd:** Ingen eksplicit håndtering i `DELETE /me`.
-- **Spørgsmål:** Hvilke progressionsevidens og lærerbeslutninger er nødvendige at bevare, og i hvor lang tid?
+- **Nuværende adfærd:** Et draft-implementation sletter den slettede lærers egne `TeacherProgressDecision`- og `AiProgressAssessment`-rækker. Derefter slettes den slettede elevs `StudentLevelProfile`, så profilens `ProgressEvidence`, vurderinger, beslutninger og områdeprogress cascading slettes. Implementeringen afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev progressionen bevaret uden eksplicit håndtering i `DELETE /me`. Adfærden er verificeret ved test.
+- **Muligheder:** Slet lærerens egne rækker og elevens profil med tilknyttet progression (draft'et); anonymisér; behold med retention.
+- **Spørgsmål:** Hvilke progressionsevidens og lærerbeslutninger er nødvendige at bevare, og i hvor lang tid? Skal lærerens rækker på andre elevers profiler også slettes, hvordan håndteres evidens, som eleven ikke ejer, og skal `ProgressEvidence.storageKey`-objekter slettes via storage outbox?
 
 ### 10. AuditEvent
 - **Nuværende adfærd:** Bevares; `user.deleted`-hændelse skrives med actor- og ressource-id.
