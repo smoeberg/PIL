@@ -2233,12 +2233,16 @@ export function createFakePrisma() {
   prismaWithTransaction.$transaction = async (fn: (tx: typeof prisma) => Promise<unknown>) => {
     const threadSnapshot = messageThreads.map((row) => ({ ...row }));
     const messageSnapshot = messages.map((row) => ({ ...row }));
+    const scheduledLessonSnapshot = scheduledLessons.map((row) => ({ ...row }));
+    const teacherLessonRecordSnapshot = teacherLessonRecords.map((row) => ({ ...row }));
     const auditSnapshot = auditEvents.map((row) => ({ ...row }));
     try {
       return await fn(prisma);
     } catch (error) {
       messageThreads.splice(0, messageThreads.length, ...threadSnapshot);
       messages.splice(0, messages.length, ...messageSnapshot);
+      scheduledLessons.splice(0, scheduledLessons.length, ...scheduledLessonSnapshot);
+      teacherLessonRecords.splice(0, teacherLessonRecords.length, ...teacherLessonRecordSnapshot);
       auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
       throw error;
     }
