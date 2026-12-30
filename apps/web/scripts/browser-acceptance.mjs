@@ -1501,6 +1501,8 @@ try {
   });
   await organizationPage.goto(`${baseUrl}/organization-admin`, { waitUntil: "networkidle" });
   await organizationPage.getByRole("heading", { name: "Organisationsoversigt" }).waitFor();
+  await organizationPage.getByRole("button", { name: /Notifikationer/ }).waitFor();
+  console.log("PASS organization portal exposes the shared notification center");
   await organizationPage.getByText("Elev afviste invitation", { exact: true }).waitFor();
   console.log("PASS organization audit labels a declined student invitation");
   await organizationPage.getByText("Invitationsmail sendt", { exact: true }).waitFor();
@@ -1792,6 +1794,8 @@ try {
   await teacherJournalPage.goto(`${baseUrl}/teacher`, { waitUntil: "domcontentloaded" });
   const meResponse = await teacherMeResponse;
   assert.equal(meResponse.status(), 200, "Teacher portal must resolve /me successfully before the journal flow.");
+  await teacherJournalPage.getByRole("button", { name: /Notifikationer/ }).waitFor();
+  console.log("PASS teacher portal exposes the shared notification center");
   // This acceptance flow verifies the teacher journal, not the sidebar.
   // Wait for the authenticated teacher's actual profile action, which proves
   // the role gate has populated the page with the mocked teacher relationship.
@@ -2657,6 +2661,8 @@ try {
   });
   await adminPage.goto(`${baseUrl}/admin`, { waitUntil: "networkidle" });
   await adminPage.getByRole("heading", { name: "Platformsoverblik" }).waitFor();
+  await adminPage.getByRole("button", { name: /Notifikationer/ }).waitFor();
+  console.log("PASS PIL admin portal exposes the shared notification center");
   await assertResponsiveAndKeyboard(adminPage, "PIL administrator portal", pageErrors);
   assert.equal(await adminPage.getByRole("link", { name: "Overblik" }).getAttribute("aria-current"), "page");
   await adminPage.getByRole("heading", { name: "Systemstatus" }).waitFor();
@@ -3091,6 +3097,8 @@ try {
   });
   await platformProfileStudentPage.goto(`${baseUrl}/admin/platform-profile`, { waitUntil: "domcontentloaded" });
   await platformProfileStudentPage.waitForURL((url) => url.pathname === "/student", { timeout: 15_000 });
+  await platformProfileStudentPage.getByRole("button", { name: /Notifikationer/ }).waitFor();
+  console.log("PASS student portal exposes the shared notification center");
   console.log("PASS non-admin is redirected away from the platform profile page");
   await platformProfileStudentPage.close();
 

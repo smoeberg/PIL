@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import NotificationCenter from "./notification-center";
 
 export type PortalNavigationItem = {
   href: string;
@@ -46,6 +47,7 @@ export default function PortalShell({
             <span className="nav-text">Konto og profil</span>
           </Link>
         </nav>
+        <div className="side-notifications"><NotificationCenter /></div>
         <div className="side-bottom">
           {userLabel || "PIL"}
         </div>

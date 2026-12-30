@@ -1407,3 +1407,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 
  main
+
+
+## 82. Aktuel status – fælles notifikationscenter (COM-06, P2)
+
+**Baseline:** `main` ved `0f3926a1890ff0053895fa9c4e5be96887a7137e` (efter merged PR #407). Dette GUI-slice er først gældende efter merge og grøn CI.
+
+- Fælles notifikationscenter tilføjet i `PortalShell`, så lærer-, elev-, organisations- og PIL-adminportaler får samme adgang via sidepanelet.
+- Listen henter brugerens notifikationer fra `GET /notifications`, viser ulæst-tæller og har markering af enkelt-notifikation samt alle notifikationer som læst.
+- UI har eksplicitte indlæsningstilstande, tom tilstand, fejl med genforsøg og opdateringsfeedback. Interne destinationslinks valideres, og eksterne/ugyldige href-værdier falder tilbage til kontosiden.
+- Responsivt panel, synlig tastaturfokus, navngivne kontroller og status-/fejlsemantik er medtaget.
+- Automatisk oprettelse af notifikationer fra invitationer, feedback, lektier og analysejob er ikke del af dette UI-slice og står fortsat åbent.
+
+### Verifikation af dette slice
+
+- Nye komponenttests dækker ulæst-tæller, markering enkeltvis/alle, tom tilstand, sikker destinationshåndtering og loadfejl.
+- CI, typecheck, lint, build og browseraccept skal være grønne på PR-commit før merge.

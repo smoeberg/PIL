@@ -103,3 +103,27 @@ button:disabled{cursor:not-allowed;opacity:.55}
 }
 
 .account-form{display:grid;gap:9px;max-width:560px}.account-form .form-label{font-size:11px;font-weight:700;color:#66736a;margin-top:8px}.account-form .form-input{width:100%;border:1px solid var(--line);border-radius:6px;background:#fff;padding:11px 12px;color:var(--ink);font:13px 'DM Sans',sans-serif}.account-form .form-input[readonly]{background:#f5f6f2;color:#69766d}.account-form .head-actions{margin-top:12px;flex-wrap:wrap}
+
+/* COM-06 – fælles notifikationscenter i portalnavigationen */
+.side-notifications{margin-top:18px;padding:0 5px}
+.notification-center{position:relative}
+.notification-trigger{width:100%;display:flex;align-items:center;gap:9px;border:1px solid #496052;border-radius:8px;background:#263b30;color:#eaf0e9;padding:10px;font-size:12px;text-align:left;cursor:pointer}
+.notification-trigger:hover,.notification-trigger:focus-visible{background:#30483b;outline:2px solid #a7c58c;outline-offset:2px}
+.notification-count{margin-left:auto;min-width:20px;padding:2px 6px;border-radius:20px;background:#c47b50;color:#fff;text-align:center;font-size:10px;font-weight:700}
+.notification-panel{position:absolute;z-index:30;left:calc(100% + 12px);bottom:0;width:min(370px,calc(100vw - 100px));max-height:min(520px,75vh);overflow:auto;border:1px solid #dfe6dc;border-radius:12px;background:#fff;color:#26382d;box-shadow:0 12px 35px rgba(20,35,25,.2);padding:16px}
+.notification-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid #edf0eb;padding-bottom:12px}
+.notification-panel-head h2{margin:0;font-size:16px}.notification-panel-head p{margin:4px 0 0;color:#718075;font-size:11px}
+.notification-close{border:0;background:transparent;color:#607066;font-size:23px;cursor:pointer}
+.notification-state{padding:24px 8px;text-align:center;color:#718075;font-size:12px}
+.notification-error{padding:9px;background:#fbefeb;color:#8d3e2d;border-radius:6px;font-size:11px}.notification-error button,.notification-read-all{border:0;background:transparent;color:#315f4c;font-weight:700;cursor:pointer}
+.notification-read-all{display:block;margin:10px 0 6px auto;font-size:11px}
+.notification-list{list-style:none;padding:0;margin:0;display:grid}
+.notification-item{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid #edf0eb}
+.notification-item-copy{min-width:0;flex:1}.notification-item-copy a{color:#294a36;font-size:12px;font-weight:700;text-decoration:none}.notification-item-copy a:hover{text-decoration:underline}
+.notification-item-copy p{margin:4px 0;color:#647469;font-size:11px;line-height:1.45}.notification-item-copy time{color:#8a968e;font-size:10px}
+.notification-item.is-unread:before{content:"";width:7px;height:7px;margin-top:5px;border-radius:50%;background:#c47b50;flex:none}
+.notification-item.is-read{opacity:.72}
+.notification-mark-read{border:0;background:#edf3e9;color:#315d48;border-radius:5px;padding:6px 7px;font-size:10px;white-space:nowrap;cursor:pointer}
+.notification-mark-read:disabled,.notification-read-all:disabled{opacity:.5;cursor:wait}
+@media(max-width:900px){.side-notifications{padding:0}.notification-trigger{justify-content:center;padding:10px 5px}.notification-trigger>span:nth-child(2){display:none}.notification-panel{left:calc(100% + 8px);bottom:0}}
+@media(max-width:520px){.notification-panel{position:fixed;left:12px;right:12px;bottom:12px;width:auto;max-height:70vh}}
