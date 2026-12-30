@@ -807,3 +807,146 @@ test("PostgreSQL score-layer writes recheck teacher access after a concurrent re
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL AI decisions recheck teacher access after a concurrent relationship end", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    teacher: "e2727272-7272-4272-8272-727272727272",
+    student: "e3838383-8383-4383-8383-838383838383",
+    relationship: "e4949494-9494-4494-8494-949494949494",
+    piece: "e5a5a5a5-a5a5-45a5-85a5-a5a5a5a5a5a5",
+    version: "e6b6b6b6-b6b6-46b6-86b6-b6b6b6b6b6b6",
+    assignment: "e7c7c7c7-c7c7-47c7-87c7-c7c7c7c7c7c7",
+    audio: "e8d8d8d8-d8d8-48d8-88d8-d8d8d8d8d8d8",
+    job: "e9e9e9e9-e9e9-49e9-89e9-e9e9e9e9e9e9",
+    interpretation: "eafafafa-fafa-4afa-8afa-fafafafafafa",
+  };
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gateDecisionRead = false;
+  let releaseGate!: () => void;
+  let reachedGate!: () => void;
+  let gateReached = new Promise<void>((resolve) => { reachedGate = resolve; });
+  let gateReleased = new Promise<void>((resolve) => { releaseGate = resolve; });
+
+  const cleanup = async () => {
+    await prisma.audioAnalysisJob.deleteMany({ where: { id: race.job } });
+    await prisma.audioAsset.deleteMany({ where: { id: race.audio } });
+    await prisma.assignment.deleteMany({ where: { id: race.assignment } });
+    await prisma.pieceVersion.deleteMany({ where: { id: race.version } });
+    await prisma.piece.deleteMany({ where: { id: race.piece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
+    await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: race.teacher, email: "ai-decision-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.student, email: "ai-decision-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({
+      data: { id: race.piece, title: "AI decision concurrency fixture", createdById: race.teacher },
+    });
+    await prisma.pieceVersion.create({
+      data: { id: race.version, pieceId: race.piece, version: 1, sourceKind: "MANUAL" },
+    });
+    await prisma.assignment.create({
+      data: {
+        id: race.assignment, relationshipId: race.relationship, pieceVersionId: race.version,
+        createdById: race.teacher, title: "AI decision concurrency assignment",
+      },
+    });
+    await prisma.audioAsset.create({
+      data: {
+        id: race.audio, kind: "STUDENT_RECORDING", uploaderId: race.student,
+        assignmentId: race.assignment, pieceVersionId: race.version,
+        format: "audio/webm", sharingScope: "TEACHER",
+      },
+    });
+    await prisma.audioAnalysisJob.create({
+      data: { id: race.job, audioAssetId: race.audio },
+    });
+    await prisma.aIInterpretation.create({
+      data: { id: race.interpretation, jobId: race.job, suggestion: "Hold pulsen jævnt." },
+    });
+
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "aIInterpretation") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findUnique") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { id?: string } };
+                  if (!gateDecisionRead && query.where?.id === race.interpretation) {
+                    gateDecisionRead = true;
+                    reachedGate();
+                    await gateReleased;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    const login = async (email: string) => {
+      const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+      assert.equal(response.statusCode, 200, response.body);
+      return response.json().token as string;
+    };
+    const teacherToken = await login("ai-decision-race-teacher@integration.test");
+    const auth = { authorization: `Bearer ${teacherToken}` };
+
+    const pendingDecision = app.inject({
+      method: "POST",
+      url: `/analysis-jobs/${race.job}/interpretations/${race.interpretation}/decision`,
+      headers: auth,
+      payload: { expectedDecisionVersion: 0, status: "ACCEPTED" },
+    });
+    await gateReached;
+    const ended = await app.inject({
+      method: "POST", url: `/relationships/${race.relationship}/end`, headers: auth,
+    });
+    assert.equal(ended.statusCode, 200, ended.body);
+    releaseGate();
+
+    const decisionResponse = await pendingDecision;
+    assert.equal(decisionResponse.statusCode, 409, decisionResponse.body);
+    const persisted = await prisma.aIInterpretation.findUnique({ where: { id: race.interpretation } });
+    assert.equal(persisted?.status, "SUGGESTED");
+    assert.equal(persisted?.decisionVersion, 0);
+    assert.equal(await prisma.empiricalEvent.count({ where: { interpretationId: race.interpretation } }), 0);
+    assert.equal(await prisma.auditEvent.count({
+      where: { resource: "AIInterpretation", resourceId: race.interpretation },
+    }), 0);
+  } finally {
+    releaseGate();
+    if (app) await app.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});
