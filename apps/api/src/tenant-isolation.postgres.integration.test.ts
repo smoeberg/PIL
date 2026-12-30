@@ -605,3 +605,205 @@ test("PostgreSQL tenant isolation: assignment creation rechecks relationship acc
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL score-layer writes recheck teacher access after a concurrent relationship end", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    teacher: "dc1c1c1c-1c1c-41c1-81c1-1c1c1c1c1c1c",
+    student: "dd2d2d2d-2d2d-42d2-82d2-2d2d2d2d2d2d",
+    relationship: "de3e3e3e-3e3e-43e3-83e3-3e3e3e3e3e3e",
+    piece: "df4f4f4f-4f4f-44f4-84f4-4f4f4f4f4f4f",
+    version: "e0505050-5050-4050-8050-505050505050",
+    assignment: "e1616161-6161-4161-8161-616161616161",
+  };
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gateMode: "revision" | "proposal" | null = null;
+  let releaseGate!: () => void;
+  let reachedGate!: () => void;
+  let gateReached = new Promise<void>((resolve) => { reachedGate = resolve; });
+  let gateReleased = new Promise<void>((resolve) => { releaseGate = resolve; });
+
+  const cleanup = async () => {
+    await prisma.scoreLayer.deleteMany({ where: { assignmentId: race.assignment } });
+    await prisma.assignment.deleteMany({ where: { id: race.assignment } });
+    await prisma.musicStructure.deleteMany({ where: { pieceVersionId: race.version } });
+    await prisma.pieceVersion.deleteMany({ where: { id: race.version } });
+    await prisma.piece.deleteMany({ where: { id: race.piece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
+    await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: race.teacher, email: "score-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.student, email: "score-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: race.piece, title: "Score-layer concurrency fixture", createdById: race.teacher } });
+    await prisma.pieceVersion.create({
+      data: { id: race.version, pieceId: race.piece, version: 1, sourceKind: "MANUAL" },
+    });
+    const anchor = {
+      type: "event", pieceVersionId: race.version, partId: "P1",
+      measureId: "measure-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1",
+    };
+    const studentContent = {
+      schema: "pil.score-layer-content", version: 1,
+      entries: [{
+        id: "race-student-correction", type: "correction", operation: "set_pitch",
+        target: anchor, pitch: { step: "C", alter: 0, octave: 4 },
+      }],
+    };
+    await prisma.musicStructure.create({
+      data: {
+        pieceVersionId: race.version,
+        measures: [],
+        events: [{
+          id: "event-1", partId: "P1", measureId: "measure-1",
+          staffId: "staff-1", voiceId: "voice-1",
+        }],
+      },
+    });
+    await prisma.assignment.create({
+      data: {
+        id: race.assignment, relationshipId: race.relationship, pieceVersionId: race.version,
+        createdById: race.teacher, title: "Score-layer concurrency assignment",
+        scoreLayers: {
+          create: [
+            {
+              kind: "TEACHER", basePieceVersionId: race.version, createdById: race.teacher,
+              revisions: { create: { revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: race.teacher } },
+            },
+            {
+              kind: "STUDENT", basePieceVersionId: race.version, createdById: race.teacher,
+              currentRevision: 2,
+              revisions: {
+                create: [
+                  { revision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] }, createdById: race.teacher },
+                  { revision: 2, content: studentContent, createdById: race.student },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "scoreLayer") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findMany") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { assignmentId?: string } };
+                  if (gateMode && query.where?.assignmentId === race.assignment) {
+                    const activeGate = gateMode;
+                    gateMode = null;
+                    reachedGate();
+                    await gateReleased;
+                    // Re-arm the gate promise for the next independent race.
+                    gateReached = new Promise<void>((resolve) => { reachedGate = resolve; });
+                    gateReleased = new Promise<void>((resolve) => { releaseGate = resolve; });
+                    void activeGate;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    const login = async (email: string) => {
+      const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+      assert.equal(response.statusCode, 200, response.body);
+      return response.json().token as string;
+    };
+    const [teacherToken, studentToken] = await Promise.all([
+      login("score-race-teacher@integration.test"),
+      login("score-race-student@integration.test"),
+    ]);
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+    gateMode = "revision";
+    const pendingRevision = app.inject({
+      method: "POST", url: `/assignments/${race.assignment}/score-layers/teacher/revisions`,
+      headers: auth(teacherToken),
+      payload: { expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] } },
+    });
+    await gateReached;
+    await app.inject({ method: "POST", url: `/relationships/${race.relationship}/end`, headers: auth(teacherToken) })
+      .then((response) => assert.equal(response.statusCode, 200, response.body));
+    releaseGate();
+    const revisionResponse = await pendingRevision;
+    assert.equal(revisionResponse.statusCode, 409, revisionResponse.body);
+    assert.equal(await prisma.scoreLayerRevision.count({
+      where: { layer: { assignmentId: race.assignment, kind: "TEACHER" } },
+    }), 1);
+
+    await prisma.teachingRelationship.update({
+      where: { id: race.relationship }, data: { status: "ACTIVE", endsAt: null, startsAt: new Date() },
+    });
+    gateMode = "proposal";
+    const pendingProposal = app.inject({
+      method: "POST", url: `/assignments/${race.assignment}/score-layers/student/proposals`,
+      headers: auth(teacherToken),
+      payload: {
+        expectedRevision: 2,
+        proposal: {
+          schema: "pil.score-layer-proposal", version: 1, targetEntryId: "race-student-correction",
+          changes: [{
+            id: "race-teacher-proposal", type: "correction", operation: "set_pitch",
+            target: anchor, pitch: { step: "D", alter: 0, octave: 4 },
+          }],
+        },
+      },
+    });
+    await gateReached;
+    await app.inject({ method: "POST", url: `/relationships/${race.relationship}/end`, headers: auth(teacherToken) })
+      .then((response) => assert.equal(response.statusCode, 200, response.body));
+    releaseGate();
+    const proposalResponse = await pendingProposal;
+    assert.equal(proposalResponse.statusCode, 409, proposalResponse.body);
+    assert.equal(await prisma.scoreLayerProposal.count({
+      where: { layer: { assignmentId: race.assignment } },
+    }), 0);
+
+    // Ending the teacher relationship must not revoke the student's own layer.
+    const studentWrite = await app.inject({
+      method: "POST", url: `/assignments/${race.assignment}/score-layers/student/revisions`,
+      headers: auth(studentToken),
+      payload: { expectedRevision: 2, content: studentContent },
+    });
+    assert.equal(studentWrite.statusCode, 201, studentWrite.body);
+    assert.equal(studentWrite.json().revision, 3);
+  } finally {
+    releaseGate();
+    if (app) await app.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});
