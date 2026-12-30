@@ -42,7 +42,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation fremstilles ikke som leveret, hvis mail ikke er sendt. API opretter atomisk invitation + outbox-opgave; lærersiden viser kø-/fejl-/SMTP-accepteret status (QUEUED/SENT/FAILED) samt gensendelse ved fejl. Organisationsinvitationens køstatus er browseraccepttestet; reel ende-til-ende-verifikation af workerens asynkrone statusopdatering mangler fortsat. |
 | COM-04 | Rollebaseret landing og navigation | Findes – kode, enhedstest og browseraccept | Magic-link-login, dev-login og portal-gates bruger samme rollebaserede landing: `PIL_ADMIN` til `/admin`, aktivt organisationsadmin-medlemskab til `/organization-admin`, ellers `TEACHER` til `/teacher` og `STUDENT` til `/student`. Ukendt rolle og organisationsadministrator uden aktivt medlemskab sendes til neutral indgang. Browseraccept verificerer magic-link, dev-login og portal-gates for de fire roller samt neutral indgang for organisationsadministrator uden medlemskab og ukendt rolle. |
 | COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
-| COM-06 | Notifikationscenter | Mangler | Invitationer, feedback, nye lektier, analyseafslutning og vigtige systembeskeder kan ses og markeres læst. |
+| COM-06 | Notifikationscenter | Delvist – fælles center og to hændelsestyper implementeret | Invitationer og delt lærerfeedback vises i det fælles notifikationscenter og kan markeres læst. Notifikationer for nye lektier, afsluttede analyser og vigtige systembeskeder mangler fortsat. |
 | COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
 | COM-08 | Responsiv mobiloplevelse | Delvist – udvidet mobilaccept | Automatiseret overflow- og fokuskontrol findes på udvalgte portaler, herunder elevprofilens historikfiltre, elevens `Tidligere lærere`-panel og lærerens reference-lydformular ved 390, 768 og 1280 px. Fuld mobil- og skærmlæser-QA mangler fortsat. |
 | COM-09 | Tilgængelighed | Delvist – udvidet tastaturaccept | Tastatur og første fokus er kontrolleret på udvalgte portaler, herunder Enter-aktivering og `aria-pressed` for elevprofilens historikfiltre samt synligt fokus i elevens `Tidligere lærere`-panel og lærerens reference-lydformular. Skærmlæser, kontrast og komplet WCAG-gennemgang mangler fortsat. |
@@ -1411,15 +1411,13 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 ## 82. Aktuel status – fælles notifikationscenter (COM-06, P2)
 
-**Baseline:** `main` ved `0f3926a1890ff0053895fa9c4e5be96887a7137e` (efter merged PR #407). Dette GUI-slice er først gældende efter merge og grøn CI.
+**Baseline:** `main` ved `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b`. Status er opdateret efter merged PR #415 og #419; den samlede main-commit har grøn CI, S3 storage integration og Docker app images.
 
-- Fælles notifikationscenter tilføjet i `PortalShell`, så lærer-, elev-, organisations- og PIL-adminportaler får samme adgang via sidepanelet.
-- Listen henter brugerens notifikationer fra `GET /notifications`, viser ulæst-tæller og har markering af enkelt-notifikation samt alle notifikationer som læst.
-- UI har eksplicitte indlæsningstilstande, tom tilstand, fejl med genforsøg og opdateringsfeedback. Interne destinationslinks valideres, og eksterne/ugyldige href-værdier falder tilbage til kontosiden.
-- Responsivt panel, synlig tastaturfokus, navngivne kontroller og status-/fejlsemantik er medtaget.
-- Automatisk oprettelse af notifikationer fra invitationer, feedback, lektier og analysejob er ikke del af dette UI-slice og står fortsat åbent.
-
-### Verifikation af dette slice
-
-- Nye komponenttests dækker ulæst-tæller, markering enkeltvis/alle, tom tilstand, sikker destinationshåndtering og loadfejl.
-- CI, typecheck, lint, build og browseraccept skal være grønne på PR-commit før merge.
+- Fælles notifikationscenter er tilføjet i `PortalShell`, så lærer-, elev-, organisations- og PIL-adminportaler får samme adgang via sidepanelet.
+- Listen henter brugerens notifikationer fra `GET /notifications`, viser ulæst-tæller og understøtter markering af enkelt-notifikation samt alle notifikationer som læst.
+- UI har eksplicitte indlæsnings-, tom-, fejl- og genforsøgstilstande. Interne destinationslinks valideres, og eksterne/ugyldige href-værdier falder tilbage til kontosiden. Responsivt panel, tastaturfokus og status-/fejlsemantik er medtaget.
+- **Implementerede domænehændelser:**
+  - Lærerinvitation opretter atomisk `RELATIONSHIP_INVITATION` til eleven i samme transaktion som relation, mail-outbox og audit-event (PR #415).
+  - Delt lærerfeedback opretter `TEACHER_FEEDBACK_SHARED` til eleven, når feedback oprettes direkte som delt eller en kladde publiceres. Kladder og allerede delt feedback udløser ikke dubletter; notifikationen indeholder ikke feedbackteksten (PR #419).
+- **Fortsat åbent:** Notifikationer ved nye lektier, afsluttede analysejob og vigtige systembeskeder. COM-06 er derfor **Delvist**, ikke færdigt.
+- API- og UI-grundlaget er dækket af tests. Den samlede main-commit `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b` har grønne CI-, S3 storage integration- og Docker app images-workflows. Dette dokument ændrer ikke produktionskode eller API-kontrakter.
