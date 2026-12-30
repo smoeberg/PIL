@@ -125,7 +125,8 @@ export function registerScheduledLessonRoutes(app: FastifyInstance, deps: { pris
         lockedRelationships.length !== 1 ||
         !locked ||
         locked.status !== "ACTIVE" ||
-        locked.teacherId !== request.user.sub
+        locked.teacherId !== request.user.sub ||
+        locked.studentId !== relationship.studentId
       ) {
         return { kind: "relationship-ended" as const };
       }
