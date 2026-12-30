@@ -2300,7 +2300,10 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     const anonymized = await prisma.user.findUnique({ where: { id: ids.student } });
     assert.equal(anonymized?.status, "DELETED");
     assert.equal(anonymized?.email, null);
-    assert.equal((await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: ids.relationship } })).status, "ENDED");
+    const endedRelationship = await prisma.teachingRelationship.findUniqueOrThrow({ where: { id: ids.relationship } });
+    assert.equal(endedRelationship.status, "ENDED");
+    assert.equal(endedRelationship.teacherId, ids.teacher);
+    assert.equal(endedRelationship.studentId, ids.student);
     assert.equal(await prisma.studentNote.count({ where: { id: ids.studentNote } }), 0);
     // Eksterne identiteter slettes med kontoen (draft afventer godkendelse).
     assert.equal(await prisma.externalIdentity.count({ where: { id: ids.externalIdentity } }), 0);

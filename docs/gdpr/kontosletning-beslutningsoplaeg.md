@@ -48,8 +48,9 @@ For hver model beskrives:
 - **Spørgsmål:** Hvad er behandlingsgrundlaget for at bevare beskeder efter kontosletning? Hvordan håndteres læse-status og afsender-id, og skal den anden parts kopi af samtalen også slettes?
 
 ### 7. TeachingRelationship (identifikatorer efter ophør)
-- **Nuværende adfærd:** Aktive relationer sættes til `ENDED` med `endsAt`; lærer-/elev-id'er bevares på rækken.
-- **Spørgsmål:** Hvor længe må lærer/elev-parringen bevares efter ophør? Kan id'erne pseudonymiseres?
+- **Nuværende adfærd:** Aktive relationer sættes til `ENDED` med `endsAt`; lærer-/elev-id'er bevares på rækken. Dette er verificeret ved PostgreSQL-test. Der er **ikke** lavet en kodeændring i dette beslutningsudkast: relationens id'er er påkrævede User-relationer, og ADR 0007 kræver bevaret ophav for historiske bidrag. Samtidig har `Assignment` og `ScheduledLesson` restrictive relationer, så en blind sletning kan fejle eller fjerne faglig historik.
+- **Muligheder:** Behold relationen med en godkendt retentionperiode; design en separat pseudonymiseringsløsning med schema- og historikafklaring; slet kun efter en konkret relations- og retentionanalyse.
+- **Spørgsmål:** Hvor længe må lærer/elev-parringen bevares efter ophør? Kan id'erne pseudonymiseres uden at bryde ADR 0007's krav om ophav og de restrictive relationer?
 
 ### 8. User-rækken (delvis anonymisering)
 - **Nuværende adfærd:** `status=DELETED`, `displayName` og `email` ryddes; rolle og timestamps bevares.
