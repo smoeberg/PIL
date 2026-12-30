@@ -17,12 +17,12 @@ test("notifikationer er brugerafgrænsede og kan markeres læst", async () => {
   state.users[otherId] = { id: otherId, displayName: "Anden", email: otherEmail, role: "STUDENT", status: "ACTIVE" };
 
   const rows = [
-    { id: "33333333-3333-4333-8333-333333333333", userId: ownerId, type: "MESSAGE", title: "Ny besked", body: null, href: "/messages", createdAt: new Date("2026-12-30T08:00:00Z"), readAt: null },
-    { id: "44444444-4444-4444-8444-444444444444", userId: otherId, type: "FEEDBACK", title: "Ny feedback", body: null, href: "/student", createdAt: new Date("2026-12-30T08:01:00Z"), readAt: null },
+    { id: "33333333-3333-4333-8333-333333333333", userId: ownerId, type: "MESSAGE", title: "Ny besked", body: null, href: "/messages", createdAt: new Date("2026-12-30T08:00:00Z"), readAt: null as Date | null },
+    { id: "44444444-4444-4444-8444-444444444444", userId: otherId, type: "FEEDBACK", title: "Ny feedback", body: null, href: "/student", createdAt: new Date("2026-12-30T08:01:00Z"), readAt: null as Date | null },
   ];
   const notificationModel = {
     findMany: async ({ where, take }: { where: { userId: string; readAt?: null }; take: number }) =>
-      rows.filter((row) => row.userId === where.userId && (where.readAt !== null || !where.readAt)).slice(0, take),
+      rows.filter((row) => row.userId === where.userId && (where.readAt === undefined || row.readAt === null)).slice(0, take),
     count: async ({ where }: { where: { userId: string; readAt: null } }) =>
       rows.filter((row) => row.userId === where.userId && row.readAt === null).length,
     updateMany: async ({ where, data }: { where: { id?: string; userId: string; readAt: null }; data: { readAt: Date } }) => {
