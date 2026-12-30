@@ -1336,7 +1336,7 @@ test("PostgreSQL teacher feedback creation and publishing recheck relationship a
   const prisma = new PrismaClient();
   const appPrisma = new PrismaClient();
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
-  type Gate = { target: "assignment" | "feedback"; id: string; reached: Promise<void>; release: () => void; released: Promise<void>; triggered: boolean };
+  type Gate = { target: "assignment" | "feedback"; id: string; reached: Promise<void>; release: () => void; released: Promise<void>; trigger: () => void; triggered: boolean };
   let activeGate: Gate | null = null;
   let releaseActiveGate = () => {};
   const armGate = (target: Gate["target"], id: string): Gate => {
@@ -1348,9 +1348,9 @@ test("PostgreSQL teacher feedback creation and publishing recheck relationship a
       reached: new Promise<void>((resolve) => { reachedResolve = resolve; }),
       released: new Promise<void>((resolve) => { releasedResolve = resolve; }),
       release: () => releasedResolve(),
+      trigger: () => reachedResolve(),
       triggered: false,
     };
-    Object.assign(gate, { trigger: () => reachedResolve() });
     activeGate = gate;
     releaseActiveGate = gate.release;
     return gate;
@@ -1417,7 +1417,7 @@ test("PostgreSQL teacher feedback creation and publishing recheck relationship a
                   const targetName = property === "assignment" ? "assignment" : "feedback";
                   if (gate && !gate.triggered && gate.target === targetName && query.where?.id === gate.id) {
                     gate.triggered = true;
-                    (gate as Gate & { trigger: () => void }).trigger();
+                    gate.trigger();
                     await gate.released;
                     if (activeGate === gate) activeGate = null;
                   }
