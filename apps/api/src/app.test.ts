@@ -882,6 +882,35 @@ test("/me returns active relationships for teacher and student", async () => {
   await app.close();
 });
 
+test("/me profile update changes only the authenticated user's display name and audits the change", async () => {
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
+  const teacherToken = await login(app, emails.teacher);
+
+  const unauthenticated = await app.inject({ method: "PATCH", url: "/me", payload: { displayName: "Nyt navn" } });
+  assert.equal(unauthenticated.statusCode, 401);
+
+  const empty = await app.inject({
+    method: "PATCH", url: "/me",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { displayName: "   " },
+  });
+  assert.equal(empty.statusCode, 400);
+
+  const updated = await app.inject({
+    method: "PATCH", url: "/me",
+    headers: { authorization: `Bearer ${teacherToken}` },
+    payload: { displayName: "Maria Ny" },
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().user.displayName, "Maria Ny");
+  assert.equal(updated.json().user.email, emails.teacher);
+  assert.equal(state.users[ids.teacher]?.displayName, "Maria Ny");
+  assert.equal(state.users[ids.student]?.displayName, "Alma Jensen");
+  assert.ok(state.auditEvents.some((event) => event.actorId === ids.teacher && event.action === "user.profile.updated"));
+  await app.close();
+});
+
 test("teachers invite students and the relationship lifecycle is enforced", async () => {
   const { prisma, state } = setupFake();
   const app = await buildServer({ prisma });
