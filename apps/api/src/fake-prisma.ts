@@ -2129,6 +2129,25 @@ export function createFakePrisma() {
           audioAsset: feedbackAudioAssetView(row.audioAssetId),
         };
       },
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { id: string; createdById?: string; status?: string };
+        data: { content?: string; status?: string; positionSec?: number | null };
+      }) => {
+        const row = feedback.find(
+          (item) =>
+            item.id === where.id &&
+            (!where.createdById || item.createdById === where.createdById) &&
+            (!where.status || item.status === where.status),
+        );
+        if (!row) return { count: 0 };
+        if (data.content !== undefined) row.content = data.content;
+        if (data.status !== undefined) row.status = data.status;
+        if (data.positionSec !== undefined) row.positionSec = data.positionSec;
+        return { count: 1 };
+      },
       delete: async ({ where }: { where: { id: string } }) => {
         const index = feedback.findIndex((item) => item.id === where.id);
         if (index === -1) return null;
@@ -2308,6 +2327,7 @@ export function createFakePrisma() {
     const scheduledLessonSnapshot = scheduledLessons.map((row) => ({ ...row }));
     const teacherLessonRecordSnapshot = teacherLessonRecords.map((row) => ({ ...row }));
     const accessGrantSnapshot = accessGrants.map((row) => ({ ...row }));
+    const feedbackSnapshot = feedback.map((row) => ({ ...row }));
     const auditSnapshot = auditEvents.map((row) => ({ ...row }));
     try {
       return await fn(prisma);
@@ -2317,6 +2337,7 @@ export function createFakePrisma() {
       scheduledLessons.splice(0, scheduledLessons.length, ...scheduledLessonSnapshot);
       teacherLessonRecords.splice(0, teacherLessonRecords.length, ...teacherLessonRecordSnapshot);
       accessGrants.splice(0, accessGrants.length, ...accessGrantSnapshot);
+      feedback.splice(0, feedback.length, ...feedbackSnapshot);
       auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
       throw error;
     }
