@@ -1411,7 +1411,7 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 ## 82. Aktuel status – fælles notifikationscenter (COM-06, P2)
 
-**Baseline:** `main` ved `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b`. Status er opdateret efter merged PR #415 og #419; den samlede main-commit har grøn CI, S3 storage integration og Docker app images.
+**Baseline:** `main` ved `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b`. Status er opdateret efter merged PR #415 og #419. På baseline-committen er S3 storage integration grøn; CI kører fortsat, og Docker app images afventer.
 
 - Fælles notifikationscenter er tilføjet i `PortalShell`, så lærer-, elev-, organisations- og PIL-adminportaler får samme adgang via sidepanelet.
 - Listen henter brugerens notifikationer fra `GET /notifications`, viser ulæst-tæller og understøtter markering af enkelt-notifikation samt alle notifikationer som læst.
@@ -1420,4 +1420,4 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
   - Lærerinvitation opretter atomisk `RELATIONSHIP_INVITATION` til eleven i samme transaktion som relation, mail-outbox og audit-event (PR #415).
   - Delt lærerfeedback opretter `TEACHER_FEEDBACK_SHARED` til eleven, når feedback oprettes direkte som delt eller en kladde publiceres. Kladder og allerede delt feedback udløser ikke dubletter; notifikationen indeholder ikke feedbackteksten (PR #419).
 - **Fortsat åbent:** Notifikationer ved nye lektier, afsluttede analysejob og vigtige systembeskeder. COM-06 er derfor **Delvist**, ikke færdigt.
-- API- og UI-grundlaget er dækket af tests. Den samlede main-commit `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b` har grønne CI-, S3 storage integration- og Docker app images-workflows. Dette dokument ændrer ikke produktionskode eller API-kontrakter.
+- API- og UI-grundlaget er dækket af tests. På baseline-committen `1be823ac84aca13a7e9b8fa4b6f019fcfd3daf8b` er S3 storage integration grøn; CI er fortsat i gang, og Docker app images-workflowet står i kø. Dette dokument ændrer ikke produktionskode eller API-kontrakter.
