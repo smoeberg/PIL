@@ -113,7 +113,12 @@ try {
   const notificationsAfter = JSON.stringify(await notificationAfterResponse.json());
   assert.ok(
     notificationsAfter.includes("TEACHER_FEEDBACK_SHARED") && notificationsAfter !== notificationsBefore,
-    "Sharing feedback must persist a student notification without putting feedback content in the notification payload.",
+    "Sharing feedback must persist a student notification.",
+  );
+  assert.equal(
+    notificationsAfter.includes(sharedFeedback),
+    false,
+    "The notification payload must not contain the feedback text.",
   );
   await alma.page.reload({ waitUntil: "networkidle" });
   const studentHistory = alma.page.locator("#historik");
