@@ -89,7 +89,9 @@ try {
   const profileStats = mariaProfile.locator(".goal-item");
   assert.equal(await profileStats.filter({ hasText: "Lektier" }).locator("strong").textContent(), "1");
   assert.equal(await profileStats.filter({ hasText: "Øvesessioner" }).locator("strong").textContent(), "1");
-  const targetLevel = await profileStats.filter({ hasText: "Målniveau" }).locator("strong").textContent();
+  const targetLevelLocator = profileStats.filter({ hasText: "Målniveau" }).locator("strong");
+  await mariaProfile.getByText(/^2\\s·/).waitFor();
+  const targetLevel = await targetLevelLocator.textContent();
   assert.match(targetLevel ?? "", /^2\\s·/);
 
   const privateNote = "Privat note til Maria – må ikke følge med til næste lærer.";
