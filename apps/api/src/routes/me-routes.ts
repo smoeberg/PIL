@@ -107,6 +107,10 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
         await tx.studentLevelProfile.deleteMany({ where: { studentId: userId } });
         await tx.membership.updateMany({ where: { userId, active: true }, data: { active: false } });
         await tx.messageThread.deleteMany({ where: { OR: [{ teacherId: userId }, { studentId: userId }] } });
+        await tx.organizationInvitation.deleteMany({ where: { inviterId: userId } });
+        if (user.email) {
+          await tx.organizationInvitation.deleteMany({ where: { email: user.email.trim().toLowerCase() } });
+        }
         await tx.empiricalEvent.deleteMany({ where: { studentRef: userId } });
         await tx.studentNote.deleteMany({ where: { studentId: userId } });
         await tx.loginToken.deleteMany({ where: { userId } });

@@ -595,6 +595,20 @@ export function createFakePrisma() {
         Object.assign(row, data, { updatedAt: new Date() });
         return { count: 1 };
       },
+      deleteMany: async ({ where }: { where: { inviterId?: string; email?: string } }) => {
+        const ids = new Set(organizationInvitations
+          .filter((item) =>
+            (where.inviterId === undefined || item.inviterId === where.inviterId) &&
+            (where.email === undefined || item.email === where.email))
+          .map((item) => item.id));
+        for (let index = organizationInvitations.length - 1; index >= 0; index -= 1) {
+          if (ids.has(organizationInvitations[index].id)) organizationInvitations.splice(index, 1);
+        }
+        for (let index = organizationInvitationEmailOutbox.length - 1; index >= 0; index -= 1) {
+          if (ids.has(organizationInvitationEmailOutbox[index].invitationId)) organizationInvitationEmailOutbox.splice(index, 1);
+        }
+        return { count: ids.size };
+      },
     },
 
     organizationInvitationEmailOutbox: {
