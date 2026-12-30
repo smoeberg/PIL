@@ -1104,6 +1104,7 @@ test("PostgreSQL lesson scheduling and journal writes recheck relationship acces
     triggered: boolean;
   };
   let activeGate: Gate | null = null;
+  let releaseActiveGate = () => {};
   const armGate = (matches: Gate["matches"]) => {
     let reachedResolve!: () => void;
     let releasedResolve!: () => void;
@@ -1116,6 +1117,7 @@ test("PostgreSQL lesson scheduling and journal writes recheck relationship acces
       triggered: false,
     };
     activeGate = gate;
+    releaseActiveGate = gate.release;
     return gate;
   };
 
@@ -1288,7 +1290,8 @@ test("PostgreSQL lesson scheduling and journal writes recheck relationship acces
       where: { actorId: race.journalTeacher, action: "teacher_lesson_record.created" },
     }), 0);
   } finally {
-    activeGate?.release();
+    releaseActiveGate();
+    activeGate = null;
     if (app) await app.close();
     await cleanup();
     await appPrisma.$disconnect();
