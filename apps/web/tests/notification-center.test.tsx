@@ -40,6 +40,15 @@ describe("NotificationCenter", () => {
     expect(screen.queryByRole("button", { name: /Markér alle/ })).toBeNull();
   });
 
+
+  it("shows a clear empty state when the account has no notifications", async () => {
+    apiFetch.mockResolvedValueOnce({ unreadCount: 0, notifications: [] });
+    render(<NotificationCenter />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Notifikationer" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Notifikationer" }));
+    expect(screen.getByText("Du har ingen notifikationer endnu.")).toBeTruthy();
+  });
+
   it("reports load errors instead of showing a false empty state", async () => {
     apiFetch.mockRejectedValueOnce(new Error("offline"));
     render(<NotificationCenter />);
