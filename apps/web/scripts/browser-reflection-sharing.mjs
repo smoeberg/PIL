@@ -12,6 +12,8 @@ const baseUrl = process.env.PIL_BROWSER_BASE_URL ?? "http://localhost:3100";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const artifactDir = process.env.PIL_BROWSER_ARTIFACT_DIR ?? "playwright-artifacts";
 const reflection = "Jeg holder bedre styr på dynamikken nu.";
+// Keep in sync with the stable demo student ID in packages/database/prisma/seed.ts.
+const studentId = "22222222-2222-4222-8222-222222222222";
 const browser = await chromium.launch({ headless: true });
 const contexts = [];
 const pages = [];
@@ -76,10 +78,31 @@ try {
   console.log("PASS student creates a reflection through the GUI and it remains private");
 
   const maria = await signIn("maria@example.test", "Maria");
+  const progressionResponse = await maria.context.request.put(
+    `${apiUrl}/teacher/students/${studentId}/progression-profile`,
+    { data: { targetLevelNumber: 2 } },
+  );
+  assert.equal(progressionResponse.status(), 200, "The active teacher must be able to set the student's target level.");
   await sharingPanel.getByRole("button", { name: "Del med min lærer", exact: true }).click();
   await sharingPanel.getByText("Delt med din nuværende lærer", { exact: true }).waitFor();
   const mariaProfile = await openStudentProfile(maria.page);
   await mariaProfile.getByText(reflection, { exact: false }).waitFor();
+  const seededAssignment = mariaProfile.getByText("G-dur skala og Menuet i G", { exact: false });
+  assert.ok(await seededAssignment.count() >= 1, "The seeded assignment must be visible in the student profile.");
+  await seededAssignment.first().waitFor({ state: "visible" });
+  const profileStats = mariaProfile.locator(".goal-item");
+  assert.equal(await profileStats.filter({ hasText: "Lektier" }).locator("strong").textContent(), "1");
+  assert.equal(await profileStats.filter({ hasText: "Øvesessioner" }).locator("strong").textContent(), "1");
+  const targetLevelLocator = profileStats.filter({ hasText: "Målniveau" }).locator("strong");
+  await mariaProfile.getByText(/^2\s·/).waitFor();
+  const targetLevel = await targetLevelLocator.textContent();
+  assert.match(targetLevel ?? "", /^2\s·/);
+
+  const privateNote = "Privat note til Maria – må ikke følge med til næste lærer.";
+  await mariaProfile.getByLabel("Ny note eller redigering").fill(privateNote);
+  await mariaProfile.getByRole("button", { name: "Gem privat note", exact: true }).click();
+  await mariaProfile.getByText(privateNote, { exact: true }).waitFor();
+  console.log("PASS real student profile loads assignment, practice history, progression and relationship-scoped private notes");
   console.log("PASS explicit sharing lets the current teacher see the reflection");
 
   await sharingPanel.getByRole("button", { name: "Tilbagekald deling", exact: true }).click();
@@ -131,6 +154,8 @@ try {
   await kaj.page.reload({ waitUntil: "networkidle" });
   const kajProfileBeforeShare = await openStudentProfile(kaj.page);
   assert.equal(await kajProfileBeforeShare.getByText(reflection, { exact: false }).count(), 0);
+  assert.equal(await kajProfileBeforeShare.getByText(privateNote, { exact: true }).count(), 0,
+    "A new teacher must never receive the previous teacher's private teaching notes.");
   const kajSessionsBeforeShare = await kaj.context.request.get(`${apiUrl}/practice-sessions`);
   assert.equal(kajSessionsBeforeShare.status(), 200);
   assert.equal(JSON.stringify(await kajSessionsBeforeShare.json()).includes(reflection), false);
