@@ -38,6 +38,7 @@ import { registerOrganizationAdminRoutes } from "./routes/organization-admin-rou
 import { registerOrganizationInvitationRoutes } from "./routes/organization-invitation-routes.js";
 import { registerMessageRoutes } from "./routes/message-routes.js";
 import { registerReportRoutes } from "./routes/report-routes.js";
+import { registerNotificationRoutes } from "./routes/notification-routes.js";
 
 
 export type BuildServerOptions = {
@@ -175,6 +176,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   registerOrganizationAdminRoutes(app, { prisma });
   registerOrganizationInvitationRoutes(app, { prisma });
   registerMessageRoutes(app, { prisma });
+  registerNotificationRoutes(app, { prisma });
   registerReportRoutes(app, { prisma });
   registerLevelRoutes(app, { prisma });
   registerRelationshipRoutes(app, { prisma });
