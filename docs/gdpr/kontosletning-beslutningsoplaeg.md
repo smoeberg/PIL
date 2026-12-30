@@ -1,0 +1,78 @@
+# Beslutningsoplæg: datalivscyklus ved kontosletning (P0.2)
+
+**Status:** Beslutningsgrundlag til den dataansvarlige — ikke en godkendt politik.
+**Baggrund:** `docs/audits/account-deletion-data-lifecycle-matrix.md` (komplet modelmatrix) og PostgreSQL-integrations-tests i `apps/api/src/db.test.ts`, som verificerer den nuværende adfærd for hver model nedenfor.
+**Formål:** Give den dataansvarlige et struktureret grundlag for at beslutte slette-, anonymiserings- og retentionregler, før implementation påbegyndes. Udviklingen må ikke vælge retsgrundlag eller retentionperioder på organisationens vegne.
+
+## Sådan læses oplægget
+
+For hver model beskrives:
+1. **Nuværende adfærd** ved `DELETE /me` — verificeret af integrationstest, ikke antaget.
+2. **Beslutningsmuligheder:** slet, anonymisér, eller behold med begrundet retention.
+3. **Spørgsmål** den dataansvarlige skal tage stilling til.
+
+## Modeller med åbne beslutninger
+
+### 1. PracticeSession og refleksioner
+- **Nuværende adfærd:** Øvesessioner, refleksioner og trin-status bevares og er fortsat knyttet til den anonymiserede bruger-id. Verificeret ved test.
+- **Muligheder:** Slet alle sessioner; anonymisér (fjern refleksionstekst, behold agregater); behold pædagogisk historik med retention.
+- **Spørgsmål:** Skal elevens refleksionstekster slettes ved kontosletning? Hvor længe må øvehistorik bevares, og til hvilket pædagogisk formål? Hvem må se den efter elevens exit?
+
+### 2. Feedback (lærer- og AI-skabt)
+- **Nuværende adfærd:** Feedback-rækker bevares med relation til anonymiseret elev og lærer. Verificeret ved test.
+- **Muligheder:** Slet; anonymisér elev-link; behold som pædagogisk dokumentation.
+- **Spørgsmål:** Skelner politikken mellem lærer-skabt og AI-skabt feedback? Må feedback bevares, når eleven ikke længere er aktiv? Hvordan minimeres identifikationslinks?
+
+### 3. TeacherNote (private undervisernoter)
+- **Nuværende adfærd:** Noter bevares, mens relationsrækken findes. Relations afsluttes, men slettes ikke — og i modsætning til lektionsjournalen findes **ingen retention-worker for noter**. Verificeret ved test.
+- **Muligheder:** Slet ved relations ophør/kontosletning; indfør retention-worker svarende til journalen; behold med begrundelse.
+- **Spørgsmål:** Skal private undervisernoter have samme retention som lektionsjournalen (365 dage), eller slettes tidligere? Hvem har adgang efter elevens exit?
+
+### 4. TeacherLessonRecord (lektionsjournal)
+- **Nuværende adfærd:** Bevares indtil retention-workeren sletter efter 365 dage efter relations ophør (konfigurerbart via `TEACHER_JOURNAL_RETENTION_DAYS`). Verificeret ved test.
+- **Spørgsmål:** Er 365 dage godkendt af den dataansvarlige? Gælder reglen også ved lærerens kontosletning?
+
+### 5. Membership og organisationsdata
+- **Nuværende adfærd:** Aktive medlemskaber bevares uændret efter kontosletning. Verificeret ved test.
+- **Muligheder:** Deaktivér medlemskaber ved sletning; anonymisér bruger-link; behold med begrundelse.
+- **Spørgsmål:** Hvordan fjernes slettede brugere fra organisationsrosters og adgangskontrolforespørgsler? Hvad sker der med åbne organisationsinvitationer, hvor brugeren er inviter?
+
+### 6. MessageThread og Message (lærer-elev-beskeder)
+- **Nuværende adfærd:** Samtaler og beskeder bevares med relation til anonymiseret bruger. Verificeret ved test.
+- **Muligheder:** Slet; anonymisér; behold med retention.
+- **Spørgsmål:** Hvad er behandlingsgrundlaget for at bevare beskeder efter kontosletning? Hvordan håndteres læse-status og afsender-id?
+
+### 7. TeachingRelationship (identifikatorer efter ophør)
+- **Nuværende adfærd:** Aktive relationer sættes til `ENDED` med `endsAt`; lærer-/elev-id'er bevares på rækken.
+- **Spørgsmål:** Hvor længe må lærer/elev-parringen bevares efter ophør? Kan id'erne pseudonymiseres?
+
+### 8. User-rækken (delvis anonymisering)
+- **Nuværende adfærd:** `status=DELETED`, `displayName` og `email` ryddes; rolle og timestamps bevares.
+- **Spørgsmål:** Er rolle og timestamps nødvendige? Er der indirekte re-identifikationsrisiko gennem tilbageværende id-links i ovenstående modeller?
+
+### 9. ProgressEvidence og progressionsbeslutninger
+- **Nuværende adfærd:** Ingen eksplicit håndtering i `DELETE /me`.
+- **Spørgsmål:** Hvilke progressionsevidens og lærerbeslutninger er nødvendige at bevare, og i hvor lang tid?
+
+### 10. AuditEvent
+- **Nuværende adfærd:** Bevares; `user.deleted`-hændelse skrives med actor- og ressource-id.
+- **Spørgsmål:** Hvad er formålet med audit-loggen, og hvor længe må direkte identifikatorer bevares?
+
+## Tværgående spørgsmål til den dataansvarlige
+
+1. Hvilken enhed er formel dataansvarlig, og hvilket retsgrundlag gælder for hver datakategori?
+2. Hvilke pædagogiske optegnelser skal bevares efter en elev forlader, og i hvilken dokumenteret periode?
+3. Må lærer-skabt feedback, journaler og progressionsevidens forblive knyttet til en pseudonym elevpost? Hvem må tilgå dem?
+4. Hvilke oplysninger skal slettes straks, og hvilke må bevares under dokumenteret retsforpligtelse eller pædagogisk formål?
+5. Hvilken retention gælder for audit-logs, backups, replicas, eksporter og disaster-recovery-kopier? Hvordan sikres det, at slettet data ikke genindføres ved restore af ældre backup?
+6. Hvordan håndteres forældremyndighedsrettigheder og anmodninger for mindreårige?
+
+Disse spørgsmål skal godkendes gennem DPIA og databehandleraftalen. Se `docs/gdpr/dpia-input.md` og `docs/gdpr/databehandleraftale-udkast.md`.
+
+## Næste skridt efter beslutning
+
+1. Den dataansvarlige godkender regelsættet pr. model (slet / anonymisér / behold + retention + adgang).
+2. Implementation sker domænevis i afgrænsede PR'er, ét datadomæne ad gangen, med PostgreSQL-tests der verificerer den godkendte adfærd.
+3. Elevens sletningsinformation i produktet opdateres, så den matcher den faktiske — ikke den tiltænkte — adfærd.
+
+Dette dokument er et teknisk beslutningsgrundlag, ikke juridisk rådgivning, en færdig DPIA eller en produktionsgodkendelse.
