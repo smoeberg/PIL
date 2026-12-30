@@ -208,6 +208,7 @@ model User {
   messageThreadsAsTeacher MessageThread[] @relation("MessageThreadTeacher")
   messageThreadsAsStudent MessageThread[] @relation("MessageThreadStudent")
   messagesSent           Message[] @relation("MessageSender")
+  notifications          Notification[]
 }
 
 enum AccessGrantStatus {
@@ -1077,4 +1078,20 @@ model StorageDeletionJob {
 
   @@index([status, nextAttemptAt, createdAt])
   @@index([status, leaseUntil])
+}
+
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  type      String
+  title     String
+  body      String?
+  href      String?
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt, createdAt])
 }
