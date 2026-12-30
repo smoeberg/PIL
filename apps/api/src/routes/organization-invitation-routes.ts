@@ -134,26 +134,39 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
 
       const rawToken = randomBytes(32).toString("base64url");
       const expiresAt = new Date(now.getTime() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000);
-      const invitation = await prisma.$transaction(async (tx) => {
-        const created = await tx.organizationInvitation.create({
-          data: { organizationId, inviterId: request.user.sub, email, role, tokenHash: tokenHash(rawToken), expiresAt },
-        });
-        const tokenCiphertext = encryptDeliveryToken(rawToken);
-        await tx.organizationInvitationEmailOutbox.create({
-          data: { invitationId: created.id, tokenCiphertext, status: "PENDING", nextAttemptAt: now },
-        });
-        await tx.auditEvent.create({
-          data: {
-            actorId: request.user.sub,
-            action: "organization.invitation.created",
-            resource: "OrganizationInvitation",
-            resourceId: created.id,
-            metadata: { organizationId, role },
-          },
-        });
-        return created;
-      });
-      return reply.code(201).send({ invitation: safeInvitation({ ...invitation, outbox: null }), delivery: "QUEUED" });
+      try {
+        const invitation = await prisma.$transaction(async (tx) => {
+          const currentAdmin = await tx.membership.findFirst({
+            where: { userId: request.user.sub, organizationId, role: "ORGANIZATION_ADMIN", active: true },
+            select: { id: true },
+          });
+          if (!currentAdmin) return null;
+          const created = await tx.organizationInvitation.create({
+            data: { organizationId, inviterId: request.user.sub, email, role, tokenHash: tokenHash(rawToken), expiresAt },
+          });
+          const tokenCiphertext = encryptDeliveryToken(rawToken);
+          await tx.organizationInvitationEmailOutbox.create({
+            data: { invitationId: created.id, tokenCiphertext, status: "PENDING", nextAttemptAt: now },
+          });
+          await tx.auditEvent.create({
+            data: {
+              actorId: request.user.sub,
+              action: "organization.invitation.created",
+              resource: "OrganizationInvitation",
+              resourceId: created.id,
+              metadata: { organizationId, role },
+            },
+          });
+          return created;
+        }, { isolationLevel: "Serializable" });
+        if (!invitation) return reply.code(403).send({ error: "Organisationsadministratoradgangen er ikke længere aktiv." });
+        return reply.code(201).send({ invitation: safeInvitation({ ...invitation, outbox: null }), delivery: "QUEUED" });
+      } catch (error) {
+        if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+          return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+        }
+        throw error;
+      }
     },
   );
 
@@ -173,36 +186,49 @@ export function registerOrganizationInvitationRoutes(app: FastifyInstance, deps:
       if (!invitation) return reply.code(404).send({ error: "Invitationen blev ikke fundet." });
       if (!await requireAdminForOrganization(request, reply, invitation.organizationId)) return;
       const now = new Date();
-      const revoked = await prisma.$transaction(async (tx) => {
-        const changed = await tx.organizationInvitation.updateMany({
-          where: { id: invitation.id, status: "PENDING", expiresAt: { gt: now } },
-          data: { status: "REVOKED" },
-        });
-        if (changed.count !== 1) return false;
-        await tx.organizationInvitationEmailOutbox.updateMany({
-          where: { invitationId: invitation.id, status: { in: ["PENDING", "FAILED", "PROCESSING"] } },
-          data: {
-            status: "CANCELLED",
-            tokenCiphertext: "",
-            nextAttemptAt: null,
-            leaseUntil: null,
-            lockedBy: null,
-            lastError: "Invitationen er tilbagekaldt.",
-          },
-        });
-        await tx.auditEvent.create({
-          data: {
-            actorId: request.user.sub,
-            action: "organization.invitation.revoked",
-            resource: "OrganizationInvitation",
-            resourceId: invitation.id,
-            metadata: { organizationId: invitation.organizationId },
-          },
-        });
-        return true;
-      });
-      if (!revoked) return reply.code(409).send({ error: "Invitationen er allerede accepteret, tilbagekaldt eller udløbet." });
-      return { status: "REVOKED" };
+      try {
+        const revoked = await prisma.$transaction(async (tx) => {
+          const currentAdmin = await tx.membership.findFirst({
+            where: { userId: request.user.sub, organizationId: invitation.organizationId, role: "ORGANIZATION_ADMIN", active: true },
+            select: { id: true },
+          });
+          if (!currentAdmin) return null;
+          const changed = await tx.organizationInvitation.updateMany({
+            where: { id: invitation.id, status: "PENDING", expiresAt: { gt: now } },
+            data: { status: "REVOKED" },
+          });
+          if (changed.count !== 1) return false;
+          await tx.organizationInvitationEmailOutbox.updateMany({
+            where: { invitationId: invitation.id, status: { in: ["PENDING", "FAILED", "PROCESSING"] } },
+            data: {
+              status: "CANCELLED",
+              tokenCiphertext: "",
+              nextAttemptAt: null,
+              leaseUntil: null,
+              lockedBy: null,
+              lastError: "Invitationen er tilbagekaldt.",
+            },
+          });
+          await tx.auditEvent.create({
+            data: {
+              actorId: request.user.sub,
+              action: "organization.invitation.revoked",
+              resource: "OrganizationInvitation",
+              resourceId: invitation.id,
+              metadata: { organizationId: invitation.organizationId },
+            },
+          });
+          return true;
+        }, { isolationLevel: "Serializable" });
+        if (revoked === null) return reply.code(403).send({ error: "Organisationsadministratoradgangen er ikke længere aktiv." });
+        if (!revoked) return reply.code(409).send({ error: "Invitationen er allerede accepteret, tilbagekaldt eller udløbet." });
+        return { status: "REVOKED" };
+      } catch (error) {
+        if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+          return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+        }
+        throw error;
+      }
     },
   );
 

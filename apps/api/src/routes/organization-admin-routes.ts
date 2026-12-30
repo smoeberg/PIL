@@ -197,23 +197,42 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
         }
       }
 
-      return prisma.$transaction(async (tx) => {
-        const organization = await tx.organization.update({
-          where: { id: membership.organizationId },
-          data,
-          select: { id: true, name: true, kind: true, contactPerson: true, contactEmail: true, contactPhone: true },
-        });
-        await tx.auditEvent.create({
-          data: {
-            actorId: request.user.sub,
-            action: "organization.updated",
-            resource: "Organization",
-            resourceId: organization.id,
-            metadata: { changedFields },
-          },
-        });
-        return { organization };
-      });
+      try {
+        return await prisma.$transaction(async (tx) => {
+          const currentAdminMembership = await tx.membership.findFirst({
+            where: {
+              userId: request.user.sub,
+              organizationId: membership.organizationId,
+              role: "ORGANIZATION_ADMIN",
+              active: true,
+            },
+            select: { id: true },
+          });
+          if (!currentAdminMembership) {
+            return reply.code(403).send({ error: "Organisationsadministratoradgangen er ikke længere aktiv." });
+          }
+          const organization = await tx.organization.update({
+            where: { id: membership.organizationId },
+            data,
+            select: { id: true, name: true, kind: true, contactPerson: true, contactEmail: true, contactPhone: true },
+          });
+          await tx.auditEvent.create({
+            data: {
+              actorId: request.user.sub,
+              action: "organization.updated",
+              resource: "Organization",
+              resourceId: organization.id,
+              metadata: { changedFields },
+            },
+          });
+          return { organization };
+        }, { isolationLevel: "Serializable" });
+      } catch (error) {
+        if (typeof error === "object" && error !== null && "code" in error && error.code === "P2034") {
+          return reply.code(409).send({ error: "Medlemskabet blev ændret samtidig. Opdater siden og prøv igen." });
+        }
+        throw error;
+      }
     },
   );
 
