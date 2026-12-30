@@ -90,9 +90,9 @@ try {
   assert.equal(await profileStats.filter({ hasText: "Lektier" }).locator("strong").textContent(), "1");
   assert.equal(await profileStats.filter({ hasText: "Øvesessioner" }).locator("strong").textContent(), "1");
   const targetLevelLocator = profileStats.filter({ hasText: "Målniveau" }).locator("strong");
-  await mariaProfile.getByText(/^2\\s·/).waitFor();
+  await mariaProfile.getByText(/^2\s·/).waitFor();
   const targetLevel = await targetLevelLocator.textContent();
-  assert.match(targetLevel ?? "", /^2\\s·/);
+  assert.match(targetLevel ?? "", /^2\s·/);
 
   const privateNote = "Privat note til Maria – må ikke følge med til næste lærer.";
   await mariaProfile.getByLabel("Ny note eller redigering").fill(privateNote);
