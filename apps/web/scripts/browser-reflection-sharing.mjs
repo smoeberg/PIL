@@ -115,7 +115,7 @@ try {
     201,
     `Teacher feedback API request failed: ${feedbackResponse.status()} ${await feedbackResponse.text()}`,
   );
-  const feedbackUiResult = feedbackPanel.getByText(/Feedbacken er delt med eleven\\.|Kunne ikke dele feedbacken\\./);
+  const feedbackUiResult = feedbackPanel.getByText(/Feedbacken er delt med eleven\.|Kunne ikke dele feedbacken\./);
   await feedbackUiResult.waitFor();
   const feedbackUiMessage = await feedbackUiResult.textContent();
   assert.equal(
