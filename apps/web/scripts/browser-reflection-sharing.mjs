@@ -106,7 +106,7 @@ try {
   await feedbackPanel.getByLabel("Lektie").selectOption({ label: "G-dur skala og Menuet i G" });
   await feedbackPanel.getByLabel("Feedback til eleven").fill(sharedFeedback);
   const feedbackResponsePromise = maria.page.waitForResponse((response) =>
-    response.request().method() === "POST" && /\/assignments\/[^/]+\/feedback$/.test(new URL(response.url()).pathname),
+    response.request().method() === "POST" && /\/assignments\/[^/]+\/feedback$/.test(response.url().split("?")[0]),
   );
   await feedbackPanel.getByRole("button", { name: "Del feedback", exact: true }).click();
   const feedbackResponse = await feedbackResponsePromise;
