@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import NotificationCenter from "../components/notification-center";
 
-const apiFetch = vi.fn();
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/auth", () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 
 afterEach(() => { cleanup(); apiFetch.mockReset(); });
