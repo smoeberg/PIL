@@ -89,6 +89,17 @@ export function registerRelationshipRoutes(app: FastifyInstance, deps: { prisma:
             student: { select: { id: true, displayName: true, email: true } },
           },
         });
+        // Notifikationen oprettes i samme transaktion som invitationen og
+        // adresseres udelukkende til den inviterede elevkonto.
+        await tx.notification.create({
+          data: {
+            userId: created.studentId,
+            type: "RELATIONSHIP_INVITATION",
+            title: "Ny undervisningsinvitation",
+            body: `${created.teacher.displayName ?? "En underviser"} har inviteret dig til et undervisningsforløb.`,
+            href: "/student",
+          },
+        });
         const invitationTemplate = await tx.emailTemplate.findUnique({
           where: { key_locale: { key: "invitation", locale: "da-DK" } },
           select: { version: true },

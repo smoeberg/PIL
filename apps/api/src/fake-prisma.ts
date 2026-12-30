@@ -203,6 +203,7 @@ export function createFakePrisma() {
   const platformProfiles: { id: number; displayName: string | null; legalName: string | null; cvrNumber: string | null; addressLine1: string | null; postalCode: string | null; city: string | null; region: string | null; country: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; website: string | null; updatedAt: Date }[] = [];
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
+  const notifications: { id: string; userId: string; type: string; title: string; body: string | null; href: string | null; createdAt: Date; readAt: Date | null }[] = [];
   const invitationEmailOutbox: InvitationOutboxRow[] = [];
   const organizationInvitations: any[] = [];
   const organizationInvitationEmailOutbox: any[] = [];
@@ -1140,6 +1141,14 @@ export function createFakePrisma() {
           updatedAt: new Date(),
         };
         stepProgress.push(row);
+        return { ...row };
+      },
+    },
+
+    notification: {
+      create: async ({ data }: { data: { userId: string; type: string; title: string; body?: string | null; href?: string | null } }) => {
+        const row = { id: crypto.randomUUID(), userId: data.userId, type: data.type, title: data.title, body: data.body ?? null, href: data.href ?? null, createdAt: new Date(), readAt: null };
+        notifications.push(row);
         return { ...row };
       },
     },
@@ -2309,6 +2318,7 @@ export function createFakePrisma() {
     const teacherLessonRecordSnapshot = teacherLessonRecords.map((row) => ({ ...row }));
     const accessGrantSnapshot = accessGrants.map((row) => ({ ...row }));
     const auditSnapshot = auditEvents.map((row) => ({ ...row }));
+    const notificationSnapshot = notifications.map((row) => ({ ...row }));
     try {
       return await fn(prisma);
     } catch (error) {
@@ -2318,6 +2328,7 @@ export function createFakePrisma() {
       teacherLessonRecords.splice(0, teacherLessonRecords.length, ...teacherLessonRecordSnapshot);
       accessGrants.splice(0, accessGrants.length, ...accessGrantSnapshot);
       auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
+      notifications.splice(0, notifications.length, ...notificationSnapshot);
       throw error;
     }
   };
@@ -2330,6 +2341,7 @@ export function createFakePrisma() {
       platformProfiles,
       memberships,
       relationships,
+      notifications,
       invitationEmailOutbox,
       pieces,
       pieceVersions,
