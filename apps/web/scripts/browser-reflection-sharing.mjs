@@ -12,6 +12,8 @@ const baseUrl = process.env.PIL_BROWSER_BASE_URL ?? "http://localhost:3100";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const artifactDir = process.env.PIL_BROWSER_ARTIFACT_DIR ?? "playwright-artifacts";
 const reflection = "Jeg holder bedre styr på dynamikken nu.";
+// Keep in sync with the stable demo student ID in packages/database/prisma/seed.ts.
+const studentId = "22222222-2222-4222-8222-222222222222";
 const browser = await chromium.launch({ headless: true });
 const contexts = [];
 const pages = [];
@@ -77,7 +79,7 @@ try {
 
   const maria = await signIn("maria@example.test", "Maria");
   const progressionResponse = await maria.context.request.put(
-    `${apiUrl}/teacher/students/${ids.student}/progression-profile`,
+    `${apiUrl}/teacher/students/${studentId}/progression-profile`,
     { data: { targetLevelNumber: 2 } },
   );
   assert.equal(progressionResponse.status(), 200, "The active teacher must be able to set the student's target level.");
