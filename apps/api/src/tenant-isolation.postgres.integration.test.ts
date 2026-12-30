@@ -1066,3 +1066,235 @@ test("PostgreSQL messages recheck relationship access after a concurrent relatio
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL lesson scheduling and journal writes recheck relationship access after a concurrent relationship end", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    createTeacher: "e1010101-0101-4101-8101-010101010101",
+    createStudent: "e2020202-0202-4202-8202-020202020202",
+    createRelationship: "e3030303-0303-4303-8303-030303030303",
+    updateTeacher: "e4040404-0404-4404-8404-040404040404",
+    updateStudent: "e5050505-0505-4505-8505-050505050505",
+    updateRelationship: "e6060606-0606-4606-8606-060606060606",
+    updateLesson: "e7070707-0707-4707-8707-070707070707",
+    journalTeacher: "e8080808-0808-4808-8808-080808080808",
+    journalStudent: "e9090909-0909-4909-8909-090909090909",
+    journalRelationship: "ea0a0a0a-0a0a-40a0-80a0-0a0a0a0a0a0a",
+    journalLesson: "eb0b0b0b-0b0b-40b0-80b0-0b0b0b0b0b0b",
+  };
+  const teacherIds = [race.createTeacher, race.updateTeacher, race.journalTeacher];
+  const studentIds = [race.createStudent, race.updateStudent, race.journalStudent];
+  const relationshipIds = [race.createRelationship, race.updateRelationship, race.journalRelationship];
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+
+  type Gate = {
+    matches: (where: Record<string, unknown>) => boolean;
+    reached: Promise<void>;
+    release: () => void;
+    released: Promise<void>;
+    trigger: () => void;
+    triggered: boolean;
+  };
+  let activeGate: Gate | null = null;
+  let releaseActiveGate = () => {};
+  const armGate = (matches: Gate["matches"]) => {
+    let reachedResolve!: () => void;
+    let releasedResolve!: () => void;
+    const gate: Gate = {
+      matches,
+      reached: new Promise<void>((resolve) => { reachedResolve = resolve; }),
+      released: new Promise<void>((resolve) => { releasedResolve = resolve; }),
+      release: () => releasedResolve(),
+      trigger: () => reachedResolve(),
+      triggered: false,
+    };
+    activeGate = gate;
+    releaseActiveGate = gate.release;
+    return gate;
+  };
+
+  const cleanup = async () => {
+    await prisma.teacherLessonRecord.deleteMany({ where: { relationshipId: { in: relationshipIds } } });
+    await prisma.scheduledLesson.deleteMany({ where: { relationshipId: { in: relationshipIds } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: relationshipIds } } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: teacherIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: [...teacherIds, ...studentIds] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: race.createTeacher, email: "lesson-create-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.createStudent, email: "lesson-create-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+        { id: race.updateTeacher, email: "lesson-update-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.updateStudent, email: "lesson-update-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+        { id: race.journalTeacher, email: "lesson-journal-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.journalStudent, email: "lesson-journal-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.createMany({
+      data: [
+        { id: race.createRelationship, teacherId: race.createTeacher, studentId: race.createStudent, status: "ACTIVE" },
+        { id: race.updateRelationship, teacherId: race.updateTeacher, studentId: race.updateStudent, status: "ACTIVE" },
+        { id: race.journalRelationship, teacherId: race.journalTeacher, studentId: race.journalStudent, status: "ACTIVE" },
+      ],
+    });
+    await prisma.scheduledLesson.create({
+      data: {
+        id: race.updateLesson,
+        relationshipId: race.updateRelationship,
+        startsAt: new Date("2026-12-29T10:00:00.000Z"),
+        endsAt: new Date("2026-12-29T11:00:00.000Z"),
+        timeZone: "Europe/Copenhagen",
+        title: "Original scheduled lesson",
+        status: "SCHEDULED",
+      },
+    });
+    await prisma.scheduledLesson.create({
+      data: {
+        id: race.journalLesson,
+        relationshipId: race.journalRelationship,
+        startsAt: new Date("2026-12-29T10:00:00.000Z"),
+        endsAt: new Date("2026-12-29T11:00:00.000Z"),
+        timeZone: "Europe/Copenhagen",
+        title: "Completed lesson for journal",
+        status: "COMPLETED",
+      },
+    });
+
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "teachingRelationship") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findFirst") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: Record<string, unknown> };
+                  const gate = activeGate;
+                  if (gate && !gate.triggered && gate.matches(query.where ?? {})) {
+                    gate.triggered = true;
+                    gate.trigger();
+                    await gate.released;
+                    if (activeGate === gate) activeGate = null;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    const login = async (email: string) => {
+      const response = await app!.inject({ method: "POST", url: "/auth/dev-login", payload: { email } });
+      assert.equal(response.statusCode, 200, response.body);
+      return response.json().token as string;
+    };
+    const [createToken, updateToken, journalToken] = await Promise.all([
+      login("lesson-create-race-teacher@integration.test"),
+      login("lesson-update-race-teacher@integration.test"),
+      login("lesson-journal-race-teacher@integration.test"),
+    ]);
+
+    const runRace = async (
+      gate: Gate,
+      teacherToken: string,
+      relationshipId: string,
+      pendingRequest: Promise<{ statusCode: number; body: string }>,
+    ) => {
+      await gate.reached;
+      const ended = await app!.inject({
+        method: "POST",
+        url: `/relationships/${relationshipId}/end`,
+        headers: { authorization: `Bearer ${teacherToken}` },
+      });
+      assert.equal(ended.statusCode, 200, ended.body);
+      gate.release();
+      const response = await pendingRequest;
+      assert.equal(response.statusCode, 409, response.body);
+      return response;
+    };
+
+    const createGate = armGate((where) =>
+      where.id === race.createRelationship && where.status === "ACTIVE",
+    );
+    const pendingCreate = app.inject({
+      method: "POST",
+      url: "/lessons",
+      headers: { authorization: `Bearer ${createToken}` },
+      payload: {
+        relationshipId: race.createRelationship,
+        startsAt: "2030-02-01T10:00:00.000Z",
+        endsAt: "2030-02-01T11:00:00.000Z",
+        timeZone: "Europe/Copenhagen",
+        title: "Must not be scheduled after relationship end",
+      },
+    });
+    await runRace(createGate, createToken, race.createRelationship, pendingCreate);
+    assert.equal(await prisma.scheduledLesson.count({ where: { relationshipId: race.createRelationship } }), 0);
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.createTeacher, action: "scheduled_lesson.created" },
+    }), 0);
+
+    const updateGate = armGate((where) =>
+      where.id === race.updateRelationship && where.status === "ACTIVE",
+    );
+    const pendingUpdate = app.inject({
+      method: "PATCH",
+      url: `/lessons/${race.updateLesson}`,
+      headers: { authorization: `Bearer ${updateToken}` },
+      payload: { title: "Must not be changed after relationship end" },
+    });
+    await runRace(updateGate, updateToken, race.updateRelationship, pendingUpdate);
+    const unchangedLesson = await prisma.scheduledLesson.findUnique({ where: { id: race.updateLesson } });
+    assert.equal(unchangedLesson?.status, "SCHEDULED");
+    assert.equal(unchangedLesson?.title, "Original scheduled lesson");
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.updateTeacher, resource: "ScheduledLesson", resourceId: race.updateLesson },
+    }), 0);
+
+    const journalGate = armGate((where) =>
+      where.teacherId === race.journalTeacher &&
+      where.studentId === race.journalStudent &&
+      where.status === "ACTIVE",
+    );
+    const pendingJournal = app.inject({
+      method: "POST",
+      url: `/teacher/students/${race.journalStudent}/journal`,
+      headers: { authorization: `Bearer ${journalToken}` },
+      payload: {
+        scheduledLessonId: race.journalLesson,
+        summary: "Must not be journaled after relationship end.",
+      },
+    });
+    await runRace(journalGate, journalToken, race.journalRelationship, pendingJournal);
+    assert.equal(await prisma.teacherLessonRecord.count({ where: { scheduledLessonId: race.journalLesson } }), 0);
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.journalTeacher, action: "teacher_lesson_record.created" },
+    }), 0);
+  } finally {
+    releaseActiveGate();
+    activeGate = null;
+    if (app) await app.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});
