@@ -35,15 +35,19 @@ export default function NotificationCenter() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [updating, setUpdating] = useState(false);
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
     setError(null);
     try {
       const result = await apiFetch<NotificationPayload>("/notifications");
       setNotifications(result.notifications);
       setUnreadCount(result.unreadCount);
     } catch {
+      setLoadFailed(true);
       setError("Notifikationer kunne ikke hentes. Prøv igen.");
     } finally {
       setLoading(false);
@@ -100,7 +104,7 @@ export default function NotificationCenter() {
             <button type="button" className="notification-close" onClick={() => setOpen(false)} aria-label="Luk notifikationer">×</button>
           </div>
           {error && <p className="notification-error" role="alert">{error} <button type="button" onClick={() => void load()}>Prøv igen</button></p>}
-          {loading ? <p className="notification-state" role="status">Henter notifikationer…</p> :
+          {loading ? <p className="notification-state" role="status">Henter notifikationer…</p> : loadFailed ? null :
             notifications.length === 0 ? <p className="notification-state">Du har ingen notifikationer endnu.</p> : (
               <>
                 {unreadCount > 0 && <button type="button" className="notification-read-all" disabled={updating} onClick={() => void markAllRead()}>Markér alle som læst</button>}
