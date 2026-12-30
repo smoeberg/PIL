@@ -18,7 +18,9 @@ REQUIRED_STRING_FIELDS = (
     "level",
     "annotation_uncertainty",
 )
-SUBJECT_TYPES = frozenset({"adult", "child", "synthetic"})
+# Child recordings remain categorically excluded until a separate governance
+# decision and corresponding code review explicitly change this allow-list.
+SUBJECT_TYPES = frozenset({"adult", "synthetic"})
 CONSENT_STATUSES = frozenset({"approved", "not-applicable"})
 
 
@@ -44,7 +46,7 @@ def _validate_provenance(provenance: Any, line_number: int) -> None:
         _required_string(provenance, key, line_number)
     subject_type = _required_string(provenance, "subject_type", line_number)
     if subject_type not in SUBJECT_TYPES:
-        raise _error(line_number, "provenance.subject_type must be adult, child or synthetic.")
+        raise _error(line_number, "provenance.subject_type must be adult or synthetic; child recordings are not permitted.")
     consent_status = _required_string(provenance, "consent_status", line_number)
     if consent_status not in CONSENT_STATUSES:
         raise _error(line_number, "provenance.consent_status must be approved or not-applicable.")
@@ -58,8 +60,8 @@ def _validate_provenance(provenance: Any, line_number: int) -> None:
     if quality_control.get("status") != "independent":
         raise _error(line_number, "provenance.reference_midi_qc.status must be independent.")
     _required_string(quality_control, "reviewer_id", line_number)
-    if subject_type == "child" and consent_status != "approved":
-        raise _error(line_number, "Child recordings require approved consent.")
+    if subject_type == "adult" and consent_status != "approved":
+        raise _error(line_number, "Adult recordings require approved consent.")
     if subject_type == "synthetic" and consent_status != "not-applicable":
         raise _error(line_number, "Synthetic fixtures must use consent_status not-applicable.")
 
