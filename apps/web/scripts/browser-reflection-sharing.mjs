@@ -115,7 +115,14 @@ try {
     201,
     `Teacher feedback API request failed: ${feedbackResponse.status()} ${await feedbackResponse.text()}`,
   );
-  await feedbackPanel.getByText("Feedbacken er delt med eleven.", { exact: true }).waitFor();
+  const feedbackUiResult = feedbackPanel.getByText(/Feedbacken er delt med eleven\\.|Kunne ikke dele feedbacken\\./);
+  await feedbackUiResult.waitFor();
+  const feedbackUiMessage = await feedbackUiResult.textContent();
+  assert.equal(
+    feedbackUiMessage,
+    "Feedbacken er delt med eleven.",
+    `Feedback API returned HTTP ${feedbackResponse.status()}, but the teacher UI reported: ${feedbackUiMessage}`,
+  );
   await mariaProfile.getByText(sharedFeedback, { exact: true }).waitFor();
   const notificationAfterResponse = await alma.context.request.get(`${apiUrl}/notifications`);
   assert.equal(notificationAfterResponse.status(), 200);
