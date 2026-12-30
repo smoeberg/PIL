@@ -35,7 +35,6 @@ const ids = {
   raceRelationship: "d9191919-1919-4919-8919-191919191919",
   racePiece: "da1a1a1a-1a1a-41a1-81a1-1a1a1a1a1a1a",
   raceVersion: "db2b2b2b-2b2b-42b2-82b2-2b2b2b2b2b2b",
-  raceAssignment: "dc3c3c3c-3c3c-43c3-83c3-3c3c3c3c3c3c",
 };
 
 const accounts = [
@@ -505,7 +504,7 @@ test("PostgreSQL tenant isolation: assignment creation rechecks relationship acc
   const readReleased = new Promise<void>((resolve) => { releaseRead = resolve; });
 
   const cleanup = async () => {
-    await prisma.assignment.deleteMany({ where: { id: ids.raceAssignment } });
+    await prisma.assignment.deleteMany({ where: { relationshipId: ids.raceRelationship } });
     await prisma.pieceVersion.deleteMany({ where: { id: ids.raceVersion } });
     await prisma.piece.deleteMany({ where: { id: ids.racePiece } });
     await prisma.teachingRelationship.deleteMany({ where: { id: ids.raceRelationship } });
@@ -595,7 +594,6 @@ test("PostgreSQL tenant isolation: assignment creation rechecks relationship acc
 
     const response = await pendingCreate;
     assert.equal(response.statusCode, 409, response.body);
-    assert.equal(await prisma.assignment.count({ where: { id: ids.raceAssignment } }), 0);
     assert.equal(
       await prisma.assignment.count({ where: { relationshipId: ids.raceRelationship } }),
       0,
