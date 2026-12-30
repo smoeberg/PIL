@@ -316,3 +316,90 @@ test("PostgreSQL invitation creation rechecks access after a concurrent account 
     await prisma.$disconnect();
   }
 });
+
+test("PostgreSQL member role change rechecks admin membership after a concurrent revocation", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gate: ReturnType<typeof gateAdminRead> | undefined;
+
+  try {
+    await seed(prisma);
+    gate = gateAdminRead(prisma);
+    app = await buildServer({ prisma: gate.prisma });
+    const token = await login(app, adminEmail);
+    const pendingRoleChange = app.inject({
+      method: "PATCH",
+      url: `/organization-admin/organizations/${race.organization}/members/${race.targetMembership}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { role: "TEACHER" },
+    });
+
+    await gate.reached;
+    await prisma.membership.updateMany({
+      where: { userId: race.admin, organizationId: race.organization, role: "ORGANIZATION_ADMIN", active: true },
+      data: { active: false },
+    });
+    gate.release();
+
+    const response = await pendingRoleChange;
+    assert.equal(response.statusCode, 403, response.body);
+    const target = await prisma.membership.findUnique({ where: { id: race.targetMembership } });
+    assert.equal(target?.role, "STUDENT");
+    assert.equal(target?.active, true);
+    assert.equal(await prisma.auditEvent.count({ where: { action: "organization.member_role_changed", resourceId: race.targetMembership } }), 0);
+  } finally {
+    gate?.release();
+    if (app) await app.close();
+    await cleanup(prisma);
+    await prisma.$disconnect();
+  }
+});
+
+test("PostgreSQL member removal rechecks admin membership after a concurrent revocation", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gate: ReturnType<typeof gateAdminRead> | undefined;
+
+  try {
+    await seed(prisma);
+    gate = gateAdminRead(prisma);
+    app = await buildServer({ prisma: gate.prisma });
+    const token = await login(app, adminEmail);
+    const pendingRemoval = app.inject({
+      method: "DELETE",
+      url: `/organization-admin/organizations/${race.organization}/members/${race.targetMembership}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    await gate.reached;
+    await prisma.membership.updateMany({
+      where: { userId: race.admin, organizationId: race.organization, role: "ORGANIZATION_ADMIN", active: true },
+      data: { active: false },
+    });
+    gate.release();
+
+    const response = await pendingRemoval;
+    assert.equal(response.statusCode, 403, response.body);
+    const target = await prisma.membership.findUnique({ where: { id: race.targetMembership } });
+    assert.equal(target?.role, "STUDENT");
+    assert.equal(target?.active, true);
+    assert.equal(await prisma.auditEvent.count({ where: { action: "organization.member_removed", resourceId: race.targetMembership } }), 0);
+  } finally {
+    gate?.release();
+    if (app) await app.close();
+    await cleanup(prisma);
+    await prisma.$disconnect();
+  }
+});
