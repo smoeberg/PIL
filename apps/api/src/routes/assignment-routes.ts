@@ -580,25 +580,41 @@ export function registerAssignmentRoutes(
         }
         anchor = anchor as Prisma.InputJsonValue;
       }
-      const feedback = await prisma.feedback.create({
-        data: {
-          studentId: assignment.relationship.studentId,
-          assignmentId: assignment.id,
-          createdById: request.user.sub,
-          content: body.content,
-          status: body.status,
-          source,
-          interpretationId: body.interpretationId,
-          audioAssetId: body.audioAssetId,
-          positionSec: body.positionSec ?? null,
-          anchor: anchor ?? Prisma.JsonNull,
-        },
-        include: { audioAsset: { select: { id: true, format: true, durationSec: true } } },
+      const result = await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: string; teacherId: string; studentId: string; status: string }>>`SELECT "id", "teacherId", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+        const relationship = locked[0];
+        if (
+          !relationship ||
+          relationship.teacherId !== request.user.sub ||
+          relationship.studentId !== assignment.relationship.studentId ||
+          relationship.status !== "ACTIVE"
+        ) {
+          return null;
+        }
+        const feedback = await tx.feedback.create({
+          data: {
+            studentId: relationship.studentId,
+            assignmentId: assignment.id,
+            createdById: request.user.sub,
+            content: body.content,
+            status: body.status,
+            source,
+            interpretationId: body.interpretationId,
+            audioAssetId: body.audioAssetId,
+            positionSec: body.positionSec ?? null,
+            anchor: anchor ?? Prisma.JsonNull,
+          },
+          include: { audioAsset: { select: { id: true, format: true, durationSec: true } } },
+        });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
+        });
+        return feedback;
       });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "teacher_feedback.created", resource: "Feedback", resourceId: feedback.id },
-      });
-      return reply.code(201).send(feedback);
+      if (!result) {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      return reply.code(201).send(result);
     },
   );
 
@@ -635,27 +651,54 @@ export function registerAssignmentRoutes(
       if (body.status && body.status === "DRAFT" && feedback.status !== "DRAFT") {
         return reply.code(409).send({ error: "Shared feedback cannot be moved back to draft." });
       }
-      const updated = await prisma.feedback.update({
-        where: { id: feedback.id },
-        data: {
-          content: body.content,
-          status: body.status,
-          positionSec: body.positionSec === undefined ? undefined : body.positionSec,
-        },
-        include: {
-          assignment: { select: { id: true, title: true } },
-          createdBy: { select: { id: true, displayName: true } },
-          audioAsset: { select: { id: true, format: true, durationSec: true } },
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        if (feedback.assignment) {
+          const locked = await tx.$queryRaw<Array<{ id: string; teacherId: string; studentId: string; status: string }>>`SELECT "id", "teacherId", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${feedback.assignment.relationshipId}::uuid FOR UPDATE`;
+          const relationship = locked[0];
+          if (
+            !relationship ||
+            relationship.teacherId !== request.user.sub ||
+            relationship.studentId !== feedback.studentId ||
+            relationship.status !== "ACTIVE"
+          ) {
+            return null;
+          }
+        }
+        const changed = await tx.feedback.updateMany({
+          where: {
+            id: feedback.id,
+            createdById: request.user.sub,
+            ...(body.status === "SHARED" ? { status: "DRAFT" } : {}),
+          },
+          data: {
+            content: body.content,
+            status: body.status,
+            positionSec: body.positionSec === undefined ? undefined : body.positionSec,
+          },
+        });
+        if (changed.count !== 1) return null;
+        const current = await tx.feedback.findUnique({
+          where: { id: feedback.id },
+          include: {
+            assignment: { select: { id: true, title: true } },
+            createdBy: { select: { id: true, displayName: true } },
+            audioAsset: { select: { id: true, format: true, durationSec: true } },
+          },
+        });
+        if (!current) throw new Error("Feedback disappeared during update.");
+        await tx.auditEvent.create({
+          data: {
+            actorId: request.user.sub,
+            action: body.status === "SHARED" && feedback.status === "DRAFT" ? "teacher_feedback.published" : "teacher_feedback.updated",
+            resource: "Feedback",
+            resourceId: feedback.id,
+          },
+        });
+        return current;
       });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: request.user.sub,
-          action: body.status === "SHARED" && feedback.status === "DRAFT" ? "teacher_feedback.published" : "teacher_feedback.updated",
-          resource: "Feedback",
-          resourceId: feedback.id,
-        },
-      });
+      if (!updated) {
+        return reply.code(409).send({ error: "Feedback or teaching relationship changed before the update." });
+      }
       return updated;
     },
   );
