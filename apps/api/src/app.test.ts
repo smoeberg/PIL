@@ -1460,7 +1460,7 @@ test("ended relationships block teacher score-layer writes but preserve student 
     headers: { authorization: `Bearer ${teacherToken}` },
     payload: { expectedRevision: 1, content: { schema: "pil.score-layer-content", version: 1, entries: [] } },
   });
-  assert.equal(teacherRevision.statusCode, 409);
+  assert.equal(teacherRevision.statusCode, 403);
 
   const teacherProposal = await app.inject({
     method: "POST", url: `/assignments/${assignmentId}/score-layers/student/proposals`,
@@ -1473,7 +1473,7 @@ test("ended relationships block teacher score-layer writes but preserve student 
       },
     },
   });
-  assert.equal(teacherProposal.statusCode, 409);
+  assert.equal(teacherProposal.statusCode, 403);
 
   const studentRevision = await app.inject({
     method: "POST", url: `/assignments/${assignmentId}/score-layers/student/revisions`,
