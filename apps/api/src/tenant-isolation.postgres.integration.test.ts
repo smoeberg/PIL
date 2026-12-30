@@ -949,3 +949,120 @@ test("PostgreSQL AI decisions recheck teacher access after a concurrent relation
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL messages recheck relationship access after a concurrent relationship end", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    teacher: "f1010101-0101-4101-8101-010101010101",
+    student: "f2020202-0202-4202-8202-020202020202",
+    relationship: "f3030303-0303-4303-8303-030303030303",
+    thread: "f4040404-0404-4404-8404-040404040404",
+  };
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gateReachedResolve!: () => void;
+  let gateReleasedResolve!: () => void;
+  let gateTriggered = false;
+  const gateReached = new Promise<void>((resolve) => { gateReachedResolve = resolve; });
+  const gateReleased = new Promise<void>((resolve) => { gateReleasedResolve = resolve; });
+
+  const cleanup = async () => {
+    await prisma.message.deleteMany({ where: { threadId: race.thread } });
+    await prisma.messageThread.deleteMany({ where: { id: race.thread } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: race.teacher } });
+    await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({
+      data: [
+        { id: race.teacher, email: "message-race-teacher@integration.test", role: "TEACHER", status: "ACTIVE" },
+        { id: race.student, email: "message-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+    });
+    await prisma.messageThread.create({
+      data: { id: race.thread, teacherId: race.teacher, studentId: race.student },
+    });
+
+    // Pause after the preliminary ACTIVE relationship read and before the
+    // transaction obtains its row lock, then end the relationship independently.
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "teachingRelationship") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findFirst") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { status?: string; OR?: unknown[] } };
+                  if (!gateTriggered && query.where?.status === "ACTIVE" && Array.isArray(query.where.OR)) {
+                    gateTriggered = true;
+                    gateReachedResolve();
+                    await gateReleased;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    const login = await app.inject({
+      method: "POST",
+      url: "/auth/dev-login",
+      payload: { email: "message-race-teacher@integration.test" },
+    });
+    assert.equal(login.statusCode, 200, login.body);
+    const token = login.json().token as string;
+    const auth = { authorization: `Bearer ${token}` };
+
+    const pendingMessage = app.inject({
+      method: "POST",
+      url: `/messages/threads/${race.thread}/messages`,
+      headers: auth,
+      payload: { body: "This must not be sent after the relationship ends." },
+    });
+
+    await gateReached;
+    const ended = await app.inject({
+      method: "POST",
+      url: `/relationships/${race.relationship}/end`,
+      headers: auth,
+    });
+    assert.equal(ended.statusCode, 200, ended.body);
+    gateReleasedResolve();
+
+    const response = await pendingMessage;
+    assert.equal(response.statusCode, 409, response.body);
+    assert.equal(await prisma.message.count({ where: { threadId: race.thread } }), 0);
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.teacher, action: "message.created", resourceId: race.thread },
+    }), 0);
+  } finally {
+    gateReleasedResolve();
+    if (app) await app.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});
