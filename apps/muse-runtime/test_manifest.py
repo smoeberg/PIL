@@ -157,7 +157,7 @@ class ManifestValidationTests(unittest.TestCase):
         mutations = (
             ("access_approved", False),
             ("original_recording", False),
-            ("consent_status", "approved"),
+            ("reference_midi_qc", {"status": "self-review", "reviewer_id": "reviewer"}),
         )
         for field, value in mutations:
             with self.subTest(field=field):
@@ -166,17 +166,36 @@ class ManifestValidationTests(unittest.TestCase):
                 with self.assertRaises(ManifestValidationError):
                     load_manifest(self.write_manifest([entry]))
 
+    def test_adult_recordings_with_approved_consent_are_accepted(self) -> None:
         entry = self.entry()
-        entry["provenance"]["reference_midi_qc"]["status"] = "self-review"
-        with self.assertRaisesRegex(ManifestValidationError, "independent"):
-            load_manifest(self.write_manifest([entry]))
+        entry["provenance"]["subject_type"] = "adult"
+        entry["provenance"]["consent_status"] = "approved"
 
-    def test_child_recording_requires_approved_consent(self) -> None:
+        loaded = load_manifest(self.write_manifest([entry]))
+
+        self.assertEqual(loaded[0]["provenance"]["subject_type"], "adult")
+
+    def test_child_recordings_are_rejected_even_with_approved_consent(self) -> None:
         entry = self.entry()
         entry["provenance"]["subject_type"] = "child"
+        entry["provenance"]["consent_status"] = "approved"
+
+        with self.assertRaisesRegex(ManifestValidationError, "child recordings are not permitted"):
+            load_manifest(self.write_manifest([entry]))
+
+    def test_adult_recordings_require_approved_consent(self) -> None:
+        entry = self.entry()
+        entry["provenance"]["subject_type"] = "adult"
         entry["provenance"]["consent_status"] = "not-applicable"
 
-        with self.assertRaisesRegex(ManifestValidationError, "approved consent"):
+        with self.assertRaisesRegex(ManifestValidationError, "Adult recordings require approved consent"):
+            load_manifest(self.write_manifest([entry]))
+
+    def test_synthetic_recordings_require_not_applicable_consent(self) -> None:
+        entry = self.entry()
+        entry["provenance"]["consent_status"] = "approved"
+
+        with self.assertRaisesRegex(ManifestValidationError, "Synthetic fixtures must use consent_status not-applicable"):
             load_manifest(self.write_manifest([entry]))
 
     def test_optional_noise_must_be_non_empty_when_present(self) -> None:
@@ -209,6 +228,15 @@ class ManifestValidationTests(unittest.TestCase):
         self.assertEqual(
             set(schema["required"]),
             set(REQUIRED_STRING_FIELDS) | {"provenance"},
+        )
+        self.assertEqual(
+            schema["properties"]["provenance"]["properties"]["subject_type"]["enum"],
+            ["adult", "synthetic"],
+        )
+        adult_gate = schema["allOf"][0]
+        self.assertEqual(
+            adult_gate["then"]["properties"]["provenance"]["properties"]["consent_status"]["const"],
+            "approved",
         )
         self.assertIn("provenance", schema["properties"])
 

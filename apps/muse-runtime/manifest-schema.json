@@ -70,7 +70,7 @@
           "$ref": "#/$defs/nonEmptyString"
         },
         "subject_type": {
-          "enum": ["adult", "child", "synthetic"]
+          "enum": ["adult", "synthetic"]
         },
         "consent_status": {
           "enum": ["approved", "not-applicable"]
@@ -112,7 +112,7 @@
             "required": ["subject_type"],
             "properties": {
               "subject_type": {
-                "const": "child"
+                "const": "adult"
               }
             }
           }
