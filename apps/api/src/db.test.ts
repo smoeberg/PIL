@@ -2251,11 +2251,12 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     // af sletningsmuligheden (se docs/gdpr/kontosletning-beslutningsoplaeg.md).
     assert.equal(await prisma.practiceSession.count({ where: { id: ids.session } }), 0);
     assert.equal(await prisma.stepProgress.count({ where: { sessionId: ids.session } }), 0);
+    // Feedback slettes, hvor eleven eller forfatteren er den slettede bruger (draft afventer godkendelse).
+    assert.equal(await prisma.feedback.count({ where: { id: ids.feedback } }), 0);
 
     // Verificeret nuværende adfærd for modeller uden explicit sletningsregel.
     // Hver række markerer et åbent spørgsmål til den dataansvarlige – ikke en
     // godkendt retentionpolitik (se docs/audits/account-deletion-data-lifecycle-matrix.md).
-    assert.equal(await prisma.feedback.count({ where: { id: ids.feedback } }), 1); // BESLUTNING KRÆVES: feedback
     assert.equal(await prisma.teacherNote.count({ where: { id: ids.note } }), 1); // BESLUTNING KRÆVES: undervisernoter har ingen retention-worker
     assert.equal(await prisma.teacherLessonRecord.count({ where: { id: ids.journal } }), 1); // retention-worker: 365 dage efter relations ophør
     assert.equal(await prisma.membership.count({ where: { userId: ids.student, active: true } }), 1); // BESLUTNING KRÆVES: organisationsmedlemskab

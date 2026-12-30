@@ -19,8 +19,8 @@ For hver model beskrives:
 - **Spørgsmål:** Skal elevens refleksionstekster slettes ved kontosletning? Hvor længe må øvehistorik bevares, og til hvilket pædagogisk formål? Hvem må se den efter elevens exit?
 
 ### 2. Feedback (lærer- og AI-skabt)
-- **Nuværende adfærd:** Feedback-rækker bevares med relation til anonymiseret elev og lærer. Verificeret ved test.
-- **Muligheder:** Slet; anonymisér elev-link; behold som pædagogisk dokumentation.
+- **Nuværende adfærd:** Et draft-implementation sletter feedback, hvor brugeren er elev eller forfatter, ved `DELETE /me` og afventer den dataansvarliges godkendelse (se tilhørende draft-PR). Før draft'et blev feedback-rækker bevaret med relation til anonymiseret elev og lærer. Adfærden er verificeret ved test.
+- **Muligheder:** Slet alle feedback-rækker hvor brugeren er elev eller forfatter (draft'et); anonymisér elev-link; behold som pædagogisk dokumentation.
 - **Spørgsmål:** Skelner politikken mellem lærer-skabt og AI-skabt feedback? Må feedback bevares, når eleven ikke længere er aktiv? Hvordan minimeres identifikationslinks?
 
 ### 3. TeacherNote (private undervisernoter)
