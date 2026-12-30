@@ -2363,6 +2363,10 @@ export function createFakePrisma() {
     const teacherLessonRecordSnapshot = teacherLessonRecords.map((row) => ({ ...row }));
     const accessGrantSnapshot = accessGrants.map((row) => ({ ...row }));
     const feedbackSnapshot = feedback.map((row) => ({ ...row }));
+    const assignmentSnapshot = assignments.map((row) => ({ ...row, passages: row.passages.map((passage) => ({ ...passage })), steps: row.steps.map((step) => ({ ...step })) }));
+    const stepsSnapshot = steps.map((row) => ({ ...row }));
+    const sessionsSnapshot = sessions.map((row) => ({ ...row }));
+    const stepProgressSnapshot = stepProgress.map((row) => ({ ...row }));
     const auditSnapshot = auditEvents.map((row) => ({ ...row }));
     const notificationSnapshot = notifications.map((row) => ({ ...row }));
     try {
@@ -2374,6 +2378,10 @@ export function createFakePrisma() {
       teacherLessonRecords.splice(0, teacherLessonRecords.length, ...teacherLessonRecordSnapshot);
       accessGrants.splice(0, accessGrants.length, ...accessGrantSnapshot);
       feedback.splice(0, feedback.length, ...feedbackSnapshot);
+      assignments.splice(0, assignments.length, ...assignmentSnapshot);
+      steps.splice(0, steps.length, ...stepsSnapshot);
+      sessions.splice(0, sessions.length, ...sessionsSnapshot);
+      stepProgress.splice(0, stepProgress.length, ...stepProgressSnapshot);
       auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
       notifications.splice(0, notifications.length, ...notificationSnapshot);
       throw error;

@@ -457,27 +457,43 @@ export function registerAssignmentRoutes(
           return reply.code(409).send({ error: "Level goal is not within the student's current or target level." });
         }
       }
-      const updated = await prisma.assignment.update({
-        where: { id: assignment.id },
-        data: {
-          title: body.title,
-          instructions: body.instructions,
-          dueAt: body.dueAt === undefined ? undefined : body.dueAt === null ? null : new Date(body.dueAt),
-          levelGoalId: body.levelGoalId,
-          lessonId: body.lessonId,
-        },
-        include: {
-          relationship: true,
-          pieceVersion: { include: { piece: true } },
-          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
-          passages: true,
-          steps: { orderBy: { position: "asc" } },
-        },
+      const result = await prisma.$transaction(async (tx) => {
+        // Serialize edits with relationship termination; the earlier read is only a fast failure.
+        const locked = await tx.$queryRaw<Array<{ id: string; teacherId: string; studentId: string; status: string }>>`SELECT "id", "teacherId", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+        const relationship = locked[0];
+        if (!relationship || relationship.status !== "ACTIVE") return { kind: "relationship-inactive" as const };
+        if (relationship.teacherId !== request.user.sub || relationship.studentId !== assignment.relationship.studentId) {
+          return { kind: "relationship-forbidden" as const };
+        }
+        const updated = await tx.assignment.update({
+          where: { id: assignment.id },
+          data: {
+            title: body.title,
+            instructions: body.instructions,
+            dueAt: body.dueAt === undefined ? undefined : body.dueAt === null ? null : new Date(body.dueAt),
+            levelGoalId: body.levelGoalId,
+            lessonId: body.lessonId,
+          },
+          include: {
+            relationship: true,
+            pieceVersion: { include: { piece: true } },
+            levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+            passages: true,
+            steps: { orderBy: { position: "asc" } },
+          },
+        });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: "assignment.updated", resource: "Assignment", resourceId: assignment.id },
+        });
+        return { kind: "updated" as const, assignment: updated };
       });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "assignment.updated", resource: "Assignment", resourceId: assignment.id },
-      });
-      return updated;
+      if (result.kind === "relationship-inactive") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      if (result.kind === "relationship-forbidden") {
+        return reply.code(403).send({ error: "Only the assigned teacher can edit this assignment." });
+      }
+      return result.assignment;
     },
   );
 
@@ -498,14 +514,38 @@ export function registerAssignmentRoutes(
       if (assignment.relationship.status !== "ACTIVE") {
         return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
-      const sessionCount = await prisma.practiceSession.count({ where: { assignmentId: assignment.id } });
-      if (sessionCount > 0) {
+      const result = await prisma.$transaction(async (tx) => {
+        // Serialize deletion with relationship termination and keep the audit event atomic.
+        const locked = await tx.$queryRaw<Array<{ id: string; teacherId: string; studentId: string; status: string }>>`SELECT "id", "teacherId", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+        const relationship = locked[0];
+        if (!relationship || relationship.status !== "ACTIVE") return { kind: "relationship-inactive" as const };
+        if (relationship.teacherId !== request.user.sub || relationship.studentId !== assignment.relationship.studentId) {
+          return { kind: "relationship-forbidden" as const };
+        }
+        // Lock the assignment row before checking sessions. A concurrent session
+        // insert must acquire a foreign-key key-share lock and cannot slip past this check.
+        const lockedAssignment = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Assignment" WHERE "id" = ${assignment.id}::uuid FOR UPDATE`;
+        if (!lockedAssignment.length) return { kind: "not-found" as const };
+        const sessionCount = await tx.practiceSession.count({ where: { assignmentId: assignment.id } });
+        if (sessionCount > 0) return { kind: "has-sessions" as const };
+        await tx.assignment.delete({ where: { id: assignment.id } });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: "assignment.deleted", resource: "Assignment", resourceId: assignment.id },
+        });
+        return { kind: "deleted" as const };
+      });
+      if (result.kind === "relationship-inactive") {
+        return reply.code(409).send({ error: "Teaching relationship is not active." });
+      }
+      if (result.kind === "relationship-forbidden") {
+        return reply.code(403).send({ error: "Only the assigned teacher can delete this assignment." });
+      }
+      if (result.kind === "has-sessions") {
         return reply.code(409).send({ error: "Assignment has practice sessions and cannot be deleted." });
       }
-      await prisma.assignment.delete({ where: { id: assignment.id } });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "assignment.deleted", resource: "Assignment", resourceId: assignment.id },
-      });
+      if (result.kind === "not-found") {
+        return reply.code(404).send({ error: "Assignment not found." });
+      }
       reply.code(204);
       return null;
     },
