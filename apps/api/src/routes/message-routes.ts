@@ -159,10 +159,11 @@ export function registerMessageRoutes(app: FastifyInstance, deps: { prisma: Pris
          FOR UPDATE`;
       const lockedRelationship = lockedRelationships[0];
       if (
+        !lockedRelationship ||
         lockedRelationships.length !== 1 ||
-        lockedRelationship!.status !== "ACTIVE" ||
-        lockedRelationship!.teacherId !== thread.teacherId ||
-        lockedRelationship!.studentId !== thread.studentId
+        lockedRelationship.status !== "ACTIVE" ||
+        lockedRelationship.teacherId !== thread.teacherId ||
+        lockedRelationship.studentId !== thread.studentId
       ) {
         return { kind: "relationship-ended" as const };
       }
