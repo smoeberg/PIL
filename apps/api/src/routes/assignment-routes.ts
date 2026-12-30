@@ -248,58 +248,58 @@ export function registerAssignmentRoutes(
         return {
           kind: "created" as const,
           assignment: await tx.assignment.create({
-        data: {
-          scoreLayers: {
-            create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
-              kind,
-              basePieceVersionId: body.pieceVersionId,
-              currentRevision: 1,
-              createdById: request.user.sub,
-              // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
-              retentionUntil:
-                kind === "STUDENT" && scoreLayerRetentionDays
-                  ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
-                  : undefined,
-              revisions: {
-                create: {
-                  revision: 1,
-                  content: { schema: "pil.score-layer-content", version: 1, entries: [] },
-                  createdById: request.user.sub,
+            data: {
+            scoreLayers: {
+              create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
+                kind,
+                basePieceVersionId: body.pieceVersionId,
+                currentRevision: 1,
+                createdById: request.user.sub,
+                // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
+                retentionUntil:
+                  kind === "STUDENT" && scoreLayerRetentionDays
+                    ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
+                    : undefined,
+                revisions: {
+                  create: {
+                    revision: 1,
+                    content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                    createdById: request.user.sub,
+                  },
                 },
-              },
-            })),
+              })),
+            },
+            relationshipId: body.relationshipId,
+            pieceVersionId: body.pieceVersionId,
+            levelGoalId: body.levelGoalId,
+            createdById: request.user.sub,
+            title: body.title,
+            instructions: body.instructions,
+            dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
+            lessonId: body.lessonId,
+            passages: {
+              create: (body.passages ?? []).map((passage) => ({
+                anchor: passage.anchor as Prisma.InputJsonValue,
+                hand: passage.hand,
+                tempoBpm: passage.tempoBpm,
+                instruction: passage.instruction,
+              })),
+            },
+            steps: {
+              create: (body.steps ?? []).map((step, index) => ({
+                position: index + 1,
+                title: step.title,
+                instruction: step.instruction,
+                anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
+              })),
+            },
           },
-          relationshipId: body.relationshipId,
-          pieceVersionId: body.pieceVersionId,
-          levelGoalId: body.levelGoalId,
-          createdById: request.user.sub,
-          title: body.title,
-          instructions: body.instructions,
-          dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
-          lessonId: body.lessonId,
-          passages: {
-            create: (body.passages ?? []).map((passage) => ({
-              anchor: passage.anchor as Prisma.InputJsonValue,
-              hand: passage.hand,
-              tempoBpm: passage.tempoBpm,
-              instruction: passage.instruction,
-            })),
+          include: {
+            passages: true,
+            steps: { orderBy: { position: "asc" } },
+            levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
           },
-          steps: {
-            create: (body.steps ?? []).map((step, index) => ({
-              position: index + 1,
-              title: step.title,
-              instruction: step.instruction,
-              anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
-            })),
-          },
-        },
-        include: {
-          passages: true,
-          steps: { orderBy: { position: "asc" } },
-          levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
-        },
-          }),
+            }),
         };
       });
       if (assignmentResult.kind === "relationship-not-found") {
