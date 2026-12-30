@@ -52,7 +52,8 @@ describe("NotificationCenter", () => {
   it("reports load errors instead of showing a false empty state", async () => {
     apiFetch.mockRejectedValueOnce(new Error("offline"));
     render(<NotificationCenter />);
-    await waitFor(() => expect(screen.getByText("Notifikationer kunne ikke hentes. Prøv igen.")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Notifikationer" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Notifikationer kunne ikke hentes. Prøv igen."));
     expect(screen.queryByText("Du har ingen notifikationer endnu.")).toBeNull();
   });
 });
