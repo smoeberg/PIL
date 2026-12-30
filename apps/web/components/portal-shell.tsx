@@ -41,6 +41,10 @@ export default function PortalShell({
               <span className="nav-text">{item.label}</span>
             </Link>
           ))}
+          <Link href="/account" aria-label="Konto og profil">
+            <span className="nav-icon" aria-hidden="true">◎</span>
+            <span className="nav-text">Konto og profil</span>
+          </Link>
         </nav>
         <div className="side-bottom">
           {userLabel || "PIL"}

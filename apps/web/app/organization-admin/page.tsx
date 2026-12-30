@@ -226,11 +226,14 @@ export default function OrganizationAdminPage() {
           <h1>Organisationsoversigt</h1>
           <p className="page-sub">Medlemmer, roller og overblik over undervisningsrelationer.</p>
         </div>
-        {primaryPortal ? (
+        <div className="head-actions">
+          <Link className="text-link" href="/account">Konto og profil</Link>
+          {primaryPortal ? (
           <Link className="text-link" href={primaryPortal}>
             Til {primaryPortal === "/teacher" ? "lærerportalen" : "elevportalen"}
           </Link>
         ) : <a className="text-link" href="/">Tilbage til PIL</a>}
+        </div>
       </header>
 
       {error && <p role="alert" className="task-desc">{error}</p>}

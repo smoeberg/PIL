@@ -78,7 +78,7 @@ export default function AdminHome() {
     <main className="main-area pil-admin-page" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div><p className="eyebrow">PIL PLATFORM</p><h1>Platformsoverblik</h1><p className="page-sub">Samlet indgang til brugere, e-mail og den tekniske drift.</p></div>
-        <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 600, cursor: "pointer" }}>{refreshing ? "Opdaterer…" : "Opdatér status"}</button>
+        <div className="head-actions"><Link className="text-link" href="/account">Konto og profil</Link><button type="button" onClick={() => void refresh()} disabled={refreshing} style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 600, cursor: "pointer" }}>{refreshing ? "Opdaterer…" : "Opdatér status"}</button></div>
       </header>
 
       {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}

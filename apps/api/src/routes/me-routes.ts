@@ -6,6 +6,36 @@ import { SESSION_COOKIE } from "./session-cookie.js";
 export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaClient; audioStorage: SourceStorage }) {
   const { prisma } = deps;
 
+  const updateProfileSchema = {
+    body: {
+      type: "object",
+      required: ["displayName"],
+      additionalProperties: false,
+      properties: { displayName: { type: "string", minLength: 1, maxLength: 120 } },
+    },
+  } as const;
+
+  app.patch(
+    "/me",
+    { schema: updateProfileSchema, preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const displayName = (request.body as { displayName: string }).displayName.trim();
+      if (!displayName) return reply.code(400).send({ error: "Navnet må ikke være tomt." });
+      const userId = request.user.sub;
+      const current = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, displayName: true, email: true, status: true } });
+      if (!current || current.status !== "ACTIVE") return reply.code(404).send({ error: "User not found." });
+      if (current.displayName === displayName) return { user: { id: current.id, displayName: current.displayName, email: current.email } };
+      const user = await prisma.$transaction(async (tx) => {
+        const updated = await tx.user.update({ where: { id: userId }, data: { displayName }, select: { id: true, displayName: true, email: true } });
+        await tx.auditEvent.create({
+          data: { actorId: userId, action: "user.profile.updated", resource: "User", resourceId: userId, metadata: { changedFields: ["displayName"] } },
+        });
+        return updated;
+      });
+      return { user };
+    },
+  );
+
   app.delete(
     "/me",
     { preHandler: [app.authenticate] },

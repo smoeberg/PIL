@@ -368,6 +368,14 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   return (await response.json()) as T;
 }
 
+export async function updateMyProfile(displayName: string): Promise<Pick<SessionUser, "id" | "displayName" | "email">> {
+  const result = await apiFetch<{ user: Pick<SessionUser, "id" | "displayName" | "email"> }>("/me", {
+    method: "PATCH",
+    body: JSON.stringify({ displayName }),
+  });
+  return result.user;
+}
+
 // Følger x-next-cursor, indtil alle sider er hentet, så liste-endpoints
 // altid returnerer det fulde resultat på trods af serverside paginering.
 // Første side hentes uden query-parametre, så eksisterende API-mocks og
