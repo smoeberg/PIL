@@ -1150,8 +1150,8 @@ test("PostgreSQL lesson scheduling and journal writes recheck relationship acces
       data: {
         id: race.updateLesson,
         relationshipId: race.updateRelationship,
-        startsAt: new Date("2030-01-10T10:00:00.000Z"),
-        endsAt: new Date("2030-01-10T11:00:00.000Z"),
+        startsAt: new Date("2026-12-29T10:00:00.000Z"),
+        endsAt: new Date("2026-12-29T11:00:00.000Z"),
         timeZone: "Europe/Copenhagen",
         title: "Original scheduled lesson",
         status: "SCHEDULED",
