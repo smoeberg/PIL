@@ -101,6 +101,12 @@ async function login(app: Awaited<ReturnType<typeof buildServer>>, email: string
   return response.json().token as string;
 }
 
+async function deleteAccount(app: Awaited<ReturnType<typeof buildServer>>, email: string) {
+  const token = await login(app, email);
+  const response = await app.inject({ method: "DELETE", url: "/me", headers: { authorization: `Bearer ${token}` } });
+  assert.equal(response.statusCode, 200, response.body);
+}
+
 test("PostgreSQL organization update rechecks admin membership after a concurrent revocation", async (t) => {
   if (!process.env.DATABASE_URL) {
     if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
@@ -221,6 +227,91 @@ test("PostgreSQL invitation revocation rechecks admin membership after a concurr
   } finally {
     gate?.release();
     if (app) await app.close();
+    await cleanup(prisma);
+    await prisma.$disconnect();
+  }
+});
+
+test("PostgreSQL organization update rechecks access after a concurrent account deletion", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let deletionApp: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gate: ReturnType<typeof gateAdminRead> | undefined;
+
+  try {
+    await seed(prisma);
+    gate = gateAdminRead(prisma);
+    app = await buildServer({ prisma: gate.prisma });
+    deletionApp = await buildServer({ prisma });
+    const token = await login(app, adminEmail);
+    const pendingUpdate = app.inject({
+      method: "PATCH",
+      url: `/organization-admin/organizations/${race.organization}`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { name: "Must not persist after account deletion" },
+    });
+
+    await gate.reached;
+    await deleteAccount(deletionApp, adminEmail);
+    gate.release();
+
+    const response = await pendingUpdate;
+    assert.equal(response.statusCode, 403, response.body);
+    assert.equal((await prisma.organization.findUnique({ where: { id: race.organization } }))?.name, "Race organization");
+    assert.equal((await prisma.user.findUnique({ where: { id: race.admin } }))?.status, "DELETED");
+    assert.equal(await prisma.membership.count({ where: { userId: race.admin, active: true } }), 0);
+  } finally {
+    gate?.release();
+    if (app) await app.close();
+    if (deletionApp) await deletionApp.close();
+    await cleanup(prisma);
+    await prisma.$disconnect();
+  }
+});
+
+test("PostgreSQL invitation creation rechecks access after a concurrent account deletion", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const prisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let deletionApp: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let gate: ReturnType<typeof gateAdminRead> | undefined;
+
+  try {
+    await seed(prisma);
+    gate = gateAdminRead(prisma);
+    app = await buildServer({ prisma: gate.prisma });
+    deletionApp = await buildServer({ prisma });
+    const token = await login(app, adminEmail);
+    const pendingCreate = app.inject({
+      method: "POST",
+      url: "/organization-admin/invitations",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { organizationId: race.organization, email: "deleted-admin-invitee@integration.test", role: "STUDENT" },
+    });
+
+    await gate.reached;
+    await deleteAccount(deletionApp, adminEmail);
+    gate.release();
+
+    const response = await pendingCreate;
+    assert.equal(response.statusCode, 403, response.body);
+    assert.equal(await prisma.organizationInvitation.count({ where: { organizationId: race.organization, email: "deleted-admin-invitee@integration.test" } }), 0);
+    assert.equal((await prisma.user.findUnique({ where: { id: race.admin } }))?.status, "DELETED");
+  } finally {
+    gate?.release();
+    if (app) await app.close();
+    if (deletionApp) await deletionApp.close();
     await cleanup(prisma);
     await prisma.$disconnect();
   }
