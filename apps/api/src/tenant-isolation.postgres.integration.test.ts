@@ -469,14 +469,30 @@ test("PostgreSQL tenant isolation: ended relationships and revoked grants remove
     await prisma.accessGrant.create({
       data: { id: ids.grantA, studentId: ids.studentA, teacherId: ids.teacherA, status: "PENDING" },
     });
-    const approve = await app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/approve`, headers: auth(studentAToken) });
-    assert.equal(approve.statusCode, 200);
-    assert.equal(approve.json().status, "GRANTED");
+    const approvals = await Promise.all([
+      app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/approve`, headers: auth(studentAToken) }),
+      app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/approve`, headers: auth(studentAToken) }),
+    ]);
+    assert.deepEqual(approvals.map((response) => response.statusCode).sort(), [200, 409]);
+    assert.equal(approvals.find((response) => response.statusCode === 200)?.json().status, "GRANTED");
+    assert.equal(
+      await prisma.auditEvent.count({ where: { resource: "AccessGrant", resourceId: ids.grantA, action: "history_access.granted" } }),
+      1,
+      "concurrent approvals must create exactly one grant audit event",
+    );
     assert.equal(await teacherSeesSession(), true);
 
-    const revoke = await app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/revoke`, headers: auth(studentAToken) });
-    assert.equal(revoke.statusCode, 200);
-    assert.equal(revoke.json().status, "REVOKED");
+    const revocations = await Promise.all([
+      app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/revoke`, headers: auth(studentAToken) }),
+      app.inject({ method: "POST", url: `/access-grants/${ids.grantA}/revoke`, headers: auth(studentAToken) }),
+    ]);
+    assert.deepEqual(revocations.map((response) => response.statusCode).sort(), [200, 409]);
+    assert.equal(revocations.find((response) => response.statusCode === 200)?.json().status, "REVOKED");
+    assert.equal(
+      await prisma.auditEvent.count({ where: { resource: "AccessGrant", resourceId: ids.grantA, action: "history_access.revoked" } }),
+      1,
+      "concurrent revocations must create exactly one revoke audit event",
+    );
     assert.equal(await teacherSeesSession(), false);
 
     await app.close();
