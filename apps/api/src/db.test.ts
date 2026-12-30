@@ -2165,11 +2165,25 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     message: "d7777777-7777-4777-8777-777777777702",
     studentNote: "d6666666-6666-4666-8666-666666666605",
     step: "d6666666-6666-4666-8666-666666666606",
+    profile: "d6666666-6666-4666-8666-666666666607",
+    evidence: "d6666666-6666-4666-8666-666666666608",
+    decision: "d6666666-6666-4666-8666-666666666609",
+    assessment: "d6666666-6666-4666-8666-666666666610",
+    area: "d6666666-6666-4666-8666-666666666611",
+    goal: "d6666666-6666-4666-8666-666666666612",
+    areaProgress: "d6666666-6666-4666-8666-666666666613",
   };
   const userIds = [ids.teacher, ids.student];
   const emails = { teacher: "lifecycle-teacher@test.test", student: "lifecycle-student@test.test" };
 
   const cleanup = async () => {
+    await prisma.studentAreaProgress.deleteMany({ where: { id: ids.areaProgress } });
+    await prisma.teacherProgressDecision.deleteMany({ where: { id: ids.decision } });
+    await prisma.aiProgressAssessment.deleteMany({ where: { id: ids.assessment } });
+    await prisma.progressEvidence.deleteMany({ where: { id: ids.evidence } });
+    await prisma.studentLevelProfile.deleteMany({ where: { id: ids.profile } });
+    await prisma.levelGoal.deleteMany({ where: { id: ids.goal } });
+    await prisma.levelArea.deleteMany({ where: { id: ids.area } });
     await prisma.stepProgress.deleteMany({ where: { sessionId: ids.session } });
     await prisma.practiceStep.deleteMany({ where: { id: ids.step } });
     await prisma.message.deleteMany({ where: { threadId: ids.thread } });
@@ -2234,6 +2248,27 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     await prisma.messageThread.create({ data: { id: ids.thread, teacherId: ids.teacher, studentId: ids.student } });
     await prisma.message.create({ data: { id: ids.message, threadId: ids.thread, senderId: ids.teacher, body: "Privat besked" } });
     await prisma.studentNote.create({ data: { id: ids.studentNote, studentId: ids.student, content: "Elevnote der skal slettes" } });
+    await prisma.levelArea.create({
+      data: { id: ids.area, levelId: levelIdForNumber(1), code: "LIFECYCLE_AREA", title: "Livscyklusområde", position: 900 },
+    });
+    await prisma.levelGoal.create({
+      data: { id: ids.goal, areaId: ids.area, code: "LIFECYCLE_GOAL", title: "Livscyklusmål", position: 900 },
+    });
+    await prisma.studentLevelProfile.create({
+      data: { id: ids.profile, studentId: ids.student, currentLevelId: levelIdForNumber(1), targetLevelId: levelIdForNumber(2) },
+    });
+    await prisma.studentAreaProgress.create({
+      data: { id: ids.areaProgress, profileId: ids.profile, areaId: ids.area, goalId: ids.goal, status: "IN_PROGRESS" },
+    });
+    await prisma.progressEvidence.create({
+      data: { id: ids.evidence, profileId: ids.profile, studentId: ids.student, goalId: ids.goal, type: "PRACTICE_SESSION", description: "Progressionsevidens før sletning" },
+    });
+    await prisma.aiProgressAssessment.create({
+      data: { id: ids.assessment, profileId: ids.profile, goalId: ids.goal, actorId: ids.teacher, recommendation: "NEEDS_REVIEW", rationale: "Vurdering før sletning", provider: "test" },
+    });
+    await prisma.teacherProgressDecision.create({
+      data: { id: ids.decision, profileId: ids.profile, goalId: ids.goal, assessmentId: ids.assessment, teacherId: ids.teacher, decision: "APPROVE_GOAL", approvedStatus: "ACHIEVED", reason: "Lærerafgørelse før sletning" },
+    });
 
     const app = await buildServer({ prisma });
     const studentToken = await login(app, emails.student);
@@ -2261,6 +2296,12 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     // Samtaler og beskeder slettes, når brugeren er lærer eller elev (draft afventer godkendelse).
     assert.equal(await prisma.messageThread.count({ where: { id: ids.thread } }), 0);
     assert.equal(await prisma.message.count({ where: { id: ids.message } }), 0);
+    // Elevens profil og tilknyttet progression slettes via cascading (draft afventer godkendelse).
+    assert.equal(await prisma.studentLevelProfile.count({ where: { id: ids.profile } }), 0);
+    assert.equal(await prisma.studentAreaProgress.count({ where: { id: ids.areaProgress } }), 0);
+    assert.equal(await prisma.progressEvidence.count({ where: { id: ids.evidence } }), 0);
+    assert.equal(await prisma.aiProgressAssessment.count({ where: { id: ids.assessment } }), 0);
+    assert.equal(await prisma.teacherProgressDecision.count({ where: { id: ids.decision } }), 0);
 
     // Verificeret nuværende adfærd for modeller uden explicit sletningsregel.
     // Hver række markerer et åbent spørgsmål til den dataansvarlige – ikke en

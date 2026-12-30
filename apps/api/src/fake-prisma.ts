@@ -11,6 +11,9 @@ type ProfileRow = {
   createdAt: Date;
   updatedAt: Date;
 };
+type ProgressEvidenceRow = { id: string; profileId: string; studentId: string };
+type AiProgressAssessmentRow = { id: string; profileId: string; actorId: string | null };
+type TeacherProgressDecisionRow = { id: string; profileId: string; teacherId: string };
 type InvitationOutboxRow = { id: string; relationshipId: string; status: string; templateVersion: number | null; attempts: number; nextAttemptAt: Date | null; leaseUntil: Date | null; lockedBy: string | null; lastError: string | null; sentAt: Date | null; createdAt: Date; updatedAt: Date };
 type OrganizationInvitationRow = {
   id: string; organizationId: string; inviterId: string; email: string; role: string; tokenHash: string;
@@ -204,6 +207,9 @@ export function createFakePrisma() {
   const organizationInvitations: any[] = [];
   const organizationInvitationEmailOutbox: any[] = [];
   const profiles: Record<string, ProfileRow> = {};
+  const progressEvidence: ProgressEvidenceRow[] = [];
+  const aiProgressAssessments: AiProgressAssessmentRow[] = [];
+  const teacherProgressDecisions: TeacherProgressDecisionRow[] = [];
   const levelGoals: Record<string, { id: string; code: string; title: string; areaId: string; area: { id: string; code: string; title: string; levelId: string } }> = {};
   const pieces: Record<string, PieceRow> = {};
   const pieceVersions: Record<string, { id: string; pieceId: string; version: number; sourceKind: string; sourceRef?: string | null; checksum?: string | null }> = {};
@@ -351,6 +357,38 @@ export function createFakePrisma() {
       findFirst: async ({ where }: { where: { studentId?: string } }) => {
         const row = Object.values(profiles).find((item) => !where.studentId || item.studentId === where.studentId);
         return row ? withLevels(row) : null;
+      },
+      deleteMany: async ({ where }: { where: { studentId: string } }) => {
+        const ids = new Set(Object.values(profiles).filter((row) => row.studentId === where.studentId).map((row) => row.id));
+        for (const id of ids) delete profiles[id];
+        for (let index = progressEvidence.length - 1; index >= 0; index -= 1) {
+          if (ids.has(progressEvidence[index].profileId)) progressEvidence.splice(index, 1);
+        }
+        for (let index = aiProgressAssessments.length - 1; index >= 0; index -= 1) {
+          if (ids.has(aiProgressAssessments[index].profileId)) aiProgressAssessments.splice(index, 1);
+        }
+        for (let index = teacherProgressDecisions.length - 1; index >= 0; index -= 1) {
+          if (ids.has(teacherProgressDecisions[index].profileId)) teacherProgressDecisions.splice(index, 1);
+        }
+        return { count: ids.size };
+      },
+    },
+    teacherProgressDecision: {
+      deleteMany: async ({ where }: { where: { teacherId: string } }) => {
+        const before = teacherProgressDecisions.length;
+        for (let index = teacherProgressDecisions.length - 1; index >= 0; index -= 1) {
+          if (teacherProgressDecisions[index].teacherId === where.teacherId) teacherProgressDecisions.splice(index, 1);
+        }
+        return { count: before - teacherProgressDecisions.length };
+      },
+    },
+    aiProgressAssessment: {
+      deleteMany: async ({ where }: { where: { actorId: string } }) => {
+        const before = aiProgressAssessments.length;
+        for (let index = aiProgressAssessments.length - 1; index >= 0; index -= 1) {
+          if (aiProgressAssessments[index].actorId === where.actorId) aiProgressAssessments.splice(index, 1);
+        }
+        return { count: before - aiProgressAssessments.length };
       },
     },
 
@@ -2278,6 +2316,9 @@ export function createFakePrisma() {
       sessions,
       stepProgress,
       profiles,
+      progressEvidence,
+      aiProgressAssessments,
+      teacherProgressDecisions,
       levelGoals,
       auditEvents,
       organizationInvitations,
