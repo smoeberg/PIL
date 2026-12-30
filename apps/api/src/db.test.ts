@@ -2258,13 +2258,14 @@ test("kontosletning: verificeret nuværende adfærd for modeller uden explicit s
     // Aktive medlemskaber deaktiveres, mens organisationsrækken bevares (draft afventer godkendelse).
     assert.equal(await prisma.membership.count({ where: { userId: ids.student, active: true } }), 0);
     assert.equal(await prisma.membership.count({ where: { userId: ids.student } }), 1);
+    // Samtaler og beskeder slettes, når brugeren er lærer eller elev (draft afventer godkendelse).
+    assert.equal(await prisma.messageThread.count({ where: { id: ids.thread } }), 0);
+    assert.equal(await prisma.message.count({ where: { id: ids.message } }), 0);
 
     // Verificeret nuværende adfærd for modeller uden explicit sletningsregel.
     // Hver række markerer et åbent spørgsmål til den dataansvarlige – ikke en
     // godkendt retentionpolitik (se docs/audits/account-deletion-data-lifecycle-matrix.md).
     assert.equal(await prisma.teacherLessonRecord.count({ where: { id: ids.journal } }), 1); // retention-worker: 365 dage efter relations ophør
-    assert.equal(await prisma.messageThread.count({ where: { id: ids.thread } }), 1); // BESLUTNING KRÆVES: beskeder
-    assert.equal(await prisma.message.count({ where: { id: ids.message } }), 1); // BESLUTNING KRÆVES: beskeder
 
     await app.close();
   } finally {
