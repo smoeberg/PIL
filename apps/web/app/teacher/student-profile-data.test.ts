@@ -34,7 +34,7 @@ test("teacher student profile includes only data from the selected active relati
   });
   assert.deepEqual(result.assignments.map((item) => item.id), ["assignment-a"]);
   assert.deepEqual(result.sessions.map((item) => item.id), ["session-shared-old", "session-new", "session-old"]);
-  assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-without-assignment", "feedback-a"]);
+  assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-a"]);
 });
 
 test("teacher student profile handles undefined input arrays", () => {
@@ -64,5 +64,5 @@ test("teacher student profile keeps feedback when the assignment relation is not
     sessions: [],
     feedback: [missingAssignment, feedback("feedback-a", "assignment-a")],
   });
-  assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-a"]);
+  assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-without-assignment", "feedback-a"]);
 });
