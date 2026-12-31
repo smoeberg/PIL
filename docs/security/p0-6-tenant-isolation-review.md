@@ -5,7 +5,7 @@
 **Commit:** `0f41d26ee39da2eadb11f61f4962dc9ecb481623` (merge af #330)  
 **Status:** Delvis kodegennemgang gennemført. P0-06 er **ikke lukket**.
 
-**P0.3-opdatering (30. december 2026):** Der er tilføjet deterministiske PostgreSQL-racer for samtidig medlemskabsrevocation og fuld `DELETE /me`-kontosletning under organisations-PATCH, invitations-oprettelse og -tilbagekaldelse samt medlemsrolleændring og -fraknytning. Racerne reproducerede de usikre writes før fix og verificerer nu, at transaktionen genkontrollerer det aktive administrator-medlemskab. P0-06 forbliver åben på grund af de resterende tværgående scenarier, produktions-IAM/bucket-validering og den uafhængige eksterne sikkerhedsreview.
+**P0.3-opdatering (31. december 2026):** Der er tilføjet deterministiske PostgreSQL-racer for samtidig medlemskabsrevocation under organisations-PATCH, invitations-oprettelse og -tilbagekaldelse samt medlemsrolleændring og -fraknytning. Derudover testes fuld `DELETE /me` parallelt med organisations-PATCH, invitations-oprettelse, medlemsrolleændring og -fraknytning. Testene verificerer, at de samtidige writes afvises, og at målressourcerne ikke ændres. P0-06 forbliver åben på grund af de resterende tværgående scenarier, produktions-IAM/bucket-validering og den uafhængige eksterne sikkerhedsreview.
 
 ## Formål og afgrænsning
 
