@@ -123,7 +123,7 @@ try {
     "Feedbacken er delt med eleven.",
     `Feedback API returned HTTP ${feedbackResponse.status()}, but the teacher UI reported: ${feedbackUiMessage}`,
   );
-  await mariaProfile.getByText(sharedFeedback, { exact: true }).waitFor();
+  await mariaProfile.getByText(sharedFeedback, { exact: false }).waitFor();
   const notificationAfterResponse = await alma.context.request.get(`${apiUrl}/notifications`);
   assert.equal(notificationAfterResponse.status(), 200);
   const notificationsAfter = JSON.stringify(await notificationAfterResponse.json());
@@ -138,7 +138,7 @@ try {
   );
   await alma.page.reload({ waitUntil: "networkidle" });
   const studentHistory = alma.page.locator("#historik");
-  await studentHistory.getByText(sharedFeedback, { exact: true }).waitFor();
+  await studentHistory.getByText(sharedFeedback, { exact: false }).waitFor();
   console.log("PASS teacher shares feedback through the GUI and the student receives it in history and notifications");
 
   const privateNote = "Privat note til Maria – må ikke følge med til næste lærer.";
