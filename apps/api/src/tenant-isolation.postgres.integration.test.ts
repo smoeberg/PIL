@@ -1692,7 +1692,6 @@ test("PostgreSQL account deletion revokes teacher access before a pending assign
     await prisma.piece.deleteMany({ where: { id: race.piece } });
     await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
     await prisma.auditEvent.deleteMany({ where: { actorId: race.teacher } });
-    await prisma.storageDeletionJob.deleteMany({ where: { storageKey: { startsWith: "account-delete-race/" } } });
     await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
   };
 
