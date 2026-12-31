@@ -5,7 +5,7 @@
 **Commit:** `0f41d26ee39da2eadb11f61f4962dc9ecb481623` (merge af #330)  
 **Status:** Delvis kodegennemgang gennemført. P0-06 er **ikke lukket**.
 
-**P0.3-opdatering (30. december 2026):** Der er tilføjet deterministiske PostgreSQL-racer for samtidig medlemskabsrevocation og fuld `DELETE /me`-kontosletning under organisations-PATCH samt invitations-oprettelse og -tilbagekaldelse. Racerne reproducerede de usikre writes før fix og verificerer nu, at transaktionen genkontrollerer det aktive administrator-medlemskab. P0-06 forbliver åben på grund af de resterende tværgående scenarier, produktions-IAM/bucket-validering og den uafhængige eksterne sikkerhedsreview.
+**P0.3-opdatering (30. december 2026):** Der er tilføjet deterministiske PostgreSQL-racer for samtidig medlemskabsrevocation og fuld `DELETE /me`-kontosletning under organisations-PATCH, invitations-oprettelse og -tilbagekaldelse samt medlemsrolleændring og -fraknytning. Racerne reproducerede de usikre writes før fix og verificerer nu, at transaktionen genkontrollerer det aktive administrator-medlemskab. P0-06 forbliver åben på grund af de resterende tværgående scenarier, produktions-IAM/bucket-validering og den uafhængige eksterne sikkerhedsreview.
 
 ## Formål og afgrænsning
 
@@ -35,7 +35,7 @@ Følgende tests blev fundet i den gennemgåede revision:
 - `apps/api/src/organization-invitation-routes.test.ts`: administrator kan ikke invitere eller læse i anden organisation; global brugerkonto-rolle ændres ikke ved accept af organisationsrolle.
 - `apps/api/src/score-layer-contract.test.ts`: score-layer kontrakt og valideringsregler.
 - `apps/api/src/s3-storage.test.ts`: S3-signering, objektlagring, eksport/import og kontrol af objektnøgler.
-- `apps/api/src/organization-admin-race.postgres.integration.test.ts`: deterministic PostgreSQL-racer for organisations-PATCH samt invitations-oprettelse og -tilbagekaldelse ved samtidig medlemskabsrevocation og fuld `DELETE /me`-kontosletning; kontrollerer afvist write og fravær af audit-hændelse.
+- `apps/api/src/organization-admin-race.postgres.integration.test.ts`: deterministic PostgreSQL-racer for organisations-PATCH, invitations-oprettelse og -tilbagekaldelse, medlemsrolleændring og -fraknytning ved samtidig medlemskabsrevocation samt fuld `DELETE /me`-kontosletning; kontrollerer afvist write og fravær af audit-hændelse.
 - `scripts/test-compose-muse-e2e.sh` / PR #326: API-oprettet opgave, elevoptagelse og analysejob gennem Compose-worker; teacher/student/outsider-grænser i Golden Path. Testen bruger deterministiske runtime-fixtures og abstention og beviser ikke musikalsk kvalitet.
 
 Testene giver relevant regressionsevidens, men flere route-tests bruger fake Prisma. De beviser derfor ikke alene PostgreSQL-querysemantik, isolation mellem samtidige requests eller produktionsmiljøets IAM-/bucket-politik.
@@ -72,7 +72,7 @@ Før accept skal det bevises, at:
 
 ### 4. Database og samtidighed
 
-De følsomme adgangstests kører mod rigtig PostgreSQL. `tenant-isolation.postgres.integration.test.ts` dækker desuden parallelle requests omkring grant-revocation, relation statusændring, AI-beslutning, score-layer revision, beskeder, lektioner, feedback og assignment-mutations. De nye organizations-racer viser, at organisations-PATCH og invitations-skrivning nu genkontrollerer administrator-medlemskabet inde i serializable-transaktionen og afviser skrivningen ved samtidig revocation eller fuld `DELETE /me`-kontosletning.
+De følsomme adgangstests kører mod rigtig PostgreSQL. `tenant-isolation.postgres.integration.test.ts` dækker desuden parallelle requests omkring grant-revocation, relation statusændring, AI-beslutning, score-layer revision, beskeder, lektioner, feedback og assignment-mutations. De nye organizations-racer viser, at organisations-PATCH, invitations-skrivning samt medlemsrolleændring og -fraknytning genkontrollerer administrator-medlemskabet inde i serializable-transaktionen og afviser skrivningen ved samtidig revocation eller fuld `DELETE /me`-kontosletning.
 
 Der mangler stadig systematisk dækning af medlemskabsdeaktivering og brugersletning på samtlige følsomme routes, validering af det valgte private objektlager og dets IAM-/bucket-politik, samt den uafhængige eksterne sikkerhedsreview. Autorisation må ikke alene baseres på en tidligere læst relation, hvis adgang kan tilbagekaldes samtidig.
 
