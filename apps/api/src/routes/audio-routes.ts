@@ -797,6 +797,20 @@ export function registerAudioRoutes(
       } catch {
         return reply.code(404).send({ error: "The audio file is no longer available." });
       }
+      const [currentUser, currentAsset] = await Promise.all([
+        prisma.user.findUnique({ where: { id: request.user.sub }, select: { status: true } }),
+        prisma.audioAsset.findUnique({
+          where: { id: asset.id },
+          include: { assignment: { include: { relationship: true } } },
+        }),
+      ]);
+      if (
+        currentUser?.status !== "ACTIVE" ||
+        currentAsset?.storageKey !== asset.storageKey ||
+        !canAccessAnalysisJob(currentAsset, request.user.sub)
+      ) {
+        return reply.code(403).send({ error: "You are not allowed to access this audio file." });
+      }
       await prisma.auditEvent.create({
         data: { actorId: request.user.sub, action: "audio_asset.downloaded", resource: "AudioAsset", resourceId: asset.id },
       });
