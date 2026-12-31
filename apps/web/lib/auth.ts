@@ -106,6 +106,7 @@ export type Note = {
 
 export type Feedback = {
   id: string;
+  assignmentId: string;
   content: string;
   status: "DRAFT" | "SHARED" | "ACKNOWLEDGED";
   source: "TEACHER" | "AI_SUGGESTION";
