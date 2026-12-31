@@ -49,3 +49,19 @@ test("teacher student profile handles undefined input arrays", () => {
   assert.deepEqual(result.sessions, []);
   assert.deepEqual(result.feedback, []);
 });
+
+test("teacher student profile ignores feedback whose assignment relation is missing", () => {
+  const missingAssignment = {
+    id: "feedback-without-assignment",
+    assignment: undefined,
+    createdAt: "2026-12-15T10:00:00Z",
+  } as unknown as Feedback;
+  const result = getTeacherStudentProfileData({
+    relationshipId: "relationship-a",
+    studentId: "student-a",
+    assignments: [assignment("assignment-a", "relationship-a")],
+    sessions: [],
+    feedback: [missingAssignment, feedback("feedback-a", "assignment-a")],
+  });
+  assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-a"]);
+});
