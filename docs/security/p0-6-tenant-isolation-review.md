@@ -35,7 +35,7 @@ Følgende tests blev fundet i den gennemgåede revision:
 - `apps/api/src/organization-invitation-routes.test.ts`: administrator kan ikke invitere eller læse i anden organisation; global brugerkonto-rolle ændres ikke ved accept af organisationsrolle.
 - `apps/api/src/score-layer-contract.test.ts`: score-layer kontrakt og valideringsregler.
 - `apps/api/src/s3-storage.test.ts`: S3-signering, objektlagring, eksport/import og kontrol af objektnøgler.
-- `apps/api/src/organization-admin-race.postgres.integration.test.ts`: deterministic PostgreSQL-racer for organisations-PATCH, invitations-oprettelse og -tilbagekaldelse, medlemsrolleændring og -fraknytning ved samtidig medlemskabsrevocation samt fuld `DELETE /me`-kontosletning; kontrollerer afvist write og fravær af audit-hændelse.
+- `apps/api/src/organization-admin-race.postgres.integration.test.ts`: deterministic PostgreSQL-racer for organisations-PATCH, invitations-oprettelse og -tilbagekaldelse, medlemsrolleændring og -fraknytning ved samtidig medlemskabsrevocation samt fuld `DELETE /me`-kontosletning under alle fire mutationstyper; kontrollerer afvist write og fravær af audit-hændelse.
 - `scripts/test-compose-muse-e2e.sh` / PR #326: API-oprettet opgave, elevoptagelse og analysejob gennem Compose-worker; teacher/student/outsider-grænser i Golden Path. Testen bruger deterministiske runtime-fixtures og abstention og beviser ikke musikalsk kvalitet.
 
 Testene giver relevant regressionsevidens, men flere route-tests bruger fake Prisma. De beviser derfor ikke alene PostgreSQL-querysemantik, isolation mellem samtidige requests eller produktionsmiljøets IAM-/bucket-politik.
@@ -72,7 +72,7 @@ Før accept skal det bevises, at:
 
 ### 4. Database og samtidighed
 
-De følsomme adgangstests kører mod rigtig PostgreSQL. `tenant-isolation.postgres.integration.test.ts` dækker desuden parallelle requests omkring grant-revocation, relation statusændring, AI-beslutning, score-layer revision, beskeder, lektioner, feedback og assignment-mutations. De nye organizations-racer viser, at organisations-PATCH, invitations-skrivning samt medlemsrolleændring og -fraknytning genkontrollerer administrator-medlemskabet inde i serializable-transaktionen og afviser skrivningen ved samtidig revocation eller fuld `DELETE /me`-kontosletning.
+De følsomme adgangstests kører mod rigtig PostgreSQL. `tenant-isolation.postgres.integration.test.ts` dækker desuden parallelle requests omkring grant-revocation, relation statusændring, AI-beslutning, score-layer revision, beskeder, lektioner, feedback og assignment-mutations. De nye organizations-racer viser, at organisations-PATCH, invitations-skrivning samt medlemsrolleændring og -fraknytning genkontrollerer administrator-medlemskabet inde i serializable-transaktionen og afviser skrivningen ved samtidig revocation eller fuld `DELETE /me`-kontosletning på alle fire mutationstyper.
 
 Der mangler stadig systematisk dækning af medlemskabsdeaktivering og brugersletning på samtlige følsomme routes, validering af det valgte private objektlager og dets IAM-/bucket-politik, samt den uafhængige eksterne sikkerhedsreview. Autorisation må ikke alene baseres på en tidligere læst relation, hvis adgang kan tilbagekaldes samtidig.
 
