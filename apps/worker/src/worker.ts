@@ -184,6 +184,18 @@ export async function runLoop(
       options.log?.(error instanceof Error ? error.message : String(error));
     }
     if (options.signal?.aborted) return;
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    if (!options.signal) {
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      continue;
+    }
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        options.signal?.removeEventListener("abort", finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, intervalMs);
+      options.signal?.addEventListener("abort", finish, { once: true });
+    });
   }
 }
