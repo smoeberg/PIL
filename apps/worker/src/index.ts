@@ -58,7 +58,7 @@ const healthServer = startWorkerHealthServer({
 });
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
-    console.log(`Modtog ${signal} – færdiggør igangværende job og stopper.`);
+    console.log(`Modtog ${signal} – afbryder igangværende kald og stopper worker.`);
     controller.abort();
   });
 }
