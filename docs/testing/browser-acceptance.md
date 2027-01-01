@@ -9,6 +9,7 @@ and API test suites.
 - The public landing page renders its student and teacher entry points.
 - The login page renders both the magic-link and teacher-registration email fields.
 - An unauthenticated visit to the teacher portal is redirected to the login page.
+- Responsive portal checks run at 360, 390, 768 and 1280 CSS pixels; compact navigation is opened and checked for keyboard-accessible labels, 44 × 44 px targets and horizontal overflow.
 - The exercised pages produce no uncaught browser JavaScript errors.
 
 The authentication boundary is stubbed for the redirect check: this suite does not
