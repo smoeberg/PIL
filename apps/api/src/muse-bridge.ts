@@ -506,7 +506,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           const persisted = await tx.analysisObservation.findMany({
             where: { jobId: job.id, id: { in: previous.observationIds } },
           });
-          const byId = new Map(persisted.map((observation) => [observation.id, observation]));
+          const byId = new Map(persisted.map((observation) => [observation.id, observation] as const));
           if (byId.size !== previous.observationIds.length) {
             return { status: "conflict" as const, observations: [] };
           }
@@ -537,7 +537,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         const persisted = await tx.analysisObservation.findMany({
           where: { jobId: job.id, id: { in: observationIds } },
         });
-        const byId = new Map(persisted.map((observation) => [observation.id, observation]));
+        const byId = new Map(persisted.map((observation) => [observation.id, observation] as const));
         return {
           status: "created" as const,
           observations: observationIds.map((id) => byId.get(id)!),
