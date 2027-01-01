@@ -190,6 +190,18 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
           if (!relationship) return { kind: "relationship-missing" as const };
           if (relationship.teacherId !== request.user.sub) return { kind: "relationship-forbidden" as const };
           if (relationship.status !== "ACTIVE") return { kind: "relationship-inactive" as const };
+        } else {
+          // Account deletion locks every relationship for the user before
+          // deleting student score layers. Keep the same relationship-first
+          // lock order, but do not require ACTIVE: students retain edit rights
+          // after a teaching relationship has ended.
+          const locked = await tx.$queryRaw<Array<{ studentId: string }>>`SELECT "studentId" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+          if (!locked.length || locked[0].studentId !== request.user.sub) {
+            return { kind: "layer-missing" as const };
+          }
+          const current = await tx.$queryRaw<Array<{ id: string; currentRevision: number }>>`SELECT "id", "currentRevision" FROM "ScoreLayer" WHERE "id" = ${layer.id}::uuid FOR UPDATE`;
+          if (!current.length) return { kind: "layer-missing" as const };
+          if (current[0].currentRevision !== request.body.expectedRevision) return { kind: "stale" as const };
         }
 
         const changed = await tx.scoreLayer.updateMany({
@@ -208,6 +220,9 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
         });
         return { kind: "created" as const, revision };
       });
+      if (writeResult.kind === "layer-missing") {
+        return reply.code(404).send({ error: "Score layer not found." });
+      }
       if (writeResult.kind === "relationship-forbidden") {
         return reply.code(403).send({ error: "Only the assigned teacher may edit this score layer." });
       }
