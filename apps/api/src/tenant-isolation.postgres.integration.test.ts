@@ -24,6 +24,9 @@ const ids = {
   versionB: "ce0e0e0e-0e0e-40e0-80e0-0e0e0e0e0e0e",
   assignmentA: "cf0f0f0f-0f0f-40f0-80f0-0f0f0f0f0f0f",
   assignmentB: "d0101010-1010-4010-8010-101010101010",
+  assignmentForMultiOrgTeacher: "d0252525-2525-4525-8525-252525252525",
+  relationshipForMultiOrgTeacher: "d6262626-2626-4626-8626-262626262626",
+  studentForMultiOrgTeacher: "d7272727-2727-4727-8727-272727272727",
   audioB: "d1111111-1111-4111-8111-111111111111",
   jobB: "d2121212-1212-4212-8212-121212121212",
   feedbackB: "d3131313-1313-4313-8313-131313131313",
@@ -55,6 +58,7 @@ const accounts = [
   { id: ids.adminB, email: "tenant-admin-b@integration.test", role: "TEACHER" as const },
   { id: ids.teacherB, email: "tenant-teacher-b@integration.test", role: "TEACHER" as const },
   { id: ids.studentB, email: "tenant-student-b@integration.test", role: "STUDENT" as const },
+  { id: ids.studentForMultiOrgTeacher, email: "tenant-multi-org-student-b@integration.test", role: "STUDENT" as const },
 ];
 
 test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign IDs and revoked memberships", async (t) => {
@@ -84,10 +88,10 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     await prisma.audioAnalysisJob.deleteMany({ where: { id: ids.jobB } });
     await prisma.audioAsset.deleteMany({ where: { id: ids.audioB } });
     await prisma.scoreLayer.deleteMany({ where: { assignmentId: ids.assignmentB } });
-    await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB] } } });
+    await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB, ids.assignmentForMultiOrgTeacher] } } });
     await prisma.pieceVersion.deleteMany({ where: { id: { in: [ids.versionA, ids.versionB] } } });
     await prisma.piece.deleteMany({ where: { id: { in: [ids.pieceA, ids.pieceB] } } });
-    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB] } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB, ids.relationshipForMultiOrgTeacher] } } });
     await prisma.membership.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ids.orgA, ids.orgB] } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -122,6 +126,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         { userId: ids.adminB, organizationId: ids.orgB, role: "ORGANIZATION_ADMIN", active: true },
         { userId: ids.teacherB, organizationId: ids.orgB, role: "TEACHER", active: true },
         { userId: ids.studentB, organizationId: ids.orgB, role: "STUDENT", active: true },
+        { userId: ids.studentForMultiOrgTeacher, organizationId: ids.orgB, role: "STUDENT", active: true },
       ],
     });
 
@@ -129,6 +134,8 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       data: [
         { id: ids.relationshipA, teacherId: ids.teacherA, studentId: ids.studentA, organizationId: ids.orgA, status: "ACTIVE" },
         { id: ids.relationshipB, teacherId: ids.teacherB, studentId: ids.studentB, organizationId: ids.orgB, status: "ACTIVE" },
+        // The same multi-organization account is a legitimate teacher for this student in Tenant B.
+        { id: ids.relationshipForMultiOrgTeacher, teacherId: ids.adminA, studentId: ids.studentForMultiOrgTeacher, organizationId: ids.orgB, status: "ACTIVE" },
       ],
     });
     await prisma.piece.createMany({
@@ -147,6 +154,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       data: [
         { id: ids.assignmentA, relationshipId: ids.relationshipA, pieceVersionId: ids.versionA, createdById: ids.teacherA, title: "Tenant A assignment" },
         { id: ids.assignmentB, relationshipId: ids.relationshipB, pieceVersionId: ids.versionB, createdById: ids.teacherB, title: "Tenant B assignment" },
+        { id: ids.assignmentForMultiOrgTeacher, relationshipId: ids.relationshipForMultiOrgTeacher, pieceVersionId: ids.versionB, createdById: ids.adminA, title: "Tenant B assignment for multi-organization teacher" },
       ],
     });
     await prisma.scoreLayer.create({
@@ -243,6 +251,14 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       (await prisma.assignment.findUnique({ where: { id: ids.assignmentB } }))?.title,
       "Tenant B assignment",
     );
+
+    const multiOrganizationTeacherOwnAssignment = await app.inject({
+      method: "GET",
+      url: `/assignments/${ids.assignmentForMultiOrgTeacher}`,
+      headers: { authorization: `Bearer ${adminAToken}` },
+    });
+    assert.equal(multiOrganizationTeacherOwnAssignment.statusCode, 200, multiOrganizationTeacherOwnAssignment.body);
+    assert.equal(multiOrganizationTeacherOwnAssignment.json().title, "Tenant B assignment for multi-organization teacher");
 
     const foreignAudit = await app.inject({
       method: "GET",
@@ -625,10 +641,10 @@ test("PostgreSQL tenant isolation: writes reject foreign IDs in body and path, a
     await prisma.practiceSession.deleteMany({ where: { id: ids.sessionB } });
     await prisma.audioAnalysisJob.deleteMany({ where: { audioAssetId: ids.audioB } });
     await prisma.audioAsset.deleteMany({ where: { id: ids.audioB } });
-    await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB] } } });
+    await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB, ids.assignmentForMultiOrgTeacher] } } });
     await prisma.pieceVersion.deleteMany({ where: { id: { in: [ids.versionA, ids.versionB] } } });
     await prisma.piece.deleteMany({ where: { id: { in: [ids.pieceA, ids.pieceB] } } });
-    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB] } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB, ids.relationshipForMultiOrgTeacher] } } });
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   };
