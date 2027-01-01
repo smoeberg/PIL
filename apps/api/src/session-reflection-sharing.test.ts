@@ -48,11 +48,14 @@ function setup(actorId: string, options: {
   let updateCalls = 0;
   const prisma = {
     $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
-      $queryRaw: async () => [{
-        id: currentRelationshipId,
-        studentId,
-        status: activeRelationships.some((item) => item.id === currentRelationshipId) ? "ACTIVE" : "ENDED",
-      }],
+      $queryRaw: async () => {
+        const relationshipId = (options.existing ?? session("one", null)).assignment.relationship.id;
+        return [{
+          id: relationshipId,
+          studentId,
+          status: activeRelationships.some((item) => item.id === relationshipId) ? "ACTIVE" : "ENDED",
+        }];
+      },
       practiceSession: {
         update: async ({ data }: { data: Record<string, unknown> }) => {
           updateCalls += 1;
@@ -224,4 +227,20 @@ test("an empty reflection or missing active relationship cannot be shared", asyn
   assert.equal(noTeacherResponse.statusCode, 409);
   assert.equal(noTeacher.getUpdateCalls(), 0);
   await noTeacher.app.close();
+});
+
+
+test("session reflection writes are rejected when the relationship ended before the transaction lock", async () => {
+  const { app, getUpdateCalls } = setup(studentId, {
+    existing: session("one", null),
+    activeRelationships: [],
+  });
+  const response = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionUuid}`,
+    payload: { reflection: "Must not be persisted after relationship end." },
+  });
+  assert.equal(response.statusCode, 409);
+  assert.equal(getUpdateCalls(), 0);
+  await app.close();
 });
