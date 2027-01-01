@@ -2114,9 +2114,34 @@ export function createFakePrisma() {
         }
         return { count: before - feedback.length };
       },
-      findMany: async ({ where }: { where: { OR: { studentId?: string; createdById?: string; status?: { in: string[] } }[] } }) => {
-        const studentClause = where.OR.find((clause) => clause.studentId);
-        const creatorFilter = where.OR.find((clause) => clause.createdById)?.createdById;
+      findMany: async ({ where }: { where: { OR?: { studentId?: string; createdById?: string; status?: { in: string[] } }[]; studentId?: string; assignment?: { relationshipId?: string }; status?: { in: string[] } } }) => {
+        if (where.studentId !== undefined) {
+          return feedback
+            .filter((item) => {
+              if (item.studentId !== where.studentId) return false;
+              if (where.status && !where.status.in.includes(item.status)) return false;
+              if (where.assignment?.relationshipId) {
+                const assignment = assignments.find((row) => row.id === item.assignmentId);
+                if (assignment?.relationshipId !== where.assignment.relationshipId) return false;
+              }
+              return true;
+            })
+            .map((item) => ({
+              ...item,
+              assignment: item.assignmentId
+                ? ((assignment) => assignment && { id: assignment.id, title: assignment.title })(
+                    assignments.find((row) => row.id === item.assignmentId),
+                  )
+                : null,
+              createdBy: users[item.createdById]
+                ? { id: item.createdById, displayName: users[item.createdById].displayName }
+                : null,
+              audioAsset: feedbackAudioAssetView(item.audioAssetId),
+            }));
+        }
+        const clauses = where.OR ?? [];
+        const studentClause = clauses.find((clause) => clause.studentId);
+        const creatorFilter = clauses.find((clause) => clause.createdById)?.createdById;
         return feedback
           .filter((item) => {
             const visibleToStudent = studentClause?.studentId === item.studentId &&
