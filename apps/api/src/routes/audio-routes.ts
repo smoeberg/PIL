@@ -296,20 +296,54 @@ export function registerAudioRoutes(
           return reply.code(409).send({ error: "Sharing requires an active teaching relationship for this audio asset." });
         }
       }
-      const updated = await prisma.audioAsset.update({
-        where: { id: asset.id },
-        data: { sharingScope: body.sharingScope },
+      const result = await prisma.$transaction(async (tx) => {
+        const currentUser = await tx.user.findUnique({ where: { id: request.user.sub }, select: { status: true } });
+        const currentAsset = await tx.audioAsset.findUnique({
+          where: { id: asset.id },
+          include: { assignment: { include: { relationship: true } } },
+        });
+        if (!currentAsset) return { kind: "not-found" as const };
+        if (currentUser?.status !== "ACTIVE" || currentAsset.uploaderId !== request.user.sub) {
+          return { kind: "forbidden" as const };
+        }
+        if (body.sharingScope !== "PRIVATE") {
+          const relationship = currentAsset.assignment?.relationship;
+          const isParticipant = relationship?.studentId === request.user.sub || relationship?.teacherId === request.user.sub;
+          const hasValidOwnerRole = currentAsset.kind === "STUDENT_RECORDING"
+            ? relationship?.studentId === request.user.sub
+            : relationship?.teacherId === request.user.sub;
+          if (!currentAsset.assignmentId || relationship?.status !== "ACTIVE" || !isParticipant || !hasValidOwnerRole) {
+            return { kind: "relationship-inactive" as const };
+          }
+          if (relationship?.id) {
+            const locked = await tx.$queryRaw<Array<{ id: string; status: string }>>`SELECT "id", "status" FROM "TeachingRelationship" WHERE "id" = ${relationship.id}::uuid FOR UPDATE`;
+            const lockedRelationship = locked[0];
+            if (!lockedRelationship || lockedRelationship.status !== "ACTIVE") {
+              return { kind: "relationship-inactive" as const };
+            }
+          }
+        }
+        const updated = await tx.audioAsset.update({
+          where: { id: currentAsset.id },
+          data: { sharingScope: body.sharingScope },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: request.user.sub,
+            action: "audio_asset.sharing_updated",
+            resource: "AudioAsset",
+            resourceId: currentAsset.id,
+            metadata: { previousSharingScope: currentAsset.sharingScope, sharingScope: body.sharingScope },
+          },
+        });
+        return { kind: "updated" as const, asset: updated };
       });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: request.user.sub,
-          action: "audio_asset.sharing_updated",
-          resource: "AudioAsset",
-          resourceId: asset.id,
-          metadata: { previousSharingScope: asset.sharingScope, sharingScope: body.sharingScope },
-        },
-      });
-      const { storageKey: _storageKey, ...safeAsset } = updated;
+      if (result.kind === "not-found") return reply.code(404).send({ error: "Audio asset not found." });
+      if (result.kind === "forbidden") return reply.code(403).send({ error: "Only the uploader can change sharing for this audio asset." });
+      if (result.kind === "relationship-inactive") {
+        return reply.code(409).send({ error: "Sharing requires an active teaching relationship for this audio asset." });
+      }
+      const { storageKey: _storageKey, ...safeAsset } = result.asset;
       return safeAsset;
     },
   );
