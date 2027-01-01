@@ -9,6 +9,7 @@ Matrixen bruger to adskilte tenants, direkte API-kald og PostgreSQL-assertioner.
 | Område | Fremmed-ID-/tenants scenarie | Verificeret resultat | Evidens |
 | --- | --- | --- | --- |
 | Organisationsadministrator | Fremmed organisationsaudit, organisations-PATCH, medlems-PATCH/DELETE samt invitation create/list/revoke | 404/403; organisationsdata, medlemskab og invitation forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
+| Fler-organisation | Samme bruger er admin i organisation A og ikke-admin i B; derefter aktiv admin i begge og tilbagekaldt i B | Kun aktive organisationsspecifikke admin-medlemskaber giver adgang; overview og mutationer følger medlemskabet | `tenant-isolation.postgres.integration.test.ts` |
 | Opgaver og scorelag | Fremmed læsning, redigering, sletning og lærer-revision | 403; opgavens titel, scorelag og revisionstal forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
 | Lyd, analysejobs, AI og feedback | Fremmed filadgang, joboprettelse, AI-beslutning, delingsændring, sletning og feedback-sletning | 403; filadgang, job, AI-status og feedback forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
 | Øvesessioner, relationer, progression og nodeversioner | Fremmed sessionopdatering, relationsafslutning, progression-profile og node score/structure | 403/404; relationen forbliver aktiv, og ingen fremmed data ændres | `tenant-isolation.postgres.integration.test.ts` |
@@ -20,8 +21,7 @@ Matrixen bruger to adskilte tenants, direkte API-kald og PostgreSQL-assertioner.
 ## Åbne gates
 
 - Matrixen dækker ikke automatisk nye eller ændrede endpoints; nye følsomme routes skal tilføjes som negative scenarier.
-- **Dækket i denne PR:** samme bruger har aktivt medlemskab i Tenant A som organisationsadministrator og i Tenant B som lærer. PostgreSQL-testen verificerer, at Tenant A's organisationsoversigt ikke udvides, og at brugerens lærerrolle i Tenant B ikke giver adgang til en assignment uden en konkret undervisningsrelation. Dette dækker ét afgrænset multi-tenant-forløb, ikke alle kombinationer af flere roller/relationer.
-- Flere kombinationer af samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL.
+- Multi-organisation-testen dækker både den afgrænsede lærerrolle i Tenant B og admin-/revocation-forløbet. Flere kombinationer af samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL.
 - Den faktiske private bucket, objekt-IAM og direkte objekt-URL-adgang skal valideres i det valgte produktionsmiljø.
 - En uafhængig ekstern sikkerhedsreviewer skal gennemføre og dokumentere reviewet; denne matrix kan ikke erstatte det.
 

@@ -534,6 +534,61 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       assert.equal(foreignInvitationList.statusCode, 404, foreignInvitationList.body);
     });
 
+    await t.test("multi-organization memberships are evaluated per organization", async () => {
+      const membershipB = await prisma.membership.findFirstOrThrow({
+        where: { userId: ids.adminA, organizationId: ids.orgB, role: "TEACHER", active: true },
+      });
+      const initialOverview = await app!.inject({
+        method: "GET", url: "/organization-admin/overview", headers: auth(adminAToken),
+      });
+      assert.equal(initialOverview.statusCode, 200);
+      assert.deepEqual(initialOverview.json().organizations.map((organization: { id: string }) => organization.id), [ids.orgA]);
+
+      const deniedBefore = await app!.inject({
+        method: "PATCH", url: `/organization-admin/organizations/${ids.orgB}`, headers: auth(adminAToken),
+        payload: { name: "Must not persist without org B admin" },
+      });
+      assert.equal(deniedBefore.statusCode, 404, deniedBefore.body);
+      assert.equal((await prisma.organization.findUnique({ where: { id: ids.orgB } }))?.name, "Tenant B");
+
+      await prisma.membership.update({
+        where: { id: membershipB.id }, data: { role: "ORGANIZATION_ADMIN", active: true },
+      });
+      const bothOrganizations = await app!.inject({
+        method: "GET", url: "/organization-admin/overview", headers: auth(adminAToken),
+      });
+      assert.equal(bothOrganizations.statusCode, 200);
+      assert.deepEqual(
+        bothOrganizations.json().organizations.map((organization: { id: string }) => organization.id).sort(),
+        [ids.orgA, ids.orgB].sort(),
+      );
+      const allowedB = await app!.inject({
+        method: "PATCH", url: `/organization-admin/organizations/${ids.orgB}`, headers: auth(adminAToken),
+        payload: { name: "Tenant B updated by multi admin" },
+      });
+      assert.equal(allowedB.statusCode, 200, allowedB.body);
+      assert.equal((await prisma.organization.findUnique({ where: { id: ids.orgB } }))?.name, "Tenant B updated by multi admin");
+
+      await prisma.membership.update({ where: { id: membershipB.id }, data: { active: false } });
+      const deniedAfter = await app!.inject({
+        method: "PATCH", url: `/organization-admin/organizations/${ids.orgB}`, headers: auth(adminAToken),
+        payload: { name: "Must not persist after revocation" },
+      });
+      assert.equal(deniedAfter.statusCode, 404, deniedAfter.body);
+      assert.equal((await prisma.organization.findUnique({ where: { id: ids.orgB } }))?.name, "Tenant B updated by multi admin");
+
+      const allowedA = await app!.inject({
+        method: "PATCH", url: `/organization-admin/organizations/${ids.orgA}`, headers: auth(adminAToken),
+        payload: { name: "Tenant A updated by multi admin" },
+      });
+      assert.equal(allowedA.statusCode, 200, allowedA.body);
+      assert.equal((await prisma.organization.findUnique({ where: { id: ids.orgA } }))?.name, "Tenant A updated by multi admin");
+
+      await prisma.membership.update({
+        where: { id: membershipB.id }, data: { role: "TEACHER", active: true },
+      });
+    });
+
     await prisma.membership.updateMany({
       where: { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN" },
       data: { active: false },
