@@ -11,8 +11,10 @@ describe("ChildPictureLoginForm", () => {
     render(<ChildPictureLoginForm />);
 
     expect(screen.getByText("En voksen slår billedlogin til for din konto.")).toBeTruthy();
-    expect(screen.getByText("Skriv din e-mail og vælg 6–9 billeder i den rækkefølge, du vil huske.")).toBeTruthy();
+    expect(screen.getByText(/Hvis en voksen har slået billedlogin til/)).toBeTruthy();
+    expect(screen.getByText(/Første gang logger du ind med magic link/)).toBeTruthy();
     expect(screen.getByRole("list", { name: "Sådan logger du ind med billeder" })).toBeTruthy();
     expect(screen.getByLabelText("E-mail")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tilbage til almindeligt login ←" }).getAttribute("href")).toBe("/login");
   });
 });

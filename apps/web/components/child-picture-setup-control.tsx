@@ -73,9 +73,9 @@ export default function ChildPictureSetupControl() {
       <div className="panel-head">
         <div>
           <h2 className="panel-title" id="child-picture-setup-title">Mit billedlogin</h2>
-          <p className="panel-hint">Vælg selv 6–9 billeder i den rækkefølge, du vil huske. Din lærer kender dem ikke.</p>
+          <p className="panel-hint">{status.configured ? "Vælg selv 6–9 billeder i den rækkefølge, du vil huske. Din lærer kender dem ikke." : "Du er logget ind. Vælg nu selv 6–9 billeder, så billedlogin bliver klart til brug."}</p>
         </div>
-        <span className="mini-tag">{status.configured ? "Aktivt" : "Vælg billeder"}</span>
+        <span className="mini-tag">{status.configured ? "Aktivt" : "Venter på elev"}</span>
       </div>
       {editing || !status.configured ? (
         <div className="child-picture-edit">

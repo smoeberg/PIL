@@ -10,6 +10,8 @@ Lærerens arbejdsplads skal gøre det let at planlægge undervisning, oprette me
 
 ### 1. Oversigt
 - Liste over elever med aktuel status, seneste øvning og næste lektion.
+- Elevens samlede indbakke samler direkte beskeder, feedback og godkendt analysefeedback med ulæste markeringer og **Læs højt**.
+- Lærer- og elevfladerne bruger mindst 16 px brødtekst, 18 px instruktioner og 44 × 44 px trykområder på de kontrollerede handlinger.
 - Aktuelt niveau og målniveau for hver elev.
 - Områder, hvor eleven har fremgang eller har brug for lærerens opmærksomhed.
 - Lektier, der afventer elevens tilbagemelding.

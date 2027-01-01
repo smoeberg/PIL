@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../lib/auth";
@@ -34,8 +35,9 @@ export default function StudentAccount({ displayName, email }: Props) {
       <div className="panel-head">
         <div>
           <p className="section-kicker">DIN KONTO</p>
-          <h2 className="panel-title" id="student-account-title">Konto og data</h2>
+          <h2 className="panel-title" id="student-account-title">Konto og profil</h2>
           <p className="panel-hint">{displayName ?? "Elev"}{email ? ` · ${email}` : ""}</p>
+          <Link className="text-link" href="/account">Åbn kontoindstillinger</Link>
         </div>
         <span className="mini-tag">Privat</span>
       </div>
