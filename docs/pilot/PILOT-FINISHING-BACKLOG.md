@@ -2,11 +2,23 @@
 
 **Formål:** gøre én lærer/elev-Golden Path pilotklar og dokumentere, at musikalske observationer er pålidelige, før de bruges i elevrettet AI-feedback.
 
-**Baseline:** `main` ved `8092e1e00e2ccaabb24685939d1cb9aab610df89` (21. december 2026).
+**Historisk baseline:** `main` ved `8092e1e00e2ccaabb24685939d1cb9aab610df89` (21. december 2026).
 **Styrende princip:** ingen nye store features uden for denne backlog, før Muse har bestået den empiriske gate i fase 2.
 **Status:** backlog/specifikation; opgaverne er ikke i sig selv dokumentation for, at acceptance criteria er opfyldt.
 
 **Fase 1 status:** acceptance- og go/no-go-dokumenter er udarbejdet i PR'en for PIL-001–003. Faglig godkendelse af observationstyper og numeriske tærskler udestår; fase 1 er derfor ikke lukket alene ved dokumentationsarbejdet.
+
+## Aktuel statusopdatering – 2027-01-01
+
+**Reference:** `main` @ `d2405e7` (merge af #450).
+
+- Tekniske P0.4/P0.5-ændringer er merged via #448 og #450. Det lukker ikke i sig selv fase 2's empiriske gate.
+- Kontosletning, datalivscyklus og race-hardening er videreført gennem tekniske PR'er; retention- og sletningspolitikken kræver stadig den dataansvarliges godkendelse.
+- Muse-manifest og evaluatorinfrastruktur findes, men der er ikke etableret et godkendt datasæt med reelle optagelser og uafhængigt kontrolleret reference-MIDI. Tærsklerne i `muse-go-no-go.md` er ikke godkendt, og benchmark er **IKKE KØRT**.
+- P0-06 er fortsat åben: resterende IDOR/BOLA-scenarier, produktions-IAM/privat bucket og uafhængig ekstern sikkerhedsreview mangler.
+- Reel produktionsinstall, backup og off-site restore samt DPIA/databehandleraftale og øvrige juridiske godkendelser mangler.
+
+De historiske baseline og opgavetekster nedenfor bevares som specifikation. Læs dem sammen med denne status; en merged PR eller grøn CI er ikke i sig selv en pilotgodkendelse.
 
 ## Kendt udgangspunkt
 
@@ -287,7 +299,7 @@ Test mindst:
 ## Implementeringsrækkefølge
 
 1. PIL-001 til PIL-003: lås definitioner og mål.
-2. PIL-004 og PIL-005: datasæt og evaluator; dette er næste tekniske arbejde.
+2. PIL-004: etablér det godkendte datasæt; PIL-005's evaluator og benchmarkinfrastruktur er implementeret, men reel kørsel afventer datasæt og faglige gates.
 3. PIL-006: kør benchmark og træf go/no-go.
 4. PIL-007: kun hvis benchmark er bestået.
 5. PIL-008 til PIL-013: færdiggør end-to-end loop og minimal UX.
