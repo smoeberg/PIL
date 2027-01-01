@@ -74,18 +74,28 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         return reply.code(409).send({ error: "Teaching relationship is not active." });
       }
 
-      const openSession = await prisma.practiceSession.findFirst({
-        where: { assignmentId: body.assignmentId, studentId: request.user.sub, endedAt: null },
-        select: { id: true },
+      const result = await prisma.$transaction(async (tx) => {
+        // Serialize session creation with relationship termination.
+        const locked = await tx.$queryRaw<Array<{ id: string; studentId: string; status: string }>>`SELECT "id", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+        const relationship = locked[0];
+        if (!relationship || relationship.studentId !== request.user.sub) return { kind: "forbidden" as const };
+        if (relationship.status !== "ACTIVE") return { kind: "inactive" as const };
+        const openSession = await tx.practiceSession.findFirst({
+          where: { assignmentId: body.assignmentId, studentId: request.user.sub, endedAt: null },
+          select: { id: true },
+        });
+        if (openSession) return { kind: "open-session" as const };
+        const session = await tx.practiceSession.create({
+          data: { assignmentId: body.assignmentId, studentId: request.user.sub },
+        });
+        return { kind: "created" as const, session };
       });
-      if (openSession) {
+      if (result.kind === "forbidden") return reply.code(403).send({ error: "Only the assigned student can start a practice session." });
+      if (result.kind === "inactive") return reply.code(409).send({ error: "Teaching relationship is not active." });
+      if (result.kind === "open-session") {
         return reply.code(409).send({ error: "An open practice session already exists for this assignment. Finish it before starting a new one." });
       }
-
-      const session = await prisma.practiceSession.create({
-        data: { assignmentId: body.assignmentId, studentId: request.user.sub },
-      });
-      return reply.code(201).send(session);
+      return reply.code(201).send(result.session);
     },
   );
 
@@ -246,14 +256,33 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         shareTargetId = null;
       }
 
-      const updated = await prisma.practiceSession.update({
-        where: { id: request.params.id },
-        data: {
-          endedAt,
-          reflection: body.reflection,
-          ...(shareTargetId !== undefined ? { reflectionSharedWithRelationshipId: shareTargetId } : {}),
-        },
+      const updateResult = await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: string; status: string }>>`SELECT "id", "status" FROM "TeachingRelationship" WHERE "id" = (SELECT "relationshipId" FROM "Assignment" WHERE "id" = ${existing.assignmentId}::uuid) FOR UPDATE`;
+        const originalRelationship = locked[0];
+        if (!originalRelationship) return { kind: "missing-relationship" as const };
+        if ((body.endedAt !== undefined || body.reflection !== undefined) && originalRelationship.status !== "ACTIVE") {
+          return { kind: "inactive" as const };
+        }
+        if (shareTargetId) {
+          const target = await tx.$queryRaw<Array<{ id: string; studentId: string; status: string }>>`SELECT "id", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${shareTargetId}::uuid FOR UPDATE`;
+          if (!target[0] || target[0].studentId !== existing.studentId || target[0].status !== "ACTIVE") {
+            return { kind: "share-target-inactive" as const };
+          }
+        }
+        const updated = await tx.practiceSession.update({
+          where: { id: request.params.id },
+          data: {
+            endedAt,
+            reflection: body.reflection,
+            ...(shareTargetId !== undefined ? { reflectionSharedWithRelationshipId: shareTargetId } : {}),
+          },
+        });
+        return { kind: "updated" as const, updated };
       });
+      if (updateResult.kind === "inactive") return reply.code(409).send({ error: "Teaching relationship is not active." });
+      if (updateResult.kind === "missing-relationship") return reply.code(404).send({ error: "Assignment not found." });
+      if (updateResult.kind === "share-target-inactive") return reply.code(409).send({ error: "The session's teaching relationship is unavailable." });
+      const updated = updateResult.updated;
       const { reflectionSharedWithRelationshipId: _shareTarget, ...safeUpdated } = updated;
       return safeUpdated;
     },
@@ -291,11 +320,23 @@ export function registerSessionRoutes(app: FastifyInstance, deps: { prisma: Pris
         return reply.code(400).send({ error: "Step does not belong to this session's assignment." });
       }
 
-      return prisma.stepProgress.upsert({
-        where: { sessionId_stepId: { sessionId: session.id, stepId: body.stepId } },
-        update: { completed },
-        create: { sessionId: session.id, stepId: body.stepId, completed },
+      const result = await prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ id: string; status: string }>>`SELECT "id", "status" FROM "TeachingRelationship" WHERE "id" = (SELECT "relationshipId" FROM "Assignment" WHERE "id" = ${session.assignmentId}::uuid) FOR UPDATE`;
+        if (!locked[0]) return { kind: "missing-relationship" as const };
+        if (locked[0].status !== "ACTIVE") return { kind: "inactive" as const };
+        const step = await tx.practiceStep.findUnique({ where: { id: body.stepId } });
+        if (!step || step.assignmentId !== session.assignmentId) return { kind: "invalid-step" as const };
+        const progress = await tx.stepProgress.upsert({
+          where: { sessionId_stepId: { sessionId: session.id, stepId: body.stepId } },
+          update: { completed },
+          create: { sessionId: session.id, stepId: body.stepId, completed },
+        });
+        return { kind: "updated" as const, progress };
       });
+      if (result.kind === "missing-relationship") return reply.code(404).send({ error: "Assignment not found." });
+      if (result.kind === "inactive") return reply.code(409).send({ error: "Teaching relationship is not active." });
+      if (result.kind === "invalid-step") return reply.code(400).send({ error: "Step does not belong to this session's assignment." });
+      return result.progress;
     },
   );
 }
