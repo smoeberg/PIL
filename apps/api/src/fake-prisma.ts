@@ -1774,6 +1774,23 @@ export function createFakePrisma() {
         if (data.status !== undefined) asset.status = data.status;
         return { ...asset };
       },
+      updateMany: async ({ where, data }: {
+        where: { id?: string; uploaderId?: string; storageKey?: string; status?: "DRAFT" | "UPLOADED" };
+        data: { storageKey?: string | null; checksum?: string | null; status?: "DRAFT" | "UPLOADED" };
+      }) => {
+        const matches = audioAssets.filter((item) =>
+          (where.id === undefined || item.id === where.id) &&
+          (where.uploaderId === undefined || item.uploaderId === where.uploaderId) &&
+          (where.storageKey === undefined || item.storageKey === where.storageKey) &&
+          (where.status === undefined || item.status === where.status),
+        );
+        for (const asset of matches) {
+          if (data.storageKey !== undefined) asset.storageKey = data.storageKey;
+          if (data.checksum !== undefined) asset.checksum = data.checksum;
+          if (data.status !== undefined) asset.status = data.status;
+        }
+        return { count: matches.length };
+      },
       delete: async ({ where }: { where: { id: string } }) => {
         const index = audioAssets.findIndex((item) => item.id === where.id);
         if (index === -1) throw new Error("Record not found");
