@@ -26,6 +26,7 @@ const ids = {
   assignmentB: "d0101010-1010-4010-8010-101010101010",
   assignmentForMultiOrgTeacher: "d0252525-2525-4525-8525-252525252525",
   relationshipForMultiOrgTeacher: "d6262626-2626-4626-8626-262626262626",
+  studentForMultiOrgTeacher: "d7272727-2727-4727-8727-272727272727",
   audioB: "d1111111-1111-4111-8111-111111111111",
   jobB: "d2121212-1212-4212-8212-121212121212",
   feedbackB: "d3131313-1313-4313-8313-131313131313",
@@ -57,6 +58,7 @@ const accounts = [
   { id: ids.adminB, email: "tenant-admin-b@integration.test", role: "TEACHER" as const },
   { id: ids.teacherB, email: "tenant-teacher-b@integration.test", role: "TEACHER" as const },
   { id: ids.studentB, email: "tenant-student-b@integration.test", role: "STUDENT" as const },
+  { id: ids.studentForMultiOrgTeacher, email: "tenant-multi-org-student-b@integration.test", role: "STUDENT" as const },
 ];
 
 test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign IDs and revoked memberships", async (t) => {
@@ -124,6 +126,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         { userId: ids.adminB, organizationId: ids.orgB, role: "ORGANIZATION_ADMIN", active: true },
         { userId: ids.teacherB, organizationId: ids.orgB, role: "TEACHER", active: true },
         { userId: ids.studentB, organizationId: ids.orgB, role: "STUDENT", active: true },
+        { userId: ids.studentForMultiOrgTeacher, organizationId: ids.orgB, role: "STUDENT", active: true },
       ],
     });
 
@@ -132,7 +135,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         { id: ids.relationshipA, teacherId: ids.teacherA, studentId: ids.studentA, organizationId: ids.orgA, status: "ACTIVE" },
         { id: ids.relationshipB, teacherId: ids.teacherB, studentId: ids.studentB, organizationId: ids.orgB, status: "ACTIVE" },
         // The same multi-organization account is a legitimate teacher for this student in Tenant B.
-        { id: ids.relationshipForMultiOrgTeacher, teacherId: ids.adminA, studentId: ids.studentB, organizationId: ids.orgB, status: "ACTIVE" },
+        { id: ids.relationshipForMultiOrgTeacher, teacherId: ids.adminA, studentId: ids.studentForMultiOrgTeacher, organizationId: ids.orgB, status: "ACTIVE" },
       ],
     });
     await prisma.piece.createMany({
