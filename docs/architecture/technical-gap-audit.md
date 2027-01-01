@@ -17,8 +17,6 @@ Revisionen er udført som statisk repository-gennemgang af den angivne `main`-co
 - Syv GitHub Actions-workflows.
 - Docker Compose-konfigurationen og dens ni services.
 - Relevante API-routes, PostgreSQL-racetests, storage-adaptere, Muse-runtimes samt arkitektur-, pilot-, GDPR-, deployment- og driftsdokumenter.
-- Docker Compose-konfigurationen og dens ni services.
-- Relevante arkitektur-, Muse-, pilot-, GDPR-, deployment- og driftsdokumenter.
 - GitHub Actions-resultater for den auditerede commit.
 
 Dette er **ikke** en lokal fuld testkørsel, penetrationstest, juridisk vurdering, live-serverinspektion eller test med rigtige elevoptagelser. Hvor sådanne beviser mangler, er status markeret som ikke valideret.
@@ -60,7 +58,7 @@ GitHub-listningen viste ingen åbne PR'er på snapshot-tidspunktet. GUI-arbejdet
 |---|---|---|
 | Web | Next.js 15/React 19, lærer-/elevområder, organisationsadmin og PIL-admin-områder findes. | Implementeret i betydelige dele. Komplet browser-, mobil-, tilgængeligheds- og UX-accept er et separat GUI-spor. |
 | API | Fastify 5/TypeScript med modulopdelte routes for auth, brugere, relationer, organisationer, invitationer, opgaver, lyd, noter, scorelag, journal, kalender og admin. | Implementeret og dækket af API-tests. Ekstern sikkerheds-/autorisationsrevision mangler. |
-| Database | PostgreSQL 17 + Prisma; 33 migrationer på snapshot. | Implementeret. Kræver dokumenteret upgrade-/rollback-prøve på en produktionslignende kopi og kontrol af migrationshistorik. |
+| Database | PostgreSQL 17 + Prisma; 48 migrationer på snapshot. | Implementeret. Kræver dokumenteret upgrade-/rollback-prøve på en produktionslignende kopi og kontrol af migrationshistorik. |
 | Analyse-worker | Jobclaim, leases, retries/recovery, Muse-orchestration, health endpoint og worker-tests. | Teknisk implementeret; musikalsk kvalitet er ikke valideret. |
 | Mail-workers | Separate outbox-workers for lærer-/elevinvitationer og organisationsinvitationer, retries/leases og health. | Implementeret og CI-testet; rigtig SMTP-levering, bounce og inbox-placering er ikke accepteret. |
 | Retention-worker | Oprydning af lyd, elev-scorelag og lærerjournal efter konfiguration. | Implementeret og CI-testet; retentionperioder og slettebeviser skal godkendes af dataansvarlig og afprøves i drift. |
@@ -350,7 +348,7 @@ Det, der **ikke** kan erklæres:
 - At alle fire roller har gennemført en samlet GUI Golden Path.
 - At branch protection på main er aktiveret og kræver de relevante status checks; GitHub API-adgangen gav ikke mulighed for at verificere den.
 
-**Produktionsbeslutning: NO-GO for rigtige elev-/børnedata og offentlig produktion, indtil de tekniske, driftsmæssige, juridiske og faglige gates er dokumenteret lukket.** En afgrænset teknisk demo med syntetiske data kan fortsætte under de eksisterende sikkerhedsbegrænsninger. En afgrænset teknisk demo med syntetiske data kan fortsætte under de eksisterende sikkerhedsbegrænsninger.
+**Produktionsbeslutning: NO-GO for rigtige elev-/børnedata og offentlig produktion, indtil de tekniske, driftsmæssige, juridiske og faglige gates er dokumenteret lukket.** En afgrænset teknisk demo med syntetiske data kan fortsætte under de eksisterende sikkerhedsbegrænsninger.
 
 ---
 
