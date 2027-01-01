@@ -2733,16 +2733,29 @@ test("muse bridge observation posts are idempotent with Idempotency-Key", async 
   const firstIds = first.json().map((item: { id: string }) => item.id);
 
   const replay = await post("batch-1");
-  assert.equal(replay.statusCode, 201);
+  assert.equal(replay.statusCode, 200);
   assert.deepEqual(replay.json().map((item: { id: string }) => item.id), firstIds);
   assert.equal(state.observations.length, 1);
   assert.equal(state.observationRequests.length, 1);
 
   const newBatch = await post("batch-2");
   assert.equal(newBatch.statusCode, 201);
-  assert.equal(newBatch.json().length, 2);
+  assert.equal(newBatch.json().length, 1, "A new idempotency key returns only its own observation batch.");
   assert.equal(state.observations.length, 2);
   assert.equal(state.observationRequests.length, 2);
+
+  const replayFirstAfterSecondBatch = await post("batch-1");
+  assert.equal(replayFirstAfterSecondBatch.statusCode, 200);
+  assert.deepEqual(replayFirstAfterSecondBatch.json().map((item: { id: string }) => item.id), firstIds);
+
+  const keyReuseWithDifferentPayload = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: { ...workerHeaders, "idempotency-key": "batch-1" },
+    payload: { observations: [{ kind: "tempo", confidence: 0.9 }] },
+  });
+  assert.equal(keyReuseWithDifferentPayload.statusCode, 409);
+  assert.equal(state.observations.length, 2, "Reusing a key with a different payload must not write observations.");
 
   const invalidKey = await post("x".repeat(201));
   assert.equal(invalidKey.statusCode, 400);
@@ -2976,6 +2989,19 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(observations.statusCode, 201);
   assert.equal(observations.json().length, 2);
   const observationIds = observations.json().map((item: { id: string }) => item.id);
+  const observationReplayWithoutHeader = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: workerHeaders,
+    payload: {
+      observations: [
+        { kind: "note_accuracy", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
+        { kind: "tempo", confidence: 0.75, anchor: { measureId: "p1-m3" } },
+      ],
+    },
+  });
+  assert.equal(observationReplayWithoutHeader.statusCode, 200);
+  assert.deepEqual(observationReplayWithoutHeader.json().map((item: { id: string }) => item.id), observationIds);
 
   const missingObservation = await app.inject({
     method: "POST",

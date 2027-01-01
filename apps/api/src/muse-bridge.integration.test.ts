@@ -228,6 +228,109 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
       payload: { status: "COMPLETED" },
     });
     assert.equal(duplicateCompletion.statusCode, 409);
+
+    // A second job exercises durable idempotency against real PostgreSQL, including
+    // concurrent retries, key/payload binding, batch isolation and worker retry reset.
+    const idempotencyJob = await prisma.audioAnalysisJob.create({
+      data: {
+        audioAssetId: asset.id,
+        basePieceVersionId: ids.pieceVersion,
+        studentScoreLayerRevisionId: revision.id,
+        engineName: "Muse",
+        engineVersion: "idempotency-fixture",
+      },
+    });
+    const idempotencyClaim = await app.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/claim`,
+      headers: { "x-api-key": "integration-bridge-key" },
+    });
+    assert.equal(idempotencyClaim.statusCode, 200);
+    const idempotencyLease = idempotencyClaim.json().leaseToken as string;
+    const idempotencyHeaders = {
+      "x-api-key": "integration-bridge-key",
+      "x-worker-lease-token": idempotencyLease,
+      "idempotency-key": "postgres-observation-batch-1",
+    };
+    const batchOne = {
+      observations: [
+        { kind: "tempo", confidence: 0.81, payload: { bpm: 92 } },
+        { kind: "rhythm", confidence: 0.76, payload: { measure: 2 } },
+      ],
+    };
+    const postBatchOne = () => app!.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/observations`,
+      headers: idempotencyHeaders,
+      payload: batchOne,
+    });
+    const concurrentWrites = await Promise.all([postBatchOne(), postBatchOne()]);
+    assert.deepEqual(concurrentWrites.map((response) => response.statusCode).sort(), [200, 201]);
+    const firstIds = concurrentWrites[0]!.json().map((item: { id: string }) => item.id);
+    assert.deepEqual(concurrentWrites[1]!.json().map((item: { id: string }) => item.id), firstIds);
+    assert.equal(await prisma.analysisObservation.count({ where: { jobId: idempotencyJob.id } }), 2);
+
+    const secondBatch = await app.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/observations`,
+      headers: { ...idempotencyHeaders, "idempotency-key": "postgres-observation-batch-2" },
+      payload: { observations: [{ kind: "note_accuracy", confidence: 0.88, payload: { pitch: 67 } }] },
+    });
+    assert.equal(secondBatch.statusCode, 201);
+    assert.equal(secondBatch.json().length, 1);
+    const replayFirst = await postBatchOne();
+    assert.equal(replayFirst.statusCode, 200);
+    assert.deepEqual(replayFirst.json().map((item: { id: string }) => item.id), firstIds);
+    assert.equal(await prisma.analysisObservation.count({ where: { jobId: idempotencyJob.id } }), 3);
+
+    const reusedKey = await app.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/observations`,
+      headers: idempotencyHeaders,
+      payload: { observations: [{ kind: "tempo", confidence: 0.99 }] },
+    });
+    assert.equal(reusedKey.statusCode, 409);
+    assert.equal(await prisma.analysisObservation.count({ where: { jobId: idempotencyJob.id } }), 3);
+    assert.equal(await prisma.analysisObservationRequest.count({ where: { jobId: idempotencyJob.id } }), 2);
+
+    const retry = await app.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/retry`,
+      headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": idempotencyLease },
+      payload: { error: "Synthetic retry after observation write" },
+    });
+    assert.equal(retry.statusCode, 200);
+    await prisma.audioAnalysisJob.update({
+      where: { id: idempotencyJob.id },
+      data: { nextAttemptAt: null },
+    });
+    const reclaimed = await app.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/claim`,
+      headers: { "x-api-key": "integration-bridge-key" },
+    });
+    assert.equal(reclaimed.statusCode, 200);
+    assert.equal(await prisma.analysisObservation.count({ where: { jobId: idempotencyJob.id } }), 0);
+    assert.equal(await prisma.analysisObservationRequest.count({ where: { jobId: idempotencyJob.id } }), 0);
+
+    const retriedWrite = await app.inject({
+      method: "POST",
+      url: `/bridge/analysis-jobs/${idempotencyJob.id}/observations`,
+      headers: {
+        "x-api-key": "integration-bridge-key",
+        "x-worker-lease-token": reclaimed.json().leaseToken as string,
+        "idempotency-key": "postgres-observation-batch-1",
+      },
+      payload: batchOne,
+    });
+    assert.equal(retriedWrite.statusCode, 201);
+    assert.equal(retriedWrite.json().length, 2);
+    assert.notDeepEqual(retriedWrite.json().map((item: { id: string }) => item.id), firstIds);
+    assert.equal(await prisma.analysisObservation.count({ where: { jobId: idempotencyJob.id } }), 2);
+    assert.equal(await prisma.analysisObservationRequest.count({ where: { jobId: idempotencyJob.id } }), 1);
+    assert.equal(await prisma.auditEvent.count({
+      where: { action: "analysis_observations.created", resourceId: idempotencyJob.id },
+    }), 3);
   } finally {
     try {
       await cleanup();
