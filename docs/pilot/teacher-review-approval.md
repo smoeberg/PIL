@@ -1,6 +1,6 @@
 # Teacher review and approval
 
-Status: merged to `main` in PR #316 (2026-12-27); additional atomic-decision hardening and PostgreSQL regression coverage are being prepared in a follow-up PR. No Muse confidence activation.
+Status: implemented and merged to `main`; atomic decision hardening and PostgreSQL regression coverage are present. No Muse confidence activation.
 
 ## Decision contract
 
