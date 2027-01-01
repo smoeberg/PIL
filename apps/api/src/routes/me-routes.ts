@@ -53,6 +53,10 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
 
       await prisma.$transaction(async (tx) => {
         const now = new Date();
+        // Lock all relationships, including already-ended ones. Student score
+        // edits remain allowed after a relationship ends, but account deletion
+        // must serialize with those edits before removing student score layers.
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "TeachingRelationship" WHERE "teacherId" = ${userId}::uuid OR "studentId" = ${userId}::uuid FOR UPDATE`;
         await tx.teachingRelationship.updateMany({
           where: { status: "ACTIVE", OR: [{ teacherId: userId }, { studentId: userId }] },
           data: { status: "ENDED", endsAt: now },
