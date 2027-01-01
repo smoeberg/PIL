@@ -2338,6 +2338,7 @@ try {
   }];
   const profileFeedback = [{
     id: "feedback-1",
+    assignmentId: "assignment-1",
     content: "Flot arbejde",
     status: "SHARED",
     source: "TEACHER",
@@ -2349,6 +2350,7 @@ try {
     audioAsset: null,
   }, {
     id: "feedback-2",
+    assignmentId: "assignment-2",
     content: "Anden relations feedback",
     status: "SHARED",
     source: "TEACHER",
