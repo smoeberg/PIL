@@ -50,10 +50,9 @@ Testene giver relevant regressionsevidens, men flere route-tests bruger fake Pri
 
 ### 1. Uafhængig BOLA/IDOR-test på tværs af hele API'et
 
-Der findes nu en systematisk to-tenant matrix i [P0-06 IDOR/BOLA-testmatrix](p0-6-idor-bola-matrix.md). Den verificerer de dækkede scenarier med direkte API-kald og PostgreSQL-assertioner. Matrixen er ikke en komplet dækning af alle fremtidige routes eller produktionsmiljøet.
+Der findes nu en systematisk to-tenant matrix i [P0-06 IDOR/BOLA-testmatrix](p0-6-idor-bola-matrix.md), inklusive samme bruger med medlemskaber i flere organisationer. Den verificerer de dækkede scenarier med direkte API-kald og PostgreSQL-assertioner. Matrixen er ikke en komplet dækning af alle fremtidige routes eller produktionsmiljøet.
 
 Følgende scenarier skal fortsat dækkes eller valideres:
-- Samme bruger med medlemskaber i flere organisationer på PostgreSQL.
 - Nye og ændrede følsomme endpoints tilføjes til matrixen med ID'er fra en anden bruger, relation og organisation i path, query og request body.
 - Den faktiske private bucket og objekt-IAM valideres separat.
 
