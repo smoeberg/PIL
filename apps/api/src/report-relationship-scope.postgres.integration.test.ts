@@ -34,6 +34,9 @@ test("PostgreSQL teacher progress report excludes a student's ended-relationship
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
 
   const cleanup = async () => {
+    await prisma.accessGrant.deleteMany({
+      where: { studentId: ids.student, teacherId: ids.currentTeacher },
+    });
     await prisma.feedback.deleteMany({ where: { id: { in: [ids.endedFeedback, ids.activeFeedback] } } });
     await prisma.practiceSession.deleteMany({ where: { id: { in: [ids.endedSession, ids.activeSession] } } });
     await prisma.assignment.deleteMany({ where: { id: { in: [ids.endedAssignment, ids.activeAssignment] } } });
@@ -101,6 +104,13 @@ test("PostgreSQL teacher progress report excludes a student's ended-relationship
         { id: ids.endedSession, assignmentId: ids.endedAssignment, studentId: ids.student },
         { id: ids.activeSession, assignmentId: ids.activeAssignment, studentId: ids.student },
       ],
+    });
+    await prisma.accessGrant.create({
+      data: {
+        studentId: ids.student,
+        teacherId: ids.currentTeacher,
+        status: "PENDING",
+      },
     });
     await prisma.feedback.createMany({
       data: [
