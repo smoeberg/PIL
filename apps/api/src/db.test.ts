@@ -1563,6 +1563,11 @@ test("analysis jobs recover from a crashed worker via lease and attempt limits",
   const afterExhaustion = await prisma.audioAnalysisJob.findUnique({ where: { id: jobId } });
   assert.equal(afterExhaustion?.status, "FAILED");
   assert.match(afterExhaustion?.error ?? "", /Maksimalt antal forsøg/);
+  const staleNotification = await prisma.notification.findFirst({
+    where: { userId: ids.student, type: "ANALYSIS_FAILED", title: "Gennemgangen kunne ikke færdiggøres" },
+  });
+  assert.ok(staleNotification);
+  assert.equal(staleNotification.body?.includes("Maksimalt antal forsøg"), false);
 
   const lateClaim = await app.inject({
     method: "POST",

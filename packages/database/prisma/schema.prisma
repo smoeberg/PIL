@@ -210,6 +210,8 @@ model User {
   messageThreadsAsStudent MessageThread[] @relation("MessageThreadStudent")
   messagesSent           Message[] @relation("MessageSender")
   notifications          Notification[]
+  personalGoals          StudentPersonalGoal[]
+  practicePreference     StudentPracticePreference?
 }
 
 enum AccessGrantStatus {
@@ -1108,4 +1110,26 @@ model Notification {
 
   @@index([userId, createdAt])
   @@index([userId, readAt, createdAt])
+}
+
+model StudentPersonalGoal {
+  id          String    @id @default(uuid()) @db.Uuid
+  studentId   String    @db.Uuid
+  title       String
+  description String?
+  targetDate  DateTime? @db.Date
+  status      String    @default("ACTIVE")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, status, createdAt])
+}
+
+model StudentPracticePreference {
+  studentId      String   @id @db.Uuid
+  minutesPerWeek Int
+  preferredDays  Json     @default("[]")
+  updatedAt      DateTime @updatedAt
+  student        User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }

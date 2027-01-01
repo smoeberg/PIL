@@ -393,4 +393,72 @@ export function registerOrganizationAdminRoutes(app: FastifyInstance, deps: { pr
       throw error;
     }
   });
+
+  app.get<{ Querystring: { organizationId: string; from?: string; to?: string } }>(
+    "/organization-admin/reports",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        querystring: {
+          type: "object",
+          required: ["organizationId"],
+          additionalProperties: false,
+          properties: {
+            organizationId: { type: "string", format: "uuid" },
+            from: { type: "string", format: "date-time" },
+            to: { type: "string", format: "date-time" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const adminMemberships = await requireOrganizationAdmin(request, reply);
+      if (!adminMemberships) return;
+      const membership = adminMemberships.find((item) => item.organizationId === request.query.organizationId);
+      if (!membership) return reply.code(404).send({ error: "Organisationen blev ikke fundet." });
+      const from = request.query.from ? new Date(request.query.from) : null;
+      const to = request.query.to ? new Date(request.query.to) : null;
+      if (from && to && from > to) return reply.code(400).send({ error: "Fra-datoen må ikke være efter til-datoen." });
+      const organizationId = membership.organizationId;
+      const createdAt = from || to ? {
+        ...(from ? { gte: from } : {}),
+        ...(to ? { lte: to } : {}),
+      } : undefined;
+      const [members, teachers, students, activeRelationships, pendingInvitations, completedPracticeSessions, sharedFeedback] = await Promise.all([
+        prisma.membership.count({ where: { organizationId, active: true } }),
+        prisma.membership.count({ where: { organizationId, active: true, role: "TEACHER" } }),
+        prisma.membership.count({ where: { organizationId, active: true, role: "STUDENT" } }),
+        prisma.teachingRelationship.count({ where: { organizationId, status: "ACTIVE" } }),
+        prisma.organizationInvitation.count({ where: { organizationId, status: "PENDING", expiresAt: { gt: new Date() } } }),
+        prisma.practiceSession.count({
+          where: {
+            assignment: { relationship: { organizationId } },
+            endedAt: { not: null },
+            ...(createdAt ? { startedAt: createdAt } : {}),
+          },
+        }),
+        prisma.feedback.count({
+          where: {
+            assignment: { relationship: { organizationId } },
+            status: "SHARED",
+            ...(createdAt ? { createdAt } : {}),
+          },
+        }),
+      ]);
+      return {
+        generatedAt: new Date().toISOString(),
+        organization: { id: organizationId, name: membership.organization.name },
+        period: { from: from?.toISOString() ?? null, to: to?.toISOString() ?? null },
+        metrics: {
+          members,
+          teachers,
+          students,
+          activeRelationships,
+          pendingInvitations,
+          completedPracticeSessions,
+          sharedFeedback,
+        },
+      };
+    },
+  );
 }

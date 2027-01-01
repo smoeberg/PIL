@@ -2,11 +2,11 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** `main` ved `d8a02de5ecbaabdf8d95423f9275a2dcfe8baac4`. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** Det aktuelle P2-slice bruger `main` ved `f05ffbc`; ældre afsnit bevarer deres historiske baseline. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, web build og 151 webtests i 30 filer. API-suiten er kørt med 209 tests; alle bestod. Browseraccept og learning journey bestod for dette slice, herunder mobil overflow-kontrol, live analysejobstatus, elevens lydbibliotekskontroller, entydig statusvisning, invitationer og deres fejltilstande, AI-beslutninger og evidensanmodning, lærerens kalender, kalenderens lektieflow, rollebaseret landing, organisationsprofilens navneændring, lærerens private undervisningsnoter, organisationsmedlemmers søgning/filtrering, brugeradministrationens søgning/kontostatus, browseroptagelse, refleksionsdeling, elevens kalenderændringer, organisationoprettelse i PIL-admin, medlemsroller, administrativ relationsfejlsøgning, lærerens rapport og CSV-eksport, den individuelle elevprofil, filtre for elevens undervisningshistorik samt mobil- og tastaturaccept af disse filtre, elevens historik over tidligere lærere, journalens gemfejl/retry og loadfejl/gendannelse, lektiedetaljer uden nodevisning, reference-lyd med licens/proveniens og filupload-retry, kalenderdetaljer og relationsskift samt mobil/tastatur for tidligere lærere og reference-lyd. Disse kørsler verificerer ikke alle rolleflows, fejltilstande eller retentionpolitikens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. Den aktuelle branch er lokal verificeret med `pnpm lint`, `pnpm typecheck`, API- og web-build, 172 webtests i 40 filer, 283 API-tests med embedded PostgreSQL og 48 anvendte migrationer, 33 worker-tests samt browseraccept, learning journey og det nye P2-browserflow. Browserkørslerne bruger loopback og route-mocks, og dækker ikke alle rolleflows, fejltilstande, menneskelig brugeraccept eller retentionpolitikkens godkendelse.
 
-**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–81; afsnit 13 er vedligeholdelsesvejledning.
+**Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–87; afsnit 13 er vedligeholdelsesvejledning.
 
 ## 1. Statusdefinitioner
 
@@ -41,14 +41,14 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | COM-02 | Magic-link-login | Findes | Login, udløb, genbrug, fejl og gensendt link er forståelige og sikre. |
 | COM-03 | E-maillevering og invitation | Delvist | GUI viser korrekt leverings-/fejlstatus; invitation fremstilles ikke som leveret, hvis mail ikke er sendt. API opretter atomisk invitation + outbox-opgave; lærersiden viser kø-/fejl-/SMTP-accepteret status (QUEUED/SENT/FAILED) samt gensendelse ved fejl. Organisationsinvitationens køstatus er browseraccepttestet; reel ende-til-ende-verifikation af workerens asynkrone statusopdatering mangler fortsat. |
 | COM-04 | Rollebaseret landing og navigation | Findes – kode, enhedstest og browseraccept | Magic-link-login, dev-login og portal-gates bruger samme rollebaserede landing: `PIL_ADMIN` til `/admin`, aktivt organisationsadmin-medlemskab til `/organization-admin`, ellers `TEACHER` til `/teacher` og `STUDENT` til `/student`. Ukendt rolle og organisationsadministrator uden aktivt medlemskab sendes til neutral indgang. Browseraccept verificerer magic-link, dev-login og portal-gates for de fire roller samt neutral indgang for organisationsadministrator uden medlemskab og ukendt rolle. |
-| COM-05 | Konto- og profilindstillinger | Mangler | Bruger kan se og ændre tilladte profiloplysninger og administrere konto. |
-| COM-06 | Notifikationscenter | Delvist – fælles center og to hændelsestyper implementeret | Invitationer og delt lærerfeedback vises i det fælles notifikationscenter og kan markeres læst. Notifikationer for nye lektier, afsluttede analyser og vigtige systembeskeder mangler fortsat. |
+| COM-05 | Konto- og profilindstillinger | Findes – konto- og profilflow | Brugeren kan se og ændre tilladte profiloplysninger samt administrere konto og sletning. E-mail- og sikkerhedsindstillinger er fortsat delvise under STU-32. |
+| COM-06 | Notifikationscenter | Delvist – udvidet hændelsesdækning | Det fælles center kan markeres læst og viser invitationer, delt lærerfeedback, nye lektier samt afsluttede/fejlede analyser. Koden opretter også fejlnotifikationer ved retry-udtømning og stale-lease-genopretning uden tekniske fejltekster. Særlige systembeskeder, fuld reel E2E og brugertest mangler fortsat. |
 | COM-07 | Beskeder mellem lærer og elev | Delvist | Feedback findes; en samlet, sporbar besked-/kommunikationsoplevelse mangler. |
 | COM-08 | Responsiv mobiloplevelse | Delvist – udvidet mobilaccept | Automatiseret overflow- og fokuskontrol findes på udvalgte portaler, herunder elevprofilens historikfiltre, elevens `Tidligere lærere`-panel og lærerens reference-lydformular ved 390, 768 og 1280 px. Fuld mobil- og skærmlæser-QA mangler fortsat. |
-| COM-09 | Tilgængelighed | Delvist – udvidet tastaturaccept | Tastatur og første fokus er kontrolleret på udvalgte portaler, herunder Enter-aktivering og `aria-pressed` for elevprofilens historikfiltre samt synligt fokus i elevens `Tidligere lærere`-panel og lærerens reference-lydformular. Skærmlæser, kontrast og komplet WCAG-gennemgang mangler fortsat. |
+| COM-09 | Tilgængelighed | Delvist – automatiseret tilgængelighedskontrol | Tastatur/fokus, responsivitet, tilgængelige navne, billed-alt, positive tabindex, scoped kontrast og ét `<main>`-landmark med onboarding er kontrolleret i browser-suites. Elevens refleksions- og notefelter har eksplicitte navne. Fuld skærmlæser-, WCAG- og menneskelig brugertest mangler fortsat. |
 | COM-10 | Fejl-, tom- og indlæsningstilstande | Delvist – udvidet browseraccept | Alle lister og handlinger har tydelige loading-, empty-, success- og error-tilstande. Elevportalen viser fælles handling-notices kun én gang og holder note-specifik status adskilt; browser learning journey verificerer begge dele med route-mocks. Organisationsbrowseraccept verificerer også, at en fejlet invitationstilbagekaldelse viser fejlen og bevarer `PENDING` uden falsk success-notice. Lærerportalen adskiller feedback-notices fra den fælles `apiNote`, så lektie-/referencenotices ikke renderes to gange; browseraccept kontrollerer én reference-notice, og learning journey bevarer feedback-notice i `#progression`. Øvrige portaler og fulde fejlscenarier mangler fortsat fuld accept. |
 | COM-11 | Sprog og terminologi | Delvist | Dansk terminologi er konsekvent og forståelig for børn, forældre og lærere. |
-| COM-12 | Hjælp og onboarding | Mangler | Nye elever/lærere får kontekstuel hjælp og kan gennemføre første opsætning. |
+| COM-12 | Hjælp og onboarding | Findes – rollebaseret onboarding | Elev-, lærer-, organisationsadministrator- og PIL-administratorportalerne viser en foldbar `Kom godt i gang`-checkliste med links til eksisterende sider og ankre. Den ligger i hovedlandmarken. Menneskelig brugertest af første opsætning mangler fortsat. |
 | COM-13 | Samtykke, privatliv og datadeling | Delvist | Brugeren kan forstå, hvilke data der deles, med hvem, til hvilket formål og hvordan adgang tilbagekaldes. |
 
 ## 4. Elevens GUI
@@ -87,7 +87,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | STU-28 | Lærerfeedback | Findes | Feedback kan læses og lydreferencer åbnes på korrekt position. |
 | STU-29 | Ugeplan og kommende øveopgaver | Delvist – uge-opdeling browseraccepttestet | Eleven kan se kommende undervisning grupperet i "I dag", "Denne uge" (næste 7 dage) og "Senere" efter kalenderdagen i lektionens egen tidszone, med tilknyttede lektier, instruktioner og frister; fortids- og aflyste tider vises ikke. Enhedstests og browseraccept dækker grupperingen. Ægte prioritetsmarkering pr. opgave kræver et prioritetsfelt i API/data-modellen og afventer kontraktbeslutning. |
 | STU-30 | Kalender og kommende lektioner | Delvist – detaljer og relationsskift browseraccepttestet | Kommende lektioner og lektionstilknyttede lektier vises. Browseraccept verificerer titel, lærer, dato/tid i tidszone, lektietitel/instruktion, frist, tom lektieliste, relationsskift, loadfejl og tomtilstand med route-mocks; learning journey verificerer stadig aflysning/gennemførelse. Reel API/database-E2E for hele kalenderflowet mangler fortsat. |
-| STU-31 | Personlige mål og øvepræferencer | Mangler | Eleven kan registrere egne mål/præferencer uden at ændre lærerens godkendte progression. |
+| STU-31 | Personlige mål og øvepræferencer | Findes – teknisk P2-slice | Eleven kan oprette, fuldføre, genåbne og slette egne mål samt gemme/nulstille ugentlige øvevaner på `/account`. API'et håndhæver aktiv elev og ejerskab server-side, og indstillingerne ændrer ikke lærerens godkendte progression. Migrationen er anvendt i embedded PostgreSQL; fuld reel E2E og brugertest skal stadig verificeres før samlet P2-accept. |
 | STU-32 | Konto, e-mail og sletning | Delvist – konto- og sletningsflow verificeret | Kontooplysninger og kontosletning findes i elevportalen med konsekvensforklaring, bekræftelse/annullering, loading/fejl og login-notice. Reel browser → API → PostgreSQL-/fillager-E2E er bestået, herunder audit og adgang efter sletning. E-mail- og sikkerhedsindstillinger mangler fortsat. |
 
 ## 5. Lærerens GUI
@@ -146,7 +146,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 | ORG-06 | Læreradministration | Delvist – browseraccepttestet | Invitationsbaseret tilknytning og fraknytning findes. Browseraccept verificerer rolleændring fra `TEACHER` til `STUDENT` og tilbage til `TEACHER` for en eksisterende bruger samt fraknytning med audit med route-mocks. Fulde adgangsgrænser og reel API/database-E2E mangler fortsat. |
 | ORG-07 | Elevadministration | Delvist – browseraccepttestet | Invitationsbaseret tilknytning og fraknytning findes. Browseraccept verificerer, at en `TEACHER` med aktivt `ORGANIZATION_ADMIN`-medlemskab redirectes fra `/student` til `/organization-admin`, og at private elevsektioner ikke renderes. Organisatorisk tilhørsforhold giver ikke automatisk adgang til privat elevindhold; reel API/database-E2E mangler fortsat. |
 | ORG-08 | Undervisningsgrupper/hold | Afklarer | Skal kun bygges, hvis organisationsbehovet kræver hold-/klassefunktioner. |
-| ORG-09 | Organisationsrapporter | Afklarer | Aggregerede rapporter uden unødvendig adgang til personfølsomt indhold. |
+| ORG-09 | Organisationsrapporter | Delvist – aggregeret rapport | `/organization-admin` kan på forespørgsel hente organisationsafgrænsede aggregerede tal for medlemmer, relationer, gennemførte øvesessioner og delt feedback. Der returneres ikke optagelser, noter, refleksioner, feedbacktekster eller e-mails. Brugerdefinerede rapporter og databeskyttelsesopsætning er fortsat åbne produkt-/juridiske beslutninger. |
 | ORG-10 | Fakturering/abonnement | Afklarer | Produkt- og betalingsmodel fastlægges før GUI. |
 | ORG-11 | Organisationens databeskyttelsesopsætning | Mangler | Kontaktpersoner, databehandlerinformation og relevante indstillinger. |
 | ORG-12 | Audit over administrative handlinger | Delvist – udvidet browseraccept | Relationelle, invitations-, medlems- og organisationshændelser vises. Browseraccept verificerer, at oprettelse og tilbagekaldelse af organisationsinvitationer opdaterer auditlisten uden genindlæsning, at afviste elevinvitationer (`relationship.declined`) vises med etiketten “Elev afviste invitation”, at invitations-e-mail sendt/accept har danske etiketter, og at medlemsfraknytning vises uden genindlæsning. Fuld audit for alle administrative handlinger, herunder mailfejl og platformhandlinger, mangler fortsat. |
@@ -161,16 +161,16 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | ADM-01 | PIL-admin dashboard | Findes – kode og browseraccept | `/admin` samler links til bruger-, e-mail- og driftsadministration og viser aggregeret worker-/køstatus fra `/admin/operations`. Øvrige driftskontroller mangler fortsat. |
 | ADM-02 | Brugeradministration | Delvist – browseraccepttestet | `/admin/users` understøtter søgning, filtrering, rollevisning og deaktivering/genaktivering med audit. Browseraccept verificerer søgeparametre, rolle-/statusfiltre, tomtilstand samt bekræftet deaktivering/genaktivering med route-mocks. Kontosletning og den fulde livscyklus efter politik mangler. |
-| ADM-03 | Rolle- og adgangsadministration | Mangler | Tildeling af PIL_ADMIN/ORG_ADMIN med stærk beskyttelse og audit. |
+| ADM-03 | Rolle- og adgangsadministration | Delvist – global rolleændring | `/admin/users` kan ændre en global rolle med bekræftelse og audit. API'et blokerer selvændring, deaktiverede konti, sidste aktive PIL-admin og aktive undervisningsrelationer; organisationsmedlemskaber ændres ikke. Racetest for sidste admin, fuld reel E2E og kontrolleret supportadgang mangler fortsat. |
 | ADM-04 | Organisationer | Delvist – oprettelse browseraccepttestet | PIL-administratorer kan oprette en `MUSIC_SCHOOL` via `POST /admin/organizations` og en formular på `/admin/organizations`. Oprettelsen validerer og trimner navnet, opdaterer listen og logger `organization.created` atomisk. Deaktivering og vedligeholdelse mangler fortsat. |
 | ADM-05 | Undervisningsrelationer | Delvist – read-only API og browseraccept | PIL-administratorer kan søge og filtrere relationsmetadata via `/admin/relationships`; API’et eksponerer kun sikre id’er, statusser og visningsnavne. Private noter, optagelser, feedback, analyse og invitationsfejltekst er ikke eksponeret. Ændring af relationer og rettigheder er fortsat uden for scope. |
 | ADM-06 | Auditlog | Findes – kode og browseraccept | Seneste platformshændelser vises uden audit-metadata; klient-side søgning på aktør, hændelse og ressource samt filter på hændelsestype er implementeret og browseraccepttestet. Browseraccept verificerer også danske etiketter for platformprofil- og mailadministrationens hændelser. |
 | ADM-07 | Analysejob og worker | Delvist – read-only browseraccept | Aggregeret kø-/workerstatus og seneste fejl vises. Read-only driftstatus på `/admin/operations` er browseraccepttestet: kømetrics, dead letters, retries, udløbne leases, ældste ventende samt seneste analysejob med lease/retention, inkl. opdatering, tom- og fejltilstand. Jobliste med retries, lease-håndtering og genkørsel mangler fortsat. |
 | ADM-08 | Muse/Mistral-konfiguration | Mangler | Kontrolleret konfiguration, versioner og status uden at eksponere hemmeligheder. |
 | ADM-09 | E-maillevering | Delvist – browseraccepttestet | Mailserver, afsender og mailskabeloner kan konfigureres i `/admin/mail`. Browseraccept verificerer konfiguration, gemning uden password-eksponering, forbindelsestest, testmail, skabelonforhåndsvisning med variabel-erstatning, revisionsindlæsning, ny skabelonversion og ærlig loadfejltilstand uden falsk konfiguration. Auditloggen viser danske etiketter for mailserver-, testmail- og skabelonhændelser. Samlet overvågning af outbox, retries og fejlsøgning mangler fortsat. |
-| ADM-10 | Fillager | Mangler | Kapacitet, fejlede uploads, checksum og retentionstatus. |
+| ADM-10 | Fillager | Delvist – read-only lagerstatus | `/admin/storage` viser aggregerede asset-, delings-, retention- og sletningstal samt backupkonfigurationsstatus uden filnøgler, checksum eller elevidentitet. Faktisk kapacitet, fillagerfriskhed og checksum-kontrol skal følges i driftsmonitorering; GUI'en starter ikke backup eller restore. |
 | ADM-11 | Retention og slettejobs | Delvist – read-only browseraccept | Retention-workerstatus vises under Driftsstatus, og `/admin/retention` viser de seneste 25 planlagte, behandlede, fejlede og gennemførte sletningsjob med tekniske tidspunkter og forsøg. Browseraccept verificerer joblisten, tomtilstand og ærlig loadfejl uden falsk tomtilstand. Fillager-nøgler, elevidentitet og fejltekster eksponeres ikke. Ældre jobhistorik og reel worker-E2E mangler fortsat. |
-| ADM-12 | Backup og restore | Mangler | Backupstatus og dokumenterede restore-kontroller. |
+| ADM-12 | Backup og restore | Delvist – dokumentation og read-only status | Eksisterende operationsdokumentation beskriver offsite-backup, kryptering og restore-øvelser. `/admin/storage` linker til retention og forklarer, at restore kræver installationsspecifik verifikation på en isoleret, udtrykkeligt godkendt destination. En faktisk restore-øvelse er ikke gennemført her. |
 | ADM-13 | Systemmonitorering | Delvist – read-only browseraccept | Basis workerstatus og kømetrics vises på `/admin/operations` og er browseraccepttestet uden eksponering af private data; alarmer og afhængigheder mangler. |
 | ADM-14 | Fagligt katalog | Delvist | Niveauer/mål kan ses i lærerfladen; administrativ redigering, versionering og publicering mangler. |
 | ADM-15 | Katalogændringshistorik | Mangler | Ændringer har ophav, begrundelse, version og mulighed for rollback. |
@@ -234,7 +234,7 @@ Et punkt må først ændres til **Findes – verificeret**, når alle relevante 
 7. Færdiggør elevens konto, mål, kalender, notifikationer og tilgængelighed.
 8. Færdiggør organisationsmedlemslivscyklus, databeskyttelse og rapportering.
 9. Udbyg PIL-admin med rolle-/organisationsadministration, job-/lager-/backupstyring og kontrolleret supportadgang.
-10. Færdiggør fælles onboarding, notifikationscenter, mobil og WCAG-gennemgang.
+10. Færdiggør fælles onboarding, notifikationscenter og mobilaccept; automatiserede tilgængelighedskontroller er tilføjet, men fuld WCAG-/skærmlæser- og menneskelig brugertest skal stadig gennemføres.
 
 ## 12. Historisk kildeverificering på main `1dd81f5`
 
@@ -1492,3 +1492,31 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/worker test` – 33 tests bestået. Databasen har ingen separate tests konfigureret.
 - `PLAYWRIGHT_MODULE_PATH=/tmp/pil-playwright/node_modules/playwright pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået lokalt, herunder nye kontroller for skip-link, lokale designsystem-ankre og 44 px mål ved 390, 768 og 1280 px.
 - CI afventer den endelige PR-kørsel.
+
+## 87. Aktuel status – teknisk P2-slice for arbejdspladser og administration (2027-01-01)
+
+**Baseline:** `main` ved `f05ffbc`. Branch: `vibe/p2-complete-502ea7`. Issue #114 forbliver åben, og dette slice er ikke en erklæring om, at hele P2 eller alle fire roller er færdige.
+
+### Implementeret teknisk scope
+
+- Notifikationer oprettes ved nye lektier samt afsluttede/fejlede analyser. Fejl ved retry-udtømning og stale-lease-genopretning bruger samme sikre notifikationstekster uden analysens indhold eller tekniske fejltekster.
+- Rollebaseret `Kom godt i gang`-onboarding findes på alle fire portaler og ligger i hovedlandmarken.
+- Eleven kan administrere private personlige mål og øvepræferencer via `/account` og nye server-side kontrollerede API-ruter.
+- Organisationsadministratoren kan på forespørgsel hente aggregerede rapporter uden private elevoplysninger.
+- PIL-administratoren kan ændre globale roller med sikkerhedsspærrer og audit samt se read-only aggregeret fillager-/backupstatus.
+- Browser-suites kontrollerer tilgængelige navne, billed-alt, positive tabindex, scoped kontrast, hovedlandmark og eksisterende responsive/tastaturflows. Notifikationscenterets tekst og læstetilstand er gjort mere læselige.
+
+### Åbne acceptkrav
+
+- Fulde menneskelige brugertests med børn, forældre, lærere, administratorer og skærmlæserbrugere er **ikke gennemført**. Se [PIL-USABILITY-TEST-PLAN.md](PIL-USABILITY-TEST-PLAN.md).
+- Fuld WCAG-/skærmlæsergennemgang, reale E2E-rejser for alle roller og grøn CI på den endelige PR-head mangler stadig at blive dokumenteret.
+- Lærerens komplette lektie-/repertoireeditor og arkivering, elevens pause/fortsæt og e-mail/sikkerhed, rå analysedata og AI-præsentation samt organisations databeskyttelse og brugerdefinerede rapporter er ikke løst af dette slice.
+- PIL-admins organisationslivscyklus, Muse/Mistral-konfiguration, katalogversionering/rollback, GDPR-workflow, compliance og kontrolleret supportadgang forbliver åbne eller afklares.
+- Issue #57, #59, #60, #61, #62 og #114 må ikke lukkes alene på baggrund af dette tekniske slice.
+
+### Verifikation af dette slice
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm --filter @pil/api build` og `pnpm --filter @pil/web build` – bestået lokalt.
+- `pnpm --filter @pil/web test` – 172 tests bestået i 40 filer. `CI=true pnpm --filter @pil/api test` – 283 tests bestået med embedded PostgreSQL og 48 anvendte migrationer. `pnpm --filter @pil/worker test` – 33 tests bestået.
+- `pnpm --filter @pil/web test:browser` – browseraccept, learning journey og `browser-p2.mjs` bestået lokalt med loopback og route-mocks, herunder nye accessibility-kontroller.
+- CI afventer den endelige PR-kørsel. Ingen menneskelig accept eller produktionsrestore er påstået.

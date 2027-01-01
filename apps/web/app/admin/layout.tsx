@@ -9,6 +9,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
     <PortalShell
       sectionLabel="PIL ADMINISTRATION"
       userLabel="Global platformadministration · Kun for PIL-administratorer"
+      onboardingRole="pil-admin"
       navigation={[
         { href: "/admin", label: "Overblik", icon: "⌂", active: pathname === "/admin" },
         { href: "/admin/users", label: "Brugere", icon: "♙", active: pathname.startsWith("/admin/users") },
@@ -18,6 +19,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
         { href: "/admin/mail", label: "E-mail", icon: "✉", active: pathname.startsWith("/admin/mail") },
         { href: "/admin/operations", label: "Driftsstatus", icon: "◷", active: pathname.startsWith("/admin/operations") },
         { href: "/admin/retention", label: "Retention", icon: "⌫", active: pathname.startsWith("/admin/retention") },
+        { href: "/admin/storage", label: "Fillager", icon: "▤", active: pathname.startsWith("/admin/storage") },
         { href: "/admin/audit", label: "Auditlog", icon: "▤", active: pathname.startsWith("/admin/audit") },
       ]}
     >

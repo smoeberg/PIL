@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import PortalShell from "../../components/portal-shell";
 import ChildPictureSetupControl from "../../components/child-picture-setup-control";
+import StudentPersonalSettings from "../../components/student-personal-settings";
 import { apiFetch, logout, updateMyProfile, type Me } from "../../lib/auth";
 
 export default function AccountPage() {
@@ -47,7 +48,7 @@ export default function AccountPage() {
 
   return (
     <PortalShell sectionLabel="KONTO" userLabel={me?.user.email ?? "Konto og profil"} navigation={[]}>
-      <main className="main-area">
+      <div className="main-area">
         <header className="page-head">
           <div>
             <p className="section-kicker">PERSONLIGE INDSTILLINGER</p>
@@ -80,8 +81,9 @@ export default function AccountPage() {
             </form>
           ) : <p className="task-desc" role="alert">{error ?? "Kontoen kunne ikke indlæses."}</p>}
         </section>
+        {me?.user.role === "STUDENT" && <StudentPersonalSettings />}
         {me?.user.role === "STUDENT" && <ChildPictureSetupControl />}
-      </main>
+      </div>
     </PortalShell>
   );
 }

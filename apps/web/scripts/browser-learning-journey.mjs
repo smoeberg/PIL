@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
 import { openStudentExtras } from "./browser-student.mjs";
+import { assertAutomatedAccessibility } from "./accessibility.mjs";
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) throw new Error("PLAYWRIGHT_MODULE_PATH must point to the installed Playwright package.");
@@ -78,6 +79,7 @@ async function assertResponsiveAndKeyboard(page, label) {
     };
   });
   assert.ok(focus?.visible, `${label} must expose a visible first keyboard focus target.`);
+  await assertAutomatedAccessibility(page, label);
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 

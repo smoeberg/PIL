@@ -1225,7 +1225,8 @@ test("pieces endpoint lists pieces with versions", async () => {
 });
 
 test("only the relationship's teacher can create assignments", async () => {
-  const app = await buildServer({ prisma: setupFake().prisma });
+  const { prisma, state } = setupFake();
+  const app = await buildServer({ prisma });
   const teacherToken = await login(app, emails.teacher);
   const studentToken = await login(app, emails.student);
 
@@ -1236,6 +1237,7 @@ test("only the relationship's teacher can create assignments", async () => {
     payload: { relationshipId: ids.relationship, pieceVersionId: ids.pieceVersion, title: "Skala" },
   });
   assert.equal(asStudent.statusCode, 403);
+  assert.equal(state.notifications.filter((notification) => notification.type === "ASSIGNMENT_CREATED").length, 0);
 
   const asTeacher = await app.inject({
     method: "POST",
@@ -1252,6 +1254,10 @@ test("only the relationship's teacher can create assignments", async () => {
   assert.equal(asTeacher.statusCode, 201);
   const payload = asTeacher.json();
   assert.deepEqual(payload.steps.map((step: { position: number }) => step.position), [1, 2]);
+  const assignmentNotifications = state.notifications.filter((notification) => notification.type === "ASSIGNMENT_CREATED");
+  assert.equal(assignmentNotifications.length, 1);
+  assert.equal(assignmentNotifications[0]?.userId, ids.student);
+  assert.equal(assignmentNotifications[0]?.href, "/student#mine-lektier");
   await app.close();
 });
 
@@ -2836,6 +2842,10 @@ test("muse bridge retry endpoint requeues temporary failures with backoff and fa
   assert.equal(exhausted.json().status, "FAILED");
   assert.equal(exhaustedJob?.status, "FAILED");
   assert.match(exhaustedJob?.error ?? "", /maks 3/);
+  const retryNotifications = state.notifications.filter((notification) => notification.type === "ANALYSIS_FAILED");
+  assert.equal(retryNotifications.length, 1);
+  assert.equal(retryNotifications[0]?.userId, ids.student);
+  assert.equal(retryNotifications[0]?.body?.includes("Transkun"), false);
   await app.close();
 });
 
@@ -3042,6 +3052,10 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
     payload: { status: "COMPLETED" },
   });
   assert.equal(completed.statusCode, 200);
+  const completedNotifications = state.notifications.filter((notification) => notification.type === "ANALYSIS_COMPLETED");
+  assert.equal(completedNotifications.length, 1);
+  assert.equal(completedNotifications[0]?.userId, ids.student);
+  assert.equal(completedNotifications[0]?.href, "/student#mine-optagelser");
   const afterTerminal = await app.inject({
     method: "POST",
     url: `/bridge/analysis-jobs/${jobId}/claim`,
@@ -3518,6 +3532,10 @@ test("workeren henter lydfilen via broen, og jobkøen kræver atomisk claim", as
   assert.equal(failure.statusCode, 200);
   assert.equal(failure.json().status, "FAILED");
   assert.equal(failure.json().error, "Muse kunne ikke afkode optagelsen.");
+  const failedNotifications = state.notifications.filter((notification) => notification.type === "ANALYSIS_FAILED");
+  assert.equal(failedNotifications.length, 1);
+  assert.equal(failedNotifications[0]?.userId, ids.student);
+  assert.equal(failedNotifications[0]?.body?.includes("Muse kunne ikke afkode"), false);
 
   const claimAfterFailure = await app.inject({
     method: "POST",

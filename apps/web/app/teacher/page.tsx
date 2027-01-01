@@ -411,7 +411,7 @@ export default function TeacherPage() {
     }
     return [...goals.values()];
   },[me,progressions,relationshipId]);
-  return <PortalShell sectionLabel="UNDERVISNING" userLabel={me?.user.email ?? "Lærerarbejdsplads"} navigation={[
+  return <PortalShell sectionLabel="UNDERVISNING" userLabel={me?.user.email ?? "Lærerarbejdsplads"} onboardingRole="teacher" navigation={[
     { href: "/teacher", label: "Overblik", icon: "⌂", active: true },
     { href: "#elever", label: "Mine elever", icon: "♙" },
     { href: "#kalender", label: "Kalender", icon: "◷" },
@@ -420,7 +420,7 @@ export default function TeacherPage() {
     { href: "#lektier-api", label: "Lektier", icon: "▤" },
     { href: "#niveauer", label: "Niveauer", icon: "↗" },
   ]}>
-    <main className="main-area">
+    <div className="main-area">
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       {me && <TeacherAnalysisReview />}
       {me && <MessagesPanel me={me} />}
@@ -642,6 +642,6 @@ export default function TeacherPage() {
         </div>{showLevels&&<LevelsOverview/>}</section>
         <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Seneste aktivitet</h2><p className="panel-hint">Fra elevens øverum.</p></div></div><div className="activity-list">{recentActivity.length>0?recentActivity.map(item=><div className="activity-item" key={item.key}><div className="activity-mark">♪</div><div className="activity-copy"><strong>{item.name} har startet en øvesession</strong><small>{item.detail} · {item.when}</small></div></div>):<div className="empty-state">Ingen øvesessioner endnu.</div>}</div></section>
       </div>
-    </main>
+    </div>
   </PortalShell>;
 }

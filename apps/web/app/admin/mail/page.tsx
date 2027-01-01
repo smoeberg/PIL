@@ -146,10 +146,10 @@ export default function AdminMailPage() {
     } catch { setError("Mailskabelonen kunne ikke gemmes."); }
   }
 
-  if (loading) return <main className="main-area"><p>Henter administration…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter administration…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1050 }}>
+    <div className="main-area" style={{ maxWidth: 1050 }}>
       <header className="page-head">
         <div><p className="eyebrow">PIL PLATFORM</p><h1>Mailadministration</h1><p className="page-sub">Global mailserver og systemets mailskabeloner.</p></div>
         <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
@@ -224,6 +224,6 @@ export default function AdminMailPage() {
       </section>
       </>}
       <p className="panel-hint" style={{ marginTop: 16 }}>Adgang til denne side og dens API er begrænset til rollen PIL_ADMIN. Ændringer registreres i auditloggen.</p>
-    </main>
+    </div>
   );
 }

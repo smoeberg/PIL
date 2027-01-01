@@ -82,10 +82,10 @@ export default function AdminRelationshipsPage() {
     ].filter(Boolean).join(" ").toLocaleLowerCase("da-DK").includes(search));
   }, [query, relationships]);
 
-  if (loading) return <main className="main-area"><p>Henter undervisningsrelationer…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter undervisningsrelationer…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1180 }}>
+    <div className="main-area" style={{ maxWidth: 1180 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -152,6 +152,6 @@ export default function AdminRelationshipsPage() {
       <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
         Oversigten viser kun relationsmetadata. Den viser ikke e-mailadresser, private noter, optagelser, feedback eller analysedata og giver ikke adgang til elevens private indhold.
       </p>
-    </main>
+    </div>
   );
 }

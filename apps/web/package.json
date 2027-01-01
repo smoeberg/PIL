@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node scripts/browser-acceptance.mjs && node scripts/browser-learning-journey.mjs",
+    "test:browser": "node scripts/browser-acceptance.mjs && node scripts/browser-learning-journey.mjs && node scripts/browser-p2.mjs",
     "test:browser:real": "node scripts/browser-reflection-sharing.mjs",
     "test:browser:real:analysis": "node scripts/browser-analysis-upload.mjs"
   },

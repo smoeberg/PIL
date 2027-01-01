@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch, type Me } from "../../lib/auth";
 import OrganizationInvitations from "./organization-invitations";
 import OrganizationMemberRoleControl from "./organization-member-role-control";
+import OrganizationReports from "./organization-reports";
 import { filterOrganizationMembers } from "../../lib/organization-members";
 
 type OrganizationMember = {
@@ -216,10 +217,10 @@ export default function OrganizationAdminPage() {
     }
   }
 
-  if (loading) return <main className="main-area"><p>Henter organisationsoversigt…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter organisationsoversigt…</p></div>;
 
   return (
-    <main className="main-area organization-admin-page">
+    <div className="main-area organization-admin-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL · ORGANISATION</p>
@@ -321,6 +322,8 @@ export default function OrganizationAdminPage() {
             <div className="stat-card"><span className="stat-label">Afventende invitationer</span><div className="stat-value">{organization.counts.pendingInvitations}</div></div>
           </div>
 
+          <OrganizationReports organizationId={organization.id} />
+
           <div className="panel-head">
             <div><h3 className="panel-title">Medlemmer</h3><p className="panel-hint">Kun aktive medlemskaber i denne organisation.</p></div>
           </div>
@@ -394,6 +397,6 @@ export default function OrganizationAdminPage() {
         </section>
       );
       })}
-    </main>
+    </div>
   );
 }

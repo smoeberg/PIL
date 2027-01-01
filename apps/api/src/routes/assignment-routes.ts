@@ -214,7 +214,7 @@ export function registerAssignmentRoutes(
         // Serialize assignment creation with relationship termination. The
         // initial read above is only a fast failure; authorization is decided
         // again while holding the relationship row lock.
-        const lockedRelationship = await tx.$queryRaw<Array<{ id: string; teacherId: string; status: string }>>`SELECT "id", "teacherId", "status" FROM "TeachingRelationship" WHERE "id" = ${body.relationshipId}::uuid FOR UPDATE`;
+        const lockedRelationship = await tx.$queryRaw<Array<{ id: string; teacherId: string; studentId: string; status: string }>>`SELECT "id", "teacherId", "studentId", "status" FROM "TeachingRelationship" WHERE "id" = ${body.relationshipId}::uuid FOR UPDATE`;
         const currentRelationship = lockedRelationship[0];
         if (!currentRelationship) return { kind: "relationship-not-found" as const };
         if (currentRelationship.teacherId !== request.user.sub) return { kind: "relationship-forbidden" as const };
@@ -245,62 +245,69 @@ export function registerAssignmentRoutes(
           throw error;
         }
 
-        return {
-          kind: "created" as const,
-          assignment: await tx.assignment.create({
-            data: {
-              scoreLayers: {
-                create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
-                  kind,
-                  basePieceVersionId: body.pieceVersionId,
-                  currentRevision: 1,
-                  createdById: request.user.sub,
-                  // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
-                  retentionUntil:
-                    kind === "STUDENT" && scoreLayerRetentionDays
-                      ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
-                      : undefined,
-                  revisions: {
-                    create: {
-                      revision: 1,
-                      content: { schema: "pil.score-layer-content", version: 1, entries: [] },
-                      createdById: request.user.sub,
-                    },
+        const assignment = await tx.assignment.create({
+          data: {
+            scoreLayers: {
+              create: (["TEACHER", "STUDENT"] as const).map((kind) => ({
+                kind,
+                basePieceVersionId: body.pieceVersionId,
+                currentRevision: 1,
+                createdById: request.user.sub,
+                // Kun elevlaget får retention (ADR 0007); lærerlaget bevares.
+                retentionUntil:
+                  kind === "STUDENT" && scoreLayerRetentionDays
+                    ? new Date(Date.now() + scoreLayerRetentionDays * 24 * 60 * 60 * 1000)
+                    : undefined,
+                revisions: {
+                  create: {
+                    revision: 1,
+                    content: { schema: "pil.score-layer-content", version: 1, entries: [] },
+                    createdById: request.user.sub,
                   },
-                })),
-              },
-              relationshipId: body.relationshipId,
-              pieceVersionId: body.pieceVersionId,
-              levelGoalId: body.levelGoalId,
-              createdById: request.user.sub,
-              title: body.title,
-              instructions: body.instructions,
-              dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
-              lessonId: body.lessonId,
-              passages: {
-                create: (body.passages ?? []).map((passage) => ({
-                  anchor: passage.anchor as Prisma.InputJsonValue,
-                  hand: passage.hand,
-                  tempoBpm: passage.tempoBpm,
-                  instruction: passage.instruction,
-                })),
-              },
-              steps: {
-                create: (body.steps ?? []).map((step, index) => ({
-                  position: index + 1,
-                  title: step.title,
-                  instruction: step.instruction,
-                  anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
-                })),
-              },
+                },
+              })),
             },
-            include: {
-              passages: true,
-              steps: { orderBy: { position: "asc" } },
-              levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+            relationshipId: body.relationshipId,
+            pieceVersionId: body.pieceVersionId,
+            levelGoalId: body.levelGoalId,
+            createdById: request.user.sub,
+            title: body.title,
+            instructions: body.instructions,
+            dueAt: body.dueAt ? new Date(body.dueAt) : undefined,
+            lessonId: body.lessonId,
+            passages: {
+              create: (body.passages ?? []).map((passage) => ({
+                anchor: passage.anchor as Prisma.InputJsonValue,
+                hand: passage.hand,
+                tempoBpm: passage.tempoBpm,
+                instruction: passage.instruction,
+              })),
             },
-          }),
-        };
+            steps: {
+              create: (body.steps ?? []).map((step, index) => ({
+                position: index + 1,
+                title: step.title,
+                instruction: step.instruction,
+                anchor: step.anchor === undefined ? undefined : (step.anchor as Prisma.InputJsonValue),
+              })),
+            },
+          },
+          include: {
+            passages: true,
+            steps: { orderBy: { position: "asc" } },
+            levelGoal: { include: { area: { select: { id: true, code: true, title: true } } } },
+          },
+        });
+        await tx.notification.create({
+          data: {
+            userId: currentRelationship.studentId ?? relationship.studentId,
+            type: "ASSIGNMENT_CREATED",
+            title: "Ny øveopgave fra din underviser",
+            body: "Din underviser har oprettet en ny øveopgave. Åbn dine lektier for at se den.",
+            href: "/student#mine-lektier",
+          },
+        });
+        return { kind: "created" as const, assignment };
       });
       if (assignmentResult.kind === "relationship-not-found") {
         return reply.code(404).send({ error: "Teaching relationship not found." });

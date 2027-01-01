@@ -14,6 +14,7 @@ import { SESSION_COOKIE } from "./routes/session-cookie.js";
 import { registerAuthRoutes } from "./routes/auth-routes.js";
 import { registerChildPictureLoginRoutes } from "./routes/child-picture-login-routes.js";
 import { registerMeRoutes } from "./routes/me-routes.js";
+import { registerPersonalSettingsRoutes } from "./routes/personal-settings-routes.js";
 import { registerLevelRoutes } from "./routes/level-routes.js";
 import { registerRelationshipRoutes } from "./routes/relationship-routes.js";
 import { registerPieceRoutes } from "./routes/piece-routes.js";
@@ -166,6 +167,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   });
 
   registerMeRoutes(app, { prisma, audioStorage });
+  registerPersonalSettingsRoutes(app, { prisma });
   registerAuthRoutes(app, { prisma, mailer });
   registerChildPictureLoginRoutes(app, { prisma });
   registerAdminMailRoutes(app, { prisma, mailer });
