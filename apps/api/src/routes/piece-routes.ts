@@ -221,9 +221,18 @@ export function registerPieceRoutes(
         // Object storage is outside PostgreSQL's transaction boundary. If the
         // metadata transaction rolls back, compensate so the object is not orphaned.
         if (uploadedStorageKey) {
-          await sourceStorage.remove(uploadedStorageKey).catch((cleanupError) => {
+          try {
+            await sourceStorage.remove(uploadedStorageKey);
+          } catch (cleanupError) {
             request.log.error({ err: cleanupError, storageKey: uploadedStorageKey }, "Kunne ikke rydde op efter fejlet nodeupload.");
-          });
+            await prisma.storageDeletionJob.upsert({
+              where: { storageKey: uploadedStorageKey },
+              create: { storageKey: uploadedStorageKey },
+              update: { status: "PENDING", nextAttemptAt: new Date(), lockedBy: null, leaseUntil: null, completedAt: null },
+            }).catch((queueError) => {
+              request.log.error({ err: queueError, storageKey: uploadedStorageKey }, "Kunne ikke oprette holdbart slettejob for fejlet nodeupload.");
+            });
+          }
         }
         return reply.code(400).send({
           error: error instanceof Error ? error.message : "Kunne ikke læse noderne.",
