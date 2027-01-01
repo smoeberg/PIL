@@ -67,27 +67,76 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     return token;
   };
 
+  const createAnalysisNotification = async (
+    tx: Prisma.TransactionClient,
+    userId: string | null,
+    status: "COMPLETED" | "FAILED",
+  ) => {
+    if (!userId) return;
+    await tx.notification.create({
+      data: status === "COMPLETED"
+        ? {
+            userId,
+            type: "ANALYSIS_COMPLETED",
+            title: "Gennemgang er færdig",
+            body: "Din optagelse er blevet behandlet. Åbn dit øverum for at se status.",
+            href: "/student#mine-optagelser",
+          }
+        : {
+            userId,
+            type: "ANALYSIS_FAILED",
+            title: "Gennemgangen kunne ikke færdiggøres",
+            body: "Der opstod en teknisk fejl. Prøv igen senere eller kontakt din underviser.",
+            href: "/student#mine-optagelser",
+          },
+    });
+  };
+
   // Genopretter jobs, hvor en worker er gået ned under behandlingen: en
   // udløbet lease sendes tilbage til PENDING, medmindre forsøgsgrænsen er
   // nået – så markeres jobbet som FAILED med en tydelig fejlbesked.
   const recoverStaleJobs = async () => {
     const now = new Date();
-    const stale = { status: "RUNNING" as const, leaseUntil: { lt: now } };
-    await prisma.audioAnalysisJob.updateMany({
-      where: { ...stale, attempts: { lt: maxAttempts } },
-      data: { status: "PENDING", phase: "QUEUED", leaseUntil: null, leaseToken: null, nextAttemptAt: null },
-    });
-    await prisma.audioAnalysisJob.updateMany({
-      where: { ...stale, attempts: { gte: maxAttempts } },
-      data: {
-        status: "FAILED",
-        phase: "FAILED",
-        error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.`,
-        leaseToken: null,
-        leaseUntil: null,
-        nextAttemptAt: null,
+    const staleJobs = await prisma.audioAnalysisJob.findMany({
+      where: { status: "RUNNING", leaseUntil: { lt: now } },
+      include: {
+        audioAsset: {
+          select: {
+            uploaderId: true,
+            kind: true,
+            assignment: { select: { relationship: { select: { studentId: true } } } },
+          },
+        },
       },
     });
+    for (const job of staleJobs) {
+      const exhausted = job.attempts >= maxAttempts;
+      const recipientId = job.audioAsset?.kind === "STUDENT_RECORDING"
+        ? job.audioAsset.assignment?.relationship?.studentId ?? job.audioAsset.uploaderId ?? null
+        : null;
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.audioAnalysisJob.updateMany({
+          where: {
+            id: job.id,
+            status: "RUNNING",
+            leaseUntil: { lt: now },
+            attempts: exhausted ? { gte: maxAttempts } : { lt: maxAttempts },
+          },
+          data: exhausted
+            ? {
+                status: "FAILED",
+                phase: "FAILED",
+                error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.`,
+                leaseToken: null,
+                leaseUntil: null,
+                nextAttemptAt: null,
+              }
+            : { status: "PENDING", phase: "QUEUED", leaseUntil: null, leaseToken: null, nextAttemptAt: null },
+        });
+        if (updated.count === 0) return;
+        if (exhausted) await createAnalysisNotification(tx, recipientId, "FAILED");
+      });
+    }
   };
 
   const jobIdParams = {
@@ -336,7 +385,18 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     async (request, reply) => {
       const body = request.body as { status: "COMPLETED" | "FAILED"; error?: string };
       if (!await requireLease(request, reply, request.params.id)) return;
-      const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
+      const job = await prisma.audioAnalysisJob.findUnique({
+        where: { id: request.params.id },
+        include: {
+          audioAsset: {
+            select: {
+              uploaderId: true,
+              kind: true,
+              assignment: { select: { relationship: { select: { studentId: true } } } },
+            },
+          },
+        },
+      });
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
       }
@@ -359,26 +419,34 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           error: `Invalid analysis phase transition: ${job.phase} -> ${targetPhase}.`,
         });
       }
-      const updated = await prisma.audioAnalysisJob.updateMany({
-        where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
-        data: {
-          status: body.status,
-          phase: body.status === "COMPLETED" ? (preserveAbstention ? "ABSTAINED" : "COMPLETED") : "FAILED",
-          error: body.status === "FAILED" ? body.error : null,
-          leaseUntil: null,
-          leaseToken: null,
-          nextAttemptAt: null,
-        },
+      const analysisRecipientId = job.audioAsset?.kind === "STUDENT_RECORDING"
+        ? job.audioAsset.assignment?.relationship.studentId ?? job.audioAsset.uploaderId
+        : null;
+      const completed = await prisma.$transaction(async (tx) => {
+        const updated = await tx.audioAnalysisJob.updateMany({
+          where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
+          data: {
+            status: body.status,
+            phase: body.status === "COMPLETED" ? (preserveAbstention ? "ABSTAINED" : "COMPLETED") : "FAILED",
+            error: body.status === "FAILED" ? body.error : null,
+            leaseUntil: null,
+            leaseToken: null,
+            nextAttemptAt: null,
+          },
+        });
+        if (updated.count === 0) return false;
+        await createAnalysisNotification(tx, analysisRecipientId, body.status);
+        await tx.auditEvent.create({
+          data: {
+            actorId: null,
+            action: `analysis_job.${body.status.toLowerCase()}`,
+            resource: "AudioAnalysisJob",
+            resourceId: job.id,
+          },
+        });
+        return true;
       });
-      if (updated.count === 0) return reply.code(409).send({ error: "Worker lease was lost before job completion." });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: null,
-          action: `analysis_job.${body.status.toLowerCase()}`,
-          resource: "AudioAnalysisJob",
-          resourceId: job.id,
-        },
-      });
+      if (!completed) return reply.code(409).send({ error: "Worker lease was lost before job completion." });
       return {
         id: job.id,
         audioAssetId: job.audioAssetId,
@@ -394,7 +462,18 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
     async (request, reply) => {
       const body = request.body as { error?: string };
       if (!await requireLease(request, reply, request.params.id)) return;
-      const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
+      const job = await prisma.audioAnalysisJob.findUnique({
+        where: { id: request.params.id },
+        include: {
+          audioAsset: {
+            select: {
+              uploaderId: true,
+              kind: true,
+              assignment: { select: { relationship: { select: { studentId: true } } } },
+            },
+          },
+        },
+      });
       if (!job) {
         return reply.code(404).send({ error: "Analysis job not found." });
       }
@@ -406,36 +485,44 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
         : "Ukendt midlertidig fejl.";
       const exhausted = job.attempts >= maxAttempts;
       const nextAttemptAt = new Date(Date.now() + Math.min(60_000, 5_000 * (2 ** Math.max(0, job.attempts - 1))));
-      const updated = await prisma.audioAnalysisJob.updateMany({
-        where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
-        data: exhausted
-          ? {
-              status: "FAILED",
-              phase: "FAILED",
-              error: `Midlertidig fejl efter ${job.attempts} forsøg (maks ${maxAttempts}): ${message}`,
-              leaseUntil: null,
-              leaseToken: null,
-              nextAttemptAt: null,
-            }
-          : {
-              status: "PENDING",
-              phase: "QUEUED",
-              error: message,
-              leaseUntil: null,
-              leaseToken: null,
-              nextAttemptAt,
-            },
+      const recipientId = job.audioAsset?.kind === "STUDENT_RECORDING"
+        ? job.audioAsset.assignment?.relationship?.studentId ?? job.audioAsset.uploaderId ?? null
+        : null;
+      const retryUpdated = await prisma.$transaction(async (tx) => {
+        const updated = await tx.audioAnalysisJob.updateMany({
+          where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
+          data: exhausted
+            ? {
+                status: "FAILED",
+                phase: "FAILED",
+                error: `Midlertidig fejl efter ${job.attempts} forsøg (maks ${maxAttempts}): ${message}`,
+                leaseUntil: null,
+                leaseToken: null,
+                nextAttemptAt: null,
+              }
+            : {
+                status: "PENDING",
+                phase: "QUEUED",
+                error: message,
+                leaseUntil: null,
+                leaseToken: null,
+                nextAttemptAt,
+              },
+        });
+        if (updated.count === 0) return false;
+        if (exhausted) await createAnalysisNotification(tx, recipientId, "FAILED");
+        await tx.auditEvent.create({
+          data: {
+            actorId: null,
+            action: exhausted ? "analysis_job.failed" : "analysis_job.retry_scheduled",
+            resource: "AudioAnalysisJob",
+            resourceId: job.id,
+            metadata: { attempts: job.attempts, nextAttemptAt: exhausted ? null : nextAttemptAt },
+          },
+        });
+        return true;
       });
-      if (updated.count === 0) return reply.code(409).send({ error: "Worker lease was lost before the job could be retried." });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: null,
-          action: exhausted ? "analysis_job.failed" : "analysis_job.retry_scheduled",
-          resource: "AudioAnalysisJob",
-          resourceId: job.id,
-          metadata: { attempts: job.attempts, nextAttemptAt: exhausted ? null : nextAttemptAt },
-        },
-      });
+      if (!retryUpdated) return reply.code(409).send({ error: "Worker lease was lost before the job could be retried." });
       return {
         id: job.id,
         status: exhausted ? "FAILED" : "PENDING",

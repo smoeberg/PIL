@@ -176,6 +176,22 @@ type FeedbackRow = {
   anchor: unknown;
   createdAt: Date;
 };
+type PersonalGoalRow = {
+  id: string;
+  studentId: string;
+  title: string;
+  description: string | null;
+  targetDate: Date | null;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+type PracticePreferenceRow = {
+  studentId: string;
+  minutesPerWeek: number;
+  preferredDays: unknown;
+  updatedAt: Date;
+};
 
 export function createFakePrisma() {
   const areaCodeByName: Record<string, string> = {
@@ -208,6 +224,8 @@ export function createFakePrisma() {
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
   const notifications: { id: string; userId: string; type: string; title: string; body: string | null; href: string | null; createdAt: Date; readAt: Date | null }[] = [];
+  const personalGoals: PersonalGoalRow[] = [];
+  const practicePreferences: PracticePreferenceRow[] = [];
   const invitationEmailOutbox: InvitationOutboxRow[] = [];
   const organizationInvitations: any[] = [];
   const organizationInvitationEmailOutbox: any[] = [];
@@ -502,13 +520,14 @@ export function createFakePrisma() {
           )),
         ).length;
       },
-      update: async ({ where, data }: { where: { id: string }; data: { status?: string; displayName?: string | null; email?: string | null } }) => {
+      update: async ({ where, data }: { where: { id: string }; data: { status?: string; displayName?: string | null; email?: string | null; role?: string } }) => {
         const row = users[where.id];
         if (!row) return null;
         if (data.status !== undefined) row.status = data.status;
         if (data.displayName !== undefined) row.displayName = data.displayName;
         if (data.email !== undefined) row.email = data.email;
-        return { ...row, status: row.status ?? "ACTIVE" };
+        if (data.role !== undefined) row.role = data.role;
+        return { ...row, status: row.status ?? "ACTIVE", role: row.role ?? "STUDENT" };
       },
       create: async ({ data }: { data: { displayName?: string | null; email: string; role?: string } }) => {
         const row: UserRow = {
@@ -1129,8 +1148,17 @@ export function createFakePrisma() {
         }
         return { count: before - sessions.length };
       },
-      count: async ({ where }: { where?: { assignmentId?: string } } = {}) =>
-        sessions.filter((session) => !where?.assignmentId || session.assignmentId === where.assignmentId).length,
+      count: async ({ where }: { where?: any } = {}) =>
+        sessions.filter((session) => {
+          const assignment = assignments.find((item) => item.id === session.assignmentId);
+          const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
+          return (!where?.assignmentId || session.assignmentId === where.assignmentId) &&
+            (!where?.studentId || session.studentId === where.studentId) &&
+            (where?.endedAt === undefined || (where.endedAt.not === null ? session.endedAt !== null : session.endedAt === null)) &&
+            (!where?.startedAt?.gte || (session.startedAt >= where.startedAt.gte)) &&
+            (!where?.startedAt?.lte || (session.startedAt <= where.startedAt.lte)) &&
+            (!where?.assignment?.relationship?.organizationId || relationship?.organizationId === where.assignment.relationship.organizationId);
+        }).length,
       update: async ({ where, data }: { where: { id: string }; data: { endedAt?: Date; reflection?: string; reflectionSharedWithRelationshipId?: string | null } }) => {
         const row = sessions.find((session) => session.id === where.id);
         if (!row) throw new Error("Record not found");
@@ -1176,6 +1204,82 @@ export function createFakePrisma() {
         const row = { id: crypto.randomUUID(), userId: data.userId, type: data.type, title: data.title, body: data.body ?? null, href: data.href ?? null, createdAt: new Date(), readAt: null };
         notifications.push(row);
         return { ...row };
+      },
+    },
+
+    studentPersonalGoal: {
+      findMany: async ({ where = {}, orderBy }: { where?: { studentId?: string; status?: string }; orderBy?: { status?: string; createdAt?: string }[] } = {}) => {
+        const rows = personalGoals.filter((row) =>
+          (!where.studentId || row.studentId === where.studentId) &&
+          (!where.status || row.status === where.status),
+        );
+        if (orderBy?.some((item) => item.createdAt)) rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        if (orderBy?.some((item) => item.status)) rows.sort((a, b) => a.status.localeCompare(b.status));
+        return rows.map((row) => ({ ...row }));
+      },
+      create: async ({ data }: { data: Record<string, any> }) => {
+        const now = new Date();
+        const row: PersonalGoalRow = {
+          id: crypto.randomUUID(),
+          studentId: data.studentId,
+          title: data.title,
+          description: data.description ?? null,
+          targetDate: data.targetDate ?? null,
+          status: data.status ?? "ACTIVE",
+          createdAt: now,
+          updatedAt: now,
+        };
+        personalGoals.push(row);
+        return { ...row };
+      },
+      findFirst: async ({ where }: { where: { id?: string; studentId?: string } }) => {
+        const row = personalGoals.find((item) =>
+          (!where.id || item.id === where.id) && (!where.studentId || item.studentId === where.studentId),
+        );
+        return row ? { ...row } : null;
+      },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, any> }) => {
+        const row = personalGoals.find((item) => item.id === where.id);
+        if (!row) throw new Error("Record not found");
+        Object.assign(row, data, { updatedAt: new Date() });
+        return { ...row };
+      },
+      deleteMany: async ({ where = {} }: { where?: { id?: string; studentId?: string } } = {}) => {
+        const before = personalGoals.length;
+        for (let index = personalGoals.length - 1; index >= 0; index -= 1) {
+          const row = personalGoals[index];
+          if ((!where.id || row.id === where.id) && (!where.studentId || row.studentId === where.studentId)) personalGoals.splice(index, 1);
+        }
+        return { count: before - personalGoals.length };
+      },
+    },
+
+    studentPracticePreference: {
+      findUnique: async ({ where }: { where: { studentId: string } }) => {
+        const row = practicePreferences.find((item) => item.studentId === where.studentId);
+        return row ? { ...row } : null;
+      },
+      upsert: async ({ where, create, update }: { where: { studentId: string }; create: Record<string, any>; update: Record<string, any> }) => {
+        const existing = practicePreferences.find((item) => item.studentId === where.studentId);
+        if (existing) {
+          Object.assign(existing, update, { updatedAt: new Date() });
+          return { ...existing };
+        }
+        const row: PracticePreferenceRow = {
+          studentId: create.studentId,
+          minutesPerWeek: create.minutesPerWeek,
+          preferredDays: create.preferredDays,
+          updatedAt: new Date(),
+        };
+        practicePreferences.push(row);
+        return { ...row };
+      },
+      deleteMany: async ({ where }: { where: { studentId: string } }) => {
+        const before = practicePreferences.length;
+        for (let index = practicePreferences.length - 1; index >= 0; index -= 1) {
+          if (practicePreferences[index].studentId === where.studentId) practicePreferences.splice(index, 1);
+        }
+        return { count: before - practicePreferences.length };
       },
     },
 
@@ -1551,6 +1655,8 @@ export function createFakePrisma() {
     },
 
     storageDeletionJob: {
+      count: async ({ where }: { where?: { status?: string } } = {}) =>
+        storageDeletionJobs.filter((job) => !where?.status || job.status === where.status).length,
       createMany: async ({ data, skipDuplicates }: { data: { storageKey: string }[]; skipDuplicates?: boolean }) => {
         let count = 0;
         for (const item of data) {
@@ -1579,6 +1685,14 @@ export function createFakePrisma() {
     },
 
     audioAsset: {
+      count: async ({ where }: { where?: any } = {}) =>
+        audioAssets.filter((asset) =>
+          (!where?.kind || asset.kind === where.kind) &&
+          (!where?.status || asset.status === where.status) &&
+          (!where?.sharingScope || asset.sharingScope === where.sharingScope) &&
+          (where?.storageKey === undefined || (where.storageKey === null ? asset.storageKey === null : asset.storageKey !== null)) &&
+          (!where?.retentionUntil?.lte || (asset.retentionUntil !== null && asset.retentionUntil <= where.retentionUntil.lte)),
+        ).length,
       create: async ({ data }: { data: Record<string, any> }) => {
         const row: AudioAssetRow = {
           id: crypto.randomUUID(),
@@ -1721,6 +1835,7 @@ export function createFakePrisma() {
       }: {
         where?: {
           status?: string | { in: string[] };
+          leaseUntil?: { lt?: Date };
           audioAsset?: {
             uploaderId?: string;
             kind?: string;
@@ -1741,6 +1856,7 @@ export function createFakePrisma() {
         const rows = analysisJobs.filter((job) => {
           const status = where?.status;
           if (status && (typeof status === "string" ? job.status !== status : !status.in.includes(job.status))) return false;
+          if (where?.leaseUntil?.lt && (job.leaseUntil === null || job.leaseUntil >= where.leaseUntil.lt)) return false;
           const filter = where?.audioAsset;
           if (!filter) return true;
           const asset = audioAssets.find((item) => item.id === job.audioAssetId);
@@ -1761,6 +1877,7 @@ export function createFakePrisma() {
             ...job,
             audioAsset: asset ? {
               id: asset.id,
+              uploaderId: asset.uploaderId,
               kind: asset.kind,
               assignmentId: asset.assignmentId,
               format: asset.format,
@@ -1770,7 +1887,7 @@ export function createFakePrisma() {
               assignment: assignment ? {
                 id: assignment.id,
                 title: assignment.title,
-                relationship: relationship ? { student: users[relationship.studentId] ? { id: relationship.studentId, displayName: users[relationship.studentId].displayName } : null } : null,
+                relationship: relationship ? { studentId: relationship.studentId, student: users[relationship.studentId] ? { id: relationship.studentId, displayName: users[relationship.studentId].displayName } : null } : null,
               } : null,
             } : null,
             observations: observations.filter((item) => item.jobId === job.id).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((item) => ({ ...item })),
@@ -2077,6 +2194,16 @@ export function createFakePrisma() {
     },
 
     feedback: {
+      count: async ({ where }: { where?: any } = {}) =>
+        feedback.filter((item) => {
+          const assignment = assignments.find((row) => row.id === item.assignmentId);
+          const relationship = assignment ? relationships[assignment.relationshipId] : undefined;
+          const statusMatches = !where?.status || (typeof where.status === "string" ? item.status === where.status : where.status.in.includes(item.status));
+          return statusMatches &&
+            (!where?.assignment?.relationship?.organizationId || relationship?.organizationId === where.assignment.relationship.organizationId) &&
+            (!where?.createdAt?.gte || item.createdAt >= where.createdAt.gte) &&
+            (!where?.createdAt?.lte || item.createdAt <= where.createdAt.lte);
+        }).length,
       create: async ({
         data,
       }: {
@@ -2409,6 +2536,10 @@ export function createFakePrisma() {
     const stepProgressSnapshot = stepProgress.map((row) => ({ ...row }));
     const auditSnapshot = auditEvents.map((row) => ({ ...row }));
     const notificationSnapshot = notifications.map((row) => ({ ...row }));
+    const analysisJobSnapshot = analysisJobs.map((row) => ({ ...row }));
+    const audioAssetSnapshot = audioAssets.map((row) => ({ ...row }));
+    const personalGoalSnapshot = personalGoals.map((row) => ({ ...row }));
+    const practicePreferenceSnapshot = practicePreferences.map((row) => ({ ...row }));
     try {
       return await fn(prisma);
     } catch (error) {
@@ -2424,6 +2555,10 @@ export function createFakePrisma() {
       stepProgress.splice(0, stepProgress.length, ...stepProgressSnapshot);
       auditEvents.splice(0, auditEvents.length, ...auditSnapshot);
       notifications.splice(0, notifications.length, ...notificationSnapshot);
+      analysisJobs.splice(0, analysisJobs.length, ...analysisJobSnapshot);
+      audioAssets.splice(0, audioAssets.length, ...audioAssetSnapshot);
+      personalGoals.splice(0, personalGoals.length, ...personalGoalSnapshot);
+      practicePreferences.splice(0, practicePreferences.length, ...practicePreferenceSnapshot);
       throw error;
     }
   };
@@ -2438,6 +2573,8 @@ export function createFakePrisma() {
       memberships,
       relationships,
       notifications,
+      personalGoals,
+      practicePreferences,
       invitationEmailOutbox,
       pieces,
       pieceVersions,

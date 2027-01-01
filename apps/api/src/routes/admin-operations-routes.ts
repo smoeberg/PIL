@@ -176,4 +176,46 @@ export function registerAdminOperationsRoutes(app: FastifyInstance, deps: { pris
       })),
     };
   });
+
+  app.get("/admin/storage", { preHandler: [app.authenticate] }, async (request, reply) => {
+    if (!await requirePilAdmin(request, reply)) return;
+    const now = new Date();
+    const retentionSoon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const s3Values = [process.env.S3_BUCKET, process.env.S3_ACCESS_KEY_ID, process.env.S3_SECRET_ACCESS_KEY];
+    const s3Configured = s3Values.every((value) => Boolean(value?.trim()));
+    const s3PartiallyConfigured = s3Values.some((value) => Boolean(value?.trim())) && !s3Configured;
+    const [assets, uploadedAssets, studentRecordings, referenceAssets, privateAssets, missingStorageKeys, retentionExpiringSoon, pendingDeletions, processingDeletions, failedDeletions] = await Promise.all([
+      prisma.audioAsset.count(),
+      prisma.audioAsset.count({ where: { status: "UPLOADED" } }),
+      prisma.audioAsset.count({ where: { kind: "STUDENT_RECORDING" } }),
+      prisma.audioAsset.count({ where: { kind: "REFERENCE" } }),
+      prisma.audioAsset.count({ where: { sharingScope: "PRIVATE" } }),
+      prisma.audioAsset.count({ where: { storageKey: null } }),
+      prisma.audioAsset.count({ where: { retentionUntil: { lte: retentionSoon } } }),
+      prisma.storageDeletionJob.count({ where: { status: "PENDING" } }),
+      prisma.storageDeletionJob.count({ where: { status: "PROCESSING" } }),
+      prisma.storageDeletionJob.count({ where: { status: "FAILED" } }),
+    ]);
+    return {
+      generatedAt: now.toISOString(),
+      storage: {
+        assets,
+        uploadedAssets,
+        studentRecordings,
+        referenceAssets,
+        privateAssets,
+        sharedAssets: assets - privateAssets,
+        missingStorageKeys,
+        retentionExpiringSoon,
+        pendingDeletions,
+        processingDeletions,
+        failedDeletions,
+      },
+      backup: {
+        storageMode: s3Configured ? "s3" : "local",
+        configurationStatus: s3PartiallyConfigured ? "incomplete" : "ready",
+        restoreAcceptance: "requires-installation-specific-verification",
+      },
+    };
+  });
 }
