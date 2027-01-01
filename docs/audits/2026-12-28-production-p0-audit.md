@@ -7,22 +7,35 @@
 
 ## Aktuel statusopdatering – 2027-01-01
 
-**Reference:** `main` @ `7f59efe` (merge af #447).
-**Formål:** Give en aktuel læsevejledning uden at skrive den historiske audit om.
+**Reference:** `main` @ `e5b55912d59670b18d074521eb15a930c670013a` (merge af #451).
+**Formål:** Opdatere den aktuelle P0-status efter #450 og #451. Den historiske audit nedenfor er fortsat uændret og beskriver tilstanden ved dens oprindelige reference.
 
-### Verificeret på referencen
-- `CI=true pnpm --filter @pil/api test` — 260 bestået.
-- `pnpm --filter @pil/worker test` — 23 bestået.
-- #382, #384, #385, #387, #389, #392, #394 og #400 er merged. De dækker bl.a. worker-timeouts og model-pinning, durable storage-sletning, idempotente observation-POSTs, retry/backoff, practice-session-livscyklus, magic-link-hardening, cursor-paginering og controller-beslutningsoplæg.
-- Race-hardening omkring kontosletning og relation-revocation er merged gennem #447; se `docs/security/p0-6-tenant-isolation-review.md`.
+### Verificeret implementering på main
 
-### Åbne gates
-- Reel Muse-validering med lovligt indsamlede data, uafhængig reference-MIDI og musikfaglig go/no-go.
-- Dataansvarliges godkendelse af retention, sletning og øvrig GDPR-dokumentation.
-- Uafhængig ekstern sikkerhedsreview samt produktions-IAM og privat bucket-validering.
-- Reel produktionsinstall, backup og off-site restore med installationens egne data.
+- **#450 – P0.5 idempotente Muse-observationer (merged):** Idempotensnøgler gemmer det præcise resultat af den oprindelige observation-request. Replay returnerer samme batch uden at oprette eller blande observationer fra andre requests. Genbrug af samme nøgle med ændret payload afvises med HTTP 409. API-/PostgreSQL-tests og CI er bestået.
+- **#451 – P0.4 cancellation og timeouts (merged):** AbortSignal og timeout føres gennem workerens bridge-kald, Muse HTTP-kald, Transkun/PM2S-stadier og Mistral-kald. Shutdown afbryder aktive kald og polling. Afbrudt arbejde markeres ikke som permanent fejlet, men efterlades til eksisterende lease-recovery. Worker-tests, typecheck/build og de øvrige krævede CI-workflows bestod før merge.
+- De tidligere leverancer for retry/backoff og lease fencing er fortsat en del af workerens fejltolerance. #451 lukker specifikt hullet omkring cancellation/timeout-propagation; det er ikke i sig selv dokumentation for, at alle eksterne fejlklasser og retry-timings er valideret under en reel installation.
+- Race-hardening omkring kontosletning og relation-revocation er merged gennem #442 og #444–#447; se `docs/security/p0-6-tenant-isolation-review.md`.
 
-P0.4 og P0.5 behandles i separate agentspor og ændres ikke i denne PR.
+### Aktuel P0-status
+
+- **P0.1 – Kontosletning/datacyklus:** Implementering og databeskyttelses-/controllerbeslutninger skal vurderes hver for sig. Juridisk godkendelse af retention, sletning og dokumentation er fortsat en ekstern gate.
+- **P0.2 – Refleksionsdeling:** Den konkrete scope-hardening er leveret; fortsat regressionstest og eventuelle resterende relationstilfælde skal holdes adskilt fra GDPR-afgørelser.
+- **P0.3 – Durable lydsletning:** Den tekniske slette-/recovery-implementering er leveret; reel installation og restore med egne data er endnu ikke dokumenteret.
+- **P0.4 – Worker retry/timeout:** Retry/backoff og lease fencing er implementeret i tidligere leverancer; #451 tilføjer gennemgående timeout- og shutdown-cancellation. Resterende gate er samlet validering af fejlklassifikation, retry-adfærd og recovery i en installeret driftsopsætning.
+- **P0.5 – Idempotente Muse-observationer:** Implementeringen er leveret og testet i #450. Det er en teknisk lukning af request-idempotens, ikke dokumentation for musikalsk kvalitet.
+- **P0.6 – Reel Muse-validering:** ÅBEN. Kræver lovligt indsamlede rigtige klaveroptagelser, uafhængig reference-MIDI, reproducerbare benchmarkresultater og musikfaglig go/no-go.
+- **P0-06 – Tenant isolation/sikkerhed:** CI-matrix og race-hardening er forbedret, men uafhængig ekstern sikkerhedsreview, komplet IDOR-matrix og produktions-IAM/privat bucket-validering er fortsat åbne.
+- **Produktion:** Reel produktionsinstall, backup og off-site restore med installationens egne data er ikke udført. Brugeren har endnu ikke en produktionsserver.
+
+### Fortsat åbne gates
+
+1. Reel Muse-validering og musikfaglig go/no-go.
+2. Dataansvarliges godkendelse af retention, sletning og øvrig GDPR-dokumentation.
+3. Uafhængig ekstern sikkerhedsreview, komplet IDOR-matrix samt produktions-IAM og privat bucket-validering.
+4. Reel produktionsinstall, backup og off-site restore med installationens egne data.
+
+P0.4- og P0.5-implementeringerne er merged i henholdsvis #451 og #450. Denne statusopdatering ændrer ikke den historiske audit nedenfor og er ikke en produktionsgodkendelse.
 
 ---
 
