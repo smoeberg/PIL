@@ -50,7 +50,7 @@ export default function PracticeCoach({
   const reflection = reflectionDrafts[assignment.id] ?? "";
 
   return (
-    <section className="panel" id="ovecoach" aria-labelledby="ovecoach-title" style={{ marginTop: 16 }}>
+    <section className="panel practice-coach" id="ovecoach" aria-labelledby="ovecoach-title" style={{ marginTop: 16 }}>
       <div className="panel-head">
         <div>
           <span className="section-kicker">DIT ØVEPAS</span>
@@ -61,7 +61,7 @@ export default function PracticeCoach({
       </div>
 
       {assignments.length > 1 && (
-        <label style={{ display: "grid", gap: 6, maxWidth: 420, marginBottom: 16, fontSize: 11, fontWeight: 700 }}>
+        <label style={{ display: "grid", gap: 6, maxWidth: 420, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>
           Vælg lektie
           <select
             aria-label="Vælg lektie til øvecoach"
@@ -76,7 +76,7 @@ export default function PracticeCoach({
 
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
         <div>
-          <h3 style={{ fontSize: 15, margin: "0 0 5px" }}>{assignment.title}</h3>
+          <h3 style={{ fontSize: 18, margin: "0 0 5px" }}>{assignment.title}</h3>
           {assignment.instructions && <p className="task-desc" style={{ margin: 0 }}>{assignment.instructions}</p>}
           {assignment.levelGoal && <p className="task-desc" style={{ margin: "5px 0 0" }}>Mål: {assignment.levelGoal.title}</p>}
         </div>
@@ -87,7 +87,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">1</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Lyt til en eksempeloptagelse</strong>
+            <strong style={{ fontSize: 18 }}>Lyt til en eksempeloptagelse</strong>
             {references.length > 0 ? (
               <div className="task-meta" style={{ marginTop: 7 }}>
                 {references.map((asset, index) => (
@@ -110,7 +110,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">2</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Se noderne og tastaturet</strong>
+            <strong style={{ fontSize: 18 }}>Se noderne og tastaturet</strong>
             {assignment.pieceVersion ? (
               <div style={{ marginTop: 7 }}>
                 <button type="button" className="text-link" onClick={() => onShowScore(assignment.id)}>
@@ -126,7 +126,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">3</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Øv i dit eget tempo</strong>
+            <strong style={{ fontSize: 18 }}>Øv i dit eget tempo</strong>
             <div style={{ marginTop: 8 }}><Metronome label="Metronom til øvepasset" /></div>
             {!session ? (
               <button type="button" className="primary-small" style={{ marginTop: 10 }} onClick={() => onStartSession(assignment.id)}>
@@ -143,7 +143,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">4</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Markér dine øvetrin</strong>
+            <strong style={{ fontSize: 18 }}>Markér dine øvetrin</strong>
             {assignment.steps.length > 0 ? (
               <div className="task-list" style={{ marginTop: 8 }}>
                 {assignment.steps.map((step) => {
@@ -158,7 +158,7 @@ export default function PracticeCoach({
                         onChange={(event) => onToggleStep(assignment.id, step.id, event.target.checked)}
                       />
                       <span className="task-content">
-                        <span className="task-title" style={{ display: "block", fontSize: 12 }}>{step.position}. {step.title}</span>
+                        <span className="task-title" style={{ display: "block", fontSize: 18 }}>{step.position}. {step.title}</span>
                         {step.instruction && <span className="task-desc" style={{ display: "block" }}>{step.instruction}</span>}
                       </span>
                     </label>
@@ -175,7 +175,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">5</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Optag og fortæl</strong>
+            <strong style={{ fontSize: 18 }}>Optag og fortæl</strong>
             <div className="task-meta" style={{ marginTop: 7 }}>
               <button type="button" className="text-link" onClick={() => onRecord(assignment.id)}>Optag mit spil ↗</button>
             </div>

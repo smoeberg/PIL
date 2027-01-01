@@ -63,4 +63,19 @@ describe("PortalShell", () => {
 
     expect(screen.getByRole("link", { name: "Mine opgaver" })).toBeTruthy();
   });
+
+  it("can leave the account link to a dedicated More section", () => {
+    render(
+      <PortalShell
+        sectionLabel="ELEV"
+        showAccountLink={false}
+        navigation={[{ href: "#mere", label: "Mere", icon: "⚙" }]}
+      >
+        <div>Elevområde</div>
+      </PortalShell>,
+    );
+
+    expect(screen.queryByRole("link", { name: "Konto og profil" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Mere" })).toBeTruthy();
+  });
 });

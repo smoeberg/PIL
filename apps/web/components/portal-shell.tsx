@@ -18,6 +18,7 @@ type PortalShellProps = {
   userLabel?: string | null;
   navigation: PortalNavigationItem[];
   onboardingRole?: OnboardingRole;
+  showAccountLink?: boolean;
   children: ReactNode;
 };
 
@@ -26,6 +27,7 @@ export default function PortalShell({
   userLabel,
   navigation,
   onboardingRole,
+  showAccountLink = true,
   children,
 }: PortalShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -52,10 +54,10 @@ export default function PortalShell({
               <span className="nav-text">{item.label}</span>
             </Link>
           ))}
-          <Link href="/account" aria-label="Konto og profil" onClick={() => setMobileMenuOpen(false)}>
+          {showAccountLink && <Link href="/account" aria-label="Konto og profil" onClick={() => setMobileMenuOpen(false)}>
             <span className="nav-icon" aria-hidden="true">◎</span>
             <span className="nav-text">Konto og profil</span>
-          </Link>
+          </Link>}
         </nav>
         <div className="side-notifications"><NotificationCenter /></div>
         <div className="side-bottom">

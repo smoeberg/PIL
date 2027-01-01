@@ -81,7 +81,7 @@ export async function assertAutomatedAccessibility(page, label) {
       const second = luminance(background);
       return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
     };
-    const contrastRoots = Array.from(browserDocument.querySelectorAll(".onboarding-checklist,.personal-settings,.organization-report,.admin-storage-page,.notification-center,.portal-skip-link,.side-nav"));
+    const contrastRoots = Array.from(browserDocument.querySelectorAll(".student-page,.teacher-page,.onboarding-checklist,.personal-settings,.organization-report,.admin-storage-page,.notification-center,.portal-skip-link,.side-nav"));
     const contrastElements = new Set();
     for (const root of contrastRoots) {
       contrastElements.add(root);
@@ -112,12 +112,35 @@ export async function assertAutomatedAccessibility(page, label) {
         });
       }
     }
-    return { unnamed, imagesWithoutAlt, positiveTabIndexes, landmarkFailures, contrastFailures };
+    const readabilityFailures = [];
+    const touchFailures = [];
+    const readabilityRoots = Array.from(browserDocument.querySelectorAll(".student-page,.teacher-page"));
+    for (const root of readabilityRoots) {
+      const textElements = root.querySelectorAll(".task-desc,.task-title,.panel-hint,.page-sub,.inbox-item-copy p,.inbox-message p,.feedback-card p,.student-next-action p");
+      for (const element of textElements) {
+        if (!visible(element)) continue;
+        const fontSize = Number.parseFloat(browserWindow.getComputedStyle(element).fontSize) || 0;
+        const requiredSize = element.matches(".task-desc,.task-title,.student-next-action p") ? 18 : 16;
+        if (fontSize + 0.01 < requiredSize) {
+          readabilityFailures.push({ element: `${element.tagName.toLowerCase()}.${element.className || "no-class"}`, fontSize, requiredSize });
+        }
+      }
+      for (const element of root.querySelectorAll("button,a.text-link,a.primary-small")) {
+        if (!visible(element) || element.disabled) continue;
+        const rect = element.getBoundingClientRect();
+        if (rect.width + 0.01 < 44 || rect.height + 0.01 < 44) {
+          touchFailures.push({ element: `${element.tagName.toLowerCase()}.${element.className || "no-class"}`, width: Math.round(rect.width), height: Math.round(rect.height) });
+        }
+      }
+    }
+    return { unnamed, imagesWithoutAlt, positiveTabIndexes, landmarkFailures, contrastFailures, readabilityFailures, touchFailures };
   });
   assert.deepEqual(result.unnamed, [], `${label} has controls without accessible names: ${JSON.stringify(result.unnamed)}`);
   assert.deepEqual(result.imagesWithoutAlt, [], `${label} has images without alt attributes: ${JSON.stringify(result.imagesWithoutAlt)}`);
   assert.deepEqual(result.positiveTabIndexes, [], `${label} has positive tabindex values: ${JSON.stringify(result.positiveTabIndexes)}`);
   assert.deepEqual(result.landmarkFailures, [], `${label} has invalid main landmarks: ${JSON.stringify(result.landmarkFailures)}`);
   assert.deepEqual(result.contrastFailures, [], `${label} has contrast failures: ${JSON.stringify(result.contrastFailures)}`);
-  globalThis.console.log(`PASS ${label} passes automated accessible-name, image-alt, tabindex and scoped contrast checks`);
+  assert.deepEqual(result.readabilityFailures, [], `${label} has readability failures: ${JSON.stringify(result.readabilityFailures)}`);
+  assert.deepEqual(result.touchFailures, [], `${label} has touch-target failures: ${JSON.stringify(result.touchFailures)}`);
+  globalThis.console.log(`PASS ${label} passes automated accessible-name, image-alt, tabindex, contrast, readability and touch-target checks`);
 }

@@ -36,11 +36,11 @@ export default function ChildPictureLoginForm() {
       <section className="hero">
         <p className="eyebrow">BØRNELOGIN</p>
         <h1>Find dine <em>billeder.</em></h1>
-        <p className="hero-copy">Skriv din e-mail og vælg 6–9 billeder i den rækkefølge, du vil huske.</p>
+        <p className="hero-copy">Hvis en voksen har slået billedlogin til, og du allerede har valgt dine billeder, kan du logge ind her.</p>
         <ol className="child-login-steps" aria-label="Sådan logger du ind med billeder">
           <li>En voksen slår billedlogin til for din konto.</li>
-          <li>Skriv din e-mail.</li>
-          <li>Vælg billederne i den rækkefølge, du vil huske.</li>
+          <li>Første gang logger du ind med magic link og vælger selv 6–9 billeder under Konto og profil → Mit billedlogin.</li>
+          <li>Senere skriver du din e-mail og vælger billederne i den rækkefølge, du vil huske.</li>
         </ol>
         <form className="child-login-form" onSubmit={(event) => void submit(event)}>
           <label htmlFor="child-picture-email">E-mail</label>
@@ -51,7 +51,8 @@ export default function ChildPictureLoginForm() {
           </button>
         </form>
         {error && <p className="task-desc" role="alert">{error}</p>}
-        <p className="task-desc">Billedlogin virker kun, når en voksen har slået det til for din konto.</p>
+        <p className="task-desc">Første gang? <Link className="text-link" href="/login">Log ind med magic link og vælg dine billeder.</Link></p>
+        <p className="task-desc">Billedlogin virker kun, når en voksen har slået det til for din konto, og du har valgt dine egne billeder.</p>
         <p><Link className="text-link" href="/login">Tilbage til almindeligt login ←</Link></p>
       </section>
     </main>

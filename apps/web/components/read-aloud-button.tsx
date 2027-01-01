@@ -35,7 +35,7 @@ export default function ReadAloudButton({ text }: { text: string }) {
 
   return (
     <span className="read-aloud-control">
-      <button type="button" className="text-link read-aloud-button" aria-pressed={speaking} onClick={toggle}>
+      <button type="button" className="primary-small read-aloud-button" aria-pressed={speaking} onClick={toggle}>
         {speaking ? "Stop oplæsning" : "Læs højt"}
       </button>
       {error && <span className="task-desc" role="alert">{error}</span>}
