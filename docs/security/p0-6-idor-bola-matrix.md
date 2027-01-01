@@ -9,7 +9,7 @@ Matrixen bruger to adskilte tenants, direkte API-kald og PostgreSQL-assertioner.
 | Område | Fremmed-ID-/tenants scenarie | Verificeret resultat | Evidens |
 | --- | --- | --- | --- |
 | Organisationsadministrator | Fremmed organisationsaudit, organisations-PATCH, medlems-PATCH/DELETE samt invitation create/list/revoke | 404/403; organisationsdata, medlemskab og invitation forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
-| Fler-organisation | Samme bruger er admin i Tenant A og lærer i Tenant B; forsøger fremmed Tenant B-opgave og organisationsmutation, men har også en konkret aktiv undervisningsrelation i B | Admin-overview/audit/organisations-PATCH er afgrænset til A; uvedkommende opgave og organisationsmutation afvises, mens egen opgave via aktiv relation tillades; øvrige admin-/revocation-forløb bevares | `tenant-isolation.postgres.integration.test.ts` |
+| Fler-organisation | Samme bruger er admin i Tenant A og lærer i Tenant B; en anden bruger er elevmedlem i både Tenant A og B, men har kun aktiv undervisningsrelation i A | Admin-overview/audit/organisations-PATCH er afgrænset til A; lærerens uvedkommende B-opgave afvises, mens egen opgave via aktiv relation tillades; elevens B-medlemskab alene giver ikke adgang til B-opgaven; øvrige admin-/revocation-forløb bevares | `tenant-isolation.postgres.integration.test.ts` |
 | Opgaver og scorelag | Fremmed læsning, redigering, sletning og lærer-revision | 403; opgavens titel, scorelag og revisionstal forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
 | Lyd, analysejobs, AI og feedback | Fremmed filadgang, joboprettelse, AI-beslutning, delingsændring, sletning og feedback-sletning | 403; filadgang, job, AI-status og feedback forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
 | Øvesessioner, relationer, progression og nodeversioner | Fremmed sessionopdatering, relationsafslutning, progression-profile og node score/structure | 403/404; relationen forbliver aktiv, og ingen fremmed data ændres | `tenant-isolation.postgres.integration.test.ts` |
@@ -21,7 +21,7 @@ Matrixen bruger to adskilte tenants, direkte API-kald og PostgreSQL-assertioner.
 ## Åbne gates
 
 - Matrixen dækker ikke automatisk nye eller ændrede endpoints; nye følsomme routes skal tilføjes som negative scenarier.
-- Flere kombinationer af samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL; denne regression dækker nu også den konkrete grænse mellem uvedkommende Tenant B-opgaver (afvist) og opgaver knyttet til brugerens egen aktive undervisningsrelation i Tenant B (tilladt).
+- Flere kombinationer af samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL; regressionen dækker nu både læreradgang via en konkret aktiv relation i Tenant B og afvisning af elevadgang, hvor Tenant B-medlemskab ikke ledsages af en aktiv relation.
 - Den faktiske private bucket, objekt-IAM og direkte objekt-URL-adgang skal valideres i det valgte produktionsmiljø.
 - En uafhængig ekstern sikkerhedsreviewer skal gennemføre og dokumentere reviewet; denne matrix kan ikke erstatte det.
 
