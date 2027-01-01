@@ -19,6 +19,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
   const [agreements, setAgreements] = useState("");
   const [nextSteps, setNextSteps] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [journalLoaded, setJournalLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [url, onEntriesChange]);
+  }, [url, onEntriesChange, studentId, loadAttempt]);
 
   async function saveEntry() {
     if (!summary.trim() || !scheduledLessonId || saving) return;
@@ -143,6 +144,12 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
 
       {error && <p className="task-desc" role="alert">{error}</p>}
       {lessonsError && <p className="task-desc" role="alert">{lessonsError}</p>}
+      {(error || lessonsError) && (
+        <button className="text-link" type="button" disabled={loading}
+          onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+          {loading ? "Henter…" : "Prøv igen"}
+        </button>
+      )}
       {success && <p className="task-desc" role="status">{success}</p>}
       {journalLoaded && !lessonsError && completedLessons.length === 0 && <p className="task-desc">Ingen gennemførte undervisningstider venter på journalføring.</p>}
       <div className="panel-head" style={{ marginTop: 16 }}>
