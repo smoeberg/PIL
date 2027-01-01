@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 export type StoredSource = { key: string; checksum: string; byteSize: number };
 
 export interface SourceStorage {
-  put(bytes: Buffer): Promise<StoredSource>;
+  put(bytes: Buffer, key?: string): Promise<StoredSource>;
   get(key: string): Promise<Buffer>;
   remove(key: string): Promise<void>;
 }
@@ -25,9 +25,9 @@ export function createLocalSourceStorage(directory: string): SourceStorage {
   };
 
   return {
-    async put(bytes) {
+    async put(bytes, requestedKey) {
       await mkdir(root, { recursive: true, mode: 0o700 });
-      const key = randomUUID();
+      const key = requestedKey ?? randomUUID();
       const checksum = createHash("sha256").update(bytes).digest("hex");
       await writeFile(fileFor(key), bytes, { flag: "wx", mode: 0o600 });
       return { key, checksum, byteSize: bytes.byteLength };
