@@ -2388,6 +2388,7 @@ try {
       toLevel: { number: 4, title: "Øvet" },
     }],
   };
+  let accessGrantRequests = 0;
   await profilePage.route(`${apiUrl}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -2399,6 +2400,12 @@ try {
         teacherOf: [{ relationshipId: "relationship-1", student: { id: "student-1", displayName: "Alma Jensen" } }],
         studentOf: [],
       });
+    }
+    if (path === "/access-grants" && method === "GET") {
+      accessGrantRequests += 1;
+      return accessGrantRequests === 1
+        ? fulfillJson(route, 503, { error: "Temporary access status failure" })
+        : fulfillJson(route, 200, []);
     }
     if (path === "/teacher/students/student-1/progression" && method === "GET") return fulfillJson(route, 200, { progression: profileProgression });
     if (path === "/teacher/students/student-1/notes" && method === "GET") return fulfillJson(route, 200, []);
@@ -2417,6 +2424,11 @@ try {
   await profilePage.getByRole("button", { name: "Vis profil", exact: true }).click();
   const studentProfile = profilePage.getByLabel("Elevprofil: Alma Jensen");
   await studentProfile.getByRole("heading", { name: "Alma Jensen", exact: true }).waitFor();
+  const accessGrantError = studentProfile.getByRole("alert").filter({ hasText: "Status for adgang til tidligere historik kunne ikke hentes." });
+  await accessGrantError.waitFor();
+  await accessGrantError.getByRole("button", { name: "Prøv igen", exact: true }).click();
+  await accessGrantError.waitFor({ state: "detached" });
+  assert.equal(accessGrantRequests, 2, "The access-grant retry must issue a second API request.");
   await studentProfile.getByText("2 · Begynder", { exact: true }).waitFor();
   await studentProfile.getByText("4 · Øvet", { exact: true }).waitFor();
   await studentProfile.getByText(/Spil jævnt/).first().waitFor();
