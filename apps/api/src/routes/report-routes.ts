@@ -28,6 +28,11 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
     });
 
     const rows = await Promise.all(relationships.map(async (relationship) => {
+      const historyGrant = await prisma.accessGrant.findUnique({
+        where: { studentId_teacherId: { studentId: relationship.studentId, teacherId } },
+        select: { status: true },
+      });
+      const canViewHistory = historyGrant?.status === "GRANTED";
       const [student, profile, assignments, sessions, feedback] = await Promise.all([
         prisma.user.findUnique({
           where: { id: relationship.studentId },
@@ -46,13 +51,13 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
         prisma.practiceSession.findMany({
           where: {
             studentId: relationship.studentId,
-            assignment: { relationshipId: relationship.id },
+            ...(canViewHistory ? {} : { assignment: { relationshipId: relationship.id } }),
           },
         }),
         prisma.feedback.findMany({
           where: {
             studentId: relationship.studentId,
-            assignment: { relationshipId: relationship.id },
+            ...(canViewHistory ? {} : { assignment: { relationshipId: relationship.id } }),
             status: { in: ["SHARED", "ACKNOWLEDGED"] },
           },
         }),
