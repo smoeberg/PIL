@@ -42,7 +42,7 @@ GitHub Actions-resultater på denne commit ved revisionen:
 |---|---:|---|---|
 | CI | [53161153092](https://github.com/smoeberg/PIL/actions/runs/53161153092) | SUCCESS | Lint, typecheck, API/web/worker-tests, build, browseracceptance, backup/restore, Ubuntu-installationskontrakter og Compose API→Muse Golden Path bestod. |
 | S3 storage integration | [53161153085](https://github.com/smoeberg/PIL/actions/runs/53161153085) | SUCCESS | Den automatiserede S3-integrationstest bestod. |
-| Docker app images | [53161153327](https://github.com/smoeberg/PIL/actions/runs/53161153327) | IN PROGRESS ved auditens snapshot | Ubuntu 22.04 installer-/Compose/image-forløb var i gang; Ubuntu 24.04 var endnu queued. Dette workflow tælles ikke som bestået i denne audit. |
+| Docker app images | [53161153327](https://github.com/smoeberg/PIL/actions/runs/53161153327) | IN PROGRESS ved auditens snapshot | Ubuntu 22.04 bestod; Ubuntu 24.04 installer-/Compose/image-forløb var fortsat i gang. Workflowet tælles ikke som fuldt bestået i denne audit. |
 
 **Afgrænsning:** CI bruger syntetiske testdata, CI-secrets og midlertidige services. Grønne workflows beviser ikke, at en bestemt server, SMTP-konto, DNS/TLS-konfiguration, backupdestination, recovery-nøgle eller databehandleraftale er klar.
 
@@ -334,7 +334,7 @@ Afhængigheder kan køre parallelt, men ingen kritisk gate må springes over for
 Det, der kan erklæres:
 - Main-CI run 53161153092 bestod lint, typecheck, API/web/worker-tests, build, browseracceptance, backup/restore, Ubuntu-installationskontrakter og Compose API→Muse Golden Path.
 - S3 storage integration run 53161153085 bestod.
-- Docker app images run 53161153327 var stadig i gang ved auditens snapshot og tælles ikke som bestået.
+- Docker app images run 53161153327 havde bestået Ubuntu 22.04, mens Ubuntu 24.04 fortsat var i gang ved auditens snapshot; workflowet tælles ikke som fuldt bestået.
 - PR #474 har gjort retention-health usund ved fejlede/retry-satte slettejobs; #475 har lukket upload/kontosletning-racen med PostgreSQL-regression.
 - Lærerreview-gaten er implementeret med CAS og PostgreSQL-race-tests.
 - Muse afstår fortsat sikkert fra musikalske påstande uden kalibreret evidens.
