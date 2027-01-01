@@ -762,6 +762,9 @@ model AudioAnalysisJob {
   phase                       AnalysisJobPhase      @default(QUEUED)
   error                       String?
   attempts                    Int                   @default(0)
+  lastQueuedAt                DateTime              @default(now())
+  lastStartedAt               DateTime?
+  finishedAt                  DateTime?
   leaseUntil                  DateTime?
   leaseToken                  String?               @db.Uuid
   nextAttemptAt               DateTime?
