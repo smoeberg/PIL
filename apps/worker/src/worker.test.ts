@@ -734,7 +734,7 @@ test("runLoop wakes immediately when shutdown is requested during the polling de
         renewLease: async () => undefined,
         setPhase: async () => undefined,
         downloadAudio: async () => Buffer.alloc(0),
-        getScoreSnapshot: async () => snapshot,
+        getScoreSnapshot: async () => { throw new Error("No jobs expected during shutdown polling test."); },
         postObservations: async () => [],
         postInterpretation: async () => undefined,
         completeJob: async () => undefined,
