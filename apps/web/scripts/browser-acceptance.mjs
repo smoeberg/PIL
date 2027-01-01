@@ -2239,7 +2239,7 @@ try {
     composer: "Dansk komponist",
     versions: [{ id: "piece-version-1", version: 2 }],
   }];
-  let homeworkCreatePayload = null;
+  const homeworkCreatePayloads = [];
   let homeworkLinkPayload = null;
   await homeworkPage.route(`${apiUrl}/**`, async (route) => {
     const request = route.request();
@@ -2258,7 +2258,7 @@ try {
     if (path === "/pieces" && method === "GET") return fulfillJson(route, 200, homeworkPieces);
     if (path === "/assignments" && method === "POST") {
       const body = request.postDataJSON();
-      homeworkCreatePayload = body;
+      homeworkCreatePayloads.push(body);
       const assignment = {
         id: "assignment-new",
         title: body.title,
@@ -2302,7 +2302,7 @@ try {
   await homeworkTextareas.nth(1).fill("Højre hånd\nBegge hænder");
   await homeworkLessonPanel.getByRole("button", { name: /Opret lektie til lektionen/ }).click();
   await homeworkPage.getByText("Lektien er oprettet og knyttet til undervisningstiden.", { exact: true }).waitFor();
-  assert.deepEqual(homeworkCreatePayload, {
+  assert.deepEqual(homeworkCreatePayloads[0], {
     relationshipId: "relationship-1",
     lessonId: "lesson-homework",
     pieceVersionId: "piece-version-1",
@@ -2312,6 +2312,28 @@ try {
   });
   await homeworkLessonPanel.getByText("Lektier: Øv takt 1–8", { exact: true }).waitFor();
   console.log("PASS teacher creates homework directly on a scheduled lesson through the calendar GUI");
+
+  const assignmentWizard = homeworkPage.locator("#lektier-api");
+  await assignmentWizard.getByRole("heading", { name: "Lektier og repertoire" }).waitFor();
+  await assignmentWizard.getByLabel("Elev").selectOption("relationship-1");
+  await assignmentWizard.getByLabel("Stykke").selectOption("piece-version-1");
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("1. Elev og stykke").waitFor();
+  await assignmentWizard.getByRole("button", { name: "Næste" }).click();
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("2. Titel og mål").waitFor();
+  await assignmentWizard.getByLabel("Opgavetitel").fill("Lille vals – tre trin");
+  await assignmentWizard.getByRole("button", { name: "Næste" }).click();
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("3. Øvetrin").waitFor();
+  await assignmentWizard.getByLabel("Øvetrin (valgfrit)").fill("Spil langsomt\nGentag det svære sted");
+  await assignmentWizard.getByRole("button", { name: "Opret lektie" }).click();
+  await homeworkPage.getByText("Lektien er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(homeworkCreatePayloads[1], {
+    relationshipId: "relationship-1",
+    pieceVersionId: "piece-version-1",
+    title: "Lille vals – tre trin",
+    steps: [{ title: "Spil langsomt" }, { title: "Gentag det svære sted" }],
+  });
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("1. Elev og stykke").waitFor();
+  console.log("PASS teacher creates an ordinary homework assignment in three guided steps");
 
   await homeworkLessonPanel.getByLabel("Vælg lektie til Test Elev").selectOption("assignment-existing");
   await homeworkLessonPanel.getByRole("button", { name: "Knyt lektie", exact: true }).click();
