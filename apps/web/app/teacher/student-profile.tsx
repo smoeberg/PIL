@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
 import { buildTeacherStudentHistory, filterTeacherStudentHistory, type TeacherHistoryFilter, type TeacherJournalRecord } from "./teacher-student-history";
@@ -38,6 +38,7 @@ export default function TeacherStudentProfile(props: Props) {
   const [accessGrants, setAccessGrants] = useState<AccessGrant[]>([]);
   const [accessGrantsLoading, setAccessGrantsLoading] = useState(true);
   const [accessGrantsError, setAccessGrantsError] = useState(false);
+  const accessGrantRequestId = useRef(0);
   const [notesLoading, setNotesLoading] = useState(true);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -59,20 +60,22 @@ export default function TeacherStudentProfile(props: Props) {
 
   const notesUrl = `/teacher/students/${student.id}/notes`;
   const loadAccessGrants = useCallback(async () => {
+    const requestId = ++accessGrantRequestId.current;
     setAccessGrantsLoading(true);
     setAccessGrantsError(false);
     try {
       const items = await apiFetch<AccessGrant[]>("/access-grants");
-      setAccessGrants(items);
+      if (requestId === accessGrantRequestId.current) setAccessGrants(items);
     } catch {
-      setAccessGrantsError(true);
+      if (requestId === accessGrantRequestId.current) setAccessGrantsError(true);
     } finally {
-      setAccessGrantsLoading(false);
+      if (requestId === accessGrantRequestId.current) setAccessGrantsLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadAccessGrants();
+    return () => { accessGrantRequestId.current += 1; };
   }, [loadAccessGrants]);
   const historyGrant = accessGrants.find((grant) => grant.student.id === student.id);
   useEffect(() => {
