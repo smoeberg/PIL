@@ -3,7 +3,7 @@ import test from "node:test";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createBridgeClient, type BridgeJob, type BridgeScoreSnapshot } from "./bridge-client.js";
 import { createMistralAdapter } from "./mistral.js";
-import { runOnce } from "./worker.js";
+import { runLoop, runOnce } from "./worker.js";
 import { createMusePipelineEngine } from "./muse-pipeline.js";
 
 type StubState = {
@@ -719,4 +719,39 @@ test("runOnce cancels active Muse work on shutdown without marking the job faile
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+
+test("runLoop wakes immediately when shutdown is requested during the polling delay", async () => {
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  let cycles = 0;
+  await runLoop(
+    {
+      bridge: {
+        listPendingJobs: async () => [],
+        claimJob: async () => "lease",
+        renewLease: async () => undefined,
+        setPhase: async () => undefined,
+        downloadAudio: async () => Buffer.alloc(0),
+        getScoreSnapshot: async () => snapshot,
+        postObservations: async () => [],
+        postInterpretation: async () => undefined,
+        completeJob: async () => undefined,
+        failJob: async () => undefined,
+        retryJob: async () => undefined,
+      },
+      adapter: null,
+      signal: controller.signal,
+    },
+    60_000,
+    {
+      onCycleComplete: () => {
+        cycles += 1;
+        setTimeout(() => controller.abort(), 10);
+      },
+    },
+  );
+  assert.equal(cycles, 1);
+  assert.ok(Date.now() - startedAt < 1_000, "Shutdown must not wait for the full polling interval.");
 });
