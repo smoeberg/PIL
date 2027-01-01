@@ -3,7 +3,7 @@ import test from "node:test";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createBridgeClient, type BridgeJob, type BridgeScoreSnapshot } from "./bridge-client.js";
 import { createMistralAdapter } from "./mistral.js";
-import { runOnce } from "./worker.js";
+import { runLoop, runOnce } from "./worker.js";
 import { createMusePipelineEngine } from "./muse-pipeline.js";
 
 type StubState = {
@@ -667,4 +667,91 @@ test("integrated worker flow calls both runtime HTTP endpoints and completes as 
       new Promise<void>((resolve, reject) => runtimeServer.close((error) => error ? reject(error) : resolve())),
     ]);
   }
+});
+
+
+test("runOnce cancels active Muse work on shutdown without marking the job failed or retrying it", async () => {
+  const id = jobId(91);
+  const state: StubState = {
+    jobs: [{
+      id,
+      audioAssetId: assetId(91),
+      engineName: "muse",
+      engineVersion: "0.1",
+      status: "PENDING",
+      phase: "QUEUED",
+      createdAt: new Date().toISOString(),
+    }],
+    audio: new Map([[assetId(91), Buffer.from("audio")]]),
+    observations: new Map(),
+    interpretations: [],
+    claimCount: new Map(),
+    scoreSnapshot: {
+      schema: "pil.analysis-score-snapshot",
+      version: 1,
+      jobId: id,
+      basePieceVersionId: "piece-version-1",
+      studentScoreLayerRevisionId: "revision-1",
+      studentLayerRevision: 1,
+      studentLayerContent: { schema: "pil.score-layer-content", version: 1, entries: [] },
+      measures: [],
+      baseScoreEvents: [],
+    },
+  };
+  const server = await stubBridge(state);
+  const controller = new AbortController();
+  const bridge = createBridgeClient({ baseUrl: baseUrl(server), apiKey: "test-key" });
+  const muse = {
+    analyze: async ({ signal }: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot; signal?: AbortSignal }) =>
+      new Promise<never>((_resolve, reject) => {
+        assert.ok(signal, "Worker must pass its shutdown signal to the Muse engine.");
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        setTimeout(() => controller.abort(new DOMException("Worker shutdown", "AbortError")), 10);
+      }),
+  };
+
+  try {
+    const result = await runOnce({ bridge, adapter: null, muse, signal: controller.signal });
+    assert.deepEqual(result, { seen: 1, completed: 0, failed: 0 });
+    assert.equal(state.jobs[0]?.status, "RUNNING", "Cancelled work is left for lease recovery, not marked failed.");
+    assert.equal(state.jobs[0]?.phase, "ANALYZING");
+    assert.equal(state.interpretations.length, 0);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+
+test("runLoop wakes immediately when shutdown is requested during the polling delay", async () => {
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  let cycles = 0;
+  await runLoop(
+    {
+      bridge: {
+        listPendingJobs: async () => [],
+        claimJob: async () => "lease",
+        renewLease: async () => undefined,
+        setPhase: async () => undefined,
+        downloadAudio: async () => Buffer.alloc(0),
+        getScoreSnapshot: async () => { throw new Error("No jobs expected during shutdown polling test."); },
+        postObservations: async () => [],
+        postInterpretation: async () => undefined,
+        completeJob: async () => undefined,
+        failJob: async () => undefined,
+        retryJob: async () => undefined,
+      },
+      adapter: null,
+      signal: controller.signal,
+    },
+    60_000,
+    {
+      onCycleComplete: () => {
+        cycles += 1;
+        setTimeout(() => controller.abort(), 10);
+      },
+    },
+  );
+  assert.equal(cycles, 1);
+  assert.ok(Date.now() - startedAt < 1_000, "Shutdown must not wait for the full polling interval.");
 });

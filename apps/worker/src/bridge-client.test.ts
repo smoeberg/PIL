@@ -49,3 +49,19 @@ test("Bridge-clienten afbryder hængende API-kald ved timeout", async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+
+test("Bridge-clienten afbryder aktive requests når workerens shutdown-signal udløses", async () => {
+  const controller = new AbortController();
+  let seenSignal: AbortSignal | null | undefined;
+  const fetchImpl = (async (_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    seenSignal = init?.signal;
+    if (!seenSignal) return reject(new Error("Request mangler AbortSignal."));
+    seenSignal.addEventListener("abort", () => reject(seenSignal?.reason), { once: true });
+  })) as unknown as typeof fetch;
+  const bridge = createBridgeClient({ baseUrl: "http://bridge.invalid", apiKey: "test-key", fetchImpl });
+  const pending = bridge.listPendingJobs(controller.signal);
+  controller.abort(new DOMException("Worker shutdown", "AbortError"));
+  await assert.rejects(pending, (error: unknown) => error instanceof Error && error.name === "AbortError");
+  assert.equal(seenSignal?.aborted, true);
+});

@@ -13,7 +13,7 @@ export type MuseObservationInput = {
 
 export type MistralAdapter = {
   model: string;
-  suggest(input: MistralSuggestInput): Promise<MistralSuggestion>;
+  suggest(input: MistralSuggestInput, signal?: AbortSignal): Promise<MistralSuggestion>;
 };
 
 export type MistralSuggestInput = {
@@ -47,7 +47,7 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
   const base = (options.baseUrl ?? "https://api.mistral.ai/v1").replace(/\/$/, "");
   const fetchImpl = options.fetchImpl ?? fetch;
 
-  async function callMistral(input: MistralSuggestInput, correctiveNote?: string): Promise<unknown> {
+  async function callMistral(input: MistralSuggestInput, correctiveNote?: string, parentSignal?: AbortSignal): Promise<unknown> {
     const observationLines = input.observations.map(
       (observation) =>
         `- ${observation.kind} (konfidens: ${observation.confidence ?? "ukendt"}): ${JSON.stringify(observation.payload ?? {})}`,
@@ -58,13 +58,16 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
       ...observationLines,
       "Giv dit strukturerede JSON-svar.",
     ].filter(Boolean);
+    const signal = parentSignal
+      ? AbortSignal.any([parentSignal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs);
     const response = await fetchImpl(`${base}/chat/completions`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${options.apiKey}`,
         "content-type": "application/json",
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
       body: JSON.stringify({
         model,
         temperature: 0.3,
@@ -106,7 +109,7 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
 
   return {
     model,
-    async suggest(input) {
+    async suggest(input, signal) {
       if (input.observations.length === 0) {
         throw new Error("Ingen Muse-observationer at fortolke – et forslag uden musikalsk evidens afvises.");
       }
@@ -116,10 +119,16 @@ export function createMistralAdapter(options: MistralAdapterOptions): MistralAda
           const raw = await callMistral(
             input,
             attempt === 0 ? undefined : "Dit forrige svar var ikke gyldig JSON. Svar KUN med gyldig JSON.",
+            signal,
           );
           return parseSuggestion(raw);
         } catch (error) {
           lastError = error;
+          // Retry only malformed model output. Network, HTTP, timeout and caller
+          // cancellation failures must return immediately to the worker retry policy.
+          if (signal?.aborted || error instanceof HttpRequestError || isTemporaryFailure(error)) {
+            throw error;
+          }
         }
       }
       if (lastError instanceof HttpRequestError) {

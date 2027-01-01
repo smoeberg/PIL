@@ -120,17 +120,22 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
   const pm2sUrl = options.pm2sUrl.replace(/\/$/, "");
 
   return {
-    async analyze(input: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot }) {
+    async analyze(input: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot; signal?: AbortSignal }) {
       if (input.audio.byteLength === 0 || input.audio.byteLength > 25 * 1024 * 1024) {
         throw new Error("Muse pipeline input audio skal være mellem 1 byte og 25 MB.");
       }
       const form = new FormData();
       form.set("audio", new Blob([new Uint8Array(input.audio)]), `performance-audio${audioExtension(input.audio)}`);
+      // One deadline covers both sequential inference services, rather than
+      // allowing a full timeout budget to restart at the PM2S stage.
+      const pipelineSignal = input.signal
+        ? AbortSignal.any([input.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs);
       const transcriptionResponse = await fetchImpl(`${transkunUrl}/v1/transcribe`, {
         method: "POST",
         headers: { "x-api-key": options.runtimeApiKey },
         body: form,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: pipelineSignal,
       });
       if (!transcriptionResponse.ok) {
         throw new HttpRequestError(`Transkun runtime svarede HTTP ${transcriptionResponse.status}.`, transcriptionResponse.status);
@@ -138,11 +143,14 @@ export function createMusePipelineEngine(options: MusePipelineOptions): MuseEngi
       const transcription = parseTranskun(await transcriptionResponse.json());
       if (transcription.events.length < 2) return [];
 
+      if (pipelineSignal.aborted) {
+        throw pipelineSignal.reason instanceof Error ? pipelineSignal.reason : new DOMException("Muse pipeline timeout", "TimeoutError");
+      }
       const contextResponse = await fetchImpl(`${pm2sUrl}/v1/context`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": options.runtimeApiKey },
         body: JSON.stringify(transcription),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: pipelineSignal,
       });
       if (!contextResponse.ok) {
         throw new HttpRequestError(`PM2S runtime svarede HTTP ${contextResponse.status}.`, contextResponse.status);

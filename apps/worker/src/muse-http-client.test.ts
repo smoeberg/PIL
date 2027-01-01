@@ -88,3 +88,22 @@ test("Muse HTTP client afbryder et hængende runtime-kald ved timeout", async ()
     (error: unknown) => error instanceof Error && error.name === "TimeoutError",
   );
 });
+
+
+test("Muse HTTP client videresender workerens shutdown-signal til runtime-kaldet", async () => {
+  const controller = new AbortController();
+  let seenSignal: AbortSignal | null | undefined;
+  const engine = createMuseHttpEngine({
+    baseUrl: "http://runtime.invalid",
+    fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        seenSignal = init?.signal;
+        if (!seenSignal) return reject(new Error("Muse request mangler AbortSignal."));
+        seenSignal.addEventListener("abort", () => reject(seenSignal?.reason), { once: true });
+      })) as typeof fetch,
+  });
+  const pending = engine.analyze({ audio: Buffer.from("audio"), scoreSnapshot: snapshot, signal: controller.signal });
+  controller.abort(new DOMException("Worker shutdown", "AbortError"));
+  await assert.rejects(pending, (error: unknown) => error instanceof Error && error.name === "AbortError");
+  assert.equal(seenSignal?.aborted, true);
+});

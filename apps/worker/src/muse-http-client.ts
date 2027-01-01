@@ -47,7 +47,7 @@ export function createMuseHttpEngine(options: MuseHttpEngineOptions): MuseEngine
   const timeoutMs = options.timeoutMs ?? 15 * 60 * 1000;
 
   return {
-    async analyze(input: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot }) {
+    async analyze(input: { audio: Buffer; scoreSnapshot: BridgeScoreSnapshot; signal?: AbortSignal }) {
       if (input.audio.byteLength === 0 || input.audio.byteLength > MAX_AUDIO_BYTES) {
         throw new Error("Muse runtime input audio skal være mellem 1 byte og 25 MB.");
       }
@@ -60,10 +60,13 @@ export function createMuseHttpEngine(options: MuseHttpEngineOptions): MuseEngine
       form.set("audio", new Blob([new Uint8Array(input.audio)]), "performance-audio");
       form.set("score_snapshot", JSON.stringify(input.scoreSnapshot));
 
+      const signal = input.signal
+        ? AbortSignal.any([input.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs);
       const response = await fetchImpl(`${baseUrl}/v1/analyze`, {
         method: "POST",
         body: form,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
       });
       if (!response.ok) {
         const detail = (await response.text()).slice(0, 1000);
