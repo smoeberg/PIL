@@ -24,6 +24,7 @@ Eksempel:
 ```bash
 export PIL_BASE_URL="https://pil-staging.example.invalid"
 export PIL_LOAD_TOKENS="$(cat /secure/test-teacher-tokens.txt | paste -sd, -)"
+mkdir -p artifacts
 k6 run --summary-export=artifacts/p1-02-api-summary.json tests/load/pil-capacity.js
 ```
 
