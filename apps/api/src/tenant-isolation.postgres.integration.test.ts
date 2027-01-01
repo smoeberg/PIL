@@ -25,6 +25,7 @@ const ids = {
   assignmentA: "cf0f0f0f-0f0f-40f0-80f0-0f0f0f0f0f0f",
   assignmentB: "d0101010-1010-4010-8010-101010101010",
   assignmentForMultiOrgTeacher: "d0252525-2525-4525-8525-252525252525",
+  relationshipForMultiOrgTeacher: ids.relationshipForMultiOrgTeacher,
   audioB: "d1111111-1111-4111-8111-111111111111",
   jobB: "d2121212-1212-4212-8212-121212121212",
   feedbackB: "d3131313-1313-4313-8313-131313131313",
@@ -88,7 +89,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     await prisma.assignment.deleteMany({ where: { id: { in: [ids.assignmentA, ids.assignmentB, ids.assignmentForMultiOrgTeacher] } } });
     await prisma.pieceVersion.deleteMany({ where: { id: { in: [ids.versionA, ids.versionB] } } });
     await prisma.piece.deleteMany({ where: { id: { in: [ids.pieceA, ids.pieceB] } } });
-    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB] } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB, ids.relationshipForMultiOrgTeacher] } } });
     await prisma.membership.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ids.orgA, ids.orgB] } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -131,7 +132,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         { id: ids.relationshipA, teacherId: ids.teacherA, studentId: ids.studentA, organizationId: ids.orgA, status: "ACTIVE" },
         { id: ids.relationshipB, teacherId: ids.teacherB, studentId: ids.studentB, organizationId: ids.orgB, status: "ACTIVE" },
         // The same multi-organization account is a legitimate teacher for this student in Tenant B.
-        { id: "d6262626-2626-4626-8626-262626262626", teacherId: ids.adminA, studentId: ids.studentB, organizationId: ids.orgB, status: "ACTIVE" },
+        { id: ids.relationshipForMultiOrgTeacher, teacherId: ids.adminA, studentId: ids.studentB, organizationId: ids.orgB, status: "ACTIVE" },
       ],
     });
     await prisma.piece.createMany({
@@ -150,7 +151,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       data: [
         { id: ids.assignmentA, relationshipId: ids.relationshipA, pieceVersionId: ids.versionA, createdById: ids.teacherA, title: "Tenant A assignment" },
         { id: ids.assignmentB, relationshipId: ids.relationshipB, pieceVersionId: ids.versionB, createdById: ids.teacherB, title: "Tenant B assignment" },
-        { id: ids.assignmentForMultiOrgTeacher, relationshipId: "d6262626-2626-4626-8626-262626262626", pieceVersionId: ids.versionB, createdById: ids.adminA, title: "Tenant B assignment for multi-organization teacher" },
+        { id: ids.assignmentForMultiOrgTeacher, relationshipId: ids.relationshipForMultiOrgTeacher, pieceVersionId: ids.versionB, createdById: ids.adminA, title: "Tenant B assignment for multi-organization teacher" },
       ],
     });
     await prisma.scoreLayer.create({
