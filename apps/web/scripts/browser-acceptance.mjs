@@ -1903,7 +1903,7 @@ try {
   assert.equal(await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).count(), 0);
   console.log("PASS teacher sees an honest journal load error without a false empty state");
   journalLoadShouldFail = false;
-  await teacherJournalPage.getByRole("button", { name: "Prøv igen", exact: true }).click();
+  await teacherJournalPage.getByLabel("Undervisningsjournal").getByRole("button", { name: "Prøv igen", exact: true }).click();
   await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).waitFor();
   assert.equal(await teacherJournalPage.getByText("Undervisningsjournalen kunne ikke hentes.", { exact: true }).count(), 0);
   console.log("PASS teacher journal recovers in place after retry without reloading the profile");
