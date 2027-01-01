@@ -1,6 +1,6 @@
 # ADR 0003: Format for musikalske passageankre
 
-- **Status:** Foreslået – skal valideres med MusicXML- og PDF/OMR-eksempler
+- **Status:** Foreslået – MusicXML-ankre er implementeret; PDF/OMR og yderligere reelle nodeeksempler afventer validering
 - **Dato:** 2026-12-06
 - **Beslutningsområde:** Fælles koordinatkontrakt for nodevisning, lektier, øvetrin og lydanalyse
 
