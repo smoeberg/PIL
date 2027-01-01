@@ -50,14 +50,12 @@ Testene giver relevant regressionsevidens, men flere route-tests bruger fake Pri
 
 ### 1. Uafhængig BOLA/IDOR-test på tværs af hele API'et
 
-Eksisterende tests dækker flere vigtige routes, men der foreligger ikke en dokumenteret systematisk gennemgang af alle følsomme GET/POST/PATCH/DELETE-endpoints med ID'er fra en anden bruger, relation og organisation.
+Der findes nu en systematisk to-tenant matrix i [P0-06 IDOR/BOLA-testmatrix](p0-6-idor-bola-matrix.md). Den verificerer de dækkede scenarier med direkte API-kald og PostgreSQL-assertioner. Matrixen er ikke en komplet dækning af alle fremtidige routes eller produktionsmiljøet.
 
-Nødvendige scenarier:
-- Lærer A forsøger at læse, ændre og slette elev B's opgaver, optagelser, jobs, feedback, journal og scorelag.
-- Elev A forsøger samme operationer mod elev B's ressourcer.
-- Organisationsadministrator A forsøger at læse/ændre medlemmer, invitationer, relationer og audit i organisation B.
-- Samme bruger med medlemskaber i flere organisationer må kun handle i de organisationer, hvor den konkrete medlemsrolle er aktiv.
-- Prøv både direkte API-kald og manipulation af alle ID'er i path, query og request body.
+Følgende scenarier skal fortsat dækkes eller valideres:
+- Samme bruger med medlemskaber i flere organisationer på PostgreSQL.
+- Nye og ændrede følsomme endpoints tilføjes til matrixen med ID'er fra en anden bruger, relation og organisation i path, query og request body.
+- Den faktiske private bucket og objekt-IAM valideres separat.
 
 ### 2. Relationer, grants og tilbagekaldelse
 

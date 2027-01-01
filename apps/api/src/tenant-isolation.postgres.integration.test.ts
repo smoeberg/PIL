@@ -27,6 +27,17 @@ const ids = {
   audioB: "d1111111-1111-4111-8111-111111111111",
   jobB: "d2121212-1212-4212-8212-121212121212",
   feedbackB: "d3131313-1313-4313-8313-131313131313",
+  interpretationB: "d2323232-2323-4323-8323-232323232323",
+  practiceSessionB: "d4141415-1414-4414-8414-141414141415",
+  studentNoteB: "d5161616-1616-4616-8616-161616161616",
+  teacherNoteB: "d5171717-1717-4717-8717-171717171717",
+  lessonB: "d5181818-1818-4818-8818-181818181818",
+  journalB: "d5191919-1919-4919-8919-191919191919",
+  threadB: "d5202020-2020-4020-8020-202020202020",
+  messageB: "d5212121-2121-4121-8121-121212121212",
+  grantB: "d5222222-2222-4222-8222-222222222222",
+  notificationB: "d5232323-2323-4323-8323-232323232323",
+  invitationB: "d5242424-2424-4424-8424-242424242424",
   sessionA: "d6161616-1616-4616-8616-161616161616",
   sessionB: "d4141414-1414-4414-8414-141414141414",
   grantA: "d5151515-1515-4515-8515-151515151515",
@@ -46,7 +57,7 @@ const accounts = [
   { id: ids.studentB, email: "tenant-student-b@integration.test", role: "STUDENT" as const },
 ];
 
-test("PostgreSQL tenant isolation: organization admin API rejects foreign and revoked memberships", async (t) => {
+test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign IDs and revoked memberships", async (t) => {
   if (!process.env.DATABASE_URL) {
     if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
     t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
@@ -57,6 +68,18 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
   let app: Awaited<ReturnType<typeof buildServer>> | undefined;
 
   const cleanup = async () => {
+    const userIds = accounts.map((account) => account.id);
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.notification.deleteMany({ where: { id: ids.notificationB } });
+    await prisma.message.deleteMany({ where: { id: ids.messageB } });
+    await prisma.messageThread.deleteMany({ where: { id: ids.threadB } });
+    await prisma.accessGrant.deleteMany({ where: { id: ids.grantB } });
+    await prisma.studentNote.deleteMany({ where: { id: ids.studentNoteB } });
+    await prisma.teacherNote.deleteMany({ where: { id: ids.teacherNoteB } });
+    await prisma.teacherLessonRecord.deleteMany({ where: { id: ids.journalB } });
+    await prisma.scheduledLesson.deleteMany({ where: { id: ids.lessonB } });
+    await prisma.practiceSession.deleteMany({ where: { id: ids.practiceSessionB } });
+    await prisma.organizationInvitation.deleteMany({ where: { id: ids.invitationB } });
     await prisma.feedback.deleteMany({ where: { id: ids.feedbackB } });
     await prisma.audioAnalysisJob.deleteMany({ where: { id: ids.jobB } });
     await prisma.audioAsset.deleteMany({ where: { id: ids.audioB } });
@@ -65,9 +88,10 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
     await prisma.pieceVersion.deleteMany({ where: { id: { in: [ids.versionA, ids.versionB] } } });
     await prisma.piece.deleteMany({ where: { id: { in: [ids.pieceA, ids.pieceB] } } });
     await prisma.teachingRelationship.deleteMany({ where: { id: { in: [ids.relationshipA, ids.relationshipB] } } });
-    await prisma.membership.deleteMany({ where: { userId: { in: accounts.map((account) => account.id) } } });
+    await prisma.membership.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: [ids.orgA, ids.orgB] } } });
-    await prisma.user.deleteMany({ where: { id: { in: accounts.map((account) => account.id) } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
   };
 
   try {
@@ -137,6 +161,50 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
     await prisma.feedback.create({
       data: { id: ids.feedbackB, studentId: ids.studentB, assignmentId: ids.assignmentB, createdById: ids.teacherB, content: "Tenant B private feedback", status: "SHARED" },
     });
+    await prisma.aIInterpretation.create({
+      data: { id: ids.interpretationB, jobId: ids.jobB, suggestion: "Tenant B private AI suggestion" },
+    });
+    await prisma.practiceSession.create({
+      data: { id: ids.practiceSessionB, assignmentId: ids.assignmentB, studentId: ids.studentB, reflection: "Tenant B private reflection" },
+    });
+    await prisma.studentNote.create({
+      data: { id: ids.studentNoteB, studentId: ids.studentB, assignmentId: ids.assignmentB, content: "Tenant B private student note" },
+    });
+    await prisma.teacherNote.create({
+      data: { id: ids.teacherNoteB, relationshipId: ids.relationshipB, content: "Tenant B private teacher note" },
+    });
+    await prisma.scheduledLesson.create({
+      data: {
+        id: ids.lessonB, relationshipId: ids.relationshipB,
+        startsAt: new Date("2027-02-01T09:00:00.000Z"), endsAt: new Date("2027-02-01T09:45:00.000Z"),
+        timeZone: "Europe/Copenhagen", title: "Tenant B private lesson",
+      },
+    });
+    await prisma.teacherLessonRecord.create({
+      data: {
+        id: ids.journalB, relationshipId: ids.relationshipB, scheduledLessonId: ids.lessonB,
+        lessonDate: new Date("2027-02-01T12:00:00.000Z"), summary: "Tenant B private journal",
+      },
+    });
+    await prisma.messageThread.create({
+      data: { id: ids.threadB, teacherId: ids.teacherB, studentId: ids.studentB },
+    });
+    await prisma.message.create({
+      data: { id: ids.messageB, threadId: ids.threadB, senderId: ids.teacherB, body: "Tenant B private message" },
+    });
+    await prisma.accessGrant.create({
+      data: { id: ids.grantB, studentId: ids.studentB, teacherId: ids.teacherB, status: "PENDING" },
+    });
+    await prisma.notification.create({
+      data: { id: ids.notificationB, userId: ids.studentB, type: "TENANT_TEST", title: "Tenant B private notification" },
+    });
+    await prisma.organizationInvitation.create({
+      data: {
+        id: ids.invitationB, organizationId: ids.orgB, inviterId: ids.adminB,
+        email: "tenant-b-invitation@integration.test", role: "STUDENT",
+        tokenHash: "tenant-b-invitation-token-hash", expiresAt: new Date("2027-02-01T00:00:00.000Z"),
+      },
+    });
 
     app = await buildServer({ prisma: new PrismaClient() });
     const login = async (email: string) => {
@@ -144,13 +212,15 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
       assert.equal(response.statusCode, 200, `dev login failed for ${email}: ${response.body}`);
       return response.json().token as string;
     };
-    const [adminAToken, adminBToken, teacherAToken, studentAToken, teacherBToken] = await Promise.all([
+    const [adminAToken, adminBToken, teacherAToken, studentAToken, teacherBToken, studentBToken] = await Promise.all([
       login("tenant-admin-a@integration.test"),
       login("tenant-admin-b@integration.test"),
       login("tenant-teacher-a@integration.test"),
       login("tenant-student-a@integration.test"),
       login("tenant-teacher-b@integration.test"),
+      login("tenant-student-b@integration.test"),
     ]);
+    const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
     const ownOverview = await app.inject({
       method: "GET",
@@ -220,6 +290,235 @@ test("PostgreSQL tenant isolation: organization admin API rejects foreign and re
     });
     assert.equal(foreignFeedbackEdit.statusCode, 403);
     assert.equal((await prisma.feedback.findUnique({ where: { id: ids.feedbackB } }))?.content, "Tenant B private feedback");
+
+    await t.test("foreign core resource writes are rejected without changes", async () => {
+      const assignmentPatch = await app!.inject({
+        method: "PATCH", url: `/assignments/${ids.assignmentB}`, headers: auth(teacherAToken),
+        payload: { title: "Unauthorized assignment edit" },
+      });
+      assert.equal(assignmentPatch.statusCode, 403, assignmentPatch.body);
+      assert.equal((await prisma.assignment.findUnique({ where: { id: ids.assignmentB } }))?.title, "Tenant B assignment");
+
+      const assignmentDelete = await app!.inject({
+        method: "DELETE", url: `/assignments/${ids.assignmentB}`, headers: auth(teacherAToken),
+      });
+      assert.equal(assignmentDelete.statusCode, 403, assignmentDelete.body);
+      assert.ok(await prisma.assignment.findUnique({ where: { id: ids.assignmentB } }));
+
+      const audioPatch = await app!.inject({
+        method: "PATCH", url: `/audio-assets/${ids.audioB}`, headers: auth(studentAToken),
+        payload: { sharingScope: "PRIVATE" },
+      });
+      assert.equal(audioPatch.statusCode, 403, audioPatch.body);
+      assert.equal((await prisma.audioAsset.findUnique({ where: { id: ids.audioB } }))?.sharingScope, "TEACHER");
+
+      const audioDelete = await app!.inject({
+        method: "DELETE", url: `/audio-assets/${ids.audioB}`, headers: auth(studentAToken),
+      });
+      assert.equal(audioDelete.statusCode, 403, audioDelete.body);
+      assert.ok(await prisma.audioAsset.findUnique({ where: { id: ids.audioB } }));
+
+      const foreignFile = await app!.inject({
+        method: "GET", url: `/audio-assets/${ids.audioB}/file`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignFile.statusCode, 403, foreignFile.body);
+
+      const foreignJob = await app!.inject({
+        method: "POST", url: `/audio-assets/${ids.audioB}/analysis-jobs`, headers: auth(studentAToken), payload: {},
+      });
+      assert.equal(foreignJob.statusCode, 403, foreignJob.body);
+      assert.equal(await prisma.audioAnalysisJob.count({ where: { audioAssetId: ids.audioB } }), 1);
+
+      const foreignDecision = await app!.inject({
+        method: "POST", url: `/analysis-jobs/${ids.jobB}/interpretations/${ids.interpretationB}/decision`,
+        headers: auth(teacherAToken), payload: { status: "ACCEPTED", expectedDecisionVersion: 0 },
+      });
+      assert.equal(foreignDecision.statusCode, 403, foreignDecision.body);
+      assert.equal((await prisma.aIInterpretation.findUnique({ where: { id: ids.interpretationB } }))?.status, "SUGGESTED");
+
+      const foreignFeedbackDelete = await app!.inject({
+        method: "DELETE", url: `/feedback/${ids.feedbackB}`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignFeedbackDelete.statusCode, 403, foreignFeedbackDelete.body);
+      assert.ok(await prisma.feedback.findUnique({ where: { id: ids.feedbackB } }));
+
+      const foreignRevision = await app!.inject({
+        method: "POST", url: `/assignments/${ids.assignmentB}/score-layers/student/revisions`,
+        headers: auth(studentAToken), payload: { expectedRevision: 1, content: {} },
+      });
+      assert.equal(foreignRevision.statusCode, 403, foreignRevision.body);
+      assert.equal(await prisma.scoreLayerRevision.count({ where: { layer: { assignmentId: ids.assignmentB } } }), 1);
+      assert.equal((await prisma.scoreLayer.findFirst({ where: { assignmentId: ids.assignmentB, kind: "STUDENT" } }))?.currentRevision, 1);
+
+      const foreignSession = await app!.inject({
+        method: "PATCH", url: `/practice-sessions/${ids.practiceSessionB}`, headers: auth(studentAToken),
+        payload: { reflection: "Unauthorized reflection" },
+      });
+      assert.equal(foreignSession.statusCode, 403, foreignSession.body);
+      assert.equal((await prisma.practiceSession.findUnique({ where: { id: ids.practiceSessionB } }))?.reflection, "Tenant B private reflection");
+
+      const foreignRelationshipEnd = await app!.inject({
+        method: "POST", url: `/relationships/${ids.relationshipB}/end`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignRelationshipEnd.statusCode, 403, foreignRelationshipEnd.body);
+      assert.equal((await prisma.teachingRelationship.findUnique({ where: { id: ids.relationshipB } }))?.status, "ACTIVE");
+    });
+
+    await t.test("foreign notes, lessons, messages, grants and notifications are rejected", async () => {
+      const foreignTeacherNote = await app!.inject({
+        method: "PATCH", url: `/teacher/notes/${ids.teacherNoteB}`, headers: auth(teacherAToken),
+        payload: { content: "Unauthorized teacher note" },
+      });
+      assert.equal(foreignTeacherNote.statusCode, 403, foreignTeacherNote.body);
+      assert.equal((await prisma.teacherNote.findUnique({ where: { id: ids.teacherNoteB } }))?.content, "Tenant B private teacher note");
+
+      const foreignTeacherNoteDelete = await app!.inject({
+        method: "DELETE", url: `/teacher/notes/${ids.teacherNoteB}`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignTeacherNoteDelete.statusCode, 403, foreignTeacherNoteDelete.body);
+      assert.ok(await prisma.teacherNote.findUnique({ where: { id: ids.teacherNoteB } }));
+
+      const foreignStudentNote = await app!.inject({
+        method: "PATCH", url: `/notes/${ids.studentNoteB}`, headers: auth(studentAToken),
+        payload: { content: "Unauthorized student note" },
+      });
+      assert.equal(foreignStudentNote.statusCode, 403, foreignStudentNote.body);
+      assert.equal((await prisma.studentNote.findUnique({ where: { id: ids.studentNoteB } }))?.content, "Tenant B private student note");
+
+      const foreignStudentNoteDelete = await app!.inject({
+        method: "DELETE", url: `/notes/${ids.studentNoteB}`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignStudentNoteDelete.statusCode, 403, foreignStudentNoteDelete.body);
+      assert.ok(await prisma.studentNote.findUnique({ where: { id: ids.studentNoteB } }));
+
+      const foreignJournal = await app!.inject({
+        method: "GET", url: `/teacher/students/${ids.studentB}/journal`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignJournal.statusCode, 404, foreignJournal.body);
+      const foreignJournalWrite = await app!.inject({
+        method: "POST", url: `/teacher/students/${ids.studentB}/journal`, headers: auth(teacherAToken),
+        payload: { scheduledLessonId: ids.lessonB, summary: "Unauthorized journal" },
+      });
+      assert.equal(foreignJournalWrite.statusCode, 404, foreignJournalWrite.body);
+      assert.equal(await prisma.teacherLessonRecord.count({ where: { summary: "Unauthorized journal" } }), 0);
+
+      const foreignLesson = await app!.inject({
+        method: "PATCH", url: `/lessons/${ids.lessonB}`, headers: auth(teacherAToken),
+        payload: { title: "Unauthorized lesson" },
+      });
+      assert.equal(foreignLesson.statusCode, 403, foreignLesson.body);
+      assert.equal((await prisma.scheduledLesson.findUnique({ where: { id: ids.lessonB } }))?.title, "Tenant B private lesson");
+
+      const foreignThread = await app!.inject({
+        method: "GET", url: `/messages/threads/${ids.threadB}`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignThread.statusCode, 403, foreignThread.body);
+      const foreignMessage = await app!.inject({
+        method: "POST", url: `/messages/threads/${ids.threadB}/messages`, headers: auth(studentAToken),
+        payload: { body: "Unauthorized message" },
+      });
+      assert.equal(foreignMessage.statusCode, 403, foreignMessage.body);
+      assert.equal(await prisma.message.count({ where: { body: "Unauthorized message" } }), 0);
+      const foreignRead = await app!.inject({
+        method: "POST", url: `/messages/threads/${ids.threadB}/read`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignRead.statusCode, 403, foreignRead.body);
+      assert.equal((await prisma.message.findUnique({ where: { id: ids.messageB } }))?.readAt, null);
+
+      const foreignGrantApprove = await app!.inject({
+        method: "POST", url: `/access-grants/${ids.grantB}/approve`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignGrantApprove.statusCode, 404, foreignGrantApprove.body);
+      const foreignGrantRevoke = await app!.inject({
+        method: "POST", url: `/access-grants/${ids.grantB}/revoke`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignGrantRevoke.statusCode, 404, foreignGrantRevoke.body);
+      assert.equal((await prisma.accessGrant.findUnique({ where: { id: ids.grantB } }))?.status, "PENDING");
+
+      const foreignNotification = await app!.inject({
+        method: "PATCH", url: `/notifications/${ids.notificationB}/read`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignNotification.statusCode, 200, foreignNotification.body);
+      assert.equal(foreignNotification.json().updated, 0);
+      assert.equal((await prisma.notification.findUnique({ where: { id: ids.notificationB } }))?.readAt, null);
+
+      const foreignProgression = await app!.inject({
+        method: "PUT", url: `/teacher/students/${ids.studentB}/progression-profile`, headers: auth(teacherAToken),
+        payload: { targetLevelNumber: 2 },
+      });
+      assert.equal(foreignProgression.statusCode, 404, foreignProgression.body);
+
+      const foreignScore = await app!.inject({
+        method: "GET", url: `/piece-versions/${ids.versionB}/score`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignScore.statusCode, 404, foreignScore.body);
+      const foreignStructure = await app!.inject({
+        method: "GET", url: `/piece-versions/${ids.versionB}/structure`, headers: auth(teacherAToken),
+      });
+      assert.equal(foreignStructure.statusCode, 404, foreignStructure.body);
+
+      const studentNotes = await app!.inject({ method: "GET", url: "/notes", headers: auth(studentAToken) });
+      assert.equal(studentNotes.statusCode, 200);
+      assert.ok(!studentNotes.json().some((note: { id: string }) => note.id === ids.studentNoteB));
+      const ownerNotes = await app!.inject({ method: "GET", url: "/notes", headers: auth(studentBToken) });
+      assert.equal(ownerNotes.statusCode, 200);
+      assert.ok(ownerNotes.json().some((note: { id: string }) => note.id === ids.studentNoteB));
+      const teacherNotes = await app!.inject({ method: "GET", url: `/teacher/students/${ids.studentB}/notes`, headers: auth(teacherAToken) });
+      assert.equal(teacherNotes.statusCode, 404);
+      const lessons = await app!.inject({ method: "GET", url: "/lessons", headers: auth(studentAToken) });
+      assert.equal(lessons.statusCode, 200);
+      assert.ok(!lessons.json().some((lesson: { id: string }) => lesson.id === ids.lessonB));
+      const threads = await app!.inject({ method: "GET", url: "/messages/threads", headers: auth(studentAToken) });
+      assert.equal(threads.statusCode, 200);
+      assert.ok(!threads.json().some((thread: { id: string }) => thread.id === ids.threadB));
+      const grants = await app!.inject({ method: "GET", url: "/access-grants", headers: auth(studentAToken) });
+      assert.equal(grants.statusCode, 200);
+      assert.ok(!grants.json().some((grant: { id: string }) => grant.id === ids.grantB));
+      const notifications = await app!.inject({ method: "GET", url: "/notifications", headers: auth(studentAToken) });
+      assert.equal(notifications.statusCode, 200);
+      assert.ok(!notifications.json().notifications.some((notification: { id: string }) => notification.id === ids.notificationB));
+    });
+
+    await t.test("foreign organization mutations and invitations are rejected", async () => {
+      const foreignOrganization = await app!.inject({
+        method: "PATCH", url: `/organization-admin/organizations/${ids.orgB}`, headers: auth(adminAToken),
+        payload: { name: "Unauthorized organization" },
+      });
+      assert.equal(foreignOrganization.statusCode, 404, foreignOrganization.body);
+      assert.equal((await prisma.organization.findUnique({ where: { id: ids.orgB } }))?.name, "Tenant B");
+
+      const foreignMembership = await prisma.membership.findFirstOrThrow({
+        where: { userId: ids.teacherB, organizationId: ids.orgB, role: "TEACHER" },
+      });
+      const foreignMemberPatch = await app!.inject({
+        method: "PATCH", url: `/organization-admin/organizations/${ids.orgB}/members/${foreignMembership.id}`,
+        headers: auth(adminAToken), payload: { role: "STUDENT" },
+      });
+      assert.equal(foreignMemberPatch.statusCode, 404, foreignMemberPatch.body);
+      assert.equal((await prisma.membership.findUnique({ where: { id: foreignMembership.id } }))?.role, "TEACHER");
+      const foreignMemberDelete = await app!.inject({
+        method: "DELETE", url: `/organization-admin/organizations/${ids.orgB}/members/${foreignMembership.id}`,
+        headers: auth(adminAToken),
+      });
+      assert.equal(foreignMemberDelete.statusCode, 404, foreignMemberDelete.body);
+      assert.equal((await prisma.membership.findUnique({ where: { id: foreignMembership.id } }))?.active, true);
+
+      const foreignInvitationCreate = await app!.inject({
+        method: "POST", url: "/organization-admin/invitations", headers: auth(adminAToken),
+        payload: { organizationId: ids.orgB, email: "unauthorized-invitation@integration.test", role: "STUDENT" },
+      });
+      assert.equal(foreignInvitationCreate.statusCode, 404, foreignInvitationCreate.body);
+      assert.equal(await prisma.organizationInvitation.count({ where: { email: "unauthorized-invitation@integration.test" } }), 0);
+      const foreignInvitationRevoke = await app!.inject({
+        method: "POST", url: `/organization-admin/invitations/${ids.invitationB}/revoke`, headers: auth(adminAToken),
+      });
+      assert.equal(foreignInvitationRevoke.statusCode, 404, foreignInvitationRevoke.body);
+      assert.equal((await prisma.organizationInvitation.findUnique({ where: { id: ids.invitationB } }))?.status, "PENDING");
+      const foreignInvitationList = await app!.inject({
+        method: "GET", url: `/organization-admin/invitations?organizationId=${ids.orgB}`, headers: auth(adminAToken),
+      });
+      assert.equal(foreignInvitationList.statusCode, 404, foreignInvitationList.body);
+    });
 
     await prisma.membership.updateMany({
       where: { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN" },
