@@ -35,6 +35,8 @@ Datatilsynets og WP29's kriterier for, hvornår en DPIA er påkrævet, er opfyld
 
 ## Handlingsplan (foreslået rækkefølge)
 
+Den fælles, provider-neutrale prioritering for issue #59 og #60 står i [Pilotgate for issue #59 og #60](../operations/pilot-gate-59-60.md).
+
 1. **Kontakt databeskyttelsesrådgiveren** med en kort henvendelse (punkterne under "Spørgsmål til kommunen" nedenfor) og fremsend denne mappe.
 2. Afstem **databehandleraftalen** – kommunen er dataansvarlig; aftalen skal omfatte lydoptagelser, nodefiler og AI-fortolkning.
 3. Lås **driftsvalg** (hosting, objektlager, backup) så underdatabehandlerlisten kan gøres endelig; opdater [underdatabehandlere](underdatabehandlere.md).

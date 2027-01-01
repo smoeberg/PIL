@@ -110,6 +110,7 @@ Disse valg skal afspejles i `docs/gdpr/underdatabehandlere.md`, `docs/gdpr/dpia-
 
 ## 6. Relaterede dokumenter
 
+- [Pilotgate for issue #59 og #60](pilot-gate-59-60.md)
 - `docs/operations/ubuntu-server-installation.md`
 - `docs/operations/automated-offsite-backups.md`
 - `docs/operations/encrypted-backups-and-secrets.md`
