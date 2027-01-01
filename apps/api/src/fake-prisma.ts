@@ -339,7 +339,13 @@ export function createFakePrisma() {
     $queryRaw: async (query: TemplateStringsArray, ...values: unknown[]) => {
       const sql = query.join("?");
       if (sql.includes('FROM "TeachingRelationship"')) {
-        const relationship = relationships[String(values[0])];
+        // Session routes lock the relationship through its assignment. Resolve
+        // the assignment UUID first; direct relationship locks still use values[0].
+        const assignmentRelationshipId = sql.includes('SELECT "relationshipId"')
+          ? assignments.find((item) => item.id === String(values[0]))?.relationshipId
+          : undefined;
+        const relationshipId = assignmentRelationshipId ?? String(values[0]);
+        const relationship = relationships[relationshipId];
         return relationship
           ? [{
               id: relationship.id,

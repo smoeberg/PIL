@@ -47,6 +47,26 @@ function setup(actorId: string, options: {
   let updated: Record<string, unknown> | null = null;
   let updateCalls = 0;
   const prisma = {
+    $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
+      $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const originalRelationshipId = (options.existing ?? session("one", null)).assignment.relationship.id;
+        const relationshipId = strings.join("?").includes('SELECT "relationshipId"')
+          ? originalRelationshipId
+          : String(values[0] ?? originalRelationshipId);
+        return [{
+          id: relationshipId,
+          studentId,
+          status: activeRelationships.some((item) => item.id === relationshipId) ? "ACTIVE" : "ENDED",
+        }];
+      },
+      practiceSession: {
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          updateCalls += 1;
+          updated = { ...(options.existing ?? session("one", null)), ...data };
+          return updated;
+        },
+      },
+    }),
     accessGrant: { findMany: async () => (options.grantedStudentIds ?? []).map((studentId) => ({ studentId })) },
     teachingRelationship: {
       findMany: async () => activeRelationships,
@@ -210,4 +230,20 @@ test("an empty reflection or missing active relationship cannot be shared", asyn
   assert.equal(noTeacherResponse.statusCode, 409);
   assert.equal(noTeacher.getUpdateCalls(), 0);
   await noTeacher.app.close();
+});
+
+
+test("session reflection writes are rejected when the relationship ended before the transaction lock", async () => {
+  const { app, getUpdateCalls } = setup(studentId, {
+    existing: session("one", null),
+    activeRelationships: [],
+  });
+  const response = await app.inject({
+    method: "PATCH",
+    url: `/practice-sessions/${sessionUuid}`,
+    payload: { reflection: "Must not be persisted after relationship end." },
+  });
+  assert.equal(response.statusCode, 409);
+  assert.equal(getUpdateCalls(), 0);
+  await app.close();
 });
