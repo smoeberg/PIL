@@ -127,6 +127,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
                 status: "FAILED",
                 phase: "FAILED",
                 error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.`,
+                finishedAt: now,
                 leaseToken: null,
                 leaseUntil: null,
                 nextAttemptAt: null,
