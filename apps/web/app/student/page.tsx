@@ -442,7 +442,7 @@ export default function StudentPage(){
    {activeTeacherRel&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
     {confirmEndRelId===activeTeacherRel.id?<><button className="text-link" onClick={()=>void finishRelationship()}>Ja, afslut</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(activeTeacherRel.id)}>Afslut relation</button>}</div>
-    <p className="task-desc">Afslut kun relationen, hvis du skifter lærer. En ny lærer inviterer dig via din e-mail, og din historik følger dig (ADR 0007).</p>
+    <p className="task-desc">Afslut kun relationen, hvis du skifter lærer. En ny lærer kan invitere dig via din e-mail, og din historik følger dig.</p>
    </section>}
    {previousTeacherHistory.length>0&&<section className="panel" id="tidligere-laerere" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Tidligere lærere</h2><p className="panel-hint">Afsluttede undervisningsforløb og deres tilknyttede lektier.</p></div></div>
@@ -455,7 +455,7 @@ export default function StudentPage(){
     </div>)}</div>
    </section>}
    {me&&accessGrants.length>0&&<section className="panel" style={{marginTop:16}}>
-    <div className="panel-head"><div><h2 className="panel-title">Adgang til din historik</h2><p className="panel-hint">En ny lærer beder om adgang til dine tidligere lektier og optagelser. Du bestemmer (ADR 0007).</p></div></div>
+    <div className="panel-head"><div><h2 className="panel-title">Adgang til din historik</h2><p className="panel-hint">En ny lærer kan bede om adgang til dine tidligere lektier og optagelser. Du bestemmer selv.</p></div></div>
     <div className="goal-list">{accessGrants.map(grant=>{
      const teacherName=grant.teacher.displayName??grant.teacher.email??"ukendt lærer";
      return <div className="goal-item" key={grant.id}>
