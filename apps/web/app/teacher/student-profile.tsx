@@ -179,7 +179,7 @@ export default function TeacherStudentProfile(props: Props) {
       {accessGrantsLoading && <p className="task-desc" role="status" style={{ marginTop: 8 }}>Henter status for adgang til tidligere historik…</p>}
       {accessGrantsError && (
         <p className="task-desc" role="alert" style={{ marginTop: 8 }}>
-          Status for adgang til tidligere historik kunne ikke hentes. <button className="text-link" type="button" onClick={() => void loadAccessGrants()}>Prøv igen</button>
+          Status for adgang til tidligere historik kunne ikke hentes. <button className="text-link" type="button" disabled={accessGrantsLoading} onClick={() => void loadAccessGrants()}>Prøv igen</button>
         </p>
       )}
       {!accessGrantsLoading && !accessGrantsError && historyGrant && (
