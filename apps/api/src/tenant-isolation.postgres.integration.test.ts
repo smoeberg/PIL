@@ -728,12 +728,16 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         assert.equal(updateMailConfig.statusCode, 403, updateMailConfig.body);
         assert.deepEqual(await prisma.mailServerConfig.findUnique({ where: { id: "global" } }), mailConfigBefore);
 
+        const templateCountBeforeDeniedWrite = await prisma.emailTemplate.count({ where: { key: "magic_link" } });
         const updateMailTemplate = await app!.inject({
           method: "PUT", url: "/admin/mail/templates/magic_link", headers,
           payload: { subject: "Unauthorized", textBody: "Login: {{link}}" },
         });
         assert.equal(updateMailTemplate.statusCode, 403, updateMailTemplate.body);
-        const templateCountAfterDeniedWrite = await prisma.emailTemplate.count({ where: { key: "magic_link" } });
+        assert.equal(
+          await prisma.emailTemplate.count({ where: { key: "magic_link" } }),
+          templateCountBeforeDeniedWrite,
+        );
 
         const platformProfileBefore = await prisma.platformProfile.findUnique({ where: { id: 1 } });
         const updatePlatformProfile = await app!.inject({
