@@ -2264,6 +2264,10 @@ export function createFakePrisma() {
           .sort((a, b) => include?.revisions?.orderBy?.revision === "desc" ? b.revision - a.revision : a.revision - b.revision);
         return { ...layer, ...(include?.revisions ? { revisions: revisions.slice(0, include.revisions.take) } : {}) };
       },
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const layer = scoreLayers.find((item) => item.id === where.id);
+        return layer ? { ...layer } : null;
+      },
       findMany: async ({ where }: { where: { assignmentId: string } }) => scoreLayers
         .filter((layer) => layer.assignmentId === where.assignmentId)
         .map((layer) => ({

@@ -321,15 +321,25 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
 
       if (request.body.decision === "reject") {
         const rejected = await prisma.$transaction(async (tx) => {
-          // Keep the same lock order as acceptance: proposal first, then layer.
+          // Account deletion locks the relationship before deleting student
+          // layers and their proposals. Use that same first lock so a decision
+          // either commits before deletion or observes the deleted proposal.
+          const locked = await tx.$queryRaw<Array<{ studentId: string }>>`SELECT "studentId" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+          if (!locked.length || locked[0].studentId !== request.user.sub) {
+            return { kind: "not-found" as const };
+          }
+          const currentProposal = await tx.scoreLayerProposal.findUnique({ where: { id: proposal.id } });
+          const currentLayer = await tx.scoreLayer.findUnique({ where: { id: layer.id } });
+          if (!currentProposal || !currentLayer) return { kind: "not-found" as const };
+          if (currentProposal.status !== "PENDING") return { kind: "already-decided" as const };
+
           const claimed = await tx.scoreLayerProposal.updateMany({
             where: { id: proposal.id, status: "PENDING" },
             data: { status: "REJECTED", decidedById: request.user.sub, decidedAt: new Date() },
           });
           if (claimed.count !== 1) return { kind: "already-decided" as const };
 
-          // Lock/check the pinned student revision so a concurrent student edit
-          // wins cleanly and causes this proposal to expire instead.
+          // Check the pinned revision while holding the relationship lock.
           const unchanged = await tx.scoreLayer.updateMany({
             where: { id: layer.id, currentRevision: targetRevision.revision },
             data: { currentRevision: targetRevision.revision },
@@ -344,6 +354,9 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
           const decidedProposal = await tx.scoreLayerProposal.findUnique({ where: { id: proposal.id } });
           return { kind: "rejected" as const, proposal: decidedProposal };
         });
+        if (rejected.kind === "not-found") {
+          return reply.code(404).send({ error: "Proposal not found." });
+        }
         if (rejected.kind === "already-decided") {
           return reply.code(409).send({ error: "Proposal has already been decided." });
         }
@@ -388,8 +401,18 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
       let accepted;
       try {
         accepted = await prisma.$transaction(async (tx) => {
-          // Claim the pending decision first. Competing accept/reject requests
-          // serialize on this conditional update; only one can claim the proposal.
+          // Match account deletion's relationship-first lock order. Deletion
+          // removes student layers and proposals after taking this same lock.
+          const locked = await tx.$queryRaw<Array<{ studentId: string }>>`SELECT "studentId" FROM "TeachingRelationship" WHERE "id" = ${assignment.relationshipId}::uuid FOR UPDATE`;
+          if (!locked.length || locked[0].studentId !== request.user.sub) {
+            throw new Error("SCORE_PROPOSAL_NOT_FOUND");
+          }
+          const currentProposal = await tx.scoreLayerProposal.findUnique({ where: { id: proposal.id } });
+          const currentLayer = await tx.scoreLayer.findUnique({ where: { id: layer.id } });
+          if (!currentProposal || !currentLayer) throw new Error("SCORE_PROPOSAL_NOT_FOUND");
+          if (currentProposal.status !== "PENDING") throw new Error("SCORE_PROPOSAL_ALREADY_DECIDED");
+
+          // Claim only after the account-deletion lock and fresh existence check.
           const claimed = await tx.scoreLayerProposal.updateMany({
             where: { id: proposal.id, status: "PENDING" },
             data: {
@@ -422,6 +445,9 @@ export function registerScoreLayerRoutes(app: FastifyInstance, deps: { prisma: P
           return { proposal: decided, revision };
         });
       } catch (error) {
+        if (error instanceof Error && error.message === "SCORE_PROPOSAL_NOT_FOUND") {
+          return reply.code(404).send({ error: "Proposal not found." });
+        }
         if (error instanceof Error && error.message === "SCORE_PROPOSAL_ALREADY_DECIDED") {
           return reply.code(409).send({ error: "Proposal has already been decided." });
         }
