@@ -4,6 +4,8 @@
 
 **Formål:** Dokumentere go/no-go for et isoleret staging-miljø og adskille syntetiske testdata fra rigtige elevdata.
 
+**Anvendelse:** Host-uafhængig skabelon. Den kan bruges på ethvert staging-miljø; dokumentér det faktiske miljøs konfiguration og evidens uden at binde accepten til en bestemt host.
+
 **Nuværende vurdering:** P0-06 er ikke lukket. Kun syntetisk staging kan overvejes, når kontrollerne i afsnit 1 er bestået og dokumenteret.
 
 En grøn CI eller en kørende Compose-stack er ikke i sig selv en staging- eller produktionsgodkendelse. Hvis et obligatorisk kontrolpunkt ikke kan verificeres, er beslutningen **NO-GO** for det pågældende miljø.
@@ -12,7 +14,7 @@ En grøn CI eller en kørende Compose-stack er ikke i sig selv en staging- eller
 
 ### Miljø og adgang
 
-- [ ] Konkret staging-host, region og dataplacering er valgt og dokumenteret.
+- [ ] Staging-miljøets driftmodel, region og dataplacering er dokumenteret uden en fast host som forudsætning.
 - [ ] Staging er isoleret fra produktion: ingen delte databaser, volumes, object-storage-buckets, DNS eller mailintegrationer.
 - [ ] Kun syntetiske brugere og data bruges. Der er ingen rigtige elev- eller børneoptagelser.
 - [ ] Dev-login er deaktiveret; testkonti oprettes gennem en godkendt, dokumenteret provisioneringsproces.
@@ -64,7 +66,7 @@ Udfyld rapporten uden passwords, tokens, private nøgler eller unødvendige pers
 | Felt | Værdi |
 | --- | --- |
 | PIL commit/version | |
-| Staging-miljø og dataplacering | |
+| Miljø/driftmodel og dataplacering | |
 | Dataklasse | Syntetisk / rigtige elevdata |
 | CI-run og resultat | |
 | IDOR/BOLA- og race-tests | |
