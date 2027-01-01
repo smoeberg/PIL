@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const studentPage = readFileSync(new URL("../app/student/page.tsx", import.meta.url), "utf8");
-const teacherPage = readFileSync(new URL("../app/teacher/page.tsx", import.meta.url), "utf8");
+const studentPage = readFileSync("app/student/page.tsx", "utf8");
+const teacherPage = readFileSync("app/teacher/page.tsx", "utf8");
 
 describe("plain Danish in student and teacher portals", () => {
   it("keeps internal architecture references out of student-facing copy", () => {
