@@ -237,6 +237,18 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     });
     assert.equal(foreignAudit.statusCode, 404);
 
+    const foreignOrganizationPatch = await app.inject({
+      method: "PATCH",
+      url: `/organization-admin/organizations/${ids.orgB}`,
+      headers: { authorization: `Bearer ${adminAToken}` },
+      payload: { name: "Unauthorized cross-tenant rename" },
+    });
+    assert.equal(foreignOrganizationPatch.statusCode, 404, foreignOrganizationPatch.body);
+    assert.equal((await prisma.organization.findUnique({ where: { id: ids.orgB } }))?.name, "Tenant B");
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: ids.adminA, resource: "Organization", resourceId: ids.orgB, action: "organization.updated" },
+    }), 0);
+
     const otherTenantOverview = await app.inject({
       method: "GET",
       url: "/organization-admin/overview",
