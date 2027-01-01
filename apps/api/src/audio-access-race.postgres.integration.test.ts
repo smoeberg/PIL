@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PrismaClient } from "@pil/database";
 import { buildServer } from "./app.js";
+import { processStorageDeletionJobs } from "./retention.js";
 import { createLocalSourceStorage, type SourceStorage } from "./source-storage.js";
 
 process.env.JWT_SECRET ??= "audio-access-race-test-secret";
