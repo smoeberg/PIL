@@ -11,6 +11,8 @@ describe("OnboardingChecklist", () => {
     expect(screen.getByText("Kom godt i gang")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Se mine lektier ↗" }).getAttribute("href")).toBe("#mine-lektier");
     expect(screen.getByRole("link", { name: "Øv nu ↗" }).getAttribute("href")).toBe("#ovecoach");
+    expect(screen.getByRole("link", { name: "Mine refleksioner under Mere ↗" }).getAttribute("href")).toBe("#mere");
+    expect(screen.getByRole("link", { name: "Konto og billedlogin under Mere ↗" }).getAttribute("href")).toBe("#mere");
     expect(screen.getByText("Du vælger, om din lærer må se din refleksion.")).toBeTruthy();
   });
 

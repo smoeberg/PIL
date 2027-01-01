@@ -27,7 +27,7 @@ const server = spawn(
 );
 
 async function assertResponsiveAndKeyboard(page, label, pageErrors) {
-  for (const width of [390, 768, 1280]) {
+  for (const width of [360, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,
@@ -453,6 +453,8 @@ try {
   });
   await previousTeachersPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   const previousTeachersPanel = previousTeachersPage.locator("#tidligere-laerere");
+  assert.equal(await previousTeachersPanel.count(), 0);
+  await previousTeachersPage.getByRole("button", { name: /^Mere:/ }).click();
   await previousTeachersPanel.getByRole("heading", { name: "Tidligere lærere" }).waitFor();
   await previousTeachersPanel.getByText("Tidligere Lærer", { exact: true }).waitFor();
   await previousTeachersPanel.getByText("Tidligere vals", { exact: true }).waitFor();
