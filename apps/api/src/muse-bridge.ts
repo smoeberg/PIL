@@ -127,11 +127,12 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
                 status: "FAILED",
                 phase: "FAILED",
                 error: `Maksimalt antal forsøg (${maxAttempts}) overskredet efter udløbet lease.`,
+                finishedAt: now,
                 leaseToken: null,
                 leaseUntil: null,
                 nextAttemptAt: null,
               }
-            : { status: "PENDING", phase: "QUEUED", leaseUntil: null, leaseToken: null, nextAttemptAt: null },
+            : { status: "PENDING", phase: "QUEUED", lastQueuedAt: now, lastStartedAt: null, leaseUntil: null, leaseToken: null, nextAttemptAt: null },
         });
         if (updated.count === 0) return;
         if (exhausted) await createAnalysisNotification(tx, recipientId, "FAILED");
@@ -201,6 +202,8 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           status: "RUNNING",
           phase: "RUNNING",
           attempts: { increment: 1 },
+          lastStartedAt: new Date(),
+          finishedAt: null,
           leaseUntil: new Date(Date.now() + leaseSeconds * 1000),
           leaseToken,
           nextAttemptAt: null,
@@ -429,6 +432,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
             status: body.status,
             phase: body.status === "COMPLETED" ? (preserveAbstention ? "ABSTAINED" : "COMPLETED") : "FAILED",
             error: body.status === "FAILED" ? body.error : null,
+            finishedAt: new Date(),
             leaseUntil: null,
             leaseToken: null,
             nextAttemptAt: null,
@@ -499,11 +503,14 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
                 leaseUntil: null,
                 leaseToken: null,
                 nextAttemptAt: null,
+                finishedAt: new Date(),
               }
             : {
                 status: "PENDING",
                 phase: "QUEUED",
                 error: message,
+                lastQueuedAt: nextAttemptAt,
+                lastStartedAt: null,
                 leaseUntil: null,
                 leaseToken: null,
                 nextAttemptAt,

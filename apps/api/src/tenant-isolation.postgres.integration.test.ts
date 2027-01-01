@@ -40,6 +40,7 @@ const ids = {
   messageB: "d5212121-2121-4121-8121-121212121212",
   grantB: "d5222222-2222-4222-8222-222222222222",
   notificationB: "d5232323-2323-4323-8323-232323232323",
+  personalGoalB: "d6242424-2424-4424-8424-242424242424",
   invitationB: "d5242424-2424-4424-8424-242424242424",
   sessionA: "d6161616-1616-4616-8616-161616161616",
   sessionB: "d4141414-1414-4414-8414-141414141414",
@@ -75,6 +76,8 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     const userIds = accounts.map((account) => account.id);
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
     await prisma.notification.deleteMany({ where: { id: ids.notificationB } });
+    await prisma.studentPersonalGoal.deleteMany({ where: { id: ids.personalGoalB } });
+    await prisma.studentPracticePreference.deleteMany({ where: { studentId: ids.studentB } });
     await prisma.childPictureLogin.deleteMany({ where: { userId: { in: [ids.studentA, ids.studentB] } } });
     await prisma.message.deleteMany({ where: { id: ids.messageB } });
     await prisma.messageThread.deleteMany({ where: { id: ids.threadB } });
@@ -212,6 +215,12 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     });
     await prisma.notification.create({
       data: { id: ids.notificationB, userId: ids.studentB, type: "TENANT_TEST", title: "Tenant B private notification" },
+    });
+    await prisma.studentPersonalGoal.create({
+      data: { id: ids.personalGoalB, studentId: ids.studentB, title: "Tenant B private personal goal" },
+    });
+    await prisma.studentPracticePreference.create({
+      data: { studentId: ids.studentB, minutesPerWeek: 75, preferredDays: ["MONDAY", "THURSDAY"] },
     });
     await prisma.organizationInvitation.create({
       data: {
@@ -539,6 +548,62 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       const notifications = await app!.inject({ method: "GET", url: "/notifications", headers: auth(studentAToken) });
       assert.equal(notifications.statusCode, 200);
       assert.ok(!notifications.json().notifications.some((notification: { id: string }) => notification.id === ids.notificationB));
+    });
+
+    await t.test("personal goals and practice preferences stay private to their student", async () => {
+      const foreignGoalList = await app!.inject({
+        method: "GET", url: "/me/personal-goals", headers: auth(studentAToken),
+      });
+      assert.equal(foreignGoalList.statusCode, 200, foreignGoalList.body);
+      assert.deepEqual(foreignGoalList.json().goals, []);
+
+      const foreignGoalUpdate = await app!.inject({
+        method: "PATCH", url: `/me/personal-goals/${ids.personalGoalB}`,
+        headers: auth(studentAToken), payload: { title: "Unauthorized goal takeover" },
+      });
+      assert.equal(foreignGoalUpdate.statusCode, 404, foreignGoalUpdate.body);
+      assert.equal(
+        (await prisma.studentPersonalGoal.findUnique({ where: { id: ids.personalGoalB } }))?.title,
+        "Tenant B private personal goal",
+      );
+
+      const foreignGoalDelete = await app!.inject({
+        method: "DELETE", url: `/me/personal-goals/${ids.personalGoalB}`, headers: auth(studentAToken),
+      });
+      assert.equal(foreignGoalDelete.statusCode, 404, foreignGoalDelete.body);
+      assert.ok(await prisma.studentPersonalGoal.findUnique({ where: { id: ids.personalGoalB } }));
+
+      const ownPreferenceBefore = await app!.inject({
+        method: "GET", url: "/me/practice-preference", headers: auth(studentAToken),
+      });
+      assert.equal(ownPreferenceBefore.statusCode, 200, ownPreferenceBefore.body);
+      assert.equal(ownPreferenceBefore.json().preference, null);
+
+      const ownPreferenceWrite = await app!.inject({
+        method: "PUT", url: "/me/practice-preference", headers: auth(studentAToken),
+        payload: { minutesPerWeek: 30, preferredDays: ["TUESDAY"] },
+      });
+      assert.equal(ownPreferenceWrite.statusCode, 200, ownPreferenceWrite.body);
+      assert.deepEqual(ownPreferenceWrite.json().preference, { minutesPerWeek: 30, preferredDays: ["TUESDAY"] });
+
+      const ownerPreference = await app!.inject({
+        method: "GET", url: "/me/practice-preference", headers: auth(studentBToken),
+      });
+      assert.equal(ownerPreference.statusCode, 200, ownerPreference.body);
+      assert.deepEqual(ownerPreference.json().preference, {
+        minutesPerWeek: 75, preferredDays: ["MONDAY", "THURSDAY"],
+      });
+      assert.deepEqual(
+        (await prisma.studentPracticePreference.findUnique({ where: { studentId: ids.studentB } }))?.preferredDays,
+        ["MONDAY", "THURSDAY"],
+      );
+      assert.equal(
+        await prisma.auditEvent.count({
+          where: { actorId: ids.studentA, resource: "StudentPersonalGoal", resourceId: ids.personalGoalB },
+        }),
+        0,
+        "a denied cross-student goal mutation must not create an audit event",
+      );
     });
 
     await t.test("foreign organization mutations and invitations are rejected", async () => {

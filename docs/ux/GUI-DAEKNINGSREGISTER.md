@@ -1522,3 +1522,18 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 172 tests bestået i 40 filer. `CI=true pnpm --filter @pil/api test` – 283 tests bestået med embedded PostgreSQL og 48 anvendte migrationer. `pnpm --filter @pil/worker test` – 33 tests bestået.
 - `pnpm --filter @pil/web test:browser` – browseraccept, learning journey og `browser-p2.mjs` bestået lokalt med loopback og route-mocks, herunder nye accessibility-kontroller.
 - CI afventer den endelige PR-kørsel. Ingen menneskelig accept eller produktionsrestore er påstået.
+
+## 88. Aktuel status – PIL-admin driftsindstillinger (2027-01-01)
+
+**Baseline:** `main` ved `7654099`. Dette er et afgrænset administrationsslice; issue #114 forbliver åben.
+
+- Ny `/admin/operations-settings`-formular lader aktive PIL-administratorer indtaste leverandører, dataplacering, RPO/RTO og retention via nullable databasefelter. En ny installation starter uden forudfyldte værdier.
+- GET/PUT-endpointet kræver aktiv `PIL_ADMIN`-rolle og registrerer ændringer i audit uden at gemme indtastede værdier i auditmetadata.
+- Formularen gemmer ikke passwords, API-nøgler eller personoplysninger. Den aktiverer ikke leverandører og er ikke en juridisk eller driftsmæssig godkendelse; #59, #60 og #114 forbliver åbne.
+
+### Verifikation
+
+- `CI=true pnpm --filter @pil/api test` – 290 tests bestået med embedded PostgreSQL og 49 anvendte migrationer, herunder reel PostgreSQL-test af driftsindstillingerne.
+- `pnpm --filter @pil/web test` – 173 tests bestået i 41 filer.
+- `pnpm --filter @pil/worker test` – 33 tests bestået.
+- `pnpm lint`, `pnpm typecheck` og `pnpm build` – bestået, herunder build af `/admin/operations-settings`.

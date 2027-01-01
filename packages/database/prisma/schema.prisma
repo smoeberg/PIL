@@ -762,6 +762,9 @@ model AudioAnalysisJob {
   phase                       AnalysisJobPhase      @default(QUEUED)
   error                       String?
   attempts                    Int                   @default(0)
+  lastQueuedAt                DateTime              @default(now())
+  lastStartedAt               DateTime?
+  finishedAt                  DateTime?
   leaseUntil                  DateTime?
   leaseToken                  String?               @db.Uuid
   nextAttemptAt               DateTime?
@@ -1034,6 +1037,24 @@ model PlatformProfile {
   contactPhone String?
   website      String?
   updatedAt    DateTime @updatedAt
+}
+
+model PlatformOperationsConfig {
+  id               Int      @id @default(1)
+  hostingProvider  String?
+  hostingRegion    String?
+  databaseProvider String?
+  databaseRegion   String?
+  storageProvider  String?
+  storageRegion    String?
+  backupProvider   String?
+  backupRegion     String?
+  emailProvider    String?
+  emailRegion      String?
+  rpoHours         Int?
+  rtoHours         Int?
+  retentionDays    Int?
+  updatedAt        DateTime @updatedAt
 }
 
 // Global platform mail configuration. The credential is authenticated
