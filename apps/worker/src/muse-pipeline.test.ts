@@ -139,3 +139,62 @@ test("pipeline rejects a PM2S event mapping that loses or duplicates Transkun ID
     /eventId-mapping/,
   );
 });
+
+
+test("pipeline afbryder Transkun-kald ved timeout", async () => {
+  const fetchImpl = (async (_url: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("Transkun request mangler AbortSignal."));
+        return;
+      }
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    })) as typeof fetch;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun",
+    pm2sUrl: "http://pm2s",
+    runtimeApiKey: "test-runtime-key",
+    timeoutMs: 20,
+    fetchImpl,
+  });
+  await assert.rejects(
+    engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
+    (error: unknown) => error instanceof Error && error.name === "TimeoutError",
+  );
+});
+
+test("pipeline afbryder PM2S-kald ved timeout", async () => {
+  const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/v1/transcribe")) {
+      return new Response(JSON.stringify(transcription), { status: 200 });
+    }
+    return new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("PM2S request mangler AbortSignal."));
+        return;
+      }
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  }) as typeof fetch;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun",
+    pm2sUrl: "http://pm2s",
+    runtimeApiKey: "test-runtime-key",
+    timeoutMs: 20,
+    fetchImpl,
+  });
+  await assert.rejects(
+    engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
+    (error: unknown) => error instanceof Error && error.name === "TimeoutError",
+  );
+});
