@@ -154,7 +154,13 @@ test("pipeline afbryder Transkun-kald ved timeout", async () => {
         reject(signal.reason);
         return;
       }
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      // AbortSignal.timeout uses an unref'ed timer in Node; keep this fake request
+      // alive until the timeout fires so node:test does not cancel the pending test.
+      const keepAlive = setTimeout(() => reject(new Error("Timeout signal blev ikke udløst.")), 1_000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(keepAlive);
+        reject(signal.reason);
+      }, { once: true });
     })) as typeof fetch;
   const engine = createMusePipelineEngine({
     transkunUrl: "http://transkun",
@@ -187,7 +193,13 @@ test("pipeline afbryder PM2S-kald ved timeout", async () => {
         reject(signal.reason);
         return;
       }
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      // AbortSignal.timeout uses an unref'ed timer in Node; keep this fake request
+      // alive until the timeout fires so node:test does not cancel the pending test.
+      const keepAlive = setTimeout(() => reject(new Error("Timeout signal blev ikke udløst.")), 1_000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(keepAlive);
+        reject(signal.reason);
+      }, { once: true });
     });
   }) as typeof fetch;
   const engine = createMusePipelineEngine({
