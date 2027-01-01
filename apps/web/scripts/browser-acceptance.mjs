@@ -1182,7 +1182,7 @@ try {
   const changeNotesPanel = teacherChangePage.locator("section[aria-labelledby='private-teaching-notes-title']");
   await changeNotesPanel.locator("article").getByText("Nuværende lærers note", { exact: true }).waitFor();
   assert.equal(await teacherChangePage.getByText("Tidligere lærers private note", { exact: true }).count(), 0);
-  await teacherChangePage.getByText(/afsluttede\/tilbagekaldte relationer i historikken/).waitFor();
+  await teacherChangePage.getByText(/tidligere undervisningsforløb i historikken/).waitFor();
   await teacherChangePage.getByText("Adgang til elevens tidligere historik afventer elevens godkendelse. Du kan se data fra den aktive undervisningsrelation.", { exact: true }).waitFor();
   console.log("PASS new teacher sees current profile data and no previous teacher notes");
   console.log("PASS new teacher sees pending history access status");
@@ -1844,6 +1844,7 @@ try {
   assert.equal(new URL(teacherJournalPage.url()).pathname, "/teacher");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor({ state: "visible" });
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal", pageErrors);
+  await teacherJournalPage.locator("details.teacher-secondary-tools").first().locator("summary").click();
   const analysisPanel = teacherJournalPage.locator("#ai-analyse");
   await analysisPanel.getByRole("heading", { name: "Elevoptagelser og AI-analyser" }).waitFor();
   const acceptJob = analysisPanel.locator(".analysis-job").filter({ hasText: "Godkend dette forslag." });
