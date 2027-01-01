@@ -2006,7 +2006,7 @@ try {
   await audioPanel.getByRole("heading", { name: "Lyd og optagelser" }).waitFor();
   await audioPanel.getByText("Ingen lyd registreret endnu.", { exact: true }).waitFor();
   await audioPanel.locator("select").first().selectOption("assignment-reference");
-  await audioPanel.getByLabel("Kilde (proveniens)", { exact: true }).fill("Egen indspilning");
+  await audioPanel.getByLabel("Kilde", { exact: true }).fill("Egen indspilning");
   const rightsSelect = referenceAudioPage.getByLabel("Rettighedsstatus for reference-lyd", { exact: true });
   assert.equal(await rightsSelect.inputValue(), "UNKNOWN");
   await rightsSelect.selectOption("LICENSED");
@@ -2099,7 +2099,7 @@ try {
   const uploadAudioPanel = referenceUploadPage.locator("#lyd");
   await uploadAudioPanel.getByRole("heading", { name: "Lyd og optagelser" }).waitFor();
   await uploadAudioPanel.locator("select").first().selectOption("assignment-reference");
-  await uploadAudioPanel.getByLabel("Kilde (proveniens)", { exact: true }).fill("Upload-test");
+  await uploadAudioPanel.getByLabel("Kilde", { exact: true }).fill("Upload-test");
   await referenceUploadPage.getByLabel("Rettighedsstatus for reference-lyd", { exact: true }).selectOption("LICENSED");
   await referenceUploadPage.locator("#reference-fil").setInputFiles({ name: "reference.wav", mimeType: "audio/wav", buffer: wav });
   await uploadAudioPanel.getByRole("button", { name: "Tilknyt reference-lyd" }).click();
@@ -2597,6 +2597,7 @@ try {
   });
   await reportsPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
   const reportsPanel = reportsPage.locator("#rapporter");
+  await reportsPanel.locator("summary").click();
   await reportsPanel.getByRole("heading", { name: "Rapporter og eksport" }).waitFor();
   await reportsPanel.getByRole("table", { name: "Elevrapport" }).waitFor();
   await reportsPanel.getByText("Alma Jensen", { exact: true }).waitFor();
@@ -2615,11 +2616,13 @@ try {
   reportRows = [];
   reportExportFailed = false;
   await reportsPage.reload({ waitUntil: "networkidle" });
+  await reportsPanel.locator("summary").click();
   await reportsPage.getByText("Ingen aktive elever at rapportere på.", { exact: true }).waitFor();
   console.log("PASS teacher report shows its empty state");
 
   reportLoadFailed = true;
   await reportsPage.reload({ waitUntil: "networkidle" });
+  await reportsPanel.locator("summary").click();
   await reportsPage.getByText("Kunne ikke hente rapporten.", { exact: true }).waitFor();
   assert.equal(await reportsPage.getByText("Ingen aktive elever at rapportere på.", { exact: true }).count(), 0);
   console.log("PASS teacher report load error does not show a false empty state");
