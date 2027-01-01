@@ -25,7 +25,7 @@ const ids = {
   assignmentA: "cf0f0f0f-0f0f-40f0-80f0-0f0f0f0f0f0f",
   assignmentB: "d0101010-1010-4010-8010-101010101010",
   assignmentForMultiOrgTeacher: "d0252525-2525-4525-8525-252525252525",
-  relationshipForMultiOrgTeacher: ids.relationshipForMultiOrgTeacher,
+  relationshipForMultiOrgTeacher: "d6262626-2626-4626-8626-262626262626",
   audioB: "d1111111-1111-4111-8111-111111111111",
   jobB: "d2121212-1212-4212-8212-121212121212",
   feedbackB: "d3131313-1313-4313-8313-131313131313",
