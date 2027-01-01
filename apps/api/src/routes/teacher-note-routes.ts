@@ -68,13 +68,41 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       }
       const content = errorText(request.body.content);
       if (!content) return reply.code(400).send({ error: "Noten må ikke være tom." });
-      const note = await prisma.teacherNote.create({
-        data: { relationshipId: relationship.id, content },
+      const result = await prisma.$transaction(async (tx) => {
+        // Serialize note creation with relationship termination and account deletion.
+        // The preliminary active-relationship read above may become stale.
+        const lockedRelationships = await tx.$queryRaw<Array<{
+          id: string;
+          teacherId: string;
+          studentId: string;
+          status: string;
+        }>>`SELECT "id", "teacherId", "studentId", "status"
+           FROM "TeachingRelationship"
+           WHERE "id" = ${relationship.id}::uuid
+           FOR UPDATE`;
+        const locked = lockedRelationships[0];
+        if (
+          lockedRelationships.length !== 1 ||
+          !locked ||
+          locked.status !== "ACTIVE" ||
+          locked.teacherId !== request.user.sub ||
+          locked.studentId !== request.params.studentId
+        ) {
+          return { kind: "relationship-ended" as const };
+        }
+
+        const note = await tx.teacherNote.create({
+          data: { relationshipId: relationship.id, content },
+        });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: "teacher_note.created", resource: "TeacherNote", resourceId: note.id },
+        });
+        return { kind: "created" as const, note };
       });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "teacher_note.created", resource: "TeacherNote", resourceId: note.id },
-      });
-      return reply.code(201).send(note);
+      if (result.kind === "relationship-ended") {
+        return reply.code(409).send({ error: "The teaching relationship is no longer active; the note was not created." });
+      }
+      return reply.code(201).send(result.note);
     },
   );
 
