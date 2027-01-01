@@ -57,3 +57,34 @@ test("Muse HTTP client afviser ukendt response schema og ugyldig confidence", as
   });
   await assert.rejects(engine.analyze({ audio: Buffer.from("audio"), scoreSnapshot: snapshot }), /ugyldig confidence/);
 });
+
+
+test("Muse HTTP client afbryder et hængende runtime-kald ved timeout", async () => {
+  const engine = createMuseHttpEngine({
+    baseUrl: "http://runtime.invalid",
+    timeoutMs: 20,
+    fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) {
+          reject(new Error("Muse request mangler AbortSignal."));
+          return;
+        }
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        // AbortSignal.timeout uses an unref'ed timer in Node; keep this fake request
+        // alive until the timeout fires so node:test does not cancel the pending test.
+        const keepAlive = setTimeout(() => reject(new Error("Timeout signal blev ikke udløst.")), 1_000);
+        signal.addEventListener("abort", () => {
+          clearTimeout(keepAlive);
+          reject(signal.reason);
+        }, { once: true });
+      })) as typeof fetch,
+  });
+  await assert.rejects(
+    engine.analyze({ audio: Buffer.from("audio"), scoreSnapshot: snapshot }),
+    (error: unknown) => error instanceof Error && error.name === "TimeoutError",
+  );
+});

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isTemporaryFailure } from "./errors.js";
 import { createMusePipelineEngine } from "./muse-pipeline.js";
 import type { BridgeScoreSnapshot } from "./bridge-client.js";
 
@@ -137,5 +138,79 @@ test("pipeline rejects a PM2S event mapping that loses or duplicates Transkun ID
   await assert.rejects(
     engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
     /eventId-mapping/,
+  );
+});
+
+
+test("pipeline afbryder Transkun-kald ved timeout", async () => {
+  const fetchImpl = (async (_url: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("Transkun request mangler AbortSignal."));
+        return;
+      }
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      // AbortSignal.timeout uses an unref'ed timer in Node; keep this fake request
+      // alive until the timeout fires so node:test does not cancel the pending test.
+      const keepAlive = setTimeout(() => reject(new Error("Timeout signal blev ikke udløst.")), 1_000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(keepAlive);
+        reject(signal.reason);
+      }, { once: true });
+    })) as typeof fetch;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun",
+    pm2sUrl: "http://pm2s",
+    runtimeApiKey: "test-runtime-key",
+    timeoutMs: 20,
+    fetchImpl,
+  });
+  await assert.rejects(
+    engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
+    (error: unknown) => {
+      assert.ok(isTemporaryFailure(error), "timeout skal klassificeres som midlertidig fejl");
+      return error instanceof Error && error.name === "TimeoutError";
+    },
+  );
+});
+
+test("pipeline afbryder PM2S-kald ved timeout", async () => {
+  const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).endsWith("/v1/transcribe")) {
+      return new Response(JSON.stringify(transcription), { status: 200 });
+    }
+    return new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) {
+        reject(new Error("PM2S request mangler AbortSignal."));
+        return;
+      }
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      // AbortSignal.timeout uses an unref'ed timer in Node; keep this fake request
+      // alive until the timeout fires so node:test does not cancel the pending test.
+      const keepAlive = setTimeout(() => reject(new Error("Timeout signal blev ikke udløst.")), 1_000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(keepAlive);
+        reject(signal.reason);
+      }, { once: true });
+    });
+  }) as typeof fetch;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun",
+    pm2sUrl: "http://pm2s",
+    runtimeApiKey: "test-runtime-key",
+    timeoutMs: 20,
+    fetchImpl,
+  });
+  await assert.rejects(
+    engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
+    (error: unknown) => error instanceof Error && error.name === "TimeoutError",
   );
 });
