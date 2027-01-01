@@ -3,4 +3,4 @@
 -- and are rejected on replay rather than returning an ambiguous observation set.
 ALTER TABLE "AnalysisObservationRequest"
   ADD COLUMN "payloadHash" TEXT,
-  ADD COLUMN "observationIds" UUID[] NOT NULL DEFAULT ARRAY[]::UUID[];
+  ADD COLUMN "observationIds" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
