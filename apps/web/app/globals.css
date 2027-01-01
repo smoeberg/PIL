@@ -127,3 +127,22 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .notification-mark-read:disabled,.notification-read-all:disabled{opacity:.5;cursor:wait}
 @media(max-width:900px){.side-notifications{padding:0}.notification-trigger{justify-content:center;padding:10px 5px}.notification-trigger>span:nth-child(2){display:none}.notification-panel{left:calc(100% + 8px);bottom:0}}
 @media(max-width:520px){.notification-panel{position:fixed;left:12px;right:12px;bottom:12px;width:auto;max-height:70vh}}
+
+.child-login-page .hero{max-width:900px}
+.child-login-form{display:grid;gap:12px;max-width:720px;margin-top:24px;text-align:left}
+.child-login-form>label{font-size:16px;font-weight:700}
+.child-login-form>input{min-height:48px;border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--ink);font:16px 'DM Sans',sans-serif}
+.child-picture-picker{display:grid;gap:12px}
+.child-picture-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.child-picture-option{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:104px;border:2px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font-size:16px;font-weight:700;cursor:pointer}
+.child-picture-option.selected{border-color:var(--green);background:var(--green-soft)}
+.child-picture-option:disabled{opacity:.55;cursor:not-allowed}
+.child-picture-icon{font-size:38px;line-height:1}
+.child-picture-position{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;font-size:14px}
+.child-picture-sequence{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
+.child-picture-sequence ol{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.child-picture-sequence li{padding:6px 9px;border-radius:6px;background:#f0f3ed;font-size:15px}
+.child-login-submit{min-height:48px;font-size:16px;padding:12px 18px}
+.child-picture-control{margin-top:16px}
+.child-picture-edit{display:grid;gap:12px}
+@media(max-width:580px){.child-picture-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.child-picture-option{min-height:96px}.child-login-page .hero{padding-top:40px}}

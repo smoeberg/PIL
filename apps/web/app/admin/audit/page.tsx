@@ -18,6 +18,9 @@ const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff
 const actionLabels: Record<string, string> = {
   "admin.user.disabled": "Brugerkonto deaktiveret",
   "admin.user.enabled": "Brugerkonto genaktiveret",
+  "child_picture_login.activated": "Billedlogin slået til af en voksen",
+  "child_picture_login.configured": "Elev valgte egne billeder",
+  "child_picture_login.disabled": "Billedlogin fjernet",
   "admin.mail.config.updated": "Mailserverindstillinger opdateret",
   "admin.mail.server.verified": "Mailserver verificeret",
   "admin.mail.test.sent": "Testmail sendt",

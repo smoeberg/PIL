@@ -205,6 +205,7 @@ model User {
   scoreProposalsCreated ScoreLayerProposal[]      @relation("ScoreLayerProposalCreator")
   scoreProposalsDecided ScoreLayerProposal[]      @relation("ScoreLayerProposalDecider")
   loginTokens           LoginToken[]
+  childPictureLogin     ChildPictureLogin?
   messageThreadsAsTeacher MessageThread[] @relation("MessageThreadTeacher")
   messageThreadsAsStudent MessageThread[] @relation("MessageThreadStudent")
   messagesSent           Message[] @relation("MessageSender")
@@ -921,6 +922,16 @@ model AuditEvent {
 
   @@index([actorId, occurredAt])
   @@index([resource, resourceId])
+}
+
+model ChildPictureLogin {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid
+  salt         String?
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model LoginToken {
