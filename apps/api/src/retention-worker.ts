@@ -12,12 +12,14 @@ type RetentionPrisma =
 export type RetentionCycleResult = {
   purgedAudioAssets: number | null;
   deletedStorageObjects: number | null;
+  retriedStorageDeletions: number | null;
   purgedStudentScoreLayers: number | null;
   purgedTeacherJournalEntries: number | null;
 };
 
 export function isRetentionCycleSuccessful(result: RetentionCycleResult): boolean {
   return result.purgedAudioAssets !== null &&
+    result.retriedStorageDeletions === 0 &&
     result.purgedStudentScoreLayers !== null &&
     result.purgedTeacherJournalEntries !== null;
 }
@@ -48,6 +50,7 @@ export async function runRetentionLoop(options: {
     const result: RetentionCycleResult = {
       purgedAudioAssets: null,
       deletedStorageObjects: null,
+      retriedStorageDeletions: null,
       purgedStudentScoreLayers: null,
       purgedTeacherJournalEntries: null,
     };
@@ -63,6 +66,7 @@ export async function runRetentionLoop(options: {
         workerId: `retention-${process.pid}`,
       });
       result.deletedStorageObjects = deletionResult.completed;
+      result.retriedStorageDeletions = deletionResult.retried;
     } catch (error) {
       options.onError?.("storage-deletions", error);
     }
