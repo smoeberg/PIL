@@ -214,3 +214,27 @@ test("pipeline afbryder PM2S-kald ved timeout", async () => {
     (error: unknown) => error instanceof Error && error.name === "TimeoutError",
   );
 });
+
+
+test("pipeline videresender workerens shutdown-signal og starter ikke PM2S efter afbrudt Transkun", async () => {
+  const controller = new AbortController();
+  let seenSignal: AbortSignal | null | undefined;
+  let calls = 0;
+  const engine = createMusePipelineEngine({
+    transkunUrl: "http://transkun",
+    pm2sUrl: "http://pm2s",
+    runtimeApiKey: "test-runtime-key",
+    fetchImpl: (async (_url: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        calls += 1;
+        seenSignal = init?.signal;
+        if (!seenSignal) return reject(new Error("Transkun request mangler AbortSignal."));
+        seenSignal.addEventListener("abort", () => reject(seenSignal?.reason), { once: true });
+      })) as typeof fetch,
+  });
+  const pending = engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot, signal: controller.signal });
+  controller.abort(new DOMException("Worker shutdown", "AbortError"));
+  await assert.rejects(pending, (error: unknown) => error instanceof Error && error.name === "AbortError");
+  assert.equal(calls, 1);
+  assert.equal(seenSignal?.aborted, true);
+});
