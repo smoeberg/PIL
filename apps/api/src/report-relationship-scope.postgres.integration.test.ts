@@ -160,6 +160,23 @@ test("PostgreSQL teacher progress report excludes a student's ended-relationship
     assert.equal(rows[0]?.practiceSessionCount, 1);
     assert.equal(rows[0]?.completedPracticeSessionCount, 0);
     assert.equal(rows[0]?.feedbackCount, 1);
+
+    // Explicit student approval restores historical session/feedback visibility,
+    // but does not expand the active assignment count.
+    await prisma.accessGrant.update({
+      where: { studentId_teacherId: { studentId: ids.student, teacherId: ids.currentTeacher } },
+      data: { status: "GRANTED" },
+    });
+    const grantedResponse = await app.inject({
+      method: "GET",
+      url: "/teacher/reports/progress",
+      headers: { authorization: `Bearer ${login.json().token as string}` },
+    });
+    assert.equal(grantedResponse.statusCode, 200, grantedResponse.body);
+    const grantedRows = grantedResponse.json().rows as typeof rows;
+    assert.equal(grantedRows[0]?.assignmentCount, 1);
+    assert.equal(grantedRows[0]?.practiceSessionCount, 2);
+    assert.equal(grantedRows[0]?.feedbackCount, 2);
   } finally {
     if (app) await app.close();
     await cleanup();
