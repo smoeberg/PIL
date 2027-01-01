@@ -7,22 +7,24 @@
 
 ## Aktuel statusopdatering – 2027-01-01
 
-**Reference:** `main` @ `7f59efe` (merge af #447).
-**Formål:** Give en aktuel læsevejledning uden at skrive den historiske audit om.
+**Reference:** `main` @ `e5b55912d59670b18d074521eb15a930c670013a` (merge af PR #451).
+**Formål:** Give en aktuel læsevejledning uden at skrive den historiske audit om. Afsnittene nedenfor er historiske og beskriver tidligere kode.
 
-### Verificeret på referencen
-- `CI=true pnpm --filter @pil/api test` — 260 bestået.
-- `pnpm --filter @pil/worker test` — 23 bestået.
-- #382, #384, #385, #387, #389, #392, #394 og #400 er merged. De dækker bl.a. worker-timeouts og model-pinning, durable storage-sletning, idempotente observation-POSTs, retry/backoff, practice-session-livscyklus, magic-link-hardening, cursor-paginering og controller-beslutningsoplæg.
-- Race-hardening omkring kontosletning og relation-revocation er merged gennem #447; se `docs/security/p0-6-tenant-isolation-review.md`.
+### Verificeret på den aktuelle reference
+- PR #447 er merged og indeholder race-hardening omkring kontosletning og relation-revocation; se `docs/security/p0-6-tenant-isolation-review.md`.
+- PR #448 tilføjede regressionstests for timeout-håndtering i Muse HTTP, Transkun og PM2S.
+- PR #450 implementerede idempotent håndtering af Muse-observationer ved replay.
+- PR #451 propagere workerens shutdown-signal gennem bridge-, Muse-/Transkun-/PM2S- og Mistral-kald. Aktive kald afbrydes ved shutdown; jobbet efterlades til eksisterende stale-lease recovery i stedet for at blive markeret fejlet eller retryet under nedlukning.
+- Den eksisterende retry/backoff-politik er leveret i tidligere worker-arbejde, herunder PR #389. #451 ændrer Mistrals interne retry, så HTTP-, netværks-, timeout- og cancellation-fejl overlades til workerens retry-policy.
+- Efter merge af #451 er Ubuntu 22.04/24.04-installationskontrakter, backup/restore, browser-reflection-sharing og Compose API-to-Muse Golden Path bestået i workflow-kørsel [53130489434](https://github.com/smoeberg/PIL/actions/runs/53130489434). Hovedjobbet `checks` var fortsat i gang ved denne statusopdatering; dette er derfor ikke en erklæring om fuldt grøn CI.
 
 ### Åbne gates
-- Reel Muse-validering med lovligt indsamlede data, uafhængig reference-MIDI og musikfaglig go/no-go.
+- Reel Muse-validering med lovligt indsamlede data, uafhængig reference-MIDI og musikfaglig go/no-go. Indtil den er gennemført, skal automatisk musikalsk feedback fortsat afstå ved utilstrækkelig evidens.
 - Dataansvarliges godkendelse af retention, sletning og øvrig GDPR-dokumentation.
 - Uafhængig ekstern sikkerhedsreview samt produktions-IAM og privat bucket-validering.
 - Reel produktionsinstall, backup og off-site restore med installationens egne data.
 
-P0.4 og P0.5 behandles i separate agentspor og ændres ikke i denne PR.
+P0.4 timeout-/shutdown-cancellation-arbejdet og P0.5 idempotente Muse-observationer er implementeret på denne reference. Det er ikke i sig selv dokumentation for musikalsk kvalitet eller samlet produktionsgodkendelse.
 
 ---
 
