@@ -2052,3 +2052,195 @@ test("PostgreSQL account deletion wins over pending private teacher note update 
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL account deletion wins over pending student score-layer proposal decisions", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    teacher: "fa101010-1010-4010-8010-101010101010",
+    student: "fa202020-2020-4020-8020-202020202020",
+    relationship: "fa303030-3030-4030-8030-303030303030",
+    piece: "fa404040-4040-4040-8040-404040404040",
+    version: "fa505050-5050-4050-8050-505050505050",
+    assignment: "fa606060-6060-4060-8060-606060606060",
+  };
+  const teacherEmail = "account-delete-score-proposal-teacher@integration.test";
+  const studentEmail = "account-delete-score-proposal-student@integration.test";
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  const deletionPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let deletionApp: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let reachedCount = 0;
+  let reachedResolve!: () => void;
+  let releaseResolve!: () => void;
+  const reached = new Promise<void>((resolve) => { reachedResolve = resolve; });
+  const released = new Promise<void>((resolve) => { releaseResolve = resolve; });
+
+  const cleanup = async () => {
+    await prisma.scoreLayer.deleteMany({ where: { assignmentId: race.assignment } });
+    await prisma.assignment.deleteMany({ where: { id: race.assignment } });
+    await prisma.musicStructure.deleteMany({ where: { pieceVersionId: race.version } });
+    await prisma.pieceVersion.deleteMany({ where: { id: race.version } });
+    await prisma.piece.deleteMany({ where: { id: race.piece } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
+    await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({ data: [
+      { id: race.teacher, email: teacherEmail, role: "TEACHER", status: "ACTIVE" },
+      { id: race.student, email: studentEmail, role: "STUDENT", status: "ACTIVE" },
+    ] });
+    await prisma.teachingRelationship.create({
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: race.piece, title: "Account deletion score proposal race", createdById: race.teacher } });
+    await prisma.pieceVersion.create({
+      data: { id: race.version, pieceId: race.piece, version: 1, sourceKind: "MANUAL" },
+    });
+    const anchor = {
+      type: "event", pieceVersionId: race.version, partId: "P1",
+      measureId: "measure-1", staffId: "staff-1", voiceId: "voice-1", eventId: "event-1",
+    };
+    const studentContent = {
+      schema: "pil.score-layer-content", version: 1,
+      entries: [{
+        id: "account-delete-student-correction", type: "correction", operation: "set_pitch",
+        target: anchor, pitch: { step: "C", alter: 0, octave: 4 },
+      }],
+    };
+    await prisma.musicStructure.create({
+      data: {
+        pieceVersionId: race.version,
+        measures: [],
+        events: [{
+          id: "event-1", partId: "P1", measureId: "measure-1",
+          staffId: "staff-1", voiceId: "voice-1",
+        }],
+      },
+    });
+    await prisma.assignment.create({
+      data: {
+        id: race.assignment, relationshipId: race.relationship, pieceVersionId: race.version,
+        createdById: race.teacher, title: "Account deletion score proposal race",
+        scoreLayers: {
+          create: {
+            kind: "STUDENT", basePieceVersionId: race.version, createdById: race.teacher,
+            revisions: {
+              create: {
+                revision: 1, content: studentContent, createdById: race.student,
+              },
+            },
+          },
+        },
+      },
+    });
+    const layer = await prisma.scoreLayer.findUnique({
+      where: { assignmentId_kind: { assignmentId: race.assignment, kind: "STUDENT" } },
+      include: { revisions: true },
+    });
+    assert.ok(layer);
+    const targetRevision = layer.revisions.find((revision) => revision.revision === 1);
+    assert.ok(targetRevision);
+    const proposalChanges = (pitch: "D" | "E") => ({
+      schema: "pil.score-layer-proposal", version: 1,
+      targetEntryId: "account-delete-student-correction",
+      changes: [{
+        id: `account-delete-proposal-${pitch}`, type: "correction", operation: "set_pitch",
+        target: anchor, pitch: { step: pitch, alter: 0, octave: 4 },
+      }],
+    });
+    const proposals = await prisma.scoreLayerProposal.createMany({
+      data: [
+        { layerId: layer.id, targetRevisionId: targetRevision.id, changes: proposalChanges("D"), createdById: race.teacher },
+        { layerId: layer.id, targetRevisionId: targetRevision.id, changes: proposalChanges("E"), createdById: race.teacher },
+      ],
+    });
+    assert.equal(proposals.count, 2);
+    const pendingProposals = await prisma.scoreLayerProposal.findMany({
+      where: { layerId: layer.id }, orderBy: { createdAt: "asc" },
+    });
+    assert.equal(pendingProposals.length, 2);
+
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "scoreLayer") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findMany") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { assignmentId?: string } };
+                  if (query.where?.assignmentId === race.assignment) {
+                    reachedCount += 1;
+                    if (reachedCount === 2) reachedResolve();
+                    await released;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    deletionApp = await buildServer({ prisma: deletionPrisma });
+    const login = await app.inject({ method: "POST", url: "/auth/dev-login", payload: { email: studentEmail } });
+    assert.equal(login.statusCode, 200, login.body);
+    const auth = { authorization: `Bearer ${login.json().token as string}` };
+
+    const pendingAccept = app.inject({
+      method: "POST",
+      url: `/assignments/${race.assignment}/score-layers/student/proposals/${pendingProposals[0].id}/decision`,
+      headers: auth,
+      payload: { decision: "accept" },
+    });
+    const pendingReject = app.inject({
+      method: "POST",
+      url: `/assignments/${race.assignment}/score-layers/student/proposals/${pendingProposals[1].id}/decision`,
+      headers: auth,
+      payload: { decision: "reject" },
+    });
+
+    await reached;
+    const deletionLogin = await deletionApp.inject({ method: "POST", url: "/auth/dev-login", payload: { email: studentEmail } });
+    assert.equal(deletionLogin.statusCode, 200, deletionLogin.body);
+    const deletion = await deletionApp.inject({
+      method: "DELETE", url: "/me",
+      headers: { authorization: `Bearer ${deletionLogin.json().token as string}` },
+    });
+    assert.equal(deletion.statusCode, 200, deletion.body);
+    releaseResolve();
+
+    const [acceptResponse, rejectResponse] = await Promise.all([pendingAccept, pendingReject]);
+    assert.equal(acceptResponse.statusCode, 404, acceptResponse.body);
+    assert.equal(rejectResponse.statusCode, 404, rejectResponse.body);
+    assert.equal(await prisma.scoreLayer.count({ where: { assignmentId: race.assignment, kind: "STUDENT" } }), 0);
+    assert.equal(await prisma.scoreLayerProposal.count({ where: { layer: { assignmentId: race.assignment } } }), 0);
+    assert.equal(await prisma.scoreLayerRevision.count({ where: { layer: { assignmentId: race.assignment } } }), 0);
+    assert.equal((await prisma.user.findUnique({ where: { id: race.student } }))?.status, "DELETED");
+    assert.equal((await prisma.teachingRelationship.findUnique({ where: { id: race.relationship } }))?.status, "ENDED");
+  } finally {
+    releaseResolve();
+    if (app) await app.close();
+    if (deletionApp) await deletionApp.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await deletionPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});
