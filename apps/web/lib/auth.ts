@@ -106,14 +106,15 @@ export type Note = {
 
 export type Feedback = {
   id: string;
+  assignmentId: string;
   content: string;
   status: "DRAFT" | "SHARED" | "ACKNOWLEDGED";
   source: "TEACHER" | "AI_SUGGESTION";
   positionSec: number | null;
   anchor: AnchorLike | null;
   createdAt: string;
-  assignment: { id: string; title: string } | null;
-  createdBy: { id: string; displayName: string | null } | null;
+  assignment?: { id: string; title: string } | null;
+  createdBy?: { id: string; displayName: string | null } | null;
   audioAsset: { id: string; format: string; durationSec: number | null } | null;
 };
 
