@@ -1,0 +1,32 @@
+# P0-06 — IDOR/BOLA-testmatrix
+
+**Status:** Delvis, testverificeret dækning. P0-06 er **ikke lukket**.
+
+Matrixen bruger to adskilte tenants, direkte API-kald og PostgreSQL-assertioner. Den er ikke en erstatning for produktions-IAM-validering eller en uafhængig ekstern sikkerhedsreview.
+
+## Dækkede scenarier
+
+| Område | Fremmed-ID-/tenants scenarie | Verificeret resultat | Evidens |
+| --- | --- | --- | --- |
+| Organisationsadministrator | Fremmed organisationsaudit, organisations-PATCH, medlems-PATCH/DELETE samt invitation create/list/revoke | 404/403; organisationsdata, medlemskab og invitation forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
+| Opgaver og scorelag | Fremmed læsning, redigering, sletning og lærer-revision | 403; opgavens titel, scorelag og revisionstal forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
+| Lyd, analysejobs, AI og feedback | Fremmed filadgang, joboprettelse, AI-beslutning, delingsændring, sletning og feedback-sletning | 403; filadgang, job, AI-status og feedback forbliver uændrede | `tenant-isolation.postgres.integration.test.ts` |
+| Øvesessioner, relationer, progression og nodeversioner | Fremmed sessionopdatering, relationsafslutning, progression-profile og node score/structure | 403/404; relationen forbliver aktiv, og ingen fremmed data ændres | `tenant-isolation.postgres.integration.test.ts` |
+| Elev-/lærernoter, journal og lektioner | Fremmed note-redigering/sletning, journal læsning/skrivning og lektionsændring | 403/404; noter, journal og lektion forbliver uændrede; lister udelader fremmed data | `tenant-isolation.postgres.integration.test.ts` |
+| Beskeder | Fremmed trådslæsning, beskedoprettelse og læsestatus | 403; ingen ny besked og ingen ændret `readAt` | `tenant-isolation.postgres.integration.test.ts` |
+| Historikgrants og notifikationer | Fremmed approve/revoke og notifikationslæsning | Grant forbliver `PENDING`; notifikation returnerer `updated: 0` og forbliver ulæst; lister er brugerafgrænsede | `tenant-isolation.postgres.integration.test.ts` |
+| Samtidighed og tilbagekaldelse | Relationafslutning og kontosletning under pending writes | Eksisterende deterministiske PostgreSQL-racer verificerer afviste writes og uændrede ressourcer | `organization-admin-race.postgres.integration.test.ts`, `audio-access-race.postgres.integration.test.ts`, `audio-sharing-race.postgres.integration.test.ts`, `message-lesson-account-race.postgres.integration.test.ts`, `feedback-ai-account-race.postgres.integration.test.ts`, `score-layer-account-race.postgres.integration.test.ts` |
+
+## Åbne gates
+
+- Matrixen dækker ikke automatisk nye eller ændrede endpoints; nye følsomme routes skal tilføjes som negative scenarier.
+- Samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL.
+- Den faktiske private bucket, objekt-IAM og direkte objekt-URL-adgang skal valideres i det valgte produktionsmiljø.
+- En uafhængig ekstern sikkerhedsreviewer skal gennemføre og dokumentere reviewet; denne matrix kan ikke erstatte det.
+
+## Kørsel
+
+```bash
+pnpm db:generate
+CI=true pnpm --filter @pil/api test
+```
