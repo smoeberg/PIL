@@ -1036,6 +1036,24 @@ model PlatformProfile {
   updatedAt    DateTime @updatedAt
 }
 
+model PlatformOperationsConfig {
+  id               Int      @id @default(1)
+  hostingProvider  String?
+  hostingRegion    String?
+  databaseProvider String?
+  databaseRegion   String?
+  storageProvider  String?
+  storageRegion    String?
+  backupProvider   String?
+  backupRegion     String?
+  emailProvider    String?
+  emailRegion      String?
+  rpoHours         Int?
+  rtoHours         Int?
+  retentionDays    Int?
+  updatedAt        DateTime @updatedAt
+}
+
 // Global platform mail configuration. The credential is authenticated
 // ciphertext; the encryption key is supplied only by the deployment.
 model MailServerConfig {
