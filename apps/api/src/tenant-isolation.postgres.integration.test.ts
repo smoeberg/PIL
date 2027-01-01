@@ -123,6 +123,9 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         { userId: ids.adminA, organizationId: ids.orgB, role: "TEACHER", active: true },
         { userId: ids.teacherA, organizationId: ids.orgA, role: "TEACHER", active: true },
         { userId: ids.studentA, organizationId: ids.orgA, role: "STUDENT", active: true },
+        // Student membership in Tenant B alone must not grant access to B assignments:
+        // this student has an active teaching relationship only in Tenant A.
+        { userId: ids.studentA, organizationId: ids.orgB, role: "STUDENT", active: true },
         { userId: ids.adminB, organizationId: ids.orgB, role: "ORGANIZATION_ADMIN", active: true },
         { userId: ids.teacherB, organizationId: ids.orgB, role: "TEACHER", active: true },
         { userId: ids.studentB, organizationId: ids.orgB, role: "STUDENT", active: true },
@@ -300,11 +303,27 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     });
     assert.equal(foreignAssignmentForTeacher.statusCode, 403);
 
+    const studentMembershipInTenantB = await prisma.membership.findFirst({
+      where: { userId: ids.studentA, organizationId: ids.orgB, role: "STUDENT", active: true },
+    });
+    assert.ok(studentMembershipInTenantB, "fixture must prove that the student is an active member of Tenant B");
+    assert.equal(
+      await prisma.teachingRelationship.count({
+        where: { studentId: ids.studentA, organizationId: ids.orgB, status: "ACTIVE" },
+      }),
+      0,
+      "the student must not have a teaching relationship in Tenant B",
+    );
     const foreignAssignmentForStudent = await app.inject({
       method: "GET", url: `/assignments/${ids.assignmentB}`,
       headers: { authorization: `Bearer ${studentAToken}` },
     });
-    assert.equal(foreignAssignmentForStudent.statusCode, 403);
+    assert.equal(foreignAssignmentForStudent.statusCode, 403, foreignAssignmentForStudent.body);
+    assert.equal(
+      (await prisma.assignment.findUnique({ where: { id: ids.assignmentB } }))?.title,
+      "Tenant B assignment",
+      "membership without a teaching relationship must not expose or mutate the foreign assignment",
+    );
 
     const foreignScoreLayers = await app.inject({
       method: "GET", url: `/assignments/${ids.assignmentB}/score-layers`,
