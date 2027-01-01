@@ -98,6 +98,49 @@ try {
   const targetLevel = await targetLevelLocator.textContent();
   assert.match(targetLevel ?? "", /^2\s·/);
 
+  const sharedFeedback = "Flot dynamik i anden frase – hold tempoet roligt.";
+  const notificationBeforeResponse = await alma.context.request.get(`${apiUrl}/notifications`);
+  assert.equal(notificationBeforeResponse.status(), 200);
+  const notificationsBefore = JSON.stringify(await notificationBeforeResponse.json());
+  const feedbackPanel = maria.page.locator("#progression");
+  await feedbackPanel.getByLabel("Lektie").selectOption({ label: "G-dur skala og Menuet i G" });
+  await feedbackPanel.getByLabel("Feedback til eleven").fill(sharedFeedback);
+  const feedbackResponsePromise = maria.page.waitForResponse((response) =>
+    response.request().method() === "POST" && /\/assignments\/[^/]+\/feedback$/.test(response.url().split("?")[0]),
+  );
+  await feedbackPanel.getByRole("button", { name: "Del feedback", exact: true }).click();
+  const feedbackResponse = await feedbackResponsePromise;
+  assert.equal(
+    feedbackResponse.status(),
+    201,
+    `Teacher feedback API request failed: ${feedbackResponse.status()} ${await feedbackResponse.text()}`,
+  );
+  const feedbackUiResult = feedbackPanel.getByText(/Feedbacken er delt med eleven\.|Kunne ikke dele feedbacken\./);
+  await feedbackUiResult.waitFor();
+  const feedbackUiMessage = await feedbackUiResult.textContent();
+  assert.equal(
+    feedbackUiMessage,
+    "Feedbacken er delt med eleven.",
+    `Feedback API returned HTTP ${feedbackResponse.status()}, but the teacher UI reported: ${feedbackUiMessage}`,
+  );
+  await mariaProfile.getByText(sharedFeedback, { exact: false }).waitFor();
+  const notificationAfterResponse = await alma.context.request.get(`${apiUrl}/notifications`);
+  assert.equal(notificationAfterResponse.status(), 200);
+  const notificationsAfter = JSON.stringify(await notificationAfterResponse.json());
+  assert.ok(
+    notificationsAfter.includes("TEACHER_FEEDBACK_SHARED") && notificationsAfter !== notificationsBefore,
+    "Sharing feedback must persist a student notification.",
+  );
+  assert.equal(
+    notificationsAfter.includes(sharedFeedback),
+    false,
+    "The notification payload must not contain the feedback text.",
+  );
+  await alma.page.reload({ waitUntil: "networkidle" });
+  const studentHistory = alma.page.locator("#historik");
+  await studentHistory.getByText(sharedFeedback, { exact: false }).waitFor();
+  console.log("PASS teacher shares feedback through the GUI and the student receives it in history and notifications");
+
   const privateNote = "Privat note til Maria – må ikke følge med til næste lærer.";
   await mariaProfile.getByLabel("Ny note eller redigering").fill(privateNote);
   await mariaProfile.getByRole("button", { name: "Gem privat note", exact: true }).click();

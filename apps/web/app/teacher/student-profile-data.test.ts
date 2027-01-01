@@ -15,7 +15,7 @@ const session = (id: string, studentId: string, assignmentId: string, startedAt:
 }) as unknown as PracticeSession;
 
 const feedback = (id: string, assignmentId: string) => ({
-  id, assignment: { id: assignmentId, title: assignmentId }, createdAt: "2026-12-15T10:00:00Z",
+  id, assignmentId, assignment: { id: assignmentId, title: assignmentId }, createdAt: "2026-12-15T10:00:00Z",
 }) as Feedback;
 
 test("teacher student profile includes only data from the selected active relationship and student", () => {
@@ -48,4 +48,21 @@ test("teacher student profile handles undefined input arrays", () => {
   assert.deepEqual(result.assignments, []);
   assert.deepEqual(result.sessions, []);
   assert.deepEqual(result.feedback, []);
+});
+
+test("teacher student profile keeps feedback when the assignment relation is not included in the API response", () => {
+  const missingAssignment = {
+    id: "feedback-without-assignment",
+    assignmentId: "assignment-a",
+    assignment: undefined,
+    createdAt: "2026-12-15T10:00:00Z",
+  } as unknown as Feedback;
+  const result = getTeacherStudentProfileData({
+    relationshipId: "relationship-a",
+    studentId: "student-a",
+    assignments: [assignment("assignment-a", "relationship-a")],
+    sessions: [],
+    feedback: [missingAssignment, feedback("feedback-a", "assignment-a")],
+  });
+  assert.deepEqual(result.feedback.map((item) => item.id), ["feedback-without-assignment", "feedback-a"]);
 });
