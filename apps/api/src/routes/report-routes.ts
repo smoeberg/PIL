@@ -41,13 +41,20 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
           },
         }),
         prisma.assignment.findMany({
-          where: { OR: [{ relationship: { studentId: relationship.studentId, status: "ACTIVE" } }] },
+          where: { relationshipId: relationship.id },
         }),
         prisma.practiceSession.findMany({
-          where: { OR: [{ studentId: relationship.studentId }] },
+          where: {
+            studentId: relationship.studentId,
+            assignment: { relationshipId: relationship.id },
+          },
         }),
         prisma.feedback.findMany({
-          where: { OR: [{ studentId: relationship.studentId, status: { in: ["SHARED", "ACKNOWLEDGED"] } }] },
+          where: {
+            studentId: relationship.studentId,
+            assignment: { relationshipId: relationship.id },
+            status: { in: ["SHARED", "ACKNOWLEDGED"] },
+          },
         }),
       ]);
 
