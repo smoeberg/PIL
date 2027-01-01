@@ -281,11 +281,13 @@ try {
   await page.getByRole("heading", { name: /Hej, Test/ }).waitFor();
   await assertResponsiveAndKeyboard(page, "Teacher portal in learning journey");
   const assignmentForm = page.locator("#lektier-api form.composer-form").first();
+  await page.locator("#elever").getByRole("button", { name: "Opret lektie for Test Elev", exact: true }).click();
+  assert.equal(await assignmentForm.locator("select").nth(0).inputValue(), ids.relationship);
   await assignmentForm.locator("select").nth(0).selectOption(ids.relationship);
   await assignmentForm.locator("select").nth(1).selectOption(ids.version);
   await assignmentForm.locator('input[placeholder="Fx G-dur skala og lille etude"]').fill("Øv G-dur skala");
   await assignmentForm.locator("textarea").fill("Spil skalaen opad\nSpil skalaen nedad");
-  await page.getByRole("button", { name: "Opret lektie i databasen" }).click();
+  await page.getByRole("button", { name: "Opret lektie", exact: true }).click();
   await page.locator("#lektier-api").getByText("Lektien er gemt i databasen.", { exact: true }).waitFor();
   assert.equal(assignment.title, "Øv G-dur skala");
   assert.equal(assignment.steps.length, 2);
@@ -308,7 +310,7 @@ try {
   await page.getByText("Prøv at holde pulsen jævnt gennem hele takten.", { exact: true }).waitFor();
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
-  await page.locator("#mine-lektier").getByText(/Øvesessionen er startet/).waitFor();
+  await page.locator("#mine-lektier").getByText(/Øvepasset er startet/).waitFor();
   const stepCheckbox = page.locator('#mine-lektier input.task-check').first();
   const progressResponsePromise = page.waitForResponse(response =>
     response.url().includes(`/practice-sessions/${ids.session}/progress`) &&
@@ -320,8 +322,8 @@ try {
   await page.waitForFunction(() => document.querySelector("#mine-lektier input.task-check")?.checked === true, undefined, { timeout: 10000 });
   assert.equal(session.progress.some(item => item.stepId === ids.step && item.completed), true);
   await page.getByPlaceholder("Hvordan gik det? Skriv en refleksion til din øvesession...").fill("Jeg kan spille skalaen mere jævnt nu.");
-  await page.locator("#mine-lektier").getByRole("button", { name: "Gem refleksion", exact: true }).click();
-  await page.locator("#mine-lektier").getByText("Din refleksion er gemt i databasen.", { exact: true }).waitFor();
+  await page.locator("#mine-lektier").getByRole("button", { name: "Gem din tekst", exact: true }).click();
+  await page.locator("#mine-lektier").getByText("Din refleksion er gemt.", { exact: true }).waitFor();
   assert.equal(session.reflection, "Jeg kan spille skalaen mere jævnt nu.");
   assert.equal(session.progress[0].completed, true);
   const endSessionResponsePromise = page.waitForResponse(response =>
@@ -418,7 +420,7 @@ try {
   assert.equal(audioAssetCreations, 1);
   assert.equal(audioUploadAttempts, 1);
   await recordingPanel.getByRole("button", { name: "Prøv upload igen", exact: true }).click();
-  await page.getByText("Optagelsen er uploadet og gemt i databasen.", { exact: true }).first().waitFor();
+  await page.getByText("Optagelsen er gemt sikkert.", { exact: true }).first().waitFor();
   assert.equal(audioAssetCreations, 1);
   assert.equal(audioUploadAttempts, 2);
   console.log("PASS student upload requires a file and retries the same asset after failure");
@@ -426,9 +428,9 @@ try {
   analysisStatus = "RUNNING";
   await page.reload({ waitUntil: "networkidle" });
   await openStudentExtras(page);
-  await recordingPanel.getByText("Analyse kører", { exact: true }).first().waitFor();
+  await recordingPanel.getByText("Gennemgang i gang", { exact: true }).first().waitFor();
   analysisStatus = "COMPLETED";
-  await recordingPanel.getByText("Analyse gennemført", { exact: true }).first().waitFor({ timeout: 10_000 });
+  await recordingPanel.getByText("Gennemgang færdig", { exact: true }).first().waitFor({ timeout: 10_000 });
   console.log("PASS student analysis status updates live from the safe projection without reload");
 
   const audioItem = recordingPanel.locator(`[data-asset-id="${audioAsset.id}"]`);
@@ -450,7 +452,7 @@ try {
 
   await audioItem.getByRole("button", { name: "Slet optagelse" }).click();
   await audioItem.getByRole("button", { name: "Ja, slet optagelse" }).click();
-  await page.getByText("Optagelsen, filen og tilknyttede analysejobs er slettet.", { exact: true }).first().waitFor();
+  await page.getByText("Optagelsen er slettet.", { exact: true }).first().waitFor();
   assert.equal(audioAsset, null);
   assert.equal(audioDeletions, 1);
   await recordingPanel.getByText("Ingen optagelser endnu – registrér din første øveoptagelse her.", { exact: true }).waitFor();
@@ -458,9 +460,9 @@ try {
 
   await page.getByPlaceholder("Skriv en lille note til dig selv...").fill("Husk at øve langsomt.");
   await page.getByRole("button", { name: "Gem note", exact: true }).click();
-  await page.getByText("Noten er gemt i databasen.", { exact: true }).first().waitFor();
-  assert.equal(await page.getByText("Noten er gemt i databasen.", { exact: true }).count(), 1);
-  assert.equal(await page.locator("#mine-lektier").getByText("Noten er gemt i databasen.", { exact: true }).count(), 0);
+  await page.getByText("Noten er gemt.", { exact: true }).first().waitFor();
+  assert.equal(await page.getByText("Noten er gemt.", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#mine-lektier").getByText("Noten er gemt.", { exact: true }).count(), 0);
   await page.getByText("Husk at øve langsomt.", { exact: true }).first().waitFor();
   console.log("PASS student note status stays in the notes area");
 

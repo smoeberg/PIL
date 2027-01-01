@@ -76,7 +76,7 @@ try {
   await recordingPanel.getByRole("button", { name: "Upload optagelse", exact: true }).click();
   const asset = await apiJson(await assetResponsePromise, 201, "GUI audio asset creation");
   const uploaded = await apiJson(await uploadResponsePromise, 200, "GUI audio upload");
-  await student.page.getByText("Optagelsen er uploadet og gemt i databasen.", { exact: true }).first().waitFor();
+  await student.page.getByText("Optagelsen er gemt sikkert.", { exact: true }).first().waitFor();
   console.log("PASS real student GUI upload reaches API and persistent storage");
 
   const repeatedUpload = await student.context.request.post(`${apiUrl}/audio-assets/${asset.id}/file`, {
@@ -124,7 +124,7 @@ try {
   );
   await recordingPanel.getByRole("button", { name: "Prøv upload igen", exact: true }).click();
   const replacementUpload = await apiJson(await replacementUploadResponsePromise, 200, "retry with replacement file");
-  await student.page.getByText("Optagelsen er uploadet og gemt i databasen.", { exact: true }).first().waitFor();
+  await student.page.getByText("Optagelsen er gemt sikkert.", { exact: true }).first().waitFor();
   assert.notEqual(retryAsset.id, asset.id);
   const assetsResponse = await student.context.request.get(`${apiUrl}/audio-assets`);
   const assets = await apiJson(assetsResponse, 200, "list assets after retry");
@@ -187,7 +187,7 @@ try {
   await student.page.reload({ waitUntil: "networkidle" });
   await openStudentExtras(student.page);
   await student.page.getByText(suggestion, { exact: true }).waitFor();
-  await student.page.locator("#mine-optagelser").getByText("Analyse gennemført", { exact: true }).first().waitFor();
+  await student.page.locator("#mine-optagelser").getByText("Gennemgang færdig", { exact: true }).first().waitFor();
   console.log("PASS real browser reloads analysis job status from the safe student projection");
   console.log("PASS real browser shows only teacher-approved analysis feedback to the student");
 

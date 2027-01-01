@@ -129,7 +129,7 @@ export default function StudentPage(){
  useEffect(()=>{
   if(!gate.me)return;
   const data=gate.me;
-  apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier fra API'et."));
+  apiFetch<Assignment[]>("/assignments").then(setMyAssignments).catch(()=>setApiNote("Kunne ikke hente dine lektier. Prøv igen."));
   fetchPracticeSessions().then(setSessions).catch(()=>{});
   fetchRelationships().then(setRelationships).catch(()=>{});
   fetchAccessGrants().then(setAccessGrants).catch(()=>{});
@@ -248,7 +248,7 @@ export default function StudentPage(){
    discardMicRecording();
    const fileInput=document.getElementById("optagelse-fil") as HTMLInputElement|null;
    if(fileInput)fileInput.value="";
-   setApiNote("Optagelsen er uploadet og gemt i databasen.");
+   setApiNote("Optagelsen er gemt sikkert.");
   }catch(error){
    const pending=uploadSession.pending;
    if(error instanceof ApiError&&error.status===400)setRecordingError(error.message);
@@ -259,8 +259,8 @@ export default function StudentPage(){
   try{
    const job=await postAnalysisJob(asset.id,{engineName:"Pil analyse"});
    addAnalysisJob(job);
-   setApiNote("Analysen er startet – den ligger i kø hos Pils analysemotor.");
-  }catch{setApiNote("Kunne ikke starte analysen.");}
+   setApiNote("Optagelsen er sendt til gennemgang.");
+  }catch{setApiNote("Kunne ikke sende optagelsen til gennemgang.");}
  }
  async function updateAudioSharing(asset:AudioAsset,scope:AudioAsset["sharingScope"]){
   const updated=await patchAudioAssetSharing(asset.id,scope);
@@ -274,7 +274,7 @@ export default function StudentPage(){
   removeAnalysisJobsForAsset(asset.id);
   setFeedbackList(current=>current.map(item=>item.audioAsset?.id===asset.id?{...item,audioAsset:null}:item));
   if(playingId===asset.id)stopPlayback();
-  setApiNote("Optagelsen, filen og tilknyttede analysejobs er slettet.");
+  setApiNote("Optagelsen er slettet.");
  }
  async function saveNote(){
   if(!noteText.trim())return;
@@ -282,8 +282,8 @@ export default function StudentPage(){
    const created=await postNote(noteText.trim());
    setNotes(current=>[created,...current]);
    setNoteText("");
-   setNoteStatus("Noten er gemt i databasen.");
-  }catch{setNoteStatus("Kunne ikke gemme noten i API'et.");}
+   setNoteStatus("Noten er gemt.");
+  }catch{setNoteStatus("Kunne ikke gemme noten. Prøv igen.");}
  }
  async function saveNoteEdit(noteId:string){
   if(!noteDraft.trim())return;
@@ -311,7 +311,7 @@ export default function StudentPage(){
   try{
    await startPracticeSession(assignmentId);
    await refreshSessions();
-   setApiNote("Øvesessionen er startet – sæt flueben, efterhånden som du gennemfører trinene.");
+   setApiNote("Øvepasset er startet – sæt flueben, efterhånden som du gennemfører trinene.");
   }catch{setApiNote("Kunne ikke starte øvesessionen.");}
  }
  async function toggleStep(assignmentId:string,stepId:string,completed:boolean){
@@ -330,7 +330,7 @@ export default function StudentPage(){
    await updateSessionReflection(session.id,text);
    setReflectionDrafts(current=>({...current,[assignmentId]:""}));
    await refreshSessions();
-   setApiNote("Din refleksion er gemt i databasen.");
+   setApiNote("Din refleksion er gemt.");
   }catch{setApiNote("Kunne ikke gemme refleksionen.");}
  }
  async function toggleReflectionSharing(sessionId:string,share:boolean){
@@ -347,7 +347,7 @@ export default function StudentPage(){
    const endedAt=new Date().toISOString();
    await endPracticeSession(session.id,endedAt);
    setSessions(current=>current.map(item=>item.id===session.id?{...item,endedAt}:item));
-   setApiNote("Øvesessionen er afsluttet og gemt i din historik.");
+   setApiNote("Øvepasset er afsluttet og gemt i din historik.");
   }catch{setApiNote("Kunne ikke afslutte øvesessionen. Prøv igen.");}
  }
  function showCoachScore(assignmentId:string){
@@ -489,16 +489,16 @@ export default function StudentPage(){
     {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title">{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start et øvepas ovenfor, så vises trinene her.</p>}
    </section>
    <section className="panel student-more-toggle" id="mere">
-    <button className="primary-small" type="button" aria-expanded={showMore} aria-controls="student-extra-panels" onClick={()=>setShowMore((current)=>!current)}>{showMore?"Skjul progression, optagelser og historik":"Mere: progression, optagelser og historik"}</button>
+    <button className="primary-small" type="button" aria-expanded={showMore} aria-controls="student-extra-panels" onClick={()=>setShowMore((current)=>!current)}>{showMore?"Skjul mine mål, optagelser og historik":"Mere: mine mål, optagelser og historik"}</button>
    </section>
-   <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra Pils API.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+   <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra din lærer.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
      const session=activeSessionFor(a.id);
      const completedCount=session?session.progress.filter(p=>p.completed).length:0;
      return <div className="task-card" key={a.id}><div className="task-content">
       <div className="task-title">{a.title}</div>
       {a.instructions&&<div className="task-desc">{a.instructions}</div>}
-      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}{referenceAssetsFor(a.id).map(asset=><button key={asset.id} className="text-link" title={asset.provenance??undefined} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop referencelyd ■":"Hør referencelyd ▶"}{asset.durationSec?` (${formatRecordedSeconds(asset.durationSec)})`:""}</button>)}</div>
+      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}{referenceAssetsFor(a.id).map(asset=><button key={asset.id} className="text-link" title={asset.provenance??undefined} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop eksempeloptagelse ■":"Hør eksempeloptagelse ▶"}{asset.durationSec?` (${formatRecordedSeconds(asset.durationSec)})`:""}</button>)}</div>
       <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
        return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:18,textDecoration:checked?"line-through":"none",color:checked?"#52635a":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
@@ -519,7 +519,7 @@ export default function StudentPage(){
       </div>
       {session&&<div style={{marginTop:10}}>
        <textarea className="reflection" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
-       <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem refleksion</button></div>
+       <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem din tekst</button></div>
       </div>}
 
      </div></div>;
@@ -529,7 +529,7 @@ export default function StudentPage(){
    {showMore&&<div id="student-extra-panels">
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    <section className="panel" id="progression" style={{marginTop:16}}>
-    {progression&&progression.areaProgress.length>0 ? <><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
+    {progression&&progression.areaProgress.length>0 ? <><div className="panel-head"><div><h2 className="panel-title">Dine mål</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
      {progressionSummary&&<div className="student-focus-grid">
       <div className="student-focus-card"><span className="student-focus-kicker">DET ARBEJDER DU MED NU</span>
        {progressionSummary.activeGoals.length>0?progressionSummary.activeGoals.map(item=><div className="student-focus-goal" key={item.id}><strong>{item.goal.title}</strong><span>{item.area.title}</span>{item.goal.description&&<p>{item.goal.description}</p>}{item.assignment?<Link href="#mine-lektier" className="text-link">Øveopgave: {item.assignment.title} ↗</Link>:<small>Din lærer har endnu ikke knyttet en øveopgave til målet.</small>}</div>):<p className="task-desc">Din lærer har ikke valgt et aktivt fokusområde endnu.</p>}
@@ -541,7 +541,7 @@ export default function StudentPage(){
      <div className="goal-list" style={{marginTop:18}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
     </> : <div className="empty-state">Der er endnu ikke godkendte mål at vise.</div>}
    </section>
-   {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Registrér dine øveoptagelser og lad Pils analyse kigge på dem.</p></div></div>
+   {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Optag dit spil og send det til gennemgang, når du vil have feedback.</p></div></div>
     <form className="composer-form" onSubmit={e=>{e.preventDefault();void saveRecording()}}>
      <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>Vælg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
      <div>Mikrofon{micRecorder?<button type="button" className="primary-small" style={{marginLeft:8}} onClick={stopMicRecording}>Stop optagelse ■</button>:<button type="button" className="text-link" style={{marginLeft:8}} onClick={()=>void startMicRecording()}>Start optagelse ●</button>}{micRecorder&&<span className="mini-tag" style={{marginLeft:8}}>{formatRecordedSeconds(micSeconds)}</span>}{micBlob&&!micRecorder&&<span className="mini-tag" style={{marginLeft:8}}>Optagelse klar · {formatRecordedSeconds(micSeconds)}<button type="button" className="text-link" style={{marginLeft:6}} onClick={discardMicRecording}>Kassér</button></span>}</div>
@@ -564,7 +564,7 @@ export default function StudentPage(){
      onUpdateSharing={updateAudioSharing}
      onDelete={removeAudio}
     />
-    <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
+    <p className="task-desc" style={{marginTop:10}}>Optagelserne er private. Kun du og din lærer, når du deler, kan høre dem.</p>
    </section>}
    {me&&<StudentLessonSchedule />}
    {me&&<StudentAccount displayName={me.user.displayName} email={me.user.email} />}
@@ -602,7 +602,7 @@ export default function StudentPage(){
     })}</div>:<p className="task-desc">Dine refleksioner vises her, når du har gemt dem efter en øvesession.</p>}
     {!activeTeacherRel&&<p className="task-desc">Deling kræver en aktiv lærerrelation. Dine refleksioner forbliver private, indtil du vælger at dele dem.</p>}
    </section>
-   <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter gemmes i Pils database – din lærer ser dem ikke.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
+   <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter kan kun ses af dig.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
     <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{noteStatus&&<span className="status-text">{noteStatus}</span>}</div>
     {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}>

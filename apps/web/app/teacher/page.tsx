@@ -351,6 +351,13 @@ export default function TeacherPage() {
     finally{setPieceUploading(false);}
   }
 
+  function startAssignmentForStudent(id:string){
+    setRelationshipId(id);
+    setGoalId("");
+    if(!pieceVersionId&&pieces[0]?.versions[0])setPieceVersionId(pieces[0].versions[0].id);
+    document.getElementById("lektier-api")?.scrollIntoView({behavior:"smooth",block:"start"});
+    window.setTimeout(()=>document.getElementById("assignment-title")?.focus(),0);
+  }
   async function createAssignment(){
     if(!me||!relationshipId||!pieceVersionId||!title.trim())return;
     try{
@@ -438,7 +445,10 @@ export default function TeacherPage() {
             <div><span className="level-tag">{progression?`Niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:"Niveau –"}</span></div>
             <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:pct+"%"}}/></div></div>
             <div className="status-text"><span className="status-dot"/>{progression?"Progression i gang":"Venter på opstart"}</div>
-            <button className="text-link" type="button" aria-expanded={selectedStudentId===link.student.id} onClick={()=>setSelectedStudentId(current=>current===link.student.id?null:link.student.id)}>{selectedStudentId===link.student.id?"Luk profil":"Vis profil"}</button>
+            <span className="head-actions">
+              <button className="text-link" type="button" aria-label={`Opret lektie for ${name}`} onClick={()=>startAssignmentForStudent(link.relationshipId)}>Opret lektie</button>
+              <button className="text-link" type="button" aria-expanded={selectedStudentId===link.student.id} onClick={()=>setSelectedStudentId(current=>current===link.student.id?null:link.student.id)}>{selectedStudentId===link.student.id?"Luk profil":"Vis profil"}</button>
+            </span>
           </div>;
         })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu – invitér din første elev nedenfor.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
       </section>
@@ -507,9 +517,9 @@ export default function TeacherPage() {
           <label>Elev<select required value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
           <label>Stykke<select required value={pieceVersionId} onChange={e=>setPieceVersionId(e.target.value)}><option value="" disabled>Vælg stykke</option>{pieces.flatMap(p=>p.versions.map(v=><option key={v.id} value={v.id}>{p.title} · v{v.version}</option>))}</select></label>
           <label>Læringsmål<select value={goalId} onChange={e=>setGoalId(e.target.value)}><option value="">Ingen</option>{goalOptions.map(goal=><option key={goal.id} value={goal.id}>{goal.areaTitle} · {goal.title}</option>)}</select></label>
-          <label>Opgavetitel<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
+          <label>Opgavetitel<input id="assignment-title" required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
           <label>Øvetrin (ét pr. linje)<textarea value={stepsText} onChange={e=>setStepsText(e.target.value)} placeholder={"Skala opad\nSkala nedad"}/></label>
-          <button className="primary-small" type="submit">Opret lektie i databasen</button>
+          <button className="primary-small" type="submit">Opret lektie</button>
         </form>}
         {me&&<form className="composer-form" style={{marginTop:8,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}} onSubmit={e=>{e.preventDefault();void createPiece()}}>
           <label>Titel<input required value={pieceTitle} onChange={e=>setPieceTitle(e.target.value)} placeholder="Fx Lille etude i C-dur"/></label>

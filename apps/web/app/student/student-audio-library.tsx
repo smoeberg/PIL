@@ -25,26 +25,26 @@ const sharingLabels: Record<SharingScope, string> = {
 };
 
 const analysisStatusLabels: Record<AnalysisJobStatus["status"], string> = {
-  PENDING: "Analyse i kø",
-  RUNNING: "Analyse kører",
-  COMPLETED: "Analyse gennemført",
-  FAILED: "Analyse fejlede",
+  PENDING: "I kø til gennemgang",
+  RUNNING: "Gennemgang i gang",
+  COMPLETED: "Gennemgang færdig",
+  FAILED: "Gennemgang fejlede",
 };
 
 const analysisPhaseLabels: Record<AnalysisJobStatus["phase"], string> = {
   QUEUED: "I kø",
   RUNNING: "Starter",
-  TRANSCRIBING: "Transskriberer",
-  ALIGNING: "Matcher mod noder",
-  ANALYZING: "Analyserer",
+  TRANSCRIBING: "Lytter til optagelsen",
+  ALIGNING: "Sammenligner med noderne",
+  ANALYZING: "Gennemgår optagelsen",
   RETRYING: "Prøver igen",
-  ABSTAINED: "Afventer sikker evidens",
+  ABSTAINED: "Venter på mere information",
   COMPLETED: "Færdig",
   FAILED: "Fejlet",
 };
 
 function formatRetention(value: string | null) {
-  if (!value) return "Ingen retentionfrist registreret";
+  if (!value) return "Ingen slette dato er aftalt endnu";
   return `Slettes automatisk ${new Date(value).toLocaleDateString("da-DK")}`;
 }
 
@@ -130,7 +130,7 @@ export default function StudentAudioLibrary({
       <label>Sortering
         <select aria-label="Sortere optagelser" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
           <option value="newest">Nyeste først</option>
-          <option value="oldest">Äldste først</option>
+          <option value="oldest">Ældste først</option>
           <option value="duration">Længst varighed</option>
         </select>
       </label>
@@ -166,10 +166,10 @@ export default function StudentAudioLibrary({
         </div>
         <div className="student-audio-actions">
           {job && <span className="mini-tag">{analysisPhaseLabels[job.phase] ?? analysisStatusLabels[job.status] ?? job.status}</span>}
-          <span className="mini-tag">{asset.status === "UPLOADED" ? "Fil uploadet" : "Afventer filupload"}</span>
+          <span className="mini-tag">{asset.status === "UPLOADED" ? "Filen er gemt" : "Filen mangler"}</span>
           <span className="mini-tag">{sharingLabels[asset.sharingScope]}</span>
           {asset.checksum && <button type="button" className="text-link" onClick={() => onPlay(asset)}>{playingId === asset.id ? "Stop ■" : "Afspil ▶"}</button>}
-          {asset.kind === "STUDENT_RECORDING" && asset.status === "UPLOADED" && !job && analysisJobs && !analysisJobsError && <button type="button" className="text-link" onClick={() => onStartAnalysis(asset)}>Start analyse ↗</button>}
+          {asset.kind === "STUDENT_RECORDING" && asset.status === "UPLOADED" && !job && analysisJobs && !analysisJobsError && <button type="button" className="text-link" onClick={() => onStartAnalysis(asset)}>Send til gennemgang ↗</button>}
           <label>Deling for {assetTitle(asset)}
             <select
               aria-label={`Deling for ${assetTitle(asset)}`}
@@ -196,7 +196,7 @@ export default function StudentAudioLibrary({
           </div>
         </div>}
         {deleteCandidate?.id === asset.id && <div role="group" aria-label={`Bekræft sletning af ${assetTitle(asset)}`} style={{ marginTop: 8 }}>
-          <p className="task-desc" role="alert">Vil du slette optagelsen? Filen og tilknyttede analysejobs slettes. Feedback beholdes uden lydreference.</p>
+          <p className="task-desc" role="alert">Vil du slette optagelsen? Optagelsen og gennemgangen slettes. Din lærer beholder feedbacken uden optagelsen.</p>
           <div className="head-actions">
             <button type="button" className="primary-small" disabled={busyId === asset.id} onClick={() => void confirmDelete(asset)}>{busyId === asset.id ? "Sletter…" : "Ja, slet optagelse"}</button>
             <button type="button" className="text-link" disabled={busyId === asset.id} onClick={() => setDeleteCandidate(null)}>Annullér</button>
@@ -204,7 +204,7 @@ export default function StudentAudioLibrary({
         </div>}
       </article>;
     })}</div>}
-    {analysisJobs === null && !analysisJobsError && <p className="task-desc" role="status">Henter analysejobstatus…</p>}
-    {analysisJobsError && <p className="task-desc" role="alert">Analysejobstatus kunne ikke hentes. Genindlæs siden for at prøve igen.</p>}
+    {analysisJobs === null && !analysisJobsError && <p className="task-desc" role="status">Henter status for gennemgangen…</p>}
+    {analysisJobsError && <p className="task-desc" role="alert">Status for gennemgangen kunne ikke hentes. Prøv igen.</p>}
   </div>;
 }

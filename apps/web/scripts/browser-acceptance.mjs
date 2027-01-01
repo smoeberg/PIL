@@ -37,6 +37,18 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
       dimensions.document <= dimensions.viewport + 2 && dimensions.body <= dimensions.viewport + 2,
       `${label} has horizontal overflow at ${width}px: ${JSON.stringify(dimensions)}`,
     );
+    if (await page.locator(".side-nav").count()) {
+      const visibleLabels = await page.locator(".side-nav .nav-text").evaluateAll((elements) => elements.filter((element) => {
+        const style = window.getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+      }).length);
+      assert.ok(visibleLabels > 0, `${label} must keep navigation labels visible at ${width}px.`);
+    }
+    if (width <= 580 && await page.locator(".side-nav a").count()) {
+      const smallTargets = await page.locator(".side-nav a").evaluateAll((elements) => elements.filter((element) => element.getBoundingClientRect().height < 44).length);
+      assert.equal(smallTargets, 0, `${label} has navigation targets smaller than 44px at ${width}px.`);
+    }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   // Start the tab walk from the document, not from a previously focused
@@ -515,8 +527,8 @@ try {
   await assignmentPanel.getByText("Øv fraseringen roligt.", { exact: true }).waitFor();
   await assignmentPanel.getByText("Vals i C", { exact: true }).waitFor();
   await assignmentPanel.getByText("Mål · Spil jævnt", { exact: true }).waitFor();
-  await assignmentPanel.getByRole("button", { name: /Hør referencelyd/ }).waitFor();
-  assert.equal(await assignmentPanel.getByRole("button", { name: /Hør referencelyd/ }).count(), 1);
+  await assignmentPanel.getByRole("button", { name: /Hør eksempeloptagelse/ }).waitFor();
+  assert.equal(await assignmentPanel.getByRole("button", { name: /Hør eksempeloptagelse/ }).count(), 1);
   await assignmentPanel.getByText("1. Lyt til frasen", { exact: true }).waitFor();
   await assignmentPanel.getByText("2. Øv begge hænder", { exact: true }).waitFor();
   const coachPanel = lessonDetailPage.locator("#ovecoach");
