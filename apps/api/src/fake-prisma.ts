@@ -12,6 +12,23 @@ type ProfileRow = {
   createdAt: Date;
   updatedAt: Date;
 };
+type PlatformOperationsConfigRow = {
+  id: number;
+  hostingProvider: string | null;
+  hostingRegion: string | null;
+  databaseProvider: string | null;
+  databaseRegion: string | null;
+  storageProvider: string | null;
+  storageRegion: string | null;
+  backupProvider: string | null;
+  backupRegion: string | null;
+  emailProvider: string | null;
+  emailRegion: string | null;
+  rpoHours: number | null;
+  rtoHours: number | null;
+  retentionDays: number | null;
+  updatedAt: Date;
+};
 type ProgressEvidenceRow = { id: string; profileId: string; studentId: string };
 type AiProgressAssessmentRow = { id: string; profileId: string; actorId: string | null };
 type TeacherProgressDecisionRow = { id: string; profileId: string; teacherId: string };
@@ -221,6 +238,7 @@ export function createFakePrisma() {
   const externalIdentities: ExternalIdentityRow[] = [];
   const organizations: { id: string; name: string; kind: string; contactPerson?: string | null; contactEmail?: string | null; contactPhone?: string | null; createdAt: Date }[] = [];
   const platformProfiles: { id: number; displayName: string | null; legalName: string | null; cvrNumber: string | null; addressLine1: string | null; postalCode: string | null; city: string | null; region: string | null; country: string | null; contactName: string | null; contactEmail: string | null; contactPhone: string | null; website: string | null; updatedAt: Date }[] = [];
+  const platformOperationsConfigs: PlatformOperationsConfigRow[] = [];
   const memberships: { id: string; userId: string; organizationId: string; role: string; active: boolean; createdAt: Date }[] = [];
   const relationships: Record<string, RelationshipRow> = {};
   const notifications: { id: string; userId: string; type: string; title: string; body: string | null; href: string | null; createdAt: Date; readAt: Date | null }[] = [];
@@ -695,6 +713,16 @@ export function createFakePrisma() {
         let row = platformProfiles.find((item) => item.id === where.id);
         if (row) Object.assign(row, update, { updatedAt: new Date() });
         else { row = { ...create, updatedAt: new Date() }; platformProfiles.push(row); }
+        return { ...row };
+      },
+    },
+
+    platformOperationsConfig: {
+      findUnique: async ({ where }: { where: { id: number } }) => platformOperationsConfigs.find((item) => item.id === where.id) ?? null,
+      upsert: async ({ where, create, update }: { where: { id: number }; create: Omit<PlatformOperationsConfigRow, "updatedAt">; update: Partial<Omit<PlatformOperationsConfigRow, "id" | "updatedAt">> }) => {
+        let row = platformOperationsConfigs.find((item) => item.id === where.id);
+        if (row) Object.assign(row, update, { updatedAt: new Date() });
+        else { row = { ...create, updatedAt: new Date() }; platformOperationsConfigs.push(row); }
         return { ...row };
       },
     },
@@ -2567,6 +2595,7 @@ export function createFakePrisma() {
     const storageDeletionJobSnapshot = storageDeletionJobs.map((row) => ({ ...row }));
     const personalGoalSnapshot = personalGoals.map((row) => ({ ...row }));
     const practicePreferenceSnapshot = practicePreferences.map((row) => ({ ...row }));
+    const platformOperationsConfigSnapshot = platformOperationsConfigs.map((row) => ({ ...row }));
     try {
       return await fn(prisma);
     } catch (error) {
@@ -2587,6 +2616,7 @@ export function createFakePrisma() {
       storageDeletionJobs.splice(0, storageDeletionJobs.length, ...storageDeletionJobSnapshot);
       personalGoals.splice(0, personalGoals.length, ...personalGoalSnapshot);
       practicePreferences.splice(0, practicePreferences.length, ...practicePreferenceSnapshot);
+      platformOperationsConfigs.splice(0, platformOperationsConfigs.length, ...platformOperationsConfigSnapshot);
       throw error;
     }
   };
@@ -2598,6 +2628,7 @@ export function createFakePrisma() {
       externalIdentities,
       organizations,
       platformProfiles,
+      platformOperationsConfigs,
       memberships,
       relationships,
       notifications,

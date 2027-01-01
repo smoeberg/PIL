@@ -25,6 +25,8 @@ Denne plan vælger ikke hosting, objektlager, backup, e-mail eller AI-leverandø
 
 Udfyld beslutningsregisteret med ejer, dato og evidenshenvisning for hver række. Brug kun provider-neutrale oplysninger i repositoryet; hemmeligheder, private nøgler, kontonøgler og unødvendige personoplysninger må ikke indsættes.
 
+Den tekniske indtastningsflade er `/admin/operations-settings`. Den gemmer kun ikke-følsomme driftsmetadata og er ikke en juridisk eller driftsmæssig godkendelse.
+
 Herefter kan arbejdet opdeles i to spor:
 
 ### Spor A – drift under #60
