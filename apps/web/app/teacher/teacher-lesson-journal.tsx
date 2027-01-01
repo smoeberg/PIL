@@ -144,7 +144,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
 
       {error && <p className="task-desc" role="alert">{error}</p>}
       {lessonsError && <p className="task-desc" role="alert">{lessonsError}</p>}
-      {(error || lessonsError) && (
+      {((!journalLoaded && error) || lessonsError) && (
         <button className="text-link" type="button" disabled={loading}
           onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
           {loading ? "Henter…" : "Prøv igen"}
