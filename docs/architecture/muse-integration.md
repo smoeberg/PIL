@@ -1,6 +1,6 @@
 # Muse-integration: analysekontrakt (specifikation)
 
-**Status pr. 2026-12-21:** Transkun V2 og PM2S findes som isolerede Python-runtimes. Transkun-runtime eksponerer MIDI-events med rå CRF-intervalmarginaler og segmentproveniens; evaluator og syntetiske tests findes. Det er teknisk implementering – ikke empirisk validering. Der er endnu ikke dokumenteret benchmark på virkelige klaveroptagelser, uafhængig ground truth eller kalibreret confidence. Workerens nuværende pipeline afstår derfor bevidst fra musikalske observationer.
+**Status pr. 2027-01-01:** PR #54 og #55 er merged, og Transkun V2 samt PM2S findes som isolerede Python-runtimes med en TypeScript-worker og API-bridge. Transkun-runtime eksponerer MIDI-events med rå CRF-intervalmarginaler og segmentproveniens; evaluator og syntetiske tests findes. Det er teknisk implementering – ikke empirisk validering. Der er endnu ikke dokumenteret benchmark på virkelige klaveroptagelser, uafhængig ground truth eller kalibreret confidence. Workerens nuværende pipeline afstår derfor bevidst fra musikalske observationer.
 
 ## Pilotstyring
 
@@ -17,8 +17,8 @@ PIL har en implementeret job-/bridge-/worker-kontrakt og isolerede Muse-runtimek
 | Part | Ansvar |
 |---|---|
 | Pil API | Ejer jobkø, adgang, audit og retention. Udleverer aldrig rå lyd eller `storageKey` uden om broen. |
-| Worker (orchestration) | Claimer jobs atomisk, kalder Muse-motoren og Mistral-adapteren, skriver resultater tilbage via broen. TypeScript i dag; motoren kan være et andet sprog. |
-| Muse-motor | Isolerede Transkun- og PM2S-runtimes samt TypeScript-orchestration findes. Transkun giver performance-MIDI og rå CRF-evidens; PM2S giver afledt score-/beatstruktur. Pipeline må ikke udsende musikalske observationer, før event-evidens og alignment er empirisk valideret. |
+| Worker (orchestration) | Claimer jobs atomisk, kalder Muse-pipelinen og Mistral-adapteren, skriver resultater tilbage via broen. TypeScript i dag; motoren kan være et andet sprog. |
+| Muse-pipeline | Isolerede Transkun- og PM2S-runtimes, valgfri Demucs-separation samt TypeScript-orchestration findes. Transkun giver performance-MIDI og rå CRF-evidens; PM2S giver afledt score-/beatstruktur. Pipelinen må ikke udsende musikalske observationer, før event-evidens og alignment er empirisk valideret. |
 | Mistral-adapter | Fortolker kun observationer, der kommer fra Muse. Må aldrig modtage en anmodning om at "gætte" uden observationer. |
 
 ## Verificeret upstream-kontrakt (kildekodegennemgang)
@@ -43,7 +43,7 @@ Dette afsnit beskriver upstream-adfærd i de offentlige repositories; det er **i
 - PM2S downloader som standard model-checkpoints fra Zenodo ved initialisering, hvis lokale vægte mangler. PIL's drift må pinne versioner/checksums og have vægte tilgængelige lokalt; jobkørsel må ikke være afhængig af implicitte downloads.
 - Model-/vægtversioner, licens og eventuelle modelinterne confidence-signaler skal registreres i POC-resultatet før implementering.
 
-## Input til Muse-motoren
+## Input til Muse-pipelinen
 
 1. **Lyden:** rå fil (hentet via broen, maks. 25 MB, retention-tjekket).
 2. **Kontekst (valgfri, kun hvis motoren understøtter det):** nodeversionens normaliserede struktur (`MusicStructure` med stabile `measureId`-værdier) og lektiens passageankre, så observationer kan peges præcist.
@@ -65,7 +65,7 @@ Hver observation er én post, som broen gemmer som `AnalysisObservation`:
 
 Mistral-adapteren skal:
 
-1. **Modtage observationer som input** – kaldet uden min. én observation fra Muse skal afvises, indtil en Motors fallback-flow er defineret og dokumenteret her.
+1. **Modtage observationer som input** – kaldet uden min. én observation fra Muse skal afvises, indtil pipelinens fallback-flow er defineret og dokumenteret her.
 2. Referere de observationer, forslaget bygger på (`observationIds`), så evidens-sporingen fra modelversion til menneskelig vurdering kan følges i den empiriske pipeline.
 3. Angive `modelVersion` og `promptVersion`.
 4. **Afstå** (returnere "ingen anbefaling" med begrundelse), når konfidensen er lav eller observationerne er modstridende – i stedet for at digte en øveanvisning.

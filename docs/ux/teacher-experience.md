@@ -1,6 +1,6 @@
 # Pil – lærerens arbejdsplads
 
-**Status:** Første version af lærerens GUI er implementeret i [`apps/web/app/teacher/page.tsx`](../../apps/web/app/teacher/page.tsx). Dette dokument beskriver den tilsigtede sammenhængende læreroplevelse; ikke alle funktioner er leveret. Se [GUI-dækningsregisteret](GUI-DAEKNINGSREGISTER.md) for den aktuelle kodebaserede status.
+**Status:** Første version af lærerens GUI er implementeret i [`apps/web/app/teacher/page.tsx`](../../apps/web/app/teacher/page.tsx), herunder elevprofil, lektier, kalender, feedback og AI-beslutningsflow. Dette dokument beskriver det tilsigtede sammenhængende flow; ikke alle funktioner er leveret. Se [GUI-dækningsregisteret](GUI-DAEKNINGSREGISTER.md) for den aktuelle kodebaserede status. Komplet lektieeditor, arkivering og valideret AI-feedback er fortsat åbne.
 
 ## Formål
 

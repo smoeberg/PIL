@@ -27,7 +27,7 @@ En øveopgave kan indeholde:
 Eleven skal kunne se, hvilket læringsmål opgaven understøtter – fx en skala, en teknisk færdighed, bladspil eller et repertoiremål.
 
 ## Feedback
-Muse kan analysere elevens optagelse og levere strukturerede observationer med konfidens. Pil sammenholder observationerne med nodeversion, passage og lærerens instruktion. Mistral kan hjælpe med at forklare observationerne i et elevvenligt sprog.
+Muse-pipelinen er koblet til analysejobbene, men den aktuelle runtime afstår fra musikalske observationer, indtil note-confidence og event-mapping er valideret. Eleven ser kun lærer-godkendt eller justeret feedback; rå observationer og ikke-godkendte AI-forslag vises ikke som elevens progression.
 
 Feedback skal være konkret, venlig og handlingsorienteret. Ved lav sikkerhed eller utilstrækkeligt grundlag skal Pil sige, at den ikke kan vurdere det sikkert. AI-feedback er vejledende og erstatter ikke lærerens vurdering.
 
