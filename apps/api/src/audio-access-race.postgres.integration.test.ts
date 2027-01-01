@@ -133,3 +133,101 @@ test("PostgreSQL audio file download rechecks access after a concurrent account 
     await rm(storageDir, { recursive: true, force: true });
   }
 });
+
+
+test("PostgreSQL account deletion queues an audio upload that finishes after deletion", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const storageDir = await mkdtemp(join(tmpdir(), "pil-audio-upload-delete-race-"));
+  const storage = createLocalSourceStorage(storageDir);
+  const prisma = new PrismaClient();
+  const deletionPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let deletionApp: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let reachedResolve!: () => void;
+  let releaseResolve!: () => void;
+  const reached = new Promise<void>((resolve) => { reachedResolve = resolve; });
+  const released = new Promise<void>((resolve) => { releaseResolve = resolve; });
+  let reservedKey: string | undefined;
+
+  try {
+    await cleanup(prisma);
+    await prisma.user.createMany({
+      data: [
+        { id: ids.teacher, email: teacherEmail, role: "TEACHER", status: "ACTIVE" },
+        { id: ids.student, email: "audio-upload-delete-race-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+      ],
+    });
+    await prisma.teachingRelationship.create({
+      data: { id: ids.relationship, teacherId: ids.teacher, studentId: ids.student, status: "ACTIVE" },
+    });
+    await prisma.piece.create({ data: { id: ids.piece, title: "Audio upload deletion race", createdById: ids.teacher } });
+    await prisma.pieceVersion.create({ data: { id: ids.version, pieceId: ids.piece, version: 1, sourceKind: "MANUAL" } });
+    await prisma.assignment.create({
+      data: { id: ids.assignment, relationshipId: ids.relationship, pieceVersionId: ids.version, createdById: ids.teacher, title: "Audio upload deletion race" },
+    });
+    await prisma.audioAsset.create({
+      data: {
+        id: ids.audio,
+        kind: "STUDENT_RECORDING",
+        uploaderId: ids.student,
+        assignmentId: ids.assignment,
+        pieceVersionId: ids.version,
+        format: "audio/wav",
+        sharingScope: "PRIVATE",
+      },
+    });
+
+    const gatedStorage: SourceStorage = {
+      put: async (bytes, key) => {
+        reservedKey = key;
+        reachedResolve();
+        await released;
+        return storage.put(bytes, key);
+      },
+      remove: (key) => storage.remove(key),
+      get: (key) => storage.get(key),
+    };
+    app = await buildServer({ prisma, audioStorage: gatedStorage });
+    deletionApp = await buildServer({ prisma: deletionPrisma });
+    const studentEmail = "audio-upload-delete-race-student@integration.test";
+    const token = await login(app, studentEmail);
+    const pendingUpload = app.inject({
+      method: "POST",
+      url: `/audio-assets/${ids.audio}/file`,
+      headers: { authorization: `Bearer ${token}`, "content-type": "audio/wav" },
+      payload: Buffer.from("audio upload racing account deletion"),
+    });
+
+    await reached;
+    await deleteAccount(deletionApp, studentEmail);
+    releaseResolve();
+
+    const response = await pendingUpload;
+    assert.equal(response.statusCode, 409, response.body);
+    assert.ok(reservedKey, "The upload key must be reserved before writing object storage.");
+    const deletionJob = await prisma.storageDeletionJob.findUnique({ where: { storageKey: reservedKey } });
+    assert.equal(deletionJob?.status, "PENDING");
+    assert.equal(await prisma.audioAsset.count({ where: { id: ids.audio } }), 0);
+
+    const result = await processStorageDeletionJobs(prisma as never, storage, { workerId: "audio-upload-delete-race" });
+    assert.deepEqual(result, { completed: 1, retried: 0 });
+    await assert.rejects(() => storage.get(reservedKey!), { code: "ENOENT" });
+  } finally {
+    releaseResolve();
+    if (app) await app.close();
+    if (deletionApp) await deletionApp.close();
+    if (reservedKey) {
+      await storage.remove(reservedKey).catch(() => undefined);
+      await prisma.storageDeletionJob.deleteMany({ where: { storageKey: reservedKey } });
+    }
+    await cleanup(prisma);
+    await prisma.$disconnect();
+    await deletionPrisma.$disconnect();
+    await rm(storageDir, { recursive: true, force: true });
+  }
+});
