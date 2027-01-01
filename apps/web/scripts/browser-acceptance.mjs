@@ -1903,11 +1903,10 @@ try {
   assert.equal(await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).count(), 0);
   console.log("PASS teacher sees an honest journal load error without a false empty state");
   journalLoadShouldFail = false;
-  await teacherJournalPage.reload({ waitUntil: "networkidle" });
-  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor();
-  await teacherJournalPage.getByRole("button", { name: "Vis profil" }).click();
+  await teacherJournalPage.getByRole("button", { name: "Prøv igen", exact: true }).click();
   await teacherJournalPage.getByText("Næste skridt: Følg op på frasering.", { exact: true }).waitFor();
-  console.log("PASS teacher journal recovers after a successful reload");
+  assert.equal(await teacherJournalPage.getByText("Undervisningsjournalen kunne ikke hentes.", { exact: true }).count(), 0);
+  console.log("PASS teacher journal recovers in place after retry without reloading the profile");
 
   const referenceAudioPage = await browser.newPage();
   referenceAudioPage.on("pageerror", (error) => pageErrors.push(`[referenceAudioPage] ${error.message}`));
