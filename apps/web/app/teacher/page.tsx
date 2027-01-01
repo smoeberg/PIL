@@ -145,7 +145,7 @@ export default function TeacherPage() {
     const data=gate.me;
     setMe(data);
     void refresh(data);
-    apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
+    apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Dine lektier kunne ikke hentes. Prøv igen."));
     apiFetch<PracticeSession[]>("/practice-sessions").then(setSessions).catch(()=>{});
     fetchAudioAssets().then(setAudioAssets).catch(()=>{});
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
@@ -178,8 +178,8 @@ export default function TeacherPage() {
     try{
       await postTeacherDecision(studentId,input);
       if(me)await refresh(me);
-      setApiNote("Beslutningen er gemt i databasen.");
-    }catch{setApiNote("Beslutningen blev ikke godkendt af API'et.");}
+      setApiNote("Din vurdering er gemt.");
+    }catch{setApiNote("Din vurdering kunne ikke gemmes. Prøv igen.");}
   }
   async function inviteStudent(){
     const email=inviteEmail.trim().toLowerCase();
@@ -347,7 +347,7 @@ export default function TeacherPage() {
       }catch(error){
         setApiNote(`Stykket er gemt, men noderne kunne ikke importeres: ${error instanceof Error?error.message:"ukendt fejl"}.`);
       }
-    }catch{setApiNote("Kunne ikke oprette stykket i API'et.");}
+    }catch{setApiNote("Stykket kunne ikke gemmes. Prøv igen.");}
     finally{setPieceUploading(false);}
   }
 
@@ -369,8 +369,8 @@ export default function TeacherPage() {
         steps:stepsText.split("\n").map(step=>step.trim()).filter(Boolean).map(step=>({title:step})),
       })});
       setApiAssignments(current=>[created,...(current??[])]);
-      setTitle("");setStepsText("");setGoalId("");setApiNote("Lektien er gemt i databasen.");
-    }catch{setApiNote("Kunne ikke oprette lektien i API'et.");}
+      setTitle("");setStepsText("");setGoalId("");setApiNote("Lektien er gemt.");
+    }catch{setApiNote("Lektien kunne ikke gemmes. Prøv igen.");}
   }
   const stats=useMemo(()=>{
     if(!me)return null;
@@ -466,7 +466,7 @@ export default function TeacherPage() {
         />;
       })()}
       {me&&<section className="panel" id="relationer" style={{marginTop:16}}>
-        <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail – accepterer eleven, oprettes progressionsprofilen automatisk (ADR 0007: én aktiv lærer pr. elev).</p></div></div>
+        <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail. Når eleven accepterer, kan I begynde undervisningen. Der kan kun være én aktiv lærer ad gangen.</p></div></div>
         <form onSubmit={e=>{e.preventDefault();void inviteStudent();}} style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
           <label style={{flex:"1 1 220px"}}>Elevens e-mail<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="elev@eksempel.dk"/></label>
           <label style={{flex:"1 1 180px"}}>Navn (valgfri)<input value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Fx Alma Lorenzen"/></label>
@@ -485,11 +485,11 @@ export default function TeacherPage() {
             </div>;
           })}
         </div>}
-        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} afsluttede/tilbagekaldte relationer i historikken – dokumentation bevares jf. ADR 0007.</p>}
+        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} tidligere undervisningsforløb i historikken.</p>}
       </section>}
       {me&&<TeacherLessonCalendar teacherOf={me.teacherOf}/>}
       <section className="panel" id="lektier-api">
-        <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+        <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
           {editingAssignmentId===a.id
             ?<AssignmentEditForm assignment={a} goalOptions={goalsFromProgression(progressions[me?.teacherOf.find(link=>link.relationshipId===a.relationship.id)?.student.id ?? ""])} onSaved={(updated)=>{setApiAssignments(current=>current?.map(item=>item.id===updated.id?updated:item)??current);setEditingAssignmentId(null);setApiNote("Lektien er opdateret.");}} onCancel={()=>setEditingAssignmentId(null)}/>
@@ -530,7 +530,7 @@ export default function TeacherPage() {
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
       {me&&<section className="panel" id="lyd" style={{marginTop:16}}>
-        <div className="panel-head"><div><h2 className="panel-title">Lyd og optagelser</h2><p className="panel-hint">Tilknyt reference-lyd til lektier og følg elevens optagelser – gemt i databasen.</p></div></div>
+        <div className="panel-head"><div><h2 className="panel-title">Lyd og optagelser</h2><p className="panel-hint">Tilknyt lyd til lektier, og følg elevens optagelser.</p></div></div>
         {audioAssets.length>0?<div className="goal-list" style={{marginBottom:12}}>{audioAssets.map(asset=>
           <div className="goal-item" key={asset.id}>
             <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
@@ -551,7 +551,7 @@ export default function TeacherPage() {
           <label>Lydfil (valgfri)
             <input id="reference-fil" type="file" accept="audio/*" onChange={e=>pickReferenceFile(e.target.files?.[0]??null)}/>
           </label>
-          <label>Kilde (proveniens)
+          <label>Kilde
             <input value={referenceProvenance} onChange={e=>setReferenceProvenance(e.target.value)} placeholder="Fx egen indspilning eller udgiver"/>
           </label>
           <label>Rettighedsstatus
@@ -572,7 +572,7 @@ export default function TeacherPage() {
         </form>
       </section>}
       {me&&<section className="panel" id="progression">
-        <div className="panel-head"><div><h2 className="panel-title">Progression og feedback</h2><p className="panel-hint">Godkend mål, flyt elever op og del feedback – alt sammen gemt i databasen.</p></div></div>
+        <div className="panel-head"><div><h2 className="panel-title">Progression og feedback</h2><p className="panel-hint">Godkend mål, hjælp eleverne videre, og del feedback.</p></div></div>
         {me.teacherOf.map(link=>{
           const progression=progressions[link.student.id];
           const name=link.student.displayName??"Elev";
