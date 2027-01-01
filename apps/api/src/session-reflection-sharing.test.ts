@@ -47,6 +47,20 @@ function setup(actorId: string, options: {
   let updated: Record<string, unknown> | null = null;
   let updateCalls = 0;
   const prisma = {
+    $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
+      $queryRaw: async () => [{
+        id: currentRelationshipId,
+        studentId,
+        status: activeRelationships.some((item) => item.id === currentRelationshipId) ? "ACTIVE" : "ENDED",
+      }],
+      practiceSession: {
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          updateCalls += 1;
+          updated = { ...(options.existing ?? session("one", null)), ...data };
+          return updated;
+        },
+      },
+    }),
     accessGrant: { findMany: async () => (options.grantedStudentIds ?? []).map((studentId) => ({ studentId })) },
     teachingRelationship: {
       findMany: async () => activeRelationships,
