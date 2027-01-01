@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
+import { openStudentExtras } from "./browser-student.mjs";
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) {
@@ -588,6 +589,7 @@ try {
     return fulfillJson(route, 404, { error: `Unmocked calendar detail API request: ${method} ${path}` });
   });
   await calendarDetailPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await openStudentExtras(calendarDetailPage);
   const studentCalendarDetailPanel = calendarDetailPage.locator("#undervisning");
   await studentCalendarDetailPanel.getByRole("heading", { name: "Kommende undervisning" }).waitFor();
   await studentCalendarDetailPanel.getByText("Klaverlektion · Anna Lærer", { exact: true }).waitFor();
@@ -614,12 +616,14 @@ try {
     teacher: { id: "teacher-bent", displayName: "Bent Lærer", email: "bent@example.test" },
   }];
   await calendarDetailPage.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(calendarDetailPage);
   await studentCalendarDetailPanel.getByText("Ny lektion · Bent Lærer", { exact: true }).waitFor();
   assert.equal(await studentCalendarDetailPanel.getByText(/Anna Lærer/).count(), 0);
   console.log("PASS student calendar shows a teacher change");
 
   calendarDetailShouldFail = true;
   await calendarDetailPage.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(calendarDetailPage);
   await studentCalendarDetailPanel.getByText("Undervisningstiderne kunne ikke hentes. Prøv at genindlæse siden.", { exact: true }).waitFor();
   assert.equal(await studentCalendarDetailPanel.getByText(/Du har ingen kommende undervisningstider/).count(), 0);
   assert.equal(await studentCalendarDetailPanel.getByText(/Ny lektion/).count(), 0);
@@ -628,6 +632,7 @@ try {
   calendarDetailShouldFail = false;
   calendarDetailLessons = [];
   await calendarDetailPage.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(calendarDetailPage);
   await studentCalendarDetailPanel.getByText("Du har ingen kommende undervisningstider endnu. Når din lærer planlægger en tid, vises den her.", { exact: true }).waitFor();
   console.log("PASS student calendar shows an empty state");
   await calendarDetailPage.close();
@@ -700,6 +705,7 @@ try {
     return fulfillJson(route, 404, { error: `Unmocked week plan request: ${method} ${path}` });
   });
   await weekPlanPage.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await openStudentExtras(weekPlanPage);
   const weekPlanPanel = weekPlanPage.locator("#undervisning");
   await weekPlanPanel.getByRole("heading", { name: "Kommende undervisning" }).waitFor();
   const todayGroup = weekPlanPanel.locator(".lesson-period-group").filter({ hasText: "I dag-lektion" });

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { createRequire } from "node:module";
+import { openStudentExtras } from "./browser-student.mjs";
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) throw new Error("PLAYWRIGHT_MODULE_PATH must point to the installed Playwright package.");
@@ -52,6 +53,7 @@ try {
   const student = await signIn("alma@example.test", "student");
   await student.page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await student.page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
+  await openStudentExtras(student.page);
   const recordingPanel = student.page.locator("#mine-optagelser");
   await recordingPanel.waitFor({ state: "visible" });
   await recordingPanel.locator("select").first().selectOption(assignment.id);
@@ -183,6 +185,7 @@ try {
   assert.equal(safeJob.interpretations[0].content, suggestion);
   assert.equal(Object.hasOwn(safeJob, "observations"), false);
   await student.page.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(student.page);
   await student.page.getByText(suggestion, { exact: true }).waitFor();
   await student.page.locator("#mine-optagelser").getByText("Analyse gennemført", { exact: true }).first().waitFor();
   console.log("PASS real browser reloads analysis job status from the safe student projection");

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { openStudentExtras } from "./browser-student.mjs";
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) throw new Error("PLAYWRIGHT_MODULE_PATH must point to the installed Playwright package.");
@@ -51,6 +52,7 @@ try {
   const alma = await signIn("alma@example.test", "Alma");
   await alma.page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
   await alma.page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
+  await openStudentExtras(alma.page);
   const sharingPanel = alma.page.locator("#refleksionsdeling");
   await sharingPanel.waitFor({ state: "visible" });
   assert.equal(await sharingPanel.getByRole("button", { name: "Del med min lærer" }).count(), 0);
@@ -137,6 +139,7 @@ try {
     "The notification payload must not contain the feedback text.",
   );
   await alma.page.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(alma.page);
   const studentHistory = alma.page.locator("#historik");
   await studentHistory.getByText(sharedFeedback, { exact: false }).waitFor();
   console.log("PASS teacher shares feedback through the GUI and the student receives it in history and notifications");
@@ -190,6 +193,7 @@ try {
   await kaj.page.getByText("Invitationen er oprettet, og e-mailen ligger i afsendelseskøen.", { exact: true }).waitFor();
 
   await alma.page.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(alma.page);
   await alma.page.getByText(/Kaj Møller har inviteret dig som elev/).waitFor();
   await alma.page.getByRole("button", { name: "Accepter invitation", exact: true }).click();
   await alma.page.locator("#mine-lektier").getByText("Velkommen – din lærer kan nu følge din progression.", { exact: true }).waitFor();
