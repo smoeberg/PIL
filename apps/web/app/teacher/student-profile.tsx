@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
 import { buildTeacherStudentHistory, filterTeacherStudentHistory, type TeacherHistoryFilter, type TeacherJournalRecord } from "./teacher-student-history";
@@ -36,6 +36,9 @@ export default function TeacherStudentProfile(props: Props) {
   const name = student.displayName ?? "Elev";
   const [privateNotes, setPrivateNotes] = useState<TeacherNote[]>([]);
   const [accessGrants, setAccessGrants] = useState<AccessGrant[]>([]);
+  const [accessGrantsLoading, setAccessGrantsLoading] = useState(true);
+  const [accessGrantsError, setAccessGrantsError] = useState(false);
+  const accessGrantRequestId = useRef(0);
   const [notesLoading, setNotesLoading] = useState(true);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -56,13 +59,24 @@ export default function TeacherStudentProfile(props: Props) {
   const visibleHistory = filteredHistory.slice(0, 40);
 
   const notesUrl = `/teacher/students/${student.id}/notes`;
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<AccessGrant[]>("/access-grants")
-      .then((items) => { if (!cancelled) setAccessGrants(items); })
-      .catch(() => {});
-    return () => { cancelled = true; };
+  const loadAccessGrants = useCallback(async () => {
+    const requestId = ++accessGrantRequestId.current;
+    setAccessGrantsLoading(true);
+    setAccessGrantsError(false);
+    try {
+      const items = await apiFetch<AccessGrant[]>("/access-grants");
+      if (requestId === accessGrantRequestId.current) setAccessGrants(items);
+    } catch {
+      if (requestId === accessGrantRequestId.current) setAccessGrantsError(true);
+    } finally {
+      if (requestId === accessGrantRequestId.current) setAccessGrantsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadAccessGrants();
+    return () => { accessGrantRequestId.current += 1; };
+  }, [loadAccessGrants]);
   const historyGrant = accessGrants.find((grant) => grant.student.id === student.id);
   useEffect(() => {
     let cancelled = false;
@@ -165,7 +179,13 @@ export default function TeacherStudentProfile(props: Props) {
         </div>
         <span className="mini-tag">{filteredHistory.length} {filteredHistory.length === 1 ? "hændelse" : "hændelser"}</span>
       </div>
-      {historyGrant && (
+      {accessGrantsLoading && <p className="task-desc" role="status" style={{ marginTop: 8 }}>Henter status for adgang til tidligere historik…</p>}
+      {accessGrantsError && (
+        <p className="task-desc" role="alert" style={{ marginTop: 8 }}>
+          Status for adgang til tidligere historik kunne ikke hentes. <button className="text-link" type="button" disabled={accessGrantsLoading} onClick={() => void loadAccessGrants()}>Prøv igen</button>
+        </p>
+      )}
+      {!accessGrantsLoading && !accessGrantsError && historyGrant && (
         <p className="task-desc" role="status" style={{ marginTop: 8 }}>
           {historyGrant.status === "PENDING" && "Adgang til elevens tidligere historik afventer elevens godkendelse. Du kan se data fra den aktive undervisningsrelation."}
           {historyGrant.status === "GRANTED" && "Eleven har givet dig adgang til elevens tidligere historik."}

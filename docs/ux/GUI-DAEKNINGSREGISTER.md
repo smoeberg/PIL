@@ -98,7 +98,7 @@ PIL skelner mellem brugerens globale konto-/portalrolle (`User.role`) og den kon
 |---|---|---|---|
 | TCH-01 | Lærer-dashboard | Findes | Viser aktive elever, lektier, øveaktivitet og opmærksomhedspunkter. |
 | TCH-02 | Elevoversigt | Findes | Viser aktive elever og relevante statusser. |
-| TCH-03 | Individuel elevprofil | Findes – browseraccept og udvalgt reel API/database-E2E | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccept verificerer profilåbning/lukning, relevante måltal og at data fra andre relationer, elever og ikke-delte refleksioner ikke vises. Den reelle browser → API → PostgreSQL-rejse verificerer nu også lektie, øvesession, målniveau, delt refleksion og lærerens relationsbundne private note samt isolation ved lærerskift (PR #427). PR #431 udvider den reelle rejse med lærerens deling af feedback, elevhistorik og notifikationsoprettelse; dette scenarie tælles først som verificeret efter grøn CI og merge. Fuld reel E2E-dækning af alle profilsektioner og øvrige historik-/fejltilstande mangler fortsat. |
+| TCH-03 | Individuel elevprofil | Findes – browseraccept og udvalgt reel API/database-E2E | Lærerens elevliste åbner en samlet profil med niveau, målstatus, lektier, øvesessioner, feedback og godkendt progressionshistorik. Browseraccept verificerer profilåbning/lukning, relevante måltal og at data fra andre relationer, elever og ikke-delte refleksioner ikke vises. Den reelle browser → API → PostgreSQL-rejse verificerer nu også lektie, øvesession, målniveau, delt refleksion og lærerens relationsbundne private note samt isolation ved lærerskift (PR #427). PR #431 udvider den reelle rejse med lærerens deling af feedback, elevhistorik og notifikationsoprettelse. PR #440 tilføjer synlig fejl- og retry-tilstand, når lærerens status for elevens tidligere historik ikke kan hentes. Fuld reel E2E-dækning af alle profilsektioner og øvrige historik-/fejltilstande mangler fortsat. |
 | TCH-04 | Elevens permanente læringsprofil | Delvist | Historik følger eleven på tværs af lærerskift og er ikke bundet til relationen. |
 | TCH-05 | Elevens læringshistorik | Delvist – historikfiltre browseraccepttestet | Profilen viser godkendte progressionsbeslutninger, lektier, øvesessioner, refleksioner, feedback og undervisningsjournal. Browseraccept verificerer filtre for alle hændelser, øvesessioner, progression, feedback og journal samt en ærlig tomfiltertilstand. Adgang ved lærerskift for noter og progression er API-testet (se TCH-06); reel API/database-E2E for hele historikflowet mangler fortsat. |
 | TCH-06 | Tidligere lærerrelationer | Delvist – API- og browseraccepttestet | Læreren kan se lovligt tilgængelig relation-/forløbshistorik uden at få uberettiget adgang til tidligere læreres private noter. PostgreSQL-integrationstests verificerer, at kun den aktive lærers noter returneres, at tidligere lærere og lærere uden relation får 404, at elever får 403, og at progression kræver aktiv relation. Browseraccept verificerer lærerprofilen ved lærerskift uden tidligere læreres noter og uden profiladgang for tidligere lærere. |
@@ -1439,3 +1439,19 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - PR #427: `test(web): verify TCH-03 student profile against PostgreSQL` – merged.
 - På PR #427's merge-commit bestod `browser-reflection-sharing`, Compose API-to-Muse Golden Path, backup/restore, S3-roundtrip og Ubuntu 22.04/24.04 install contracts. Øvrige checks og image-builds var stadig i gang ved seneste kontrol; fuld post-merge CI-status skal derfor ikke betegnes som grøn endnu.
 - PR #431 tilføjer feedback-E2E-assertionerne og afventer CI på den opdaterede PR-head.
+
+
+## 84. Aktuel status – robust indlæsning af historikadgang i elevprofilen (TCH-03, P2)
+
+**Baseline:** `main` efter merged PR #431 (merge commit `795ae868125ce7381572544e4b6bf803d4405479`). Dette slice ændrer kun lærerprofilens frontend og browseraccept; ingen API-rute, database eller API-kontrakt ændres.
+
+- Elevprofilen viser nu en tydelig indlæsningsstatus, mens `GET /access-grants` hentes.
+- Hvis kaldet fejler, vises en eksplicit fejl i stedet for at fejlen forsvinder lydløst. Profilen viser ikke en misvisende status for historikadgang, mens svaret mangler.
+- Læreren kan genindlæse status med **Prøv igen**. Ved succes fjernes fejltilstanden, og profilens øvrige data forbliver tilgængelige.
+- Browseracceptens profilscenario simulerer et første HTTP 503-svar og derefter et succesfuldt retry; den kontrollerer, at andet kald faktisk foretages, og at fejlvisningen forsvinder.
+- Formålet er at gøre fejltilstanden ærlig og genoprettelig; den ændrer ikke elevens adgangsrettigheder eller dataadgang.
+
+### Verifikation
+
+- Kildegennemgang: `loadAccessGrants` håndterer loading/success/error separat; retry kalder samme API-funktion. Fejlstatus vises kun ved fejlet kald, og statusmeddelelse vises først efter et vellykket svar.
+- Browseraccept er udvidet, men er endnu ikke kørt. Ingen testresultater eller grøn CI påstås i denne branch.
