@@ -136,6 +136,8 @@ type ObservationRequestRow = {
   id: string;
   jobId: string;
   key: string;
+  payloadHash: string | null;
+  observationIds: string[];
   createdAt: Date;
 };
 type InterpretationRow = {
@@ -1908,7 +1910,7 @@ export function createFakePrisma() {
     },
 
     analysisObservationRequest: {
-      createMany: async ({ data, skipDuplicates }: { data: { jobId: string; key: string }[]; skipDuplicates?: boolean }) => {
+      createMany: async ({ data, skipDuplicates }: { data: { jobId: string; key: string; payloadHash: string; observationIds: string[] }[]; skipDuplicates?: boolean }) => {
         let count = 0;
         for (const item of data) {
           if (observationRequests.some((row) => row.jobId === item.jobId && row.key === item.key)) {
@@ -1920,18 +1922,29 @@ export function createFakePrisma() {
         }
         return { count };
       },
+      findFirst: async ({ where }: { where: { jobId: string; key: string } }) => {
+        const row = observationRequests.find((item) => item.jobId === where.jobId && item.key === where.key);
+        return row ? { ...row, observationIds: [...row.observationIds] } : null;
+      },
+      deleteMany: async ({ where }: { where: { jobId: string } }) => {
+        const before = observationRequests.length;
+        for (let index = observationRequests.length - 1; index >= 0; index -= 1) {
+          if (observationRequests[index].jobId === where.jobId) observationRequests.splice(index, 1);
+        }
+        return { count: before - observationRequests.length };
+      },
     },
 
     analysisObservation: {
-      createMany: async ({ data }: { data: Omit<ObservationRow, "id" | "createdAt">[] }) => {
+      createMany: async ({ data }: { data: Omit<ObservationRow, "createdAt">[] }) => {
         for (const item of data) {
-          observations.push({ ...item, id: crypto.randomUUID(), createdAt: new Date() });
+          observations.push({ ...item, createdAt: new Date() });
         }
         return { count: data.length };
       },
-      findMany: async ({ where, orderBy }: { where: { jobId: string }; orderBy?: { createdAt: string } }) =>
+      findMany: async ({ where, orderBy }: { where: { jobId: string; id?: { in: string[] } }; orderBy?: { createdAt: string } }) =>
         observations
-          .filter((item) => item.jobId === where.jobId)
+          .filter((item) => item.jobId === where.jobId && (!where.id || where.id.in.includes(item.id)))
           .sort((a, b) =>
             orderBy?.createdAt === "asc" ? a.createdAt.getTime() - b.createdAt.getTime() : b.createdAt.getTime() - a.createdAt.getTime(),
           )
