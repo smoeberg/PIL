@@ -200,7 +200,7 @@ test("PostgreSQL account deletion queues an audio upload that finishes after del
     const pendingUpload = app.inject({
       method: "POST",
       url: `/audio-assets/${ids.audio}/file`,
-      headers: { authorization: `Bearer ${token}`, "content-type": "audio/wav" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" },
       payload: Buffer.from("audio upload racing account deletion"),
     });
 
