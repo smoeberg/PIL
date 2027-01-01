@@ -5,18 +5,27 @@ import { processStorageDeletionJobs } from "./retention.js";
 function fixture(options: { remove?: () => Promise<void>; attempts?: number } = {}) {
   const calls: string[] = [];
   const job = { id: "job-1", storageKey: "00000000-0000-4000-8000-000000000001", status: "PENDING" as const, leaseUntil: null, attempts: options.attempts ?? 0 };
+  let status = "PENDING";
+  let lockedBy: string | null = null;
   const prisma = {
     storageDeletionJob: {
       findMany: async (args: unknown) => { calls.push("find"); assert.ok(args); return [job]; },
-      updateMany: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
-        calls.push("claim");
+      updateMany: async ({ where, data }: {
+        where: { id: string; lockedBy?: string };
+        data: Record<string, unknown>;
+      }) => {
         assert.equal(where.id, job.id);
-        assert.equal(data.status, "PROCESSING");
-        return { count: 1 };
-      },
-      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        if (data.status === "PROCESSING") {
+          calls.push("claim");
+          status = "PROCESSING";
+          lockedBy = String(data.lockedBy);
+          return { count: 1 };
+        }
+        if (where.lockedBy !== lockedBy || status !== "PROCESSING") return { count: 0 };
         calls.push(String(data.status));
-        assert.equal(where.id, job.id);
+        status = String(data.status);
+        lockedBy = null;
+        return { count: 1 };
       },
     },
   };
