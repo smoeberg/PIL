@@ -2989,6 +2989,19 @@ test("muse bridge drives the analysis pipeline from job to accepted interpretati
   assert.equal(observations.statusCode, 201);
   assert.equal(observations.json().length, 2);
   const observationIds = observations.json().map((item: { id: string }) => item.id);
+  const observationReplayWithoutHeader = await app.inject({
+    method: "POST",
+    url: `/bridge/analysis-jobs/${jobId}/observations`,
+    headers: workerHeaders,
+    payload: {
+      observations: [
+        { kind: "note_accuracy", confidence: 0.92, payload: { midi: 67, onsetSec: 0.4 } },
+        { kind: "tempo", confidence: 0.75, anchor: { measureId: "p1-m3" } },
+      ],
+    },
+  });
+  assert.equal(observationReplayWithoutHeader.statusCode, 200);
+  assert.deepEqual(observationReplayWithoutHeader.json().map((item: { id: string }) => item.id), observationIds);
 
   const missingObservation = await app.inject({
     method: "POST",
