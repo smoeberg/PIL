@@ -121,7 +121,8 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
         // Account deletion locks the relationship before deleting its private notes.
         // Re-read the note after acquiring the same lock to avoid updating a stale row.
         const locked = await tx.$queryRaw<Array<{ teacherId: string }>>`SELECT "teacherId" FROM "TeachingRelationship" WHERE "id" = ${note.relationshipId}::uuid FOR UPDATE`;
-        if (!locked.length || locked[0].teacherId !== request.user.sub) return { kind: "not-found" as const };
+        if (!locked.length) return { kind: "not-found" as const };
+        if (locked[0].teacherId !== request.user.sub) return { kind: "forbidden" as const };
         const current = await tx.teacherNote.findUnique({ where: { id: note.id } });
         if (!current) return { kind: "not-found" as const };
         const updated = await tx.teacherNote.update({ where: { id: current.id }, data: { content } });
@@ -131,6 +132,7 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
         return { kind: "updated" as const, note: updated };
       });
       if (result.kind === "not-found") return reply.code(404).send({ error: "Noten findes ikke." });
+      if (result.kind === "forbidden") return reply.code(403).send({ error: "Du har ikke adgang til denne private note." });
       return result.note;
     },
   );
@@ -147,7 +149,8 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       const result = await prisma.$transaction(async (tx) => {
         // Match the account-deletion lock order and re-read after the lock.
         const locked = await tx.$queryRaw<Array<{ teacherId: string }>>`SELECT "teacherId" FROM "TeachingRelationship" WHERE "id" = ${note.relationshipId}::uuid FOR UPDATE`;
-        if (!locked.length || locked[0].teacherId !== request.user.sub) return { kind: "not-found" as const };
+        if (!locked.length) return { kind: "not-found" as const };
+        if (locked[0].teacherId !== request.user.sub) return { kind: "forbidden" as const };
         const current = await tx.teacherNote.findUnique({ where: { id: note.id } });
         if (!current) return { kind: "not-found" as const };
         await tx.teacherNote.delete({ where: { id: current.id } });
@@ -157,6 +160,7 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
         return { kind: "deleted" as const };
       });
       if (result.kind === "not-found") return reply.code(404).send({ error: "Noten findes ikke." });
+      if (result.kind === "forbidden") return reply.code(403).send({ error: "Du har ikke adgang til denne private note." });
       return reply.code(204).send();
     },
   );
