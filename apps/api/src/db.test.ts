@@ -1172,7 +1172,7 @@ test("muse bridge drives an analysis job against a real database", async (t) => 
     headers: { ...workerHeaders, "idempotency-key": "db-batch-1" },
     payload: observationPayload,
   });
-  assert.equal(replayed.statusCode, 201);
+  assert.equal(replayed.statusCode, 200);
   assert.deepEqual(replayed.json().map((item: { id: string }) => item.id), [observationId]);
   assert.equal(await prisma.analysisObservation.count({ where: { jobId } }), 1);
   assert.equal(await prisma.analysisObservationRequest.count({ where: { jobId } }), 1);
