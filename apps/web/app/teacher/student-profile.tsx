@@ -5,6 +5,7 @@ import { apiFetch } from "../../lib/auth";
 import { getTeacherStudentProfileData } from "./student-profile-data";
 import { buildTeacherStudentHistory, filterTeacherStudentHistory, type TeacherHistoryFilter, type TeacherJournalRecord } from "./teacher-student-history";
 import TeacherLessonJournal from "./teacher-lesson-journal";
+import ChildPictureLoginControl from "../../components/child-picture-login-control";
 import type { AccessGrant, Assignment, Feedback, PracticeSession, TeacherProgression } from "../../lib/auth";
 
 type TeacherNote = { id: string; content: string; createdAt: string; updatedAt: string };
@@ -160,6 +161,8 @@ export default function TeacherStudentProfile(props: Props) {
           <strong>{data.sessions.length}</strong>
         </div>
       </div>
+
+      <ChildPictureLoginControl studentId={student.id} studentName={name} />
 
       <div className="panel-head">
         <div><h3 className="panel-title">Læringsmål og status</h3><p className="panel-hint">Kun lærer-godkendte målstatusser vises som gældende progression.</p></div>

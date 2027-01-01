@@ -121,6 +121,7 @@ export default function LoginPage() {
             <a href={devLink}>Åbn login-linket her (kun i udvikling)</a>
           </p>
         )}
+        <p className="task-desc" style={{ marginTop: 12 }}><Link className="text-link" href="/login/billeder">Børn: Log ind med billeder →</Link></p>
         <div style={{ maxWidth: 420, textAlign: "left", margin: "24px auto 0", borderTop: "1px solid rgba(0,0,0,0.08)", paddingTop: 16 }}>
           <p className="eyebrow">NY LÆRER?</p>
           <form

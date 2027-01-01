@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import PortalShell from "../../components/portal-shell";
+import ChildPictureSetupControl from "../../components/child-picture-setup-control";
 import { apiFetch, logout, updateMyProfile, type Me } from "../../lib/auth";
 
 export default function AccountPage() {
@@ -79,6 +80,7 @@ export default function AccountPage() {
             </form>
           ) : <p className="task-desc" role="alert">{error ?? "Kontoen kunne ikke indlæses."}</p>}
         </section>
+        {me?.user.role === "STUDENT" && <ChildPictureSetupControl />}
       </main>
     </PortalShell>
   );
