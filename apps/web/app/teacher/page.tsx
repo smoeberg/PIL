@@ -491,6 +491,10 @@ export default function TeacherPage() {
         </div>}
         {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} tidligere undervisningsforløb i historikken.</p>}
       </section>}
+      {me&&<details className="teacher-secondary-tools" id="rapporter">
+        <summary>Rapporter og eksport</summary>
+        <TeacherReportsPanel />
+      </details>}
       {me&&<TeacherLessonCalendar teacherOf={me.teacherOf}/>}
       <section className="panel" id="lektier-api">
         <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
