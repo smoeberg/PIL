@@ -153,6 +153,7 @@ export function registerPieceRoutes(
       }
 
       const bytes = request.body as Buffer;
+      let uploadedStorageKey: string | null = null;
       try {
         const result = await prisma.$transaction(async (tx) => {
           // Serialize score uploads with assignment creation on the same base version.
@@ -170,6 +171,7 @@ export function registerPieceRoutes(
           if (isZip) {
             const imported = await importMxl(bytes, "score.mxl", sourceStorage);
             structure = imported.structure;
+            uploadedStorageKey = imported.storageKey;
             stored = { key: imported.storageKey, checksum: imported.checksum };
             sourceKind = "MXL";
             sourceRef = imported.rootfilePath;
@@ -177,6 +179,7 @@ export function registerPieceRoutes(
             const xml = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
             structure = parseMusicXml(xml);
             stored = await sourceStorage.put(bytes);
+            uploadedStorageKey = stored.key;
             sourceKind = "MUSICXML";
           }
 
@@ -215,6 +218,13 @@ export function registerPieceRoutes(
         reply.code(201);
         return { sourceKind: result.sourceKind, parts: result.parts, measures: result.measures };
       } catch (error) {
+        // Object storage is outside PostgreSQL's transaction boundary. If the
+        // metadata transaction rolls back, compensate so the object is not orphaned.
+        if (uploadedStorageKey) {
+          await sourceStorage.remove(uploadedStorageKey).catch((cleanupError) => {
+            request.log.error({ err: cleanupError, storageKey: uploadedStorageKey }, "Kunne ikke rydde op efter fejlet nodeupload.");
+          });
+        }
         return reply.code(400).send({
           error: error instanceof Error ? error.message : "Kunne ikke læse noderne.",
         });
