@@ -148,6 +148,7 @@ test("retention cycle health requires every cleanup operation to succeed", () =>
     purgedAudioAssets: 0,
     deletedStorageObjects: 0,
     retriedStorageDeletions: 1,
+    failedStorageDeletions: 0,
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), false);
@@ -163,6 +164,7 @@ test("retention cycle health requires every cleanup operation to succeed", () =>
     purgedAudioAssets: 0,
     deletedStorageObjects: 0,
     retriedStorageDeletions: null,
+    failedStorageDeletions: 0,
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), false);
