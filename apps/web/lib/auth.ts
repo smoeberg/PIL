@@ -201,6 +201,7 @@ export type StudentApprovedAnalysis = {
     content: string;
     status: "ACCEPTED" | "ADJUSTED";
     createdAt: string;
+    readAt: string | null;
   }[];
 };
 

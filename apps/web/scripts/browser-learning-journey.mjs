@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
+import { openStudentExtras } from "./browser-student.mjs";
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) throw new Error("PLAYWRIGHT_MODULE_PATH must point to the installed Playwright package.");
@@ -260,7 +261,7 @@ try {
         status: "COMPLETED",
         createdAt: "2026-12-17T10:00:00.000Z",
         audioAsset: { id: "recording-1", assignmentId: ids.assignment, format: "audio/webm", durationSec: 42, createdAt: "2026-12-17T09:00:00.000Z", assignment: { id: ids.assignment, title: assignment?.title ?? "Øv G-dur skala" } },
-        interpretations: [{ id: "interpretation-1", content: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", createdAt: "2026-12-17T10:00:00.000Z" }],
+        interpretations: [{ id: "interpretation-1", content: "Prøv at holde pulsen jævnt gennem hele takten.", status: "ADJUSTED", createdAt: "2026-12-17T10:00:00.000Z", readAt: null }],
       };
       const liveJob = audioAsset ? {
         id: "live-analysis-1",
@@ -293,6 +294,7 @@ try {
   // Student receives the same assignment, starts a session, completes a step and saves a reflection.
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await openStudentExtras(page);
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
   await page.locator("#undervisning").getByText("Klaverlektion · Test Lærer", { exact: true }).waitFor();
   await page.locator("#undervisning").getByText("Lektier til denne gang", { exact: true }).waitFor();
@@ -302,7 +304,7 @@ try {
   assert.equal(await page.locator("#progression").count(), 1, "Student progression navigation must always have a target.");
   console.log("PASS student progression navigation always has a target");
   await assertResponsiveAndKeyboard(page, "Student portal");
-  await page.getByRole("heading", { name: "Analysefeedback fra din lærer" }).waitFor();
+  await page.getByRole("heading", { name: "Min lærer", exact: true }).waitFor();
   await page.getByText("Prøv at holde pulsen jævnt gennem hele takten.", { exact: true }).waitFor();
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Start øvesession" }).click();
@@ -351,6 +353,7 @@ try {
 
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await openStudentExtras(page);
   await reflectionSharingPanel.getByRole("button", { name: "Tilbagekald deling", exact: true }).click();
   await page.getByText("Delingen af refleksionen er tilbagekaldt.", { exact: true }).waitFor();
   assert.equal(session.reflectionShared, false);
@@ -382,8 +385,9 @@ try {
 
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await openStudentExtras(page);
   await page.getByRole("heading", { name: "Din samlede historik" }).waitFor();
-  await page.getByText("Flot arbejde – fortsæt med et roligt tempo.").waitFor();
+  await page.locator("#historik").getByText("Flot arbejde – fortsæt med et roligt tempo.").waitFor();
   console.log("PASS student sees the teacher's shared feedback in learning history");
 
   const recordingPanel = page.locator("#mine-optagelser");
@@ -421,6 +425,7 @@ try {
 
   analysisStatus = "RUNNING";
   await page.reload({ waitUntil: "networkidle" });
+  await openStudentExtras(page);
   await recordingPanel.getByText("Analyse kører", { exact: true }).first().waitFor();
   analysisStatus = "COMPLETED";
   await recordingPanel.getByText("Analyse gennemført", { exact: true }).first().waitFor({ timeout: 10_000 });
@@ -477,9 +482,11 @@ try {
     }, { url: `${apiUrl}/lessons/lesson-1`, status });
     assert.equal(responseStatus, 200);
     await page.reload({ waitUntil: "networkidle" });
+    await openStudentExtras(page);
   };
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  await openStudentExtras(page);
   const studentCalendarPanel = page.locator("#undervisning");
   await studentCalendarPanel.getByText("Klaverlektion · Test Lærer", { exact: true }).waitFor();
   await setLessonStatus("CANCELLED");
