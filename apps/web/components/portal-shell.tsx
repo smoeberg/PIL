@@ -24,6 +24,7 @@ export default function PortalShell({
 }: PortalShellProps) {
   return (
     <div className="app-shell">
+      <a className="portal-skip-link" href="#portal-main">Gå til hovedindhold</a>
       <aside className="sidebar">
         <Link className="side-brand" href="/" aria-label="PIL – forsiden">
           pil<span>.</span>
@@ -52,7 +53,9 @@ export default function PortalShell({
           {userLabel || "PIL"}
         </div>
       </aside>
-      {children}
+      <div id="portal-main" className="portal-content" tabIndex={-1}>
+        {children}
+      </div>
     </div>
   );
 }

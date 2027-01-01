@@ -1,10 +1,27 @@
-/* PIL Design System v1 — shared shell adoption across all four portals. */
 .app-shell {
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--pil-sidebar-width) minmax(0, 1fr);
   background: var(--pil-color-paper);
 }
+.portal-content { min-width: 0; }
+.portal-content:focus-visible {
+  outline: 3px solid var(--pil-color-focus);
+  outline-offset: -3px;
+}
+.portal-skip-link {
+  position: fixed;
+  z-index: 100;
+  top: var(--pil-space-3);
+  left: var(--pil-space-3);
+  padding: var(--pil-space-3) var(--pil-space-4);
+  border-radius: var(--pil-radius-md);
+  color: var(--pil-color-brand-950);
+  background: var(--pil-color-surface);
+  box-shadow: var(--pil-shadow-overlay);
+  transform: translateY(-200%);
+}
+.portal-skip-link:focus { transform: translateY(0); }
 .sidebar {
   min-width: 0;
   min-height: 100vh;
@@ -31,7 +48,7 @@
 .side-nav { display: grid; gap: var(--pil-space-1); }
 .side-nav a {
   display: flex;
-  min-height: 42px;
+  min-height: var(--pil-target-size);
   align-items: center;
   gap: var(--pil-space-3);
   padding: 10px var(--pil-space-3);
@@ -45,11 +62,6 @@
 .side-nav a[aria-current="page"] {
   color: #fff;
   background: #30483b;
-}
-.side-nav a:focus-visible,
-.side-brand:focus-visible {
-  outline: 3px solid var(--pil-color-accent-500);
-  outline-offset: 3px;
 }
 .nav-icon { width: 18px; flex: none; text-align: center; color: #b5c8a4; }
 .side-bottom {
@@ -67,7 +79,13 @@
   margin: 0 auto;
   padding: var(--pil-space-8) clamp(22px, 4vw, 58px) 55px;
 }
-.page-head { gap: var(--pil-space-5); margin-bottom: var(--pil-space-8); }
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--pil-space-5);
+  margin-bottom: var(--pil-space-8);
+}
 .page-head h1 {
   margin: var(--pil-space-2) 0 7px;
   color: var(--pil-color-ink);
@@ -75,7 +93,7 @@
   font-size: 38px;
   letter-spacing: -.06em;
 }
-.page-sub { color: var(--pil-color-muted); font-size: 13px; }
+.page-sub { color: var(--pil-color-muted); font-size: 13px; margin: 0; }
 .stat-card, .panel, .student-card, .task-card {
   min-width: 0;
   border: 1px solid var(--pil-color-border);
@@ -88,11 +106,19 @@
 .panel-title { color: var(--pil-color-ink); font-family: var(--pil-font-display); }
 .panel-hint, .stat-label, .stat-foot { color: var(--pil-color-muted); }
 .text-link { color: var(--pil-color-brand-800); }
+:where(.app-shell) :where(button, input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  min-height: var(--pil-target-size);
+}
+:where(.app-shell) :where(button, .icon-button, .play-button, .notification-close) {
+  min-width: var(--pil-target-size);
+}
 button:focus-visible, a:focus-visible, input:focus-visible,
 select:focus-visible, textarea:focus-visible {
-  outline: 3px solid var(--pil-color-accent-500);
+  outline: 3px solid var(--pil-color-focus);
   outline-offset: 3px;
 }
+.sidebar a:focus-visible,
+.sidebar button:focus-visible { outline-color: var(--pil-color-focus-inverse); }
 button:disabled { cursor: not-allowed; opacity: .55; }
 @media (max-width: 900px) {
   .app-shell { display: block; }
@@ -121,7 +147,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   }
   .side-nav a {
     min-width: max-content;
-    min-height: 44px;
+    min-height: var(--pil-target-size);
     height: auto;
     flex-direction: row;
     justify-content: flex-start;
@@ -132,17 +158,18 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .side-nav .nav-text { order: 0; display: block; font-size: 13px; line-height: 1.2; }
   .side-nav .nav-icon { font-size: 16px; line-height: 1; }
   .side-notifications { order: 1; margin: 0 0 0 auto; padding: 0; }
-  .notification-trigger { width: auto; min-height: 44px; justify-content: flex-start; padding: 8px 10px; }
+  .notification-trigger { width: auto; min-height: var(--pil-target-size); justify-content: flex-start; padding: 8px 10px; }
   .notification-trigger > span:nth-child(2) { display: block; }
   .notification-panel { left: auto; right: 0; top: calc(100% + 8px); bottom: auto; width: min(370px, calc(100vw - 24px)); }
 }
 @media (max-width: 580px) {
   .sidebar { padding: 8px 10px; }
   .side-brand { font-size: 24px; }
-  .side-nav a { min-height: 44px; padding: 8px 9px; font-size: 14px; }
+  .side-nav a { min-height: var(--pil-target-size); padding: 8px 9px; font-size: 14px; }
   .side-nav .nav-text { display: block; font-size: 13px; line-height: 1.2; }
   .side-nav .nav-icon { font-size: 16px; line-height: 1; }
   .main-area { padding: 25px 15px 40px; }
+  .page-head { margin-bottom: 20px; }
   .page-head h1 { font-size: 30px; }
   .notification-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 70vh; }
 }

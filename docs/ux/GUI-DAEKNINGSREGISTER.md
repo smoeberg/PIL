@@ -1470,3 +1470,25 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 - Kildegennemgang: retry genbruger den eksisterende indlæsningssekvens, og fejl-/tomtilstandene bevares.
 - Browseraccept er opdateret, men er endnu ikke kørt. Ingen testresultater eller grøn CI påstås.
+
+## 86. Aktuel status – fælles portalskal og tilgængelighed (COM-08, COM-09, P2)
+
+**Baseline:** `main` ved `0045a5e`. Dette slice ændrer ikke API, datamodel eller adgangsregler.
+
+- `portal-shell.css` er nu den kanoniske kilde til fælles portalskal, mobilnavigation og fokusregler; de modsatrettede shell-regler er fjernet fra `globals.css`.
+- `PortalShell` har et skip-link til det fokusbare hovedindholdsområde `#portal-main`.
+- Fælles tokens definerer 16 px brødtekst, 14 px sekundær tekst og 44 px interaktionsmål. Browseraccept kontrollerer navigationslabels samt 44 px navigations- og knapmål ved 390, 768 og 1280 px.
+- Designsystem-referencens lokale ankre peger på eksisterende sektioner og kontrolleres i browseraccept.
+- Automatiserede kontroller erstatter ikke brugertest med børn, forældre, lærere og administratorer eller fuld skærmlæser-/WCAG-gennemgang. Disse er fortsat åbne acceptkrav.
+
+### Verifikation
+
+- `pnpm --filter @pil/web test` – 168 tests bestået i 38 filer.
+- `pnpm --filter @pil/web typecheck` – bestået.
+- `pnpm lint` – bestået.
+- `pnpm --filter @pil/web build` – bestået.
+- `pnpm typecheck` – bestået for hele workspace'et.
+- `CI=true pnpm --filter @pil/api test` – 273 tests bestået med embedded PostgreSQL.
+- `pnpm --filter @pil/worker test` – 33 tests bestået. Databasen har ingen separate tests konfigureret.
+- `PLAYWRIGHT_MODULE_PATH=/tmp/pil-playwright/node_modules/playwright pnpm --filter @pil/web test:browser` – browseraccept og learning journey bestået lokalt, herunder nye kontroller for skip-link, lokale designsystem-ankre og 44 px mål ved 390, 768 og 1280 px.
+- CI afventer den endelige PR-kørsel.

@@ -15,7 +15,7 @@ Første version bevarer den eksisterende PIL-identitet: skovgrøn navigation, ly
 6. **Tilstande er designet:** Loading, tom, fejl, succes og deaktiveret er en del af hver relevant komponent.
 
 ## Tokens
-Kanoniske tokens ligger i apps/web/app/design-system/tokens.css og bruger --pil-* navnerummet. Eksisterende CSS-variabler bevares som kompatibilitetsaliaser, så indførelsen ikke ændrer eksisterende sider utilsigtet.
+Kanoniske tokens ligger i apps/web/app/design-system/tokens.css og bruger --pil-* navnerummet. Eksisterende CSS-variabler bevares som kompatibilitetsaliaser, så indførelsen ikke ændrer eksisterende sider utilsigtet. Fælles tokens inkluderer brødtekst (16 px), sekundær tekst (14 px) og interaktionsmål (44 px). Fokus bruger `--pil-color-focus` på lyse overflader og `--pil-color-focus-inverse` i den mørke navigation.
 
 Kategorier: farver (brand, accent, tekst, overflade, kant, status); typografi (display, body, monospace); afstand (4-pixel baseret skala); form (radius og skygger); layout (indholdsbredde og navigation); interaktion (fokusindikator).
 
@@ -30,5 +30,8 @@ Første fundament indeholder Button (primary, secondary, quiet), Badge (success,
 5. Kør lint, typecheck, unit/integration, build og browseraccepttests.
 6. Merge først efter alle relevante checks er grønne på den præcise PR-head SHA.
 
+## Portalskal og cascade
+`apps/web/app/design-system/portal-shell.css` er den kanoniske kilde til `.app-shell`, navigation, mobil layout, hovedindhold og fælles fokus-/interaktionsregler. `apps/web/app/globals.css` må ikke genindføre modsatrettede shell- eller mobilnavneregler. `PortalShell` har et skip-link til `#portal-main`, som er et fokusbart hovedindholdsmål. Browseraccept kontrollerer synlige navigationslabels, 44 px navigations- og knapmål samt at designsystem-referencens lokale ankre har gyldige mål.
+
 ## Status
-Dette er fundamentet og den første visuelle reference, ikke en påstand om at alle eksisterende sider allerede er migreret. Migrering sker gradvist, og eksisterende funktionalitet og adgangskontrol skal bevares.
+Dette er fundamentet og den første visuelle reference, ikke en påstand om at alle eksisterende sider allerede er migreret. Migrering sker gradvist, og eksisterende funktionalitet og adgangskontrol skal bevares. Automatiserede kontroller erstatter ikke brugertest med børn, forældre, lærere og administratorer eller en fuld skærmlæser-/WCAG-gennemgang.
