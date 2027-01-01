@@ -137,6 +137,10 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     });
     assert.equal(claimed.statusCode, 200);
     assert.equal(claimed.json().status, "RUNNING");
+    const claimedJob = await prisma.audioAnalysisJob.findUniqueOrThrow({ where: { id: job.id } });
+    assert.ok(claimedJob.lastStartedAt instanceof Date);
+    assert.ok(claimedJob.lastQueuedAt instanceof Date);
+    assert.equal(claimedJob.finishedAt, null);
     const leaseToken = claimed.json().leaseToken as string;
     assert.equal(typeof leaseToken, "string");
     const renewed = await app.inject({ method: "PATCH", url: `/bridge/analysis-jobs/${job.id}/lease`, headers: { "x-api-key": "integration-bridge-key", "x-worker-lease-token": leaseToken } });
@@ -218,6 +222,9 @@ test("Muse bridge runs a pending analysis job through real API routes and Postgr
     assert.equal(persisted.status, "COMPLETED");
     assert.equal(persisted.phase, "ABSTAINED");
     assert.equal(persisted.attempts, 1);
+    assert.ok(persisted.lastStartedAt instanceof Date);
+    assert.ok(persisted.finishedAt instanceof Date);
+    assert.ok(persisted.finishedAt.getTime() >= persisted.lastStartedAt.getTime());
     assert.equal(persisted.leaseUntil, null);
     assert.ok(await prisma.auditEvent.findFirst({ where: { action: "analysis_job.completed", resourceId: job.id } }));
 
