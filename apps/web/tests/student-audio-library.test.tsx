@@ -59,7 +59,7 @@ describe("StudentAudioLibrary", () => {
 
     expect(screen.queryByText("Reference fra læreren")).toBeNull();
     expect(screen.getAllByText(/Min optagelse/)).toHaveLength(2);
-    expect(screen.getByText("Ingen retentionfrist registreret")).toBeTruthy();
+    expect(screen.getByText("Ingen slette dato er aftalt endnu")).toBeTruthy();
     expect(screen.getByText(/Slettes automatisk/)).toBeTruthy();
 
     const list = screen.getAllByRole("article");
@@ -100,7 +100,7 @@ describe("StudentAudioLibrary", () => {
   it("sletter kun efter bekræftelse og viser en genindlæsbar fejl", async () => {
     const props = renderLibrary();
     fireEvent.click(screen.getByRole("button", { name: "Slet optagelse" }));
-    expect(screen.getByText(/Filen og tilknyttede analysejobs slettes/)).toBeTruthy();
+    expect(screen.getByText(/Optagelsen og gennemgangen slettes/)).toBeTruthy();
     expect(props.onDelete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Annullér" }));
     expect(props.onDelete).not.toHaveBeenCalled();
@@ -120,15 +120,15 @@ describe("StudentAudioLibrary", () => {
   it("viser upload readiness og blokerer analyse for kladder", () => {
     const draft = asset({ status: "DRAFT" });
     const props = renderLibrary({ assets: [draft], analysisJobs: [] });
-    expect(screen.getByText("Afventer filupload")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Start analyse ↗" })).toBeNull();
+    expect(screen.getByText("Filen mangler")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send til gennemgang ↗" })).toBeNull();
     expect(props.onStartAnalysis).not.toHaveBeenCalled();
   });
 
   it("viser analysestatus og starter analyse uden at eksponere rå data", () => {
     renderLibrary({ analysisJobs: [{ id: "job-1", audioAssetId: "asset-1", status: "COMPLETED", phase: "COMPLETED" }] });
     expect(screen.getByText("Færdig")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Start analyse ↗" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send til gennemgang ↗" })).toBeNull();
     expect(screen.queryByText(/observations|payload|confidence/i)).toBeNull();
   });
 });

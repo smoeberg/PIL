@@ -36,7 +36,12 @@ export default function ChildPictureLoginForm() {
       <section className="hero">
         <p className="eyebrow">BØRNELOGIN</p>
         <h1>Find dine <em>billeder.</em></h1>
-        <p className="hero-copy">Skriv din e-mail og vælg billederne i den rækkefølge, du selv har valgt, efter en lærer eller administrator har slået billedlogin til.</p>
+        <p className="hero-copy">Skriv din e-mail og vælg 6–9 billeder i den rækkefølge, du vil huske.</p>
+        <ol className="child-login-steps" aria-label="Sådan logger du ind med billeder">
+          <li>En voksen slår billedlogin til for din konto.</li>
+          <li>Skriv din e-mail.</li>
+          <li>Vælg billederne i den rækkefølge, du vil huske.</li>
+        </ol>
         <form className="child-login-form" onSubmit={(event) => void submit(event)}>
           <label htmlFor="child-picture-email">E-mail</label>
           <input id="child-picture-email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="elev@eksempel.dk" />
@@ -46,7 +51,7 @@ export default function ChildPictureLoginForm() {
           </button>
         </form>
         {error && <p className="task-desc" role="alert">{error}</p>}
-        <p className="task-desc">Billedlogin kan kun bruges, når en lærer eller administrator har aktiveret det for elevkontoen.</p>
+        <p className="task-desc">Billedlogin virker kun, når en voksen har slået det til for din konto.</p>
         <p><Link className="text-link" href="/login">Tilbage til almindeligt login ←</Link></p>
       </section>
     </main>

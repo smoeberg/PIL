@@ -165,11 +165,11 @@ export default function LoginPage() {
             </button>
           ))}
         </div>
-        <p className="task-desc" style={{ marginTop: 8 }}>Dev-login (kun til prototypen med seed-brugere).</p>
+        <p className="task-desc" style={{ marginTop: 8 }}>Demologin (kun til testen med eksempelbrugere).</p>
         {error && <p className="task-desc" style={{ marginTop: 12 }}>{error}</p>}
         <div className="hero-foot">
-          <span>MAGIC LINK · 15 MINUTTER · ÉT BRUG</span>
-          <span>UNI-LOGIN PLANLAGT</span>
+          <span>LOGIN-LINK · 15 MINUTTER · ÉT BRUG</span>
+          <span>FLERE LOGIN-MULIGHEDER KOMMER</span>
         </div>
       </section>
     </main>

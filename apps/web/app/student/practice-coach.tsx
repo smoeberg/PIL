@@ -53,7 +53,7 @@ export default function PracticeCoach({
     <section className="panel" id="ovecoach" aria-labelledby="ovecoach-title" style={{ marginTop: 16 }}>
       <div className="panel-head">
         <div>
-          <span className="section-kicker">PIL ØVECOACH</span>
+          <span className="section-kicker">DIT ØVEPAS</span>
           <h2 className="panel-title" id="ovecoach-title">Dit guidede øvepas</h2>
           <p className="panel-hint">Én ting ad gangen. Du skal ikke have en voksen til at læse noderne for dig.</p>
         </div>
@@ -87,7 +87,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">1</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Lyt til reference</strong>
+            <strong style={{ fontSize: 12 }}>Lyt til en eksempeloptagelse</strong>
             {references.length > 0 ? (
               <div className="task-meta" style={{ marginTop: 7 }}>
                 {references.map((asset, index) => (
@@ -97,12 +97,12 @@ export default function PracticeCoach({
                     className="text-link"
                     onClick={() => onPlayAsset(asset)}
                   >
-                    {playingId === asset.id ? "Stop referencelyd ■" : `Hør referencelyd${references.length > 1 ? ` ${index + 1}` : ""} ▶`}
+                    {playingId === asset.id ? "Stop eksempeloptagelse ■" : `Hør eksempeloptagelse${references.length > 1 ? ` ${index + 1}` : ""} ▶`}
                   </button>
                 ))}
               </div>
             ) : (
-              <p className="task-desc">Din lærer har ikke delt referencelyd til denne lektie endnu.</p>
+              <p className="task-desc">Din lærer har ikke delt en eksempeloptagelse til denne lektie endnu.</p>
             )}
           </div>
         </li>
@@ -110,7 +110,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">2</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Se noden og tastaturet</strong>
+            <strong style={{ fontSize: 12 }}>Se noderne og tastaturet</strong>
             {assignment.pieceVersion ? (
               <div style={{ marginTop: 7 }}>
                 <button type="button" className="text-link" onClick={() => onShowScore(assignment.id)}>
@@ -118,7 +118,7 @@ export default function PracticeCoach({
                 </button>
               </div>
             ) : (
-              <p className="task-desc">Der er ikke knyttet en nodeversion til denne lektie endnu.</p>
+              <p className="task-desc">Der er ikke knyttet noder til denne lektie endnu.</p>
             )}
           </div>
         </li>
@@ -134,7 +134,7 @@ export default function PracticeCoach({
               </button>
             ) : assignment.steps.length > 0 ? (
               <p className="task-desc" style={{ marginTop: 10 }}>
-                {nextStep ? `Næste trin: ${nextStep.position}. ${nextStep.title}` : "Alle trin er markeret. Du kan optage dit spil og skrive en refleksion."}
+                {nextStep ? `Næste trin: ${nextStep.position}. ${nextStep.title}` : "Alle trin er markeret. Du kan optage dit spil og skrive, hvad der gik godt."}
               </p>
             ) : null}
           </div>
@@ -175,7 +175,7 @@ export default function PracticeCoach({
         <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
           <span className="mini-tag">5</span>
           <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 12 }}>Optag og reflekter</strong>
+            <strong style={{ fontSize: 12 }}>Optag og fortæl</strong>
             <div className="task-meta" style={{ marginTop: 7 }}>
               <button type="button" className="text-link" onClick={() => onRecord(assignment.id)}>Optag mit spil ↗</button>
             </div>
@@ -183,14 +183,14 @@ export default function PracticeCoach({
               <div style={{ marginTop: 10 }}>
                 <textarea
                   className="reflection"
-                  aria-label="Refleksion til øvepasset"
+                  aria-label="Din tekst til øvepasset"
                   value={reflection}
                   onChange={(event) => onReflectionChange(assignment.id, event.target.value)}
                   placeholder="Hvad gik godt? Hvad vil du øve næste gang?"
                 />
                 <div className="head-actions" style={{ marginTop: 8 }}>
                   <button type="button" className="primary-small" disabled={!reflection.trim()} onClick={() => onSaveReflection(assignment.id)}>
-                    Gem refleksion
+                    Gem din tekst
                   </button>
                   <button type="button" className="primary-small" onClick={() => onFinishSession(assignment.id)}>
                     Afslut øvepas
@@ -198,7 +198,7 @@ export default function PracticeCoach({
                 </div>
               </div>
             ) : (
-              <p className="task-desc" style={{ marginTop: 7 }}>Start et øvepas for at gemme en refleksion.</p>
+              <p className="task-desc" style={{ marginTop: 7 }}>Start et øvepas for at skrive, hvad der gik godt.</p>
             )}
           </div>
         </li>
@@ -206,7 +206,7 @@ export default function PracticeCoach({
 
       <div className="feedback-card">
         <strong>Om feedback fra PIL</strong>
-        <p>PIL kan endnu ikke sikkert afgøre, hvad der er rigtigt eller forkert i din optagelse. Coach hjælper dig med at øve trin for trin. Din lærer kan give den endelige vurdering.</p>
+        <p>PIL kan ikke altid vide, om du spiller rigtigt. Øvecoach hjælper dig ét trin ad gangen. Din lærer kan give dig den endelige vurdering.</p>
       </div>
     </section>
   );

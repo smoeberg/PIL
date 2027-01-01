@@ -81,9 +81,9 @@ describe("PracticeCoach", () => {
     render(<PracticeCoach {...properties} />);
 
     expect(screen.getByRole("heading", { name: "Dit guidede øvepas" })).toBeTruthy();
-    expect(screen.getByText(/PIL kan endnu ikke sikkert afgøre/)).toBeTruthy();
+    expect(screen.getByText(/PIL kan ikke altid vide/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Hør referencelyd/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Hør eksempeloptagelse/ }));
     expect(properties.onPlayAsset).toHaveBeenCalledWith(reference);
 
     fireEvent.click(screen.getByRole("button", { name: /Åbn noder og tastatur/ }));
@@ -111,12 +111,12 @@ describe("PracticeCoach", () => {
     fireEvent.click(checkboxes[1]);
     expect(properties.onToggleStep).toHaveBeenCalledWith(assignment.id, "step-2", true);
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Refleksion til øvepasset" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Din tekst til øvepasset" }), {
       target: { value: "Prøv igen langsomt." },
     });
     expect(properties.onReflectionChange).toHaveBeenCalledWith(assignment.id, "Prøv igen langsomt.");
 
-    fireEvent.click(screen.getByRole("button", { name: "Gem refleksion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gem din tekst" }));
     expect(properties.onSaveReflection).toHaveBeenCalledWith(assignment.id);
 
     fireEvent.click(screen.getByRole("button", { name: "Afslut øvepas" }));
@@ -133,7 +133,7 @@ describe("PracticeCoach", () => {
     const properties = props({ assignments: [assignment, otherAssignment], audioAssets: [] });
     render(<PracticeCoach {...properties} />);
 
-    expect(screen.getByText("Din lærer har ikke delt referencelyd til denne lektie endnu.")).toBeTruthy();
+    expect(screen.getByText("Din lærer har ikke delt en eksempeloptagelse til denne lektie endnu.")).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Vælg lektie til øvecoach" }), {
       target: { value: otherAssignment.id },
     });

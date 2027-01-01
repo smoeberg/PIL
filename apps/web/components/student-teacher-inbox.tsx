@@ -140,7 +140,7 @@ export default function StudentTeacherInbox({ me }: { me: Me }) {
       <div className="panel-head">
         <div>
           <h2 className="panel-title" id="student-inbox-title">Min lærer</h2>
-          <p className="panel-hint">Beskeder, feedback og godkendt analyse ét sted. {unreadCount > 0 ? `${unreadCount} ulæste.` : "Du er ajour."}</p>
+          <p className="panel-hint">Beskeder og feedback fra din lærer ét sted. {unreadCount > 0 ? `${unreadCount} ulæste.` : "Du er ajour."}</p>
         </div>
       </div>
       <div className="inbox-layout">

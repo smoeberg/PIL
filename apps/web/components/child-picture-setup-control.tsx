@@ -51,7 +51,21 @@ export default function ChildPictureSetupControl() {
 
   if (loading) return <p className="task-desc" role="status">Henter billedlogin-status…</p>;
   if (!status?.enabled) {
-    return error ? <p className="task-desc" role="alert">{error} <button className="text-link" type="button" onClick={() => void load()}>Prøv igen</button></p> : null;
+    return (
+      <section className="panel child-picture-control" aria-labelledby="child-picture-setup-title">
+        <div className="panel-head">
+          <div>
+            <h2 className="panel-title" id="child-picture-setup-title">Billedlogin til børn</h2>
+            <p className="panel-hint">Din lærer eller en voksen skal slå billedlogin til først.</p>
+          </div>
+        </div>
+        {error ? (
+          <p className="task-desc" role="alert">{error} <button className="text-link" type="button" onClick={() => void load()}>Prøv igen</button></p>
+        ) : (
+          <p className="task-desc">Når det er slået til, kan du vælge selv 6–9 billeder her. Din lærer kender dem ikke.</p>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -59,12 +73,17 @@ export default function ChildPictureSetupControl() {
       <div className="panel-head">
         <div>
           <h2 className="panel-title" id="child-picture-setup-title">Mit billedlogin</h2>
-          <p className="panel-hint">Vælg selv mindst 6 billeder i den rækkefølge, du vil huske. Din lærer eller administrator kender dem ikke.</p>
+          <p className="panel-hint">Vælg selv 6–9 billeder i den rækkefølge, du vil huske. Din lærer kender dem ikke.</p>
         </div>
         <span className="mini-tag">{status.configured ? "Aktivt" : "Vælg billeder"}</span>
       </div>
       {editing || !status.configured ? (
         <div className="child-picture-edit">
+          <ol className="child-login-steps" aria-label="Sådan vælger du dine billeder">
+            <li>Vælg mindst 6 billeder.</li>
+            <li>Tryk på dem i den rækkefølge, du vil huske.</li>
+            <li>Gem dem. Kun du kender rækkefølgen.</li>
+          </ol>
           <PictureSequencePicker value={sequence} onChange={setSequence} disabled={busy} />
           <div className="head-actions">
             <button className="primary-small" type="button" disabled={busy || sequence.length < 6} onClick={() => void save()}>{busy ? "Gemmer…" : "Gem mine billeder"}</button>
@@ -73,7 +92,7 @@ export default function ChildPictureSetupControl() {
         </div>
       ) : (
         <div className="head-actions">
-          <p className="task-desc">Dit billedlogin er aktivt.</p>
+          <p className="task-desc">Dit billedlogin er aktivt. Du kan skifte billeder, når du vil.</p>
           <button className="primary-small" type="button" onClick={() => { setEditing(true); setSequence([]); }}>Skift billeder</button>
         </div>
       )}
