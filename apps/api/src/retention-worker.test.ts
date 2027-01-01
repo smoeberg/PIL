@@ -62,6 +62,7 @@ test("retention loop runs all cleanup operations immediately", async () => {
       assert.deepEqual(result, {
         purgedAudioAssets: 2,
         deletedStorageObjects: 0,
+        retriedStorageDeletions: 0,
         purgedStudentScoreLayers: 3,
         purgedTeacherJournalEntries: 1,
       });
@@ -135,12 +136,28 @@ test("retention cycle health requires every cleanup operation to succeed", () =>
   assert.equal(isRetentionCycleSuccessful({
     purgedAudioAssets: 0,
     deletedStorageObjects: 0,
+    retriedStorageDeletions: 0,
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), true);
   assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: 0,
+    deletedStorageObjects: 0,
+    retriedStorageDeletions: 1,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), false);
+  assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: 0,
+    deletedStorageObjects: 0,
+    retriedStorageDeletions: null,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), false);
+  assert.equal(isRetentionCycleSuccessful({
     purgedAudioAssets: null,
     deletedStorageObjects: 0,
+    retriedStorageDeletions: 0,
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), false);
