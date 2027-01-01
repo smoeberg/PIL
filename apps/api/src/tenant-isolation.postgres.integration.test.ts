@@ -2295,7 +2295,7 @@ test("PostgreSQL account deletion wins over a pending student score-layer revisi
       { id: race.student, email: studentEmail, role: "STUDENT", status: "ACTIVE" },
     ] });
     await prisma.teachingRelationship.create({
-      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ENDED" },
     });
     await prisma.piece.create({ data: { id: race.piece, title: "Account deletion score revision race", createdById: race.teacher } });
     await prisma.pieceVersion.create({
