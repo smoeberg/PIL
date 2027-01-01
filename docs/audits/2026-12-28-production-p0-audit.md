@@ -5,6 +5,29 @@
 **Sammenligningsgrundlag:** oprindelig audit af `16b34b6`  
 **Scope:** målrettet genverifikation af de 14 oprindelige fund samt P0-arbejdsplan. Dette er en kodebaseret reviewrapport, ikke en juridisk vurdering, penetrationstest eller produktionsgodkendelse.
 
+## Aktuel statusopdatering – 2027-01-01
+
+**Reference:** `main` @ `7f59efe` (merge af #447).
+**Formål:** Give en aktuel læsevejledning uden at skrive den historiske audit om.
+
+### Verificeret på referencen
+- `CI=true pnpm --filter @pil/api test` — 260 bestået.
+- `pnpm --filter @pil/worker test` — 23 bestået.
+- #382, #384, #385, #387, #389, #392, #394 og #400 er merged. De dækker bl.a. worker-timeouts og model-pinning, durable storage-sletning, idempotente observation-POSTs, retry/backoff, practice-session-livscyklus, magic-link-hardening, cursor-paginering og controller-beslutningsoplæg.
+- Race-hardening omkring kontosletning og relation-revocation er merged gennem #447; se `docs/security/p0-6-tenant-isolation-review.md`.
+
+### Åbne gates
+- Reel Muse-validering med lovligt indsamlede data, uafhængig reference-MIDI og musikfaglig go/no-go.
+- Dataansvarliges godkendelse af retention, sletning og øvrig GDPR-dokumentation.
+- Uafhængig ekstern sikkerhedsreview samt produktions-IAM og privat bucket-validering.
+- Reel produktionsinstall, backup og off-site restore med installationens egne data.
+
+P0.4 og P0.5 behandles i separate agentspor og ændres ikke i denne PR.
+
+---
+
+> **Historisk baseline:** Afsnittene nedenfor beskriver tilstanden ved `d2d8cd6` og er ikke aktuel status. De bevares som historik og skal læses sammen med opdateringen ovenfor.
+
 ## Konklusion
 
 Flere væsentlige fund fra den oprindelige audit er stadig åbne. #357 har forbedret workerens lease fencing og heartbeat, og #358 har tilføjet et API-til-worker Compose Golden Path. Ingen af delene løser i sig selv almindelige job-retries, idempotens, GDPR-sletning eller musikalsk kvalitet.
@@ -26,7 +49,7 @@ Status betyder:
 - **DELVIST LØST:** der er kommet en afgrænset forbedring, men den oprindelige risiko består.
 - **LØST:** både implementering og relevant test dokumenterer, at problemet er lukket. Ingen af de oprindelige fund opfylder dette kriterium endnu.
 
-| # | Fund | Status på aktuel main | Genverifikation |
+| # | Fund | Status ved historisk reference | Genverifikation |
 |---|---|---|---|
 | 1 | Kontosletning ufuldstændig | **ÅBEN** | `me-routes.ts` afslutter relationer og anonymiserer brugeren. Elevlag, egne lydaktiver, empiriske hændelser, StudentNote, login-token og access grants håndteres. Men PracticeSession, Feedback, TeacherNote og TeacherLessonRecord slettes ikke eksplicit; relationer afsluttes frem for at blive slettet. Feedback kan derfor fortsat være knyttet til anonymiseret bruger-id. Der er ikke fundet en fuld datalivscyklus-/sletteoversigt. |
 | 2 | Refleksion deles med forkert lærer | **ÅBEN** | `session-routes.ts` gemmer et konkret `reflectionSharedWithRelationshipId`, men PATCH finder fortsat `findFirst({ studentId, status: ACTIVE })`. Ved flere aktive relationer kan deling stadig målrettes en anden lærer end lektionens lærer. |
@@ -205,7 +228,7 @@ Status betyder:
 6. GUI-filer holdes uden for backend-PR'er og forbliver parallel arbejdsstrøm.
 7. Muse-fixtures dokumenterer integration og abstention – aldrig reel musikalsk kvalitet.
 
-## Kildepunkter i aktuel kode
+## Historiske kildepunkter (2026-12-28)
 
 - `apps/api/src/routes/me-routes.ts`: kontosletning og anonymisering.
 - `apps/api/src/routes/session-routes.ts`: deling via `findFirst` og `reflectionSharedWithRelationshipId`.
