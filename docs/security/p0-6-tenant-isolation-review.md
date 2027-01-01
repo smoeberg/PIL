@@ -85,6 +85,14 @@ Der mangler stadig systematisk dækning af medlemskabsdeaktivering og brugerslet
 
 Der er ikke fundet dokumentation for en uafhængig penetrationstest eller ekstern sikkerhedsrapport. Denne kodegennemgang kan ikke erstatte den. P0-06 kræver en anden reviewer/sikkerhedsansvarlig, som gennemfører og dokumenterer testene.
 
+## Statusopdatering 1. januar 2027
+
+- PR #473 udvidede PostgreSQL-matrixen med læse- og skriveafvisning på flere platform-admin-overflader for organisationsadministratorer.
+- PR #475 tilføjede en PostgreSQL-race, hvor uploadens PUT afsluttes efter kontosletning. API'et afviser finaliseringen, genåbner et PENDING-slettejob for den reserverede storage key og retention-workeren fjerner objektet. Workerens claim-token forhindrer en gammel sletteworker i at overskrive en nyere genåbnet jobtilstand.
+- PR #474 gør retention-health usund, når slettejobs fejler og sættes til retry.
+
+Disse ændringer udvider den tekniske regressionsevidens. De lukker ikke den uafhængige eksterne sikkerhedsreview eller validering af den konkrete produktionsbucket og dens IAM-politik. P0-06 forbliver åben.
+
 ## Konklusion
 
 **Ingen konkret kritisk sårbarhed er bekræftet af denne afgrænsede statiske gennemgang. Det er ikke det samme som at have bevist, at systemet er sikkert.**

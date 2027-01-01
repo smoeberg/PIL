@@ -1,8 +1,8 @@
 # PIL – teknisk produktionsrevision (P0.1)
 
-**Auditdato:** 26. december 2026  
+**Auditdato:** 1. januar 2027  
 **Auditeret ref:** `main`  
-**Auditeret commit:** `caa934c0abced5720ca03b69550bfc5fd005aa4d` (merge af PR #308)  
+**Auditeret commit:** `5171f086c2758d4d56763405860843e5e1e90452` (merge af PR #475; indeholder også #474, #476 og #477)  
 **Formål:** Et faktabaseret overblik over, hvad der findes i repository, hvad CI beviser, hvad der endnu ikke er valideret i realistisk drift, og hvilke blokeringer der skal lukkes før pilot/produktion.  
 **Afgrænsning:** Teknisk arkitektur, backend, database, fil- og lydlagring, analysepipeline, AI-integration, sikkerhed, drift, installation, backup, test og dokumentation. GUI-implementering er ikke gennemgået eller ændret; GUI er et parallelt spor.
 
@@ -12,13 +12,11 @@
 
 Revisionen er udført som statisk repository-gennemgang af den angivne `main`-commit. Den omfatter:
 
-- Repository-træ: 383 filer, heraf 65 under `docs/`.
-- 33 Prisma SQL-migrationer.
-- 23 API-route-/route-supportfiler under `apps/api/src/routes/`.
-- 54 identificerede testfiler på tværs af TypeScript/JavaScript/Python.
-- Seks GitHub Actions-workflows.
+- Repository-træ: 494 filer, heraf 82 under `docs/`.
+- 48 Prisma SQL-migrationer.
+- Syv GitHub Actions-workflows.
 - Docker Compose-konfigurationen og dens ni services.
-- Relevante arkitektur-, Muse-, pilot-, GDPR-, deployment- og driftsdokumenter.
+- Relevante API-routes, PostgreSQL-racetests, storage-adaptere, Muse-runtimes samt arkitektur-, pilot-, GDPR-, deployment- og driftsdokumenter.
 - GitHub Actions-resultater for den auditerede commit.
 
 Dette er **ikke** en lokal fuld testkørsel, penetrationstest, juridisk vurdering, live-serverinspektion eller test med rigtige elevoptagelser. Hvor sådanne beviser mangler, er status markeret som ikke valideret.
@@ -36,21 +34,21 @@ En status på CI-testet må ikke opgraderes til realistisk valideret eller godke
 
 ## 2. Snapshot af main og CI
 
-Auditeret commit er `caa934c0abced5720ca03b69550bfc5fd005aa4d`. PR #308 er bekræftet merged.
+Auditeret commit er `5171f086c2758d4d56763405860843e5e1e90452`. PR #474, #476, #477 og #475 er bekræftet merged. Main-committen indeholder de fire merge commits i historikken.
 
 GitHub Actions-resultater på denne commit ved revisionen:
 
 | Workflow | Run | Resultat | Hvad det beviser |
 |---|---:|---|---|
-| CI | [51936639118](https://github.com/smoeberg/PIL/actions/runs/51936639118) | SUCCESS | Workflowets lint, typecheck, tests, build, browseracceptance og tilhørende jobs bestod. |
-| Docker app images | [51936639071](https://github.com/smoeberg/PIL/actions/runs/51936639071) | SUCCESS | Installer/Compose/image- og runtime-smoke på workflowets Ubuntu 22.04/24.04 matrix bestod. |
-| S3 storage integration | [51936639075](https://github.com/smoeberg/PIL/actions/runs/51936639075) | SUCCESS | Den automatiserede S3-integrationstest bestod. |
+| CI | [53161153092](https://github.com/smoeberg/PIL/actions/runs/53161153092) | SUCCESS | Lint, typecheck, API/web/worker-tests, build, browseracceptance, backup/restore, Ubuntu-installationskontrakter og Compose API→Muse Golden Path bestod. |
+| S3 storage integration | [53161153085](https://github.com/smoeberg/PIL/actions/runs/53161153085) | SUCCESS | Den automatiserede S3-integrationstest bestod. |
+| Docker app images | [53161153327](https://github.com/smoeberg/PIL/actions/runs/53161153327) | IN PROGRESS ved auditens snapshot | Ubuntu 22.04 bestod; Ubuntu 24.04 installer-/Compose/image-forløb var fortsat i gang. Workflowet tælles ikke som fuldt bestået i denne audit. |
 
 **Afgrænsning:** CI bruger syntetiske testdata, CI-secrets og midlertidige services. Grønne workflows beviser ikke, at en bestemt server, SMTP-konto, DNS/TLS-konfiguration, backupdestination, recovery-nøgle eller databehandleraftale er klar.
 
 GitHub-integrationen kunne ikke læse branch protection for `main` (API returnerede 403). Branch protection og obligatoriske status checks er derfor **ikke verificeret i denne revision** og skal kontrolleres af repository-ejeren i GitHub-indstillingerne.
 
-Åbne PR'er på snapshot-tidspunktet omfattede #316 (draft: lærerreview/approval), #315 (draft: organisationsinvitation-browserfejl) og #314 (lærerprofil-browseraccept). De er ikke del af den auditerede `main`, og deres indhold tæller ikke som leveret funktionalitet.
+GitHub-listningen viste ingen åbne PR'er på snapshot-tidspunktet. GUI-arbejdet er fortsat et separat spor; denne audit ændrer ikke GUI og erklærer ikke GUI-sporet færdigt.
 
 ## 3. Arkitektur og implementeringsstatus
 
@@ -60,7 +58,7 @@ GitHub-integrationen kunne ikke læse branch protection for `main` (API returner
 |---|---|---|
 | Web | Next.js 15/React 19, lærer-/elevområder, organisationsadmin og PIL-admin-områder findes. | Implementeret i betydelige dele. Komplet browser-, mobil-, tilgængeligheds- og UX-accept er et separat GUI-spor. |
 | API | Fastify 5/TypeScript med modulopdelte routes for auth, brugere, relationer, organisationer, invitationer, opgaver, lyd, noter, scorelag, journal, kalender og admin. | Implementeret og dækket af API-tests. Ekstern sikkerheds-/autorisationsrevision mangler. |
-| Database | PostgreSQL 17 + Prisma; 33 migrationer på snapshot. | Implementeret. Kræver dokumenteret upgrade-/rollback-prøve på en produktionslignende kopi og kontrol af migrationshistorik. |
+| Database | PostgreSQL 17 + Prisma; 48 migrationer på snapshot. | Implementeret. Kræver dokumenteret upgrade-/rollback-prøve på en produktionslignende kopi og kontrol af migrationshistorik. |
 | Analyse-worker | Jobclaim, leases, retries/recovery, Muse-orchestration, health endpoint og worker-tests. | Teknisk implementeret; musikalsk kvalitet er ikke valideret. |
 | Mail-workers | Separate outbox-workers for lærer-/elevinvitationer og organisationsinvitationer, retries/leases og health. | Implementeret og CI-testet; rigtig SMTP-levering, bounce og inbox-placering er ikke accepteret. |
 | Retention-worker | Oprydning af lyd, elev-scorelag og lærerjournal efter konfiguration. | Implementeret og CI-testet; retentionperioder og slettebeviser skal godkendes af dataansvarlig og afprøves i drift. |
@@ -115,6 +113,8 @@ PR #308 er merged og indfører en eksplicit AudioAsset-livscyklus:
 - Lydfilernes sletning og livscyklus er dokumenteret.
 
 API-tests og storage-integration findes. S3 integration workflow bestod på auditeret commit.
+
+PR #475 lukker en konkret race mellem lyd-upload og kontosletning: uploaden reserverer og gemmer storage key i databasen før PUT, reservation og kontosletning serialiseres på samme User-række, og en sen PUT efter kontosletning genåbner slettejobbet. Fejlede uploads køes til oprydning. Retention-workerens slettejob bruger unikke claim/fencing tokens, så en gammel worker ikke kan overskrive en nyere genåbnet jobtilstand. PostgreSQL-racetesten verificerer 409, PENDING-slettejob, fjernet AudioAsset og efterfølgende objektfjernelse.
 
 **Resterende accept:** store/langvarige uploads, afbrudt upload, genoptagelse, dobbeltklik/retry, filtype-/størrelsesgrænser, checksum, autorisationsgrænser, retention og sletning skal afprøves på den konkrete valgte storage-tjeneste.
 
@@ -172,7 +172,9 @@ Næste nødvendige leverance er ikke at fjerne abstention. Det er at:
 
 Arkitekturen adskiller Muse's musikalske evidens fra Mistral's sproglige fortolkning. Rå lyd sendes ikke til Mistral; adapteren skal arbejde på strukturerede observationer og undervisningskontekst.
 
-Lærerens godkendelse skal være afgørende; eleven må ikke se ubehandlede AI-forslag. Den åbne draft-PR #316 har titlen “enforce teacher review and approval of AI feedback”. Det er derfor et eksplicit uafklaret main-/releasepunkt: kontrollér og gennemfør denne leverance, og bevis at API'et – ikke kun GUI – håndhæver godkendelseskravet.
+Lærerens godkendelse håndhæves i API'et og ikke kun i GUI. PR #316 er merged. Beslutningsendpointet kræver den aktive lærer, låser og genkontrollerer TeachingRelationship i transaktionen og bruger decisionVersion compare-and-set mod den version, læreren så. Elevprojektionen viser kun ACCEPTED og ADJUSTED; uafklarede, afviste og REQUEST_MORE_EVIDENCE-fortolkninger vises ikke. PostgreSQL-tests dækker konkurrerende beslutning, relationsafslutning og kontosletning under pending AI-beslutning.
+
+P0.3 er dermed **implementeret og CI-/PostgreSQL-testet**. Det er ikke en godkendelse af Muse-confidence, Mistral-behandling eller elevrettet AI-feedback.
 
 **Resterende accept:** Mistral-model/region/retention og databehandlerforhold, prompt-/modelversionering, outputvalidering, evidensproveniens, timeouts/retries, logning uden elevindhold og lærerens endelige beslutning skal testes samlet.
 
@@ -282,7 +284,7 @@ Ingen AI-funktion må aktiveres til elevvurdering, før datagrundlag, menneskeli
 
 GUI er et aktivt parallelt spor og er bevidst ikke ændret eller vurderet som færdigt i denne revision.
 
-Repositoryet indeholder lærer-/elevområder, organisation- og platformadministration samt browseracceptance. De åbne PR'er #314 og #315 er GUI-/browseracceptrelaterede; #316 vedrører lærerreview af AI-forslag.
+Repositoryet indeholder lærer-/elevområder, organisation- og platformadministration samt browseracceptance. Main-CI indeholder en browsertest af reflection-sharing og en Compose API→Muse Golden Path, men dette er ikke en fuld accept af alle fire roller, mobil/desktop, tilgængelighed og alle fejl-/tom-/indlæsningsstates. GUI er fortsat et separat spor og er ikke ændret i denne audit.
 
 Før pilot skal en samlet Golden Path gennemføres i rigtig browser uden manuel databaseændring:
 
@@ -296,11 +298,12 @@ Abstention er et gyldigt resultat. GUI-accept skal omfatte alle fire roller, mob
 |---|---|---|---|---|
 | P0-01 | Kritisk | Muse real-recording benchmark og lærerreview | Reproducerbar rapport på urørt performer-splittet testdata; godkendte tærskler og GO/NO-GO | Data-/faglig ejer; lovligt datasæt |
 | P0-02 | Kritisk | GDPR/DPIA/DPA/underdatabehandlere og børneflow | Skriftlig godkendelse fra dataansvarlig/jurist; godkendt datalokation og retention | Produktejer + dataansvarlig; eksterne beslutninger |
-| P0-03 | Kritisk | Lærerreview håndhæves i API | Tests viser at elev ikke kan se/forbruge AI-forslag før lærerbeslutning; PR #316 afsluttet | Backend; draft PR #316 |
+| P0-03 | Lukket teknisk | Lærerreview håndhæves i API | Aktiv lærer, relationship lock, decisionVersion CAS, student projection og PostgreSQL-racetests | PR #316 + efterfølgende migration og tests |
 | P0-04 | Kritisk | Live installation og public ingress | Ren installation på valgt Ubuntu-host, reboot-test, HTTPS/DNS/firewall, alle ni services healthy | Drift/host-ejer; hostingvalg |
 | P0-05 | Kritisk | Faktisk backup/recovery-accept | Restore på separat host fra rigtig offsite-kopi, inkl. secrets og S3-objekter, efterfulgt af app-smoketest | Drift/host-ejer; recovery credentials |
-| P0-06 | Kritisk | Uafhængig sikkerheds- og tenant-isolationstest | Dokumenteret test af IDOR/BOLA, cross-tenant, rolleeskalering, sessioner, filadgang og sletning | Sikkerhedsansvarlig |
+| P0-06 | Delvist lukket teknisk; gate åben | Udvid IDOR/BOLA-matrixen efter hver følsom routeændring; verificér faktisk bucket-IAM og få uafhængig ekstern review | PostgreSQL-matrix inkl. #473 platform-admin og #475 upload/sletning; ekstern rapport og produktions-IAM mangler | Backend + ekstern sikkerhedsreviewer + driftsansvarlig |
 | P0-07 | Kritisk | Rigtig SMTP-/mailaccept | Magic-link og begge invitationstyper mod rigtige mailbokse; provider delivery/bounce og alarm verificeret | Drift/host-ejer; SMTP-valg |
+| P0-08 | Kritisk | Faglig godkendelse af niveaumodel og læringsmål | Faglig gennemgang af 67 læringsmål, vurderingskriterier, konsistens og afprøvning med klaverlærer/elev | Faglig ejer; issue #61 |
 | P1-01 | Høj | Samlet Golden Path/browseraccept for alle roller | Browserforløb uden manuel DB-ændring; GUI-ejer har godkendt desktop/mobil | GUI-spor + backend |
 | P1-02 | Høj | Belastning og kapacitet | Målt samtidighed, køtid, analysevarighed, RAM/CPU/disk og definerede grænser | Backend/drift |
 | P1-03 | Høj | Migration/rollback og opgraderingsprocedure | Upgrade og recovery af database på produktionslignende kopi | Backend/drift |
@@ -313,13 +316,14 @@ Abstention er et gyldigt resultat. GUI-accept skal omfatte alle fire roller, mob
 
 P0.1 er denne revision. Den anbefalede næste rækkefølge er:
 
-1. **P0.3 – Lærerreview-håndhævelse:** færdiggør og verificér den allerede åbne backend-leverance #316; ingen GUI-genopbygning.
-2. **P0.1a – Dokumentationskonsistens:** ret de konkrete forældede beskrivelser, der blev identificeret, i en separat dokumentations-PR.
-3. **P0.6 – Sikkerheds-/tenant-testplan og teknisk afhjælpning:** begynd med API/dataadgang og private filer.
-4. **P0.4/P0.5/P0.7 – Host, restore og mailaccept:** kan forberedes provider-neutralt, men kræver ejerens hosting-/servicevalg og faktiske credentials.
-5. **P0.2 – Juridiske godkendelser:** kør parallelt med driftsafklaringen; må ikke erstattes af kode.
-6. **P0-01 Muse benchmark:** etabler lovligt datasæt og udfør empirisk evaluering; behold abstention indtil GO.
-7. **P1 – Belastning, migration, rotation, incident og Golden Path:** luk før bredere produktion.
+1. **P0.6 – Afslut den tekniske IDOR/BOLA-matrix:** lav endpoint-inventar mod alle aktuelle routes, tilføj manglende negative PostgreSQL-tests og verificér API-/objektadgang. Den uafhængige review og faktisk bucket-IAM forbliver eksterne gates.
+2. **P0.4/P0.5/P0.7 – Installationsspecifik drift:** når hosting, SMTP og backupdestination er valgt, gennemfør ren host-installation, rigtige mailflows og separat restore fra faktisk offsite-kopi. Koden og provider-neutrale workflows er forberedt; ingen rigtig host er endnu accepteret.
+3. **P0.2 – GDPR/DPIA/DPA og AI-governance:** fortsæt beslutningsregisteret i #477 med dataansvarlig/DPO/jurist; dette kan ikke lukkes af kode.
+4. **P0-01 – Muse benchmark:** etabler lovligt datasæt med uafhængig reference-MIDI, performer-split og lærerreview; behold abstention indtil GO.
+5. **P0-08 – Faglig niveaumodel:** få de 67 læringsmål og vurderingskriterier godkendt af klaverfaglig ejer.
+6. **P1 – Belastning, migration/rollback, nøglerotation, incident og fuld GUI Golden Path:** luk før bredere produktion.
+
+P0.3 er lukket teknisk; P0.1 er denne audit. Prioriteringen må ikke forveksles med, at eksterne gates er accepteret.
 
 Afhængigheder kan køre parallelt, men ingen kritisk gate må springes over for at få en samlet status til at se grøn ud.
 
@@ -328,10 +332,11 @@ Afhængigheder kan køre parallelt, men ingen kritisk gate må springes over for
 **PIL kan ikke erklæres produktionsklar på denne revision.**
 
 Det, der kan erklæres:
-- Den auditerede `main`-commit består de tre relevante GitHub Actions-workflows nævnt i afsnit 2.
-- Det centrale API-/database-/worker-/storage-/Compose-fundament er implementeret i betydeligt omfang.
-- S3/retention-konfigurationsfejlen fra den tidligere audit er rettet på den aktuelle main.
-- Compose har en syntetisk fuld-stack- og Muse-abstention-test.
+- Main-CI run 53161153092 bestod lint, typecheck, API/web/worker-tests, build, browseracceptance, backup/restore, Ubuntu-installationskontrakter og Compose API→Muse Golden Path.
+- S3 storage integration run 53161153085 bestod.
+- Docker app images run 53161153327 havde bestået Ubuntu 22.04, mens Ubuntu 24.04 fortsat var i gang ved auditens snapshot; workflowet tælles ikke som fuldt bestået.
+- PR #474 har gjort retention-health usund ved fejlede/retry-satte slettejobs; #475 har lukket upload/kontosletning-racen med PostgreSQL-regression.
+- Lærerreview-gaten er implementeret med CAS og PostgreSQL-race-tests.
 - Muse afstår fortsat sikkert fra musikalske påstande uden kalibreret evidens.
 
 Det, der **ikke** kan erklæres:
@@ -341,8 +346,9 @@ Det, der **ikke** kan erklæres:
 - At en konkret produktionshost, SMTP, DNS/TLS, offsite backup og recovery er accepteret.
 - At systemet har bestået en uafhængig penetrationstest eller belastningstest.
 - At alle fire roller har gennemført en samlet GUI Golden Path.
+- At branch protection på main er aktiveret og kræver de relevante status checks; GitHub API-adgangen gav ikke mulighed for at verificere den.
 
-**Produktionsbeslutning: NO-GO for rigtige elevdata og offentlig produktion, indtil P0-01 til P0-07 er lukket med dokumenteret evidens.** En afgrænset teknisk demo med syntetiske data kan fortsætte under de eksisterende sikkerhedsbegrænsninger.
+**Produktionsbeslutning: NO-GO for rigtige elev-/børnedata og offentlig produktion, indtil de tekniske, driftsmæssige, juridiske og faglige gates er dokumenteret lukket.** En afgrænset teknisk demo med syntetiske data kan fortsætte under de eksisterende sikkerhedsbegrænsninger.
 
 ---
 
@@ -355,14 +361,35 @@ Det, der **ikke** kan erklæres:
 - `docs/gdpr/README.md`, `docs/gdpr/dpia-input.md`, `docs/gdpr/underdatabehandlere.md`, `docs/gdpr/ai-act-forhandsvurdering.md`
 - `.github/workflows/ci.yml`, `.github/workflows/docker-app-images.yml`, `.github/workflows/s3-storage-integration.yml`, `.github/workflows/ubuntu-cross-host-restore.yml`
 
-## 11. Post-audit update: P0.3 teacher approval gate
+## 11. Statusopdatering: P0.3 lærerreview og beslutnings-races
 
-The original audit snapshot above predates PR #316 and must be read as a historical snapshot of `main` at its recorded baseline. It is not a current statement that the teacher approval gate remains unimplemented.
+P0.3 er ikke længere en åben kodeleverance. Main indeholder:
+- API-håndhævelse af aktiv lærer som eneste beslutningstager.
+- Student projection, der kun viser accepterede eller justerede fortolkninger.
+- Genkontrol af TeachingRelationship under row lock.
+- Compare-and-set på decisionVersion, så en gammel visning ikke kan overskrive en nyere beslutning.
+- PostgreSQL-regression for konkurrerende beslutning, relationens afslutning og kontosletning under pending AI-beslutning.
 
-- PR #316 was merged to `main` on 2026-12-27 (merge commit `5f8cc1ce67e5bb0a7abf597968f91bde7abc4509`).
-- The merged implementation enforces the active teacher's decision in the API, filters student-facing interpretations to `ACCEPTED` and `ADJUSTED`, blocks AI feedback for undecided/rejected interpretations, and records decision audit events.
-- Existing PostgreSQL integration coverage exercises a teacher adjustment, audit event, AI feedback creation, and role-based student access.
-- Follow-up hardening is being prepared to make decisions atomic under concurrency using a database decision-version counter and to add PostgreSQL tests for an unrelated teacher and competing decisions. These checks are not counted as validated until the follow-up CI and database test results are green.
-- The merge does not constitute production approval. The separate P0 gates for real Muse validation, GDPR/DPIA/DPA, live host acceptance, restore acceptance, independent security testing, and SMTP acceptance remain.
+Status: **implementeret og CI-/PostgreSQL-testet**. Muse-confidence, databehandlerforhold og faglig AI-godkendelse er fortsat særskilte gates.
 
-Until the follow-up hardening is merged and its test evidence is recorded, classify P0.3 as **implemented and CI-tested at merge; concurrency hardening pending**. Do not mark the overall PIL release as production-approved.
+## 12. Statusopdatering: P0-06 sikkerhed og tenant-isolation
+
+PR #473 udvidede de negative PostgreSQL-tests for organisationsadministratorers adgang til platformglobale admin-overflader, herunder mail, drift, retention, storage og platformprofil. PR #475 tilføjede den deterministiske upload/kontosletning-race, så en sen objekt-PUT genåbner slettejobbet, og objektet kan fjernes af retention-workeren. PR #474 gør retention-health usund, når oprydning fejler og sættes til retry.
+
+Dette reducerer konkrete tekniske risici, men lukker ikke P0-06. Den aktuelle IDOR/BOLA-matrix er stadig ikke et komplet route-for-route bevis, produktionsbucket/IAM er ikke verificeret, og en uafhængig ekstern sikkerhedsreview foreligger ikke.
+
+## 13. Pilotgate #59/#60
+
+PR #477 tilføjede en provider-neutral beslutnings- og evidensplan for GDPR og drift. Planen gør eksplicit, at hosting, objektlager, backup, e-mail, AI-behandling, RPO/RTO, DPIA og AI Act-afklaring stadig kræver navngivne ejere og skriftlig evidens. Dokumentet er en arbejdsplan – ikke en godkendelse eller deployment.
+
+## 14. Samlet aktuel konklusion
+
+PIL har et betydeligt implementeret fundament, og main-CI samt S3-integrationen er grønne på 5171f086. Docker-image-workflowet var fortsat i gang ved snapshot. De væsentlige resterende blokeringer er:
+- Reel Muse-evaluering og blindet lærerreview (#57).
+- Faglig godkendelse af niveaumodel/læringsmål (#61).
+- GDPR/DPIA/DPA, datalokation og AI-governance (#59).
+- Installation på en valgt host, offentlig ingress, SMTP og faktisk offsite-restore (#60).
+- Uafhængig sikkerhedsreview og produktions-IAM/bucket-validering.
+- Fuld GUI-accept i det separate GUI-spor.
+
+**NO-GO for rigtige elev-/børnedata og offentlig produktion.** Grøn CI er ikke realistisk validering, juridisk godkendelse eller produktionsaccept.
