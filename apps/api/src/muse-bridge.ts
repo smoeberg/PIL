@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Prisma, type PrismaClient } from "@pil/database";
 import type { SourceStorage } from "./source-storage.js";
@@ -163,6 +163,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
       const job = await prisma.audioAnalysisJob.findUnique({ where: { id: request.params.id } });
       if (job && job.attempts > 1) {
         await prisma.analysisObservation.deleteMany({ where: { jobId: job.id } });
+        await prisma.analysisObservationRequest.deleteMany({ where: { jobId: job.id } });
         await prisma.aIInterpretation.deleteMany({ where: { jobId: job.id, status: "SUGGESTED" } });
       }
       await prisma.auditEvent.create({
@@ -473,28 +474,51 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
           });
         }
       }
-      const idempotencyKey = request.headers["idempotency-key"];
-      if (idempotencyKey !== undefined &&
-          (typeof idempotencyKey !== "string" || idempotencyKey.length === 0 || idempotencyKey.length > 200)) {
+      const headerKey = request.headers["idempotency-key"];
+      if (headerKey !== undefined &&
+          (typeof headerKey !== "string" || headerKey.length === 0 || headerKey.length > 200)) {
         return reply.code(400).send({ error: "Idempotency-Key must be a non-empty string of at most 200 characters." });
       }
-      const created = await prisma.$transaction(async (tx) => {
+
+      // Hash the validated request body. The hash is also the fallback key for
+      // callers that omit the optional header, making every write idempotent.
+      const payloadHash = createHash("sha256").update(JSON.stringify(body.observations)).digest("hex");
+      const idempotencyKey = typeof headerKey === "string" ? headerKey : payloadHash;
+      const result = await prisma.$transaction(async (tx) => {
         const fenced = await tx.audioAnalysisJob.updateMany({
           where: { id: job.id, status: "RUNNING", leaseToken: request.headers["x-worker-lease-token"] as string, leaseUntil: { gt: new Date() } },
           data: { updatedAt: new Date() },
         });
         if (fenced.count === 0) return null;
-        if (typeof idempotencyKey === "string") {
-          const claimed = await tx.analysisObservationRequest.createMany({
-            data: [{ jobId: job.id, key: idempotencyKey }],
-            skipDuplicates: true,
+
+        const observationIds = body.observations.map(() => randomUUID());
+        const claimed = await tx.analysisObservationRequest.createMany({
+          data: [{ jobId: job.id, key: idempotencyKey, payloadHash, observationIds }],
+          skipDuplicates: true,
+        });
+        if (claimed.count === 0) {
+          const previous = await tx.analysisObservationRequest.findFirst({
+            where: { jobId: job.id, key: idempotencyKey },
           });
-          if (claimed.count === 0) {
-            return tx.analysisObservation.findMany({ where: { jobId: job.id }, orderBy: { createdAt: "asc" } });
+          if (!previous || previous.payloadHash !== payloadHash || previous.observationIds.length === 0) {
+            return { status: "conflict" as const, observations: [] };
           }
+          const persisted = await tx.analysisObservation.findMany({
+            where: { jobId: job.id, id: { in: previous.observationIds } },
+          });
+          const byId = new Map(persisted.map((observation) => [observation.id, observation]));
+          if (byId.size !== previous.observationIds.length) {
+            return { status: "conflict" as const, observations: [] };
+          }
+          return {
+            status: "replayed" as const,
+            observations: previous.observationIds.map((id) => byId.get(id)!),
+          };
         }
+
         await tx.analysisObservation.createMany({
-          data: body.observations.map((observation) => ({
+          data: body.observations.map((observation, index) => ({
+            id: observationIds[index],
             jobId: job.id,
             kind: observation.kind,
             anchor: observation.anchor === undefined ? undefined : (observation.anchor as Prisma.InputJsonValue),
@@ -502,18 +526,28 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
             payload: observation.payload === undefined ? undefined : (observation.payload as Prisma.InputJsonValue),
           })),
         });
-        return tx.analysisObservation.findMany({ where: { jobId: job.id }, orderBy: { createdAt: "asc" } });
+        await tx.auditEvent.create({
+          data: {
+            actorId: null,
+            action: "analysis_observations.created",
+            resource: "AudioAnalysisJob",
+            resourceId: job.id,
+          },
+        });
+        const persisted = await tx.analysisObservation.findMany({
+          where: { jobId: job.id, id: { in: observationIds } },
+        });
+        const byId = new Map(persisted.map((observation) => [observation.id, observation]));
+        return {
+          status: "created" as const,
+          observations: observationIds.map((id) => byId.get(id)!),
+        };
       });
-      if (!created) return reply.code(409).send({ error: "Worker lease was lost before observations were written." });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: null,
-          action: "analysis_observations.created",
-          resource: "AudioAnalysisJob",
-          resourceId: job.id,
-        },
-      });
-      return reply.code(201).send(created);
+      if (!result) return reply.code(409).send({ error: "Worker lease was lost before observations were written." });
+      if (result.status === "conflict") {
+        return reply.code(409).send({ error: "Idempotency-Key was already used for a different or unavailable observation result." });
+      }
+      return reply.code(result.status === "created" ? 201 : 200).send(result.observations);
     },
   );
 
