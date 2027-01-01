@@ -419,14 +419,14 @@ export default function StudentPage(){
  const progressionSummary=useMemo(()=>progression?buildStudentProgressionSummary(progression,myAssignments):null,[progression,myAssignments]);
  const studentHistory=useMemo(()=>buildStudentHistory({sessions,progressionEvents:progression?.history??[],feedback:feedbackList,notes,assignments:myAssignments??[]}),[sessions,progression,feedbackList,notes,myAssignments]);
  const previousTeacherHistory=useMemo(()=>buildPreviousTeacherHistory({relationships,assignments:myAssignments}),[relationships,myAssignments]);
- return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
+ return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} onboardingRole="student" navigation={[
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
     { href: "#ovecoach", label: "Øv nu", icon: "♫" },
     { href: "#beskeder", label: "Min lærer", icon: "✉" },
     { href: "#opgaver", label: "I dag", icon: "⌂" },
     { href: "#mere", label: showMore ? "Skjul mere" : "Mere", icon: "⚙" },
   ]}>
-  <main className="main-area student-page">
+  <div className="main-area student-page">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
    {pendingInvite&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Invitation til undervisning</h2></div></div>
@@ -518,7 +518,7 @@ export default function StudentPage(){
        {session&&<button className="primary-small" onClick={()=>void finishSession(a.id)}>Afslut øvesession</button>}
       </div>
       {session&&<div style={{marginTop:10}}>
-       <textarea className="reflection" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
+       <textarea className="reflection" aria-label="Din refleksion til øveopgaven" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
        <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem din tekst</button></div>
       </div>}
 
@@ -603,7 +603,7 @@ export default function StudentPage(){
     {!activeTeacherRel&&<p className="task-desc">Deling kræver en aktiv lærerrelation. Dine refleksioner forbliver private, indtil du vælger at dele dem.</p>}
    </section>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter kan kun ses af dig.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
-    <textarea className="reflection" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
+    <textarea className="reflection" aria-label="Privat note til dig selv" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
     <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{noteStatus&&<span className="status-text">{noteStatus}</span>}</div>
     {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}>
      {editingNoteId===n.id
@@ -617,6 +617,6 @@ export default function StudentPage(){
    </section>
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
    </div>}
-  </main>
+  </div>
  </PortalShell>;
 }

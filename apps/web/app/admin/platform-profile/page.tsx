@@ -108,12 +108,12 @@ export default function AdminPlatformProfilePage() {
     { key: "website", label: "Hjemmeside", type: "url", maxLength: 500 },
   ];
 
-  if (loading) return <main className="main-area"><p>Henter virksomhedsprofil…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter virksomhedsprofil…</p></div>;
 
   const hasIdentity = Boolean(form.displayName.trim() || form.legalName.trim());
 
   return (
-    <main className="main-area" style={{ maxWidth: 960 }}>
+    <div className="main-area" style={{ maxWidth: 960 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -163,6 +163,6 @@ export default function AdminPlatformProfilePage() {
       <p style={{ color: "#718075", fontSize: 12 }}>
         Profilen er konfiguration og fastslår ikke i sig selv, hvem der er dataansvarlig, databehandler eller kontraktpart. Disse juridiske roller skal afklares og godkendes særskilt.
       </p>
-    </main>
+    </div>
   );
 }

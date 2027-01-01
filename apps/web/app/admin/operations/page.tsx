@@ -180,10 +180,10 @@ export default function AdminOperationsPage() {
     setRefreshing(false);
   }
 
-  if (loading) return <main className="main-area"><p>Henter driftsstatus…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter driftsstatus…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1100 }}>
+    <div className="main-area" style={{ maxWidth: 1100 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -235,6 +235,6 @@ export default function AdminOperationsPage() {
       <p style={{ color: "#718075", fontSize: 12, marginTop: 18 }}>
         Statusdata læses fra de eksisterende job- og outbox-tabeller. Ingen modtageradresser, invitationstokens eller fejlbeskeder vises her.
       </p>
-    </main>
+    </div>
   );
 }

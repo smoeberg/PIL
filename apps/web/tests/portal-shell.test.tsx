@@ -18,7 +18,7 @@ describe("PortalShell", () => {
           { href: "#elever", label: "Mine elever", icon: "♙" },
         ]}
       >
-        <main>Arbejdsområde</main>
+        <div>Arbejdsområde</div>
       </PortalShell>,
     );
 
@@ -38,7 +38,7 @@ describe("PortalShell", () => {
         sectionLabel="ELEV"
         navigation={[{ href: "#opgaver", label: "Mine opgaver", icon: "♫" }]}
       >
-        <main>Elevområde</main>
+        <div>Elevområde</div>
       </PortalShell>,
     );
 

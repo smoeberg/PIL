@@ -96,10 +96,10 @@ export default function AdminAuditPage() {
     });
   }, [events, query, actionFilter]);
 
-  if (loading) return <main className="main-area"><p>Henter platformens auditlog…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter platformens auditlog…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -178,6 +178,6 @@ export default function AdminAuditPage() {
         )}
       </section>
       <p className="panel-hint" style={{ marginTop: 14 }}>Auditloggen er skrivebeskyttet. Den giver ikke adgang til private noter, elevrefleksioner, optagelser eller journalindhold.</p>
-    </main>
+    </div>
   );
 }

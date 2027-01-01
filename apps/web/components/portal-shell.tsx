@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import NotificationCenter from "./notification-center";
+import OnboardingChecklist, { type OnboardingRole } from "./onboarding-checklist";
 
 export type PortalNavigationItem = {
   href: string;
@@ -13,6 +14,7 @@ type PortalShellProps = {
   sectionLabel: string;
   userLabel?: string | null;
   navigation: PortalNavigationItem[];
+  onboardingRole?: OnboardingRole;
   children: ReactNode;
 };
 
@@ -20,6 +22,7 @@ export default function PortalShell({
   sectionLabel,
   userLabel,
   navigation,
+  onboardingRole,
   children,
 }: PortalShellProps) {
   return (
@@ -53,9 +56,10 @@ export default function PortalShell({
           {userLabel || "PIL"}
         </div>
       </aside>
-      <div id="portal-main" className="portal-content" tabIndex={-1}>
+      <main id="portal-main" className="portal-content" tabIndex={-1}>
+        {onboardingRole && <div className="portal-onboarding"><OnboardingChecklist role={onboardingRole} /></div>}
         {children}
-      </div>
+      </main>
     </div>
   );
 }

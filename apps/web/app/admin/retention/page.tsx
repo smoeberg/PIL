@@ -71,10 +71,10 @@ export default function AdminRetentionPage() {
     setRefreshing(false);
   }
 
-  if (loading) return <main className="main-area"><p>Henter retentionstatus…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter retentionstatus…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1100 }}>
+    <div className="main-area" style={{ maxWidth: 1100 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -132,6 +132,6 @@ export default function AdminRetentionPage() {
       <p style={{ color: "#718075", fontSize: 12, marginTop: 18 }}>
         Oversigten viser ikke fillager-nøgler, elevidentitet eller fejlbeskeder. Retention-workerens sundhedstatus findes under Driftsstatus.
       </p>
-    </main>
+    </div>
   );
 }

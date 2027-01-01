@@ -40,7 +40,7 @@ export default function AdminChildPictureLoginPage() {
   const selected = students.find((student) => student.id === selectedId);
 
   return (
-    <main className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -62,6 +62,6 @@ export default function AdminChildPictureLoginPage() {
           {selected ? <ChildPictureLoginControl studentId={selected.id} studentName={selected.displayName ?? selected.email ?? "elev"} /> : <p className="empty-state">Der er ingen aktive elevkonti.</p>}
         </>
       )}
-    </main>
+    </div>
   );
 }

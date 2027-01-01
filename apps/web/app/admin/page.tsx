@@ -72,10 +72,10 @@ export default function AdminHome() {
   const deadLetters = snapshot ? snapshot.invitationMail.deadLetters + snapshot.organizationInvitationMail.deadLetters : 0;
   const attentionWorkers = snapshot?.workers.filter((worker) => worker.status !== "healthy").length ?? 0;
 
-  if (loading) return <main className="main-area"><p>Henter platformsoverblik…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter platformsoverblik…</p></div>;
 
   return (
-    <main className="main-area pil-admin-page" style={{ maxWidth: 1120 }}>
+    <div className="main-area pil-admin-page" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div><p className="eyebrow">PIL PLATFORM</p><h1>Platformsoverblik</h1><p className="page-sub">Samlet indgang til brugere, e-mail og den tekniske drift.</p></div>
         <div className="head-actions"><Link className="text-link" href="/account">Konto og profil</Link><button type="button" onClick={() => void refresh()} disabled={refreshing} style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 600, cursor: "pointer" }}>{refreshing ? "Opdaterer…" : "Opdatér status"}</button></div>
@@ -114,10 +114,11 @@ export default function AdminHome() {
           <Link href="/admin/mail" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>E-mail</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Konfigurér mailserver, test forbindelse og vedligehold skabeloner.</p></Link>
           <Link href="/admin/operations" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Driftsstatus</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Undersøg jobkøer, invitationer, retries og workerstatus.</p></Link>
           <Link href="/admin/retention" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Retention</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Se planlagte og gennemførte sletningsjob uden fillager-nøgler.</p></Link>
+          <Link href="/admin/storage" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Fillager og backup</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Se aggregeret lagerstatus, retention og restore-vejledning uden filnøgler.</p></Link>
           <Link href="/admin/audit" style={{ ...panelStyle, color: "inherit", textDecoration: "none" }}><h3 style={{ margin: "0 0 8px", color: "#20382c", fontSize: 16 }}>Auditlog</h3><p style={{ margin: 0, color: "#657468", fontSize: 13 }}>Se seneste administrative hændelser og systemhandlinger.</p></Link>
         </div>
       </section>
       <p style={{ color: "#718075", fontSize: 12, marginTop: 18 }}>Overblikket viser aggregerede driftsdata. Det giver ikke adgang til private elevoptagelser, noter eller undervisningsindhold.</p>
-    </main>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
 import { openStudentExtras } from "./browser-student.mjs";
+import { assertAutomatedAccessibility } from "./accessibility.mjs";
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) {
@@ -104,6 +105,7 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
     await page.keyboard.press("Enter");
     assert.equal(await page.evaluate(() => document.activeElement?.id), "portal-main", `${label} skip link must focus the main content.`);
   }
+  await assertAutomatedAccessibility(page, label);
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 

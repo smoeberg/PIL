@@ -99,10 +99,10 @@ export default function AdminOrganizationsPage() {
   }
 
   const pageCount = Math.max(1, Math.ceil(total / 50));
-  if (loading) return <main className="main-area"><p>Henter organisationer…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter organisationer…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -186,6 +186,6 @@ export default function AdminOrganizationsPage() {
       <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
         Dette er et driftsmæssigt overblik. Det viser ikke elevoptagelser, private noter, feedbackindhold eller analysepayloads og giver ikke i sig selv adgang til organisationernes undervisningsdata.
       </p>
-    </main>
+    </div>
   );
 }

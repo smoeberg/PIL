@@ -5,6 +5,7 @@ export default function OrganizationAdminLayout({ children }: Readonly<{ childre
     <PortalShell
       sectionLabel="ORGANISATION"
       userLabel="Organisationsadministrator"
+      onboardingRole="organization-admin"
       navigation={[
         { href: "/organization-admin", label: "Overblik", icon: "⌂", active: true },
       ]}

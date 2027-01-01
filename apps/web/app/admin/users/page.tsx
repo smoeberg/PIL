@@ -86,11 +86,31 @@ export default function AdminUsersPage() {
     }
   }
 
+  async function changeRole(user: ManagedUser, nextRole: ManagedUser["role"]) {
+    if (nextRole === user.role) return;
+    setSavingId(user.id);
+    setError("");
+    setNotice("");
+    try {
+      await apiFetch(`/admin/users/${user.id}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role: nextRole }),
+      });
+      setNotice(`Den globale rolle for ${user.displayName || user.email || "brugeren"} er ændret til ${roleLabels[nextRole]}.`);
+      await load();
+    } catch {
+      setUsers((current) => current.map((item) => item.id === user.id ? { ...item, role: user.role } : item));
+      setError("Rolleændringen kunne ikke gennemføres. Kontrollér rettighederne og relationerne, og prøv igen.");
+    } finally {
+      setSavingId("");
+    }
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / 50));
-  if (loading) return <main className="main-area"><p>Henter brugere…</p></main>;
+  if (loading) return <div className="main-area"><p>Henter brugere…</p></div>;
 
   return (
-    <main className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area" style={{ maxWidth: 1120 }}>
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -148,7 +168,25 @@ export default function AdminUsersPage() {
                     <strong style={{ display: "block", color: "#20382c" }}>{user.displayName || "Uden navn"}</strong>
                     <span style={{ color: "#718075" }}>{user.email || "Ingen e-mail"}</span>
                   </td>
-                  <td style={{ padding: "13px 8px", color: "#34463b", whiteSpace: "nowrap" }}>{roleLabels[user.role] ?? user.role}</td>
+                  <td style={{ padding: "13px 8px", color: "#34463b", whiteSpace: "nowrap" }}>
+                    <select
+                      aria-label={`Skift global rolle for ${user.displayName || user.email || "bruger"}`}
+                      style={control}
+                      value={user.role}
+                      disabled={savingId === user.id}
+                      onChange={(event) => {
+                        const nextRole = event.target.value as ManagedUser["role"];
+                        if (nextRole === user.role) return;
+                        if (!window.confirm(`Vil du ændre den globale rolle for ${user.displayName || user.email || "denne bruger"} fra ${roleLabels[user.role]} til ${roleLabels[nextRole]}? Organisationsmedlemskaber ændres ikke.`)) {
+                          event.currentTarget.value = user.role;
+                          return;
+                        }
+                        void changeRole(user, nextRole);
+                      }}
+                    >
+                      {(Object.keys(roleLabels) as ManagedUser["role"][]).map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
+                    </select>
+                  </td>
                   <td style={{ padding: "13px 8px", minWidth: 250 }}>
                     {user.memberships.length === 0 ? <span style={{ color: "#89948b" }}>Ingen medlemskaber</span> : (
                       <div style={{ display: "grid", gap: 6 }}>
@@ -191,8 +229,8 @@ export default function AdminUsersPage() {
         </div>
       </section>
       <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
-        Global rolle styrer kontoens portaladgang. Organisationsmedlemskaber er særskilte og vises med deres egen rolle og status. Denne oversigt ændrer ikke roller eller medlemskaber. Deaktivering blokerer login; den sidste aktive PIL-administrator kan ikke deaktiveres.
+        Global rolle styrer kontoens portaladgang og kan ændres separat med bekræftelse. Organisationsmedlemskaber ændres ikke. Deaktivering blokerer login; den sidste aktive PIL-administrator kan ikke deaktiveres eller nedgraderes, og aktive undervisningsrelationer blokerer rolleændring.
       </p>
-    </main>
+    </div>
   );
 }
