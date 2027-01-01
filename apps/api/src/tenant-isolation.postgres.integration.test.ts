@@ -769,6 +769,39 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         assert.equal(disableForeignUser.statusCode, 403, disableForeignUser.body);
         assert.equal((await prisma.user.findUnique({ where: { id: ids.studentB } }))?.status, "ACTIVE");
 
+        const roleChangeAuditCountBefore = await prisma.auditEvent.count({
+          where: {
+            actorId: ids.adminA,
+            action: "admin.user.role_changed",
+            resource: "User",
+            resourceId: ids.studentB,
+          },
+        });
+        const promoteForeignUserToPlatformAdmin = await app!.inject({
+          method: "PATCH",
+          url: `/admin/users/${ids.studentB}/role`,
+          headers,
+          payload: { role: "PIL_ADMIN" },
+        });
+        assert.equal(promoteForeignUserToPlatformAdmin.statusCode, 403, promoteForeignUserToPlatformAdmin.body);
+        assert.equal(
+          (await prisma.user.findUnique({ where: { id: ids.studentB } }))?.role,
+          "STUDENT",
+          "organization admin must not change another tenant user's global role",
+        );
+        assert.equal(
+          await prisma.auditEvent.count({
+            where: {
+              actorId: ids.adminA,
+              action: "admin.user.role_changed",
+              resource: "User",
+              resourceId: ids.studentB,
+            },
+          }),
+          roleChangeAuditCountBefore,
+          "denied global role escalation must not create an audit event",
+        );
+
         const createOrganization = await app!.inject({
           method: "POST",
           url: "/admin/organizations",
