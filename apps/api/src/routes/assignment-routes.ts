@@ -788,6 +788,24 @@ export function registerAssignmentRoutes(
     },
   );
 
+  app.post(
+    "/feedback/:id/acknowledge",
+    { preHandler: [app.authenticate], schema: { params: idParams } },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const result = await prisma.feedback.updateMany({
+        where: {
+          id,
+          studentId: request.user.sub,
+          status: { in: ["SHARED", "ACKNOWLEDGED"] },
+        },
+        data: { status: "ACKNOWLEDGED" },
+      });
+      if (result.count !== 1) return reply.code(404).send({ error: "Feedback not found." });
+      return { id, status: "ACKNOWLEDGED" };
+    },
+  );
+
   app.get(
     "/feedback",
     { preHandler: [app.authenticate] },

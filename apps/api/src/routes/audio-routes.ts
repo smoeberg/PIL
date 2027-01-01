@@ -521,6 +521,7 @@ export function registerAudioRoutes(
               adjustedSuggestion: true,
               status: true,
               createdAt: true,
+              readAt: true,
             },
             orderBy: { createdAt: "asc" },
           },
@@ -545,9 +546,48 @@ export function registerAudioRoutes(
             content,
             status: interpretation.status,
             createdAt: interpretation.createdAt,
+            readAt: interpretation.readAt,
           }] : [];
         }),
       }));
+    },
+  );
+
+  app.post(
+    "/analysis-jobs/:jobId/interpretations/:interpretationId/read",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        params: {
+          type: "object",
+          required: ["jobId", "interpretationId"],
+          additionalProperties: false,
+          properties: {
+            jobId: { type: "string", format: "uuid" },
+            interpretationId: { type: "string", format: "uuid" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { jobId, interpretationId } = request.params as { jobId: string; interpretationId: string };
+      const interpretation = await prisma.aIInterpretation.findFirst({
+        where: {
+          id: interpretationId,
+          jobId,
+          status: { in: ["ACCEPTED", "ADJUSTED"] },
+          job: { audioAsset: { uploaderId: request.user.sub, kind: "STUDENT_RECORDING" } },
+        },
+        select: { id: true, readAt: true },
+      });
+      if (!interpretation) return reply.code(404).send({ error: "Analysis feedback not found." });
+      if (interpretation.readAt) return { id: interpretation.id, readAt: interpretation.readAt };
+      const readAt = new Date();
+      await prisma.aIInterpretation.update({
+        where: { id: interpretation.id },
+        data: { readAt },
+      });
+      return { id: interpretation.id, readAt };
     },
   );
 

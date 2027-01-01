@@ -1,0 +1,1 @@
+ALTER TABLE "AIInterpretation" ADD COLUMN "readAt" TIMESTAMP(3);

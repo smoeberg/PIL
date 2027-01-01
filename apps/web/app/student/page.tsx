@@ -1,11 +1,10 @@
 "use client";
 import PortalShell from "../../components/portal-shell";
-import StudentApprovedAnalysis from "./student-approved-analysis";
+import StudentTeacherInbox from "../../components/student-teacher-inbox";
 import StudentAccount from "./student-account";
 import StudentLessonSchedule from "./lesson-schedule";
 import PracticeCoach from "./practice-coach";
 import StudentAudioLibrary from "./student-audio-library";
-import MessagesPanel from "../messages-panel";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -74,6 +73,7 @@ function initialsOf(name:string|null){
 
 export default function StudentPage(){
  const [showFeedback,setShowFeedback]=useState(false);
+ const [showMore,setShowMore]=useState(false);
  const [myAssignments,setMyAssignments]=useState<Assignment[]|null>(null);
  const [sessions,setSessions]=useState<PracticeSession[]>([]);
  const [reflectionDrafts,setReflectionDrafts]=useState<Record<string,string>>({});
@@ -351,12 +351,14 @@ export default function StudentPage(){
   }catch{setApiNote("Kunne ikke afslutte øvesessionen. Prøv igen.");}
  }
  function showCoachScore(assignmentId:string){
+  setShowMore(true);
   setScoreTaskId(assignmentId);
-  document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth"});
+  window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth"}),0);
  }
  function openCoachRecording(assignmentId:string){
+  setShowMore(true);
   setRecordingAssignmentId(assignmentId);
-  document.getElementById("mine-optagelser")?.scrollIntoView({behavior:"smooth"});
+  window.setTimeout(()=>document.getElementById("mine-optagelser")?.scrollIntoView({behavior:"smooth"}),0);
  }
  const pendingInvite=relationships.find(r=>r.status==="PENDING");
  const activeTeacherRel=relationships.find(r=>r.status==="ACTIVE");
@@ -419,15 +421,12 @@ export default function StudentPage(){
  const previousTeacherHistory=useMemo(()=>buildPreviousTeacherHistory({relationships,assignments:myAssignments}),[relationships,myAssignments]);
  return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} navigation={[
     { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
-    { href: "#ovecoach", label: "Øvecoach", icon: "♫" },
-    { href: "#undervisning", label: "Undervisning", icon: "◷" },
-    { href: "#beskeder", label: "Beskeder", icon: "✉" },
-    { href: "#opgaver", label: "Mine opgaver", icon: "♫" },
-    { href: "#progression", label: "Min progression", icon: "↗" },
-     { href: "#historik", label: "Min historik", icon: "◷" },
-    { href: "#konto", label: "Konto", icon: "⚙" },
+    { href: "#ovecoach", label: "Øv nu", icon: "♫" },
+    { href: "#beskeder", label: "Min lærer", icon: "✉" },
+    { href: "#opgaver", label: "I dag", icon: "⌂" },
+    { href: "#mere", label: showMore ? "Skjul mere" : "Mere", icon: "⚙" },
   ]}>
-  <main className="main-area">
+  <main className="main-area student-page">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
    {pendingInvite&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Invitation til undervisning</h2></div></div>
@@ -468,7 +467,6 @@ export default function StudentPage(){
      </div>;
     })}</div>
    </section>}
-   <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    {me&&myAssignments&&<PracticeCoach
     assignments={myAssignments}
     sessions={sessions}
@@ -484,6 +482,17 @@ export default function StudentPage(){
     onFinishSession={(assignmentId)=>void finishSession(assignmentId)}
     onReflectionChange={(assignmentId,value)=>setReflectionDrafts(current=>({...current,[assignmentId]:value}))}
    />}
+   {me&&<StudentTeacherInbox me={me} />}
+   <section className="panel" id="opgaver">
+    <div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
+    <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%",background:"#527b58"}}/></div>
+    {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title">{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start et øvepas ovenfor, så vises trinene her.</p>}
+   </section>
+   <section className="panel student-more-toggle" id="mere">
+    <button className="primary-small" type="button" aria-expanded={showMore} aria-controls="student-extra-panels" onClick={()=>setShowMore((current)=>!current)}>{showMore?"Skjul progression, optagelser og historik":"Mere: progression, optagelser og historik"}</button>
+   </section>
+   {showMore&&<div id="student-extra-panels">
+   <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
    <section className="panel" id="progression" style={{marginTop:16}}>
     {progression&&progression.areaProgress.length>0 ? <><div className="panel-head"><div><h2 className="panel-title">Din godkendte progression</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
      {progressionSummary&&<div className="student-focus-grid">
@@ -507,7 +516,7 @@ export default function StudentPage(){
       <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}{referenceAssetsFor(a.id).map(asset=><button key={asset.id} className="text-link" title={asset.provenance??undefined} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop referencelyd ■":"Hør referencelyd ▶"}{asset.durationSec?` (${formatRecordedSeconds(asset.durationSec)})`:""}</button>)}</div>
       <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
-       return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:14,textDecoration:checked?"line-through":"none",color:checked?"#89958c":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
+       return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:18,textDecoration:checked?"line-through":"none",color:checked?"#52635a":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
       })}</div>
       {scoreTaskId===a.id&&a.pieceVersion&&<div style={{marginTop:10}}>
        <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
@@ -558,8 +567,6 @@ export default function StudentPage(){
     <p className="task-desc" style={{marginTop:10}}>Optagelserne gemmes privat i Pils fillagring – kun du (og din lærer, når du deler) kan afspille dem.</p>
    </section>}
    {me&&<StudentLessonSchedule />}
-   {me&&<MessagesPanel me={me} />}
-   {me&&<StudentApprovedAnalysis />}
    {me&&<StudentAccount displayName={me.user.displayName} email={me.user.email} />}
    <section className="grid-4" style={{marginTop:16}}>
     <div className="stat-card"><div className="stat-label">Øvesessioner i gang</div><div className="stat-value">{sessions.filter(s=>!s.endedAt).length}</div><div className="stat-foot">Startet af dig</div></div>
@@ -567,12 +574,6 @@ export default function StudentPage(){
     <div className="stat-card"><div className="stat-label">Gennemførte sessioner</div><div className="stat-value">{sessions.filter(s=>s.endedAt).length}</div><div className="stat-foot">øvesessioner, du har afsluttet</div></div>
     <div className="stat-card"><div className="stat-label">Din lærer</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>{me?.studentOf[0]?.teacher.displayName??"–"}</div><div className="stat-foot">Din underviser i Pil</div></div>
    </section>
-   <div className="practice-layout">
-    <section className="panel" id="opgaver"><div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
-     <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%",background:"#527b58"}}/></div>
-     {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title" style={{textDecoration:item.checked?"line-through":"none",color:item.checked?"#89958c":"inherit"}}>{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start en øvesession på en lektie ovenfor, så dukker trinene op her.</p>}
-    </section>
-   </div>
    <section className="panel" id="historik" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Din samlede historik</h2><p className="panel-hint">Øvesessioner, lærerens delte feedback, dine private noter og godkendte fremskridt – samlet efter dato.</p></div><span className="mini-tag">{studentHistory.length} hændelser</span></div>
     {studentHistory.length>0?<ol className="student-history-list">{studentHistory.slice(0,40).map(event=><li className="student-history-item" key={event.id}>
@@ -615,6 +616,7 @@ export default function StudentPage(){
     </div>)}</div>}
    </section>
    <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
+   </div>}
   </main>
  </PortalShell>;
 }

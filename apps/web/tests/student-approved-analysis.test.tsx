@@ -31,6 +31,7 @@ describe("StudentApprovedAnalysis", () => {
         content: "Prøv at holde pulsen jævnt gennem hele takten.",
         status: "ADJUSTED",
         createdAt: "2026-12-17T10:00:00.000Z",
+        readAt: null,
       }],
     }]);
   });
