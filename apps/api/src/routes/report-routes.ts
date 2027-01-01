@@ -28,8 +28,8 @@ export function registerReportRoutes(app: FastifyInstance, deps: { prisma: Prism
     });
 
     const rows = await Promise.all(relationships.map(async (relationship) => {
-      const historyGrant = await prisma.accessGrant.findUnique({
-        where: { studentId_teacherId: { studentId: relationship.studentId, teacherId } },
+      const historyGrant = await prisma.accessGrant.findFirst({
+        where: { studentId: relationship.studentId, teacherId },
         select: { status: true },
       });
       const canViewHistory = historyGrant?.status === "GRANTED";
