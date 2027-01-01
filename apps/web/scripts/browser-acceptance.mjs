@@ -45,9 +45,20 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
       }).length);
       assert.ok(visibleLabels > 0, `${label} must keep navigation labels visible at ${width}px.`);
     }
-    if (width <= 580 && await page.locator(".side-nav a").count()) {
-      const smallTargets = await page.locator(".side-nav a").evaluateAll((elements) => elements.filter((element) => element.getBoundingClientRect().height < 44).length);
+    if (await page.locator(".side-nav a").count()) {
+      const smallTargets = await page.locator(".side-nav a").evaluateAll((elements) => elements.filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.height < 44 || rect.width < 44;
+      }).length);
       assert.equal(smallTargets, 0, `${label} has navigation targets smaller than 44px at ${width}px.`);
+    }
+    if (await page.locator(".app-shell button").count()) {
+      const smallButtons = await page.locator(".app-shell button").evaluateAll((elements) => elements.filter((element) => {
+        const style = window.getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0 && (rect.height < 44 || rect.width < 44);
+      }).length);
+      assert.equal(smallButtons, 0, `${label} has buttons smaller than 44px at ${width}px.`);
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -87,6 +98,12 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
     focus?.visible,
     `${label} must expose a visible keyboard focus target within its tab sequence (tab stops: ${tabStopCount}, active element: ${await page.evaluate(() => document.activeElement?.tagName ?? "none")}, page: ${JSON.stringify(focusDiagnostics)}).`,
   );
+  if (await page.locator(".portal-skip-link").count()) {
+    assert.equal(await page.locator("#portal-main").count(), 1, `${label} must have one skip-link target.`);
+    await page.locator(".portal-skip-link").focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "portal-main", `${label} skip link must focus the main content.`);
+  }
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 
@@ -130,6 +147,11 @@ try {
   assert.equal(await designSystemPage.getByRole("button").count(), 4);
   assert.equal(await designSystemPage.getByLabel("Elevens navn").inputValue(), "Anna Jensen");
   assert.equal(await designSystemPage.getByText("Gennemført", { exact: true }).count(), 1);
+  const deadDesignSystemAnchors = await designSystemPage.locator('a[href^="#"]').evaluateAll((anchors) => anchors.filter((anchor) => {
+    const href = anchor.getAttribute("href") ?? "";
+    return href.length > 1 && !document.getElementById(href.slice(1));
+  }).map((anchor) => anchor.getAttribute("href")));
+  assert.deepEqual(deadDesignSystemAnchors, [], "Design system reference contains dead local anchors.");
   await assertResponsiveAndKeyboard(designSystemPage, "PIL design system reference", pageErrors);
   await designSystemPage.close();
   console.log("PASS PIL design system reference renders tokens, components and responsive layout");

@@ -27,6 +27,9 @@ describe("PortalShell", () => {
     expect(screen.getByRole("link", { name: "Mine elever" }).getAttribute("aria-current")).toBeNull();
     expect(screen.getByText("teacher@example.test")).toBeTruthy();
     expect(screen.getByRole("main").textContent).toContain("Arbejdsområde");
+    const skipLink = screen.getByRole("link", { name: "Gå til hovedindhold" });
+    expect(skipLink.getAttribute("href")).toBe("#portal-main");
+    expect(document.getElementById("portal-main")?.getAttribute("tabindex")).toBe("-1");
   });
 
   it("keeps all supplied navigation items available to keyboard and assistive technology", () => {
