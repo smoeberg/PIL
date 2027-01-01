@@ -134,7 +134,7 @@ export async function runOnce(options: WorkerOptions): Promise<RunOnceResult> {
       }, leaseToken, options.signal);
       // The status endpoint performs the COMPLETED phase transition atomically.
       // Advancing the phase first would make COMPLETED -> COMPLETED invalid.
-      await bridge.completeJob(job.id, leaseToken);
+      await bridge.completeJob(job.id, leaseToken, options.signal);
       await stopHeartbeat();
       completed += 1;
       log?.(`Job ${job.id} færdigt med ${observationIds.length} observation(er).`);
