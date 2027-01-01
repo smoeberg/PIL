@@ -103,6 +103,7 @@ test("audio cleanup failure does not prevent other retention operations", async 
       assert.deepEqual(result, {
         purgedAudioAssets: null,
         deletedStorageObjects: 0,
+        retriedStorageDeletions: 0,
         purgedStudentScoreLayers: 4,
         purgedTeacherJournalEntries: 0,
       });
