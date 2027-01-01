@@ -1682,6 +1682,15 @@ export function createFakePrisma() {
         }
         return { count };
       },
+      updateMany: async ({ where, data }: { where: { storageKey: { in: string[] } }; data: { status?: string; nextAttemptAt?: Date; lockedBy?: string | null; leaseUntil?: Date | null; completedAt?: Date | null } }) => {
+        let count = 0;
+        for (const job of storageDeletionJobs) {
+          if (!where.storageKey.in.includes(job.storageKey)) continue;
+          Object.assign(job, data, { updatedAt: new Date() });
+          count += 1;
+        }
+        return { count };
+      },
     },
 
     audioAsset: {
@@ -2555,6 +2564,7 @@ export function createFakePrisma() {
     const notificationSnapshot = notifications.map((row) => ({ ...row }));
     const analysisJobSnapshot = analysisJobs.map((row) => ({ ...row }));
     const audioAssetSnapshot = audioAssets.map((row) => ({ ...row }));
+    const storageDeletionJobSnapshot = storageDeletionJobs.map((row) => ({ ...row }));
     const personalGoalSnapshot = personalGoals.map((row) => ({ ...row }));
     const practicePreferenceSnapshot = practicePreferences.map((row) => ({ ...row }));
     try {
@@ -2574,6 +2584,7 @@ export function createFakePrisma() {
       notifications.splice(0, notifications.length, ...notificationSnapshot);
       analysisJobs.splice(0, analysisJobs.length, ...analysisJobSnapshot);
       audioAssets.splice(0, audioAssets.length, ...audioAssetSnapshot);
+      storageDeletionJobs.splice(0, storageDeletionJobs.length, ...storageDeletionJobSnapshot);
       personalGoals.splice(0, personalGoals.length, ...personalGoalSnapshot);
       practicePreferences.splice(0, practicePreferences.length, ...practicePreferenceSnapshot);
       throw error;
