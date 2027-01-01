@@ -518,7 +518,7 @@ export function registerMuseBridgeRoutes(app: FastifyInstance, options: MuseBrid
 
         await tx.analysisObservation.createMany({
           data: body.observations.map((observation, index) => ({
-            id: observationIds[index],
+            id: observationIds[index]!,
             jobId: job.id,
             kind: observation.kind,
             anchor: observation.anchor === undefined ? undefined : (observation.anchor as Prisma.InputJsonValue),
