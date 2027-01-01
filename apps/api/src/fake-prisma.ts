@@ -314,9 +314,7 @@ export function createFakePrisma() {
       if (sql.includes('FROM "ScoreLayer"')) {
         if (sql.includes('WHERE "id" =')) {
           const layer = scoreLayers.find((item) => item.id === String(values[0]));
-          return layer && layer.currentRevision === Number(values[1])
-            ? [{ id: layer.id, currentRevision: layer.currentRevision }]
-            : [];
+          return layer ? [{ id: layer.id, currentRevision: layer.currentRevision }] : [];
         }
         const assignmentId = values[0] as string;
         const layer = scoreLayers.find((item) => item.assignmentId === assignmentId && item.kind === "STUDENT");
