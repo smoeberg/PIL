@@ -2291,6 +2291,17 @@ try {
     return fulfillJson(route, 404, { error: `Unmocked calendar homework request: ${method} ${path}` });
   });
   await homeworkPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const teacherOverview = homeworkPage.locator("#elever");
+  const teacherInbox = homeworkPage.locator("#beskeder");
+  await teacherOverview.waitFor();
+  await teacherInbox.waitFor();
+  const overviewPosition = await teacherOverview.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  const inboxPosition = await teacherInbox.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  assert.ok(overviewPosition < inboxPosition, "The student overview must appear before the message inbox.");
+  const secondaryTools = homeworkPage.locator(".teacher-secondary-tools");
+  assert.equal(await secondaryTools.count(), 2);
+  assert.equal(await secondaryTools.nth(0).evaluate((element) => element.open), false, "AI review must be collapsed by default.");
+  assert.equal(await secondaryTools.nth(1).evaluate((element) => element.open), false, "Reports must be collapsed by default.");
   const homeworkPanel = homeworkPage.locator("#kalender");
   await homeworkPanel.getByRole("heading", { name: "Undervisningskalender" }).waitFor();
   const homeworkLessonPanel = homeworkPanel.locator(".activity-item").filter({ hasText: "Lektieundervisning" });
