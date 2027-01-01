@@ -360,6 +360,7 @@ Det, der **ikke** kan erklæres:
 - `docs/operations/operations-readiness-audit.md`, `docs/operations/consolidated-operations-readiness.md`, `docs/operations/ubuntu-server-installation.md`
 - `docs/gdpr/README.md`, `docs/gdpr/dpia-input.md`, `docs/gdpr/underdatabehandlere.md`, `docs/gdpr/ai-act-forhandsvurdering.md`
 - `.github/workflows/ci.yml`, `.github/workflows/docker-app-images.yml`, `.github/workflows/s3-storage-integration.yml`, `.github/workflows/ubuntu-cross-host-restore.yml`
+
 ## 11. Statusopdatering: P0.3 lærerreview og beslutnings-races
 
 P0.3 er ikke længere en åben kodeleverance. Main indeholder:
