@@ -303,3 +303,54 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @media (max-width: 900px) {
   .notification-trigger > span:nth-child(2) { display: block; }
 }
+
+ 
+/* P1-01: use an expandable vertical menu on compact screens; never require horizontal scrolling. */
+.mobile-nav-toggle {
+  display: none;
+  min-height: var(--pil-target-size);
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #496052;
+  border-radius: var(--pil-radius-md);
+  color: #eaf0e9;
+  background: #30483b;
+  font-size: 14px;
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .sidebar { gap: 8px; }
+  .mobile-nav-toggle { display: inline-flex; order: 1; }
+  .side-notifications { order: 2; margin-left: auto; }
+  .side-nav {
+    display: none;
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0 0;
+  }
+  .sidebar.mobile-nav-open .side-nav { display: grid; }
+  .side-nav a {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--pil-target-size);
+    justify-content: flex-start;
+    padding: 10px 12px;
+    white-space: normal;
+  }
+  .side-nav .nav-text { overflow-wrap: anywhere; }
+}
+@media (max-width: 580px) {
+  .sidebar { align-items: center; padding: 8px 12px; }
+  .side-brand { margin-right: auto; }
+  .mobile-nav-toggle { flex: none; }
+  .side-notifications { flex: none; margin-left: 0; }
+  .side-nav a { min-height: 48px; }
+  .main-area { padding-bottom: 32px; }
+}
