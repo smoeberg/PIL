@@ -346,8 +346,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   text-align: center;
 }
 .assignment-wizard-steps li[aria-current="step"] {
-  border-color: var(--pil-color-brand-700);
-  color: var(--pil-color-brand-900);
+  border-color: var(--pil-color-brand-800);
+  color: var(--pil-color-brand-950);
   background: var(--pil-color-brand-100);
   font-weight: 700;
 }
