@@ -48,8 +48,11 @@ function setup(actorId: string, options: {
   let updateCalls = 0;
   const prisma = {
     $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback({
-      $queryRaw: async () => {
-        const relationshipId = (options.existing ?? session("one", null)).assignment.relationship.id;
+      $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const originalRelationshipId = (options.existing ?? session("one", null)).assignment.relationship.id;
+        const relationshipId = strings.join("?").includes('SELECT "relationshipId"')
+          ? originalRelationshipId
+          : String(values[0] ?? originalRelationshipId);
         return [{
           id: relationshipId,
           studentId,
