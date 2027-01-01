@@ -2,9 +2,9 @@
 
 **Formål:** Dette register er den fælles kontroliste for, om PIL har en sammenhængende og dækkende brugerflade for alle brugerroller. Det beskriver både eksisterende GUI, kendte mangler og de kontroller, der skal gennemføres, før en funktion kan erklæres færdig.
 
-**Baseline:** P0-arbejdet er baseret på `main` ved `3816cc0`; ældre afsnit bevarer deres historiske baseline. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
+**Baseline:** P0-arbejdet er integreret med `main` ved `e385352`; ældre afsnit bevarer deres historiske baseline. Dette register opdateres løbende efter merge af GUI-slices; kodeverificerede funktioner er ikke automatisk browser-/accepttestede.
 
-**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. P0-branchen er lokal verificeret med `pnpm lint`, `pnpm typecheck`, API- og web-build, 173 webtests i 40 filer, 287 API-tests med embedded PostgreSQL og 48 anvendte migrationer, 33 worker-tests samt browseraccept, learning journey, P2-browserflow og billedlogin-browserflow. Browserkørslerne bruger loopback og route-mocks, og dækker ikke alle rolleflows, fejltilstande, menneskelig brugeraccept eller retentionpolitikkens godkendelse.
+**Auditmetode:** Statisk kildegennemgang af webapp-ruter, portalkomponenter, klientens rolle-/API-lag, API-rutemoduler, Prisma-modeller og tests. P0-branchen er lokal verificeret med `pnpm lint`, `pnpm typecheck`, API- og web-build, 174 webtests i 41 filer, 291 API-tests med embedded PostgreSQL og 50 anvendte migrationer, 33 worker-tests samt browseraccept, learning journey, P2-browserflow og billedlogin-browserflow. Browserkørslerne bruger loopback og route-mocks, og dækker ikke alle rolleflows, fejltilstande, menneskelig brugeraccept eller retentionpolitikkens godkendelse.
 
 **Historik:** Afsnit 12 og 13A–26 er historik og må ikke læses som aktuel status. Gældende status står i afsnit 1–11 og 27–87; afsnit 13 er vedligeholdelsesvejledning.
 
