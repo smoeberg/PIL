@@ -795,7 +795,7 @@ model AnalysisObservationRequest {
   jobId          String             @db.Uuid
   key            String
   payloadHash    String?
-  observationIds String[]           @default([]) @db.Uuid
+  observationIds String[]           @default([])
   createdAt      DateTime           @default(now())
   job            AudioAnalysisJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
