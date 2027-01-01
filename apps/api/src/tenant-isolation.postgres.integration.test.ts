@@ -75,6 +75,7 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     const userIds = accounts.map((account) => account.id);
     await prisma.auditEvent.deleteMany({ where: { actorId: { in: userIds } } });
     await prisma.notification.deleteMany({ where: { id: ids.notificationB } });
+    await prisma.childPictureLogin.deleteMany({ where: { userId: { in: [ids.studentA, ids.studentB] } } });
     await prisma.message.deleteMany({ where: { id: ids.messageB } });
     await prisma.messageThread.deleteMany({ where: { id: ids.threadB } });
     await prisma.accessGrant.deleteMany({ where: { id: ids.grantB } });
@@ -646,6 +647,52 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
       headers: { authorization: `Bearer ${adminAToken}` },
     });
     assert.equal(revokedAdminDenied.statusCode, 403);
+
+    await t.test("organization administrator child picture login access is tenant-scoped", async () => {
+      await prisma.membership.updateMany({
+        where: { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN" },
+        data: { active: true },
+      });
+      await prisma.user.update({ where: { id: ids.adminA }, data: { role: "ORGANIZATION_ADMIN" } });
+      try {
+        const headers = auth(adminAToken);
+        const ownStatus = await app!.inject({
+          method: "GET", url: `/students/${ids.studentA}/child-picture-login`, headers,
+        });
+        assert.equal(ownStatus.statusCode, 200, ownStatus.body);
+        assert.equal(ownStatus.json().enabled, false);
+
+        const ownActivation = await app!.inject({
+          method: "PUT", url: `/students/${ids.studentA}/child-picture-login`, headers,
+        });
+        assert.equal(ownActivation.statusCode, 200, ownActivation.body);
+        assert.ok(await prisma.childPictureLogin.findUnique({ where: { userId: ids.studentA } }));
+
+        const foreignStatus = await app!.inject({
+          method: "GET", url: `/students/${ids.studentB}/child-picture-login`, headers,
+        });
+        assert.equal(foreignStatus.statusCode, 403, foreignStatus.body);
+
+        const foreignActivation = await app!.inject({
+          method: "PUT", url: `/students/${ids.studentB}/child-picture-login`, headers,
+        });
+        assert.equal(foreignActivation.statusCode, 403, foreignActivation.body);
+        assert.equal(await prisma.childPictureLogin.findUnique({ where: { userId: ids.studentB } }), null);
+
+        const foreignDeactivation = await app!.inject({
+          method: "DELETE", url: `/students/${ids.studentB}/child-picture-login`, headers,
+        });
+        assert.equal(foreignDeactivation.statusCode, 403, foreignDeactivation.body);
+        assert.ok(await prisma.childPictureLogin.findUnique({ where: { userId: ids.studentA } }));
+        assert.equal(await prisma.childPictureLogin.findUnique({ where: { userId: ids.studentB } }), null);
+      } finally {
+        await prisma.user.update({ where: { id: ids.adminA }, data: { role: "TEACHER" } });
+        await prisma.membership.updateMany({
+          where: { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN" },
+          data: { active: false },
+        });
+      }
+    });
   } finally {
     if (app) await app.close();
     await cleanup();
