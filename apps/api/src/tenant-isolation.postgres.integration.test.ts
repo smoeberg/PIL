@@ -1931,3 +1931,124 @@ test("PostgreSQL account deletion prevents a pending private teacher note from b
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL account deletion wins over pending private teacher note update and deletion", async (t) => {
+  if (!process.env.DATABASE_URL) {
+    if (process.env.CI === "true") throw new Error("DATABASE_URL skal være sat i CI.");
+    t.skip("DATABASE_URL is not set; the API test runner supplies embedded PostgreSQL in CI.");
+    return;
+  }
+
+  const race = {
+    teacher: "ff101010-1010-4010-8010-101010101010",
+    student: "ff202020-2020-4020-8020-202020202020",
+    relationship: "ff303030-3030-4030-8030-303030303030",
+    updateNote: "ff404040-4040-4040-8040-404040404040",
+    deleteNote: "ff505050-5050-4050-8050-505050505050",
+  };
+  const teacherEmail = "account-delete-teacher-note-mutation-race@integration.test";
+  const prisma = new PrismaClient();
+  const appPrisma = new PrismaClient();
+  const deletionPrisma = new PrismaClient();
+  let app: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let deletionApp: Awaited<ReturnType<typeof buildServer>> | undefined;
+  let reachedCount = 0;
+  let reachedResolve!: () => void;
+  let releaseResolve!: () => void;
+  const reached = new Promise<void>((resolve) => { reachedResolve = resolve; });
+  const released = new Promise<void>((resolve) => { releaseResolve = resolve; });
+  const gatedIds = new Set([race.updateNote, race.deleteNote]);
+
+  const cleanup = async () => {
+    await prisma.teacherNote.deleteMany({ where: { id: { in: [race.updateNote, race.deleteNote] } } });
+    await prisma.teachingRelationship.deleteMany({ where: { id: race.relationship } });
+    await prisma.auditEvent.deleteMany({ where: { actorId: race.teacher } });
+    await prisma.user.deleteMany({ where: { id: { in: [race.teacher, race.student] } } });
+  };
+
+  try {
+    await cleanup();
+    await prisma.user.createMany({ data: [
+      { id: race.teacher, email: teacherEmail, role: "TEACHER", status: "ACTIVE" },
+      { id: race.student, email: "account-delete-teacher-note-mutation-student@integration.test", role: "STUDENT", status: "ACTIVE" },
+    ] });
+    await prisma.teachingRelationship.create({
+      data: { id: race.relationship, teacherId: race.teacher, studentId: race.student, status: "ACTIVE" },
+    });
+    await prisma.teacherNote.createMany({ data: [
+      { id: race.updateNote, relationshipId: race.relationship, content: "Original update note" },
+      { id: race.deleteNote, relationshipId: race.relationship, content: "Original delete note" },
+    ] });
+
+    const gatedPrisma = new Proxy(appPrisma, {
+      get(target, property) {
+        if (property === "teacherNote") {
+          const delegate = Reflect.get(target, property, target) as object;
+          return new Proxy(delegate, {
+            get(delegateTarget, delegateProperty) {
+              const method = Reflect.get(delegateTarget, delegateProperty, delegateTarget);
+              if (delegateProperty === "findUnique") {
+                return async (...args: unknown[]) => {
+                  const result = await Reflect.apply(method, delegateTarget, args);
+                  const query = args[0] as { where?: { id?: string } };
+                  if (query.where?.id && gatedIds.delete(query.where.id)) {
+                    reachedCount += 1;
+                    if (reachedCount === 2) reachedResolve();
+                    await released;
+                  }
+                  return result;
+                };
+              }
+              return typeof method === "function" ? method.bind(delegateTarget) : method;
+            },
+          });
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }) as PrismaClient;
+
+    app = await buildServer({ prisma: gatedPrisma });
+    deletionApp = await buildServer({ prisma: deletionPrisma });
+    const login = await app.inject({ method: "POST", url: "/auth/dev-login", payload: { email: teacherEmail } });
+    assert.equal(login.statusCode, 200, login.body);
+    const auth = { authorization: `Bearer ${login.json().token as string}` };
+
+    const pendingUpdate = app.inject({
+      method: "PATCH", url: `/teacher/notes/${race.updateNote}`, headers: auth,
+      payload: { content: "Must not update after account deletion." },
+    });
+    const pendingDelete = app.inject({
+      method: "DELETE", url: `/teacher/notes/${race.deleteNote}`, headers: auth,
+    });
+
+    await reached;
+    const deletionLogin = await deletionApp.inject({ method: "POST", url: "/auth/dev-login", payload: { email: teacherEmail } });
+    assert.equal(deletionLogin.statusCode, 200, deletionLogin.body);
+    const deletion = await deletionApp.inject({
+      method: "DELETE", url: "/me",
+      headers: { authorization: `Bearer ${deletionLogin.json().token as string}` },
+    });
+    assert.equal(deletion.statusCode, 200, deletion.body);
+    releaseResolve();
+
+    const [updateResponse, deleteResponse] = await Promise.all([pendingUpdate, pendingDelete]);
+    assert.equal(updateResponse.statusCode, 404, updateResponse.body);
+    assert.equal(deleteResponse.statusCode, 404, deleteResponse.body);
+    assert.equal(await prisma.teacherNote.count({ where: { id: { in: [race.updateNote, race.deleteNote] } } }), 0);
+    assert.equal((await prisma.user.findUnique({ where: { id: race.teacher } }))?.status, "DELETED");
+    assert.equal((await prisma.teachingRelationship.findUnique({ where: { id: race.relationship } }))?.status, "ENDED");
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: race.teacher, action: { in: ["teacher_note.updated", "teacher_note.deleted"] } },
+    }), 0);
+  } finally {
+    releaseResolve();
+    if (app) await app.close();
+    if (deletionApp) await deletionApp.close();
+    await cleanup();
+    await appPrisma.$disconnect();
+    await deletionPrisma.$disconnect();
+    await prisma.$disconnect();
+  }
+});

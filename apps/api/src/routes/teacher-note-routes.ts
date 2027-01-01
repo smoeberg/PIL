@@ -113,18 +113,27 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       if (!(await requireTeacher(request.user.sub))) {
         return reply.code(403).send({ error: "Kun aktive lærere kan redigere private undervisningsnoter." });
       }
-      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id }, include: { relationship: { select: { teacherId: true } } } });
+      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id }, select: { id: true, relationshipId: true } });
       if (!note) return reply.code(404).send({ error: "Noten findes ikke." });
-      if (note.relationship.teacherId !== request.user.sub) {
-        return reply.code(403).send({ error: "Kun notens forfatter kan redigere den." });
-      }
       const content = errorText(request.body.content);
       if (!content) return reply.code(400).send({ error: "Noten må ikke være tom." });
-      const updated = await prisma.teacherNote.update({ where: { id: note.id }, data: { content } });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "teacher_note.updated", resource: "TeacherNote", resourceId: note.id },
+      const result = await prisma.$transaction(async (tx) => {
+        // Account deletion locks the relationship before deleting its private notes.
+        // Re-read the note after acquiring the same lock to avoid updating a stale row.
+        const locked = await tx.$queryRaw<Array<{ teacherId: string }>>`SELECT "teacherId" FROM "TeachingRelationship" WHERE "id" = ${note.relationshipId}::uuid FOR UPDATE`;
+        if (!locked.length) return { kind: "not-found" as const };
+        if (locked[0].teacherId !== request.user.sub) return { kind: "forbidden" as const };
+        const current = await tx.teacherNote.findUnique({ where: { id: note.id } });
+        if (!current) return { kind: "not-found" as const };
+        const updated = await tx.teacherNote.update({ where: { id: current.id }, data: { content } });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: "teacher_note.updated", resource: "TeacherNote", resourceId: current.id },
+        });
+        return { kind: "updated" as const, note: updated };
       });
-      return updated;
+      if (result.kind === "not-found") return reply.code(404).send({ error: "Noten findes ikke." });
+      if (result.kind === "forbidden") return reply.code(403).send({ error: "Du har ikke adgang til denne private note." });
+      return result.note;
     },
   );
 
@@ -135,15 +144,23 @@ export function registerTeacherNoteRoutes(app: FastifyInstance, deps: { prisma: 
       if (!(await requireTeacher(request.user.sub))) {
         return reply.code(403).send({ error: "Kun aktive lærere kan slette private undervisningsnoter." });
       }
-      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id }, include: { relationship: { select: { teacherId: true } } } });
+      const note = await prisma.teacherNote.findUnique({ where: { id: request.params.id }, select: { id: true, relationshipId: true } });
       if (!note) return reply.code(404).send({ error: "Noten findes ikke." });
-      if (note.relationship.teacherId !== request.user.sub) {
-        return reply.code(403).send({ error: "Kun notens forfatter kan slette den." });
-      }
-      await prisma.teacherNote.delete({ where: { id: note.id } });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "teacher_note.deleted", resource: "TeacherNote", resourceId: note.id },
+      const result = await prisma.$transaction(async (tx) => {
+        // Match the account-deletion lock order and re-read after the lock.
+        const locked = await tx.$queryRaw<Array<{ teacherId: string }>>`SELECT "teacherId" FROM "TeachingRelationship" WHERE "id" = ${note.relationshipId}::uuid FOR UPDATE`;
+        if (!locked.length) return { kind: "not-found" as const };
+        if (locked[0].teacherId !== request.user.sub) return { kind: "forbidden" as const };
+        const current = await tx.teacherNote.findUnique({ where: { id: note.id } });
+        if (!current) return { kind: "not-found" as const };
+        await tx.teacherNote.delete({ where: { id: current.id } });
+        await tx.auditEvent.create({
+          data: { actorId: request.user.sub, action: "teacher_note.deleted", resource: "TeacherNote", resourceId: current.id },
+        });
+        return { kind: "deleted" as const };
       });
+      if (result.kind === "not-found") return reply.code(404).send({ error: "Noten findes ikke." });
+      if (result.kind === "forbidden") return reply.code(403).send({ error: "Du har ikke adgang til denne private note." });
       return reply.code(204).send();
     },
   );
