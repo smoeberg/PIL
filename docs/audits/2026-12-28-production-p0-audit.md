@@ -12,9 +12,10 @@
 
 ### Verificeret implementering på main
 
+- **#448 – Muse-timeout-regressionstests (merged):** Tilføjer regressionstests for timeout-håndtering i Muse HTTP, Transkun og PM2S. PR'en ændrede ikke produktionsadfærd, men dokumenterer testdækningen omkring timeoutforløbene.
 - **#450 – P0.5 idempotente Muse-observationer (merged):** Idempotensnøgler gemmer det præcise resultat af den oprindelige observation-request. Replay returnerer samme batch uden at oprette eller blande observationer fra andre requests. Genbrug af samme nøgle med ændret payload afvises med HTTP 409. API-/PostgreSQL-tests og CI er bestået.
 - **#451 – P0.4 cancellation og timeouts (merged):** AbortSignal og timeout føres gennem workerens bridge-kald, Muse HTTP-kald, Transkun/PM2S-stadier og Mistral-kald. Shutdown afbryder aktive kald og polling. Afbrudt arbejde markeres ikke som permanent fejlet, men efterlades til eksisterende lease-recovery. Worker-tests, typecheck/build og de øvrige krævede CI-workflows bestod før merge.
-- De tidligere leverancer for retry/backoff og lease fencing er fortsat en del af workerens fejltolerance. #451 lukker specifikt hullet omkring cancellation/timeout-propagation; det er ikke i sig selv dokumentation for, at alle eksterne fejlklasser og retry-timings er valideret under en reel installation.
+- Den eksisterende retry/backoff-politik er leveret i tidligere worker-arbejde, herunder #389, og lease fencing er fortsat en del af workerens fejltolerance. #451 ændrer Mistrals interne retry, så HTTP-, netværks-, timeout- og cancellation-fejl overlades til workerens retry-policy. #451 lukker specifikt hullet omkring cancellation/timeout-propagation; det er ikke i sig selv dokumentation for, at alle eksterne fejlklasser og retry-timings er valideret under en reel installation.
 - Race-hardening omkring kontosletning og relation-revocation er merged gennem #442 og #444–#447; se `docs/security/p0-6-tenant-isolation-review.md`.
 
 ### Aktuel P0-status
