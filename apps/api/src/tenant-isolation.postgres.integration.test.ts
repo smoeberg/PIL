@@ -114,6 +114,9 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     await prisma.membership.createMany({
       data: [
         { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN", active: true },
+        // One account belongs to both tenants, but only as a teacher in Tenant B.
+        // Tenant-scoped admin and teaching access must still be resolved per organization.
+        { userId: ids.adminA, organizationId: ids.orgB, role: "TEACHER", active: true },
         { userId: ids.teacherA, organizationId: ids.orgA, role: "TEACHER", active: true },
         { userId: ids.studentA, organizationId: ids.orgA, role: "STUDENT", active: true },
         { userId: ids.adminB, organizationId: ids.orgB, role: "ORGANIZATION_ADMIN", active: true },
@@ -229,6 +232,17 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
     });
     assert.equal(ownOverview.statusCode, 200);
     assert.deepEqual(ownOverview.json().organizations.map((organization: { id: string }) => organization.id), [ids.orgA]);
+
+    const multiOrganizationUserForeignAssignment = await app.inject({
+      method: "GET",
+      url: `/assignments/${ids.assignmentB}`,
+      headers: { authorization: `Bearer ${adminAToken}` },
+    });
+    assert.equal(multiOrganizationUserForeignAssignment.statusCode, 403);
+    assert.equal(
+      (await prisma.assignment.findUnique({ where: { id: ids.assignmentB } }))?.title,
+      "Tenant B assignment",
+    );
 
     const foreignAudit = await app.inject({
       method: "GET",

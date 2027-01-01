@@ -20,7 +20,8 @@ Matrixen bruger to adskilte tenants, direkte API-kald og PostgreSQL-assertioner.
 ## Åbne gates
 
 - Matrixen dækker ikke automatisk nye eller ændrede endpoints; nye følsomme routes skal tilføjes som negative scenarier.
-- Samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL.
+- **Dækket i denne PR:** samme bruger har aktivt medlemskab i Tenant A som organisationsadministrator og i Tenant B som lærer. PostgreSQL-testen verificerer, at Tenant A's organisationsoversigt ikke udvides, og at brugerens lærerrolle i Tenant B ikke giver adgang til en assignment uden en konkret undervisningsrelation. Dette dækker ét afgrænset multi-tenant-forløb, ikke alle kombinationer af flere roller/relationer.
+- Flere kombinationer af samme bruger med medlemskaber i flere organisationer skal fortsat dækkes systematisk på PostgreSQL.
 - Den faktiske private bucket, objekt-IAM og direkte objekt-URL-adgang skal valideres i det valgte produktionsmiljø.
 - En uafhængig ekstern sikkerhedsreviewer skal gennemføre og dokumentere reviewet; denne matrix kan ikke erstatte det.
 
