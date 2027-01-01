@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isTemporaryFailure } from "./errors.js";
 import { createMusePipelineEngine } from "./muse-pipeline.js";
 import type { BridgeScoreSnapshot } from "./bridge-client.js";
 
@@ -164,7 +165,10 @@ test("pipeline afbryder Transkun-kald ved timeout", async () => {
   });
   await assert.rejects(
     engine.analyze({ audio: webmAudio(), scoreSnapshot: snapshot }),
-    (error: unknown) => error instanceof Error && error.name === "TimeoutError",
+    (error: unknown) => {
+      assert.ok(isTemporaryFailure(error), "timeout skal klassificeres som midlertidig fejl");
+      return error instanceof Error && error.name === "TimeoutError";
+    },
   );
 });
 
