@@ -693,6 +693,55 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         });
       }
     });
+
+    await t.test("organization administrator cannot access platform-wide administration", async () => {
+      await prisma.membership.updateMany({
+        where: { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN" },
+        data: { active: true },
+      });
+      await prisma.user.update({ where: { id: ids.adminA }, data: { role: "ORGANIZATION_ADMIN" } });
+      try {
+        const headers = auth(adminAToken);
+        const listUsers = await app!.inject({ method: "GET", url: "/admin/users", headers });
+        assert.equal(listUsers.statusCode, 403, listUsers.body);
+
+        const listOrganizations = await app!.inject({ method: "GET", url: "/admin/organizations", headers });
+        assert.equal(listOrganizations.statusCode, 403, listOrganizations.body);
+
+        const listAudit = await app!.inject({ method: "GET", url: "/admin/audit", headers });
+        assert.equal(listAudit.statusCode, 403, listAudit.body);
+
+        const listRelationships = await app!.inject({ method: "GET", url: "/admin/relationships", headers });
+        assert.equal(listRelationships.statusCode, 403, listRelationships.body);
+
+        const disableForeignUser = await app!.inject({
+          method: "PATCH",
+          url: `/admin/users/${ids.studentB}/status`,
+          headers,
+          payload: { status: "DISABLED" },
+        });
+        assert.equal(disableForeignUser.statusCode, 403, disableForeignUser.body);
+        assert.equal((await prisma.user.findUnique({ where: { id: ids.studentB } }))?.status, "ACTIVE");
+
+        const createOrganization = await app!.inject({
+          method: "POST",
+          url: "/admin/organizations",
+          headers,
+          payload: { name: "Unauthorized platform organization", kind: "MUSIC_SCHOOL" },
+        });
+        assert.equal(createOrganization.statusCode, 403, createOrganization.body);
+        assert.equal(
+          await prisma.organization.count({ where: { name: "Unauthorized platform organization" } }),
+          0,
+        );
+      } finally {
+        await prisma.user.update({ where: { id: ids.adminA }, data: { role: "TEACHER" } });
+        await prisma.membership.updateMany({
+          where: { userId: ids.adminA, organizationId: ids.orgA, role: "ORGANIZATION_ADMIN" },
+          data: { active: false },
+        });
+      }
+    });
   } finally {
     if (app) await app.close();
     await cleanup();
