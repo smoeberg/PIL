@@ -714,6 +714,52 @@ test("PostgreSQL tenant isolation: cross-tenant IDOR/BOLA matrix rejects foreign
         const listRelationships = await app!.inject({ method: "GET", url: "/admin/relationships", headers });
         assert.equal(listRelationships.statusCode, 403, listRelationships.body);
 
+        // Other global administration surfaces must use the same platform-admin boundary.
+        for (const url of ["/admin/mail", "/admin/operations", "/admin/retention", "/admin/storage", "/admin/platform-profile"]) {
+          const response = await app!.inject({ method: "GET", url, headers });
+          assert.equal(response.statusCode, 403, `${url}: ${response.body}`);
+        }
+
+        const mailConfigBefore = await prisma.mailServerConfig.findUnique({ where: { id: "global" } });
+        const updateMailConfig = await app!.inject({
+          method: "PUT", url: "/admin/mail/config", headers,
+          payload: { host: "smtp.invalid", port: 587, fromEmail: "pil@example.test", enabled: true },
+        });
+        assert.equal(updateMailConfig.statusCode, 403, updateMailConfig.body);
+        assert.deepEqual(await prisma.mailServerConfig.findUnique({ where: { id: "global" } }), mailConfigBefore);
+
+        const templateCountBeforeDeniedWrite = await prisma.emailTemplate.count({ where: { key: "magic_link" } });
+        const updateMailTemplate = await app!.inject({
+          method: "PUT", url: "/admin/mail/templates/magic_link", headers,
+          payload: { subject: "Unauthorized", textBody: "Login: {{link}}" },
+        });
+        assert.equal(updateMailTemplate.statusCode, 403, updateMailTemplate.body);
+        assert.equal(
+          await prisma.emailTemplate.count({ where: { key: "magic_link" } }),
+          templateCountBeforeDeniedWrite,
+        );
+
+        const platformProfileBefore = await prisma.platformProfile.findUnique({ where: { id: 1 } });
+        const updatePlatformProfile = await app!.inject({
+          method: "PUT", url: "/admin/platform-profile", headers,
+          payload: {
+            displayName: "Unauthorized", legalName: null, cvrNumber: null, addressLine1: null,
+            postalCode: null, city: null, region: null, country: null, contactName: null,
+            contactEmail: null, contactPhone: null, website: null,
+          },
+        });
+        assert.equal(updatePlatformProfile.statusCode, 403, updatePlatformProfile.body);
+        assert.deepEqual(await prisma.platformProfile.findUnique({ where: { id: 1 } }), platformProfileBefore);
+        assert.equal(
+          await prisma.emailTemplate.count({ where: { key: "magic_link" } }),
+          templateCountBeforeDeniedWrite,
+        );
+
+        const verifyMail = await app!.inject({ method: "POST", url: "/admin/mail/verify", headers });
+        assert.equal(verifyMail.statusCode, 403, verifyMail.body);
+        const sendTestMail = await app!.inject({ method: "POST", url: "/admin/mail/test", headers });
+        assert.equal(sendTestMail.statusCode, 403, sendTestMail.body);
+
         const disableForeignUser = await app!.inject({
           method: "PATCH",
           url: `/admin/users/${ids.studentB}/status`,
