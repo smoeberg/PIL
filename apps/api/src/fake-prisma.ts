@@ -1682,6 +1682,15 @@ export function createFakePrisma() {
         }
         return { count };
       },
+      updateMany: async ({ where, data }: { where: { storageKey: { in: string[] } }; data: { status?: string; nextAttemptAt?: Date; lockedBy?: string | null; leaseUntil?: Date | null; completedAt?: Date | null } }) => {
+        let count = 0;
+        for (const job of storageDeletionJobs) {
+          if (!where.storageKey.in.includes(job.storageKey)) continue;
+          Object.assign(job, data, { updatedAt: new Date() });
+          count += 1;
+        }
+        return { count };
+      },
     },
 
     audioAsset: {
@@ -1773,6 +1782,23 @@ export function createFakePrisma() {
         if (data.sharingScope !== undefined) asset.sharingScope = data.sharingScope;
         if (data.status !== undefined) asset.status = data.status;
         return { ...asset };
+      },
+      updateMany: async ({ where, data }: {
+        where: { id?: string; uploaderId?: string; storageKey?: string; status?: "DRAFT" | "UPLOADED" };
+        data: { storageKey?: string | null; checksum?: string | null; status?: "DRAFT" | "UPLOADED" };
+      }) => {
+        const matches = audioAssets.filter((item) =>
+          (where.id === undefined || item.id === where.id) &&
+          (where.uploaderId === undefined || item.uploaderId === where.uploaderId) &&
+          (where.storageKey === undefined || item.storageKey === where.storageKey) &&
+          (where.status === undefined || item.status === where.status),
+        );
+        for (const asset of matches) {
+          if (data.storageKey !== undefined) asset.storageKey = data.storageKey;
+          if (data.checksum !== undefined) asset.checksum = data.checksum;
+          if (data.status !== undefined) asset.status = data.status;
+        }
+        return { count: matches.length };
       },
       delete: async ({ where }: { where: { id: string } }) => {
         const index = audioAssets.findIndex((item) => item.id === where.id);
@@ -2538,6 +2564,7 @@ export function createFakePrisma() {
     const notificationSnapshot = notifications.map((row) => ({ ...row }));
     const analysisJobSnapshot = analysisJobs.map((row) => ({ ...row }));
     const audioAssetSnapshot = audioAssets.map((row) => ({ ...row }));
+    const storageDeletionJobSnapshot = storageDeletionJobs.map((row) => ({ ...row }));
     const personalGoalSnapshot = personalGoals.map((row) => ({ ...row }));
     const practicePreferenceSnapshot = practicePreferences.map((row) => ({ ...row }));
     try {
@@ -2557,6 +2584,7 @@ export function createFakePrisma() {
       notifications.splice(0, notifications.length, ...notificationSnapshot);
       analysisJobs.splice(0, analysisJobs.length, ...analysisJobSnapshot);
       audioAssets.splice(0, audioAssets.length, ...audioAssetSnapshot);
+      storageDeletionJobs.splice(0, storageDeletionJobs.length, ...storageDeletionJobSnapshot);
       personalGoals.splice(0, personalGoals.length, ...personalGoalSnapshot);
       practicePreferences.splice(0, practicePreferences.length, ...practicePreferenceSnapshot);
       throw error;

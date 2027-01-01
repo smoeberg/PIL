@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { SourceStorage } from "./source-storage.js";
 
 type RetentionPrisma = {
@@ -124,8 +125,7 @@ type StorageDeletionPrisma = {
       take: number;
       select: { id: true; storageKey: true; status: true; leaseUntil: true; attempts: true };
     }): Promise<{ id: string; storageKey: string; status: "PENDING" | "PROCESSING" | "FAILED"; leaseUntil: Date | null; attempts: number }[]>;
-    updateMany(args: { where: { id: string; OR: ({ status: "PENDING" | "FAILED"; nextAttemptAt: { lte: Date } } | { status: "PROCESSING"; leaseUntil: { lte: Date } })[] }; data: Record<string, unknown> }): Promise<{ count: number }>;
-    update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>;
+    updateMany(args: { where: { id: string; lockedBy?: string; OR?: ({ status: "PENDING" | "FAILED"; nextAttemptAt: { lte: Date } } | { status: "PROCESSING"; leaseUntil: { lte: Date } })[] }; data: Record<string, unknown> }): Promise<{ count: number }>;
   };
 };
 
@@ -157,27 +157,30 @@ export async function processStorageDeletionJobs(
   let completed = 0;
   let retried = 0;
   for (const job of due) {
+    // Each claim gets its own fencing token. A worker that finishes after a
+    // retry/reopen or a newer claim must not overwrite that newer job state.
+    const claimId = `${options.workerId}:${randomUUID()}`;
     const claimed = await prisma.storageDeletionJob.updateMany({
       where: { id: job.id, OR: [
         { status: "PENDING", nextAttemptAt: { lte: now } },
         { status: "FAILED", nextAttemptAt: { lte: now } },
         { status: "PROCESSING", leaseUntil: { lte: now } },
       ] },
-      data: { status: "PROCESSING", lockedBy: options.workerId, leaseUntil: new Date(now.getTime() + leaseMs), attempts: { increment: 1 } },
+      data: { status: "PROCESSING", lockedBy: claimId, leaseUntil: new Date(now.getTime() + leaseMs), attempts: { increment: 1 } },
     });
     if (claimed.count !== 1) continue;
     try {
       await storage.remove(job.storageKey);
-      await prisma.storageDeletionJob.update({
-        where: { id: job.id },
+      const finalized = await prisma.storageDeletionJob.updateMany({
+        where: { id: job.id, lockedBy: claimId },
         data: { status: "COMPLETED", completedAt: new Date(), lockedBy: null, leaseUntil: null, lastError: null },
       });
-      completed += 1;
+      if (finalized.count === 1) completed += 1;
     } catch (error) {
       const attempts = job.attempts;
       const delayMs = Math.min(60 * 60 * 1000, 1_000 * (2 ** Math.min(attempts, 12)));
-      await prisma.storageDeletionJob.update({
-        where: { id: job.id },
+      const failed = await prisma.storageDeletionJob.updateMany({
+        where: { id: job.id, lockedBy: claimId },
         data: {
           status: "FAILED",
           nextAttemptAt: new Date(now.getTime() + delayMs),
@@ -186,7 +189,7 @@ export async function processStorageDeletionJobs(
           lastError: (error instanceof Error ? error.message : "Storage deletion failed").slice(0, 500),
         },
       });
-      retried += 1;
+      if (failed.count === 1) retried += 1;
     }
   }
   return { completed, retried };

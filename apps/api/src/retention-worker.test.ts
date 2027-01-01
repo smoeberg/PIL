@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isRetentionCycleSuccessful, runRetentionLoop } from "./retention-worker.js";
+import { processStorageDeletionJobs } from "./retention.js";
 
 function journalTransaction(calls: string[], rows = [{ id: "journal-1", relationshipId: "relationship-1" }]) {
   return async (callback: (tx: unknown) => Promise<unknown>) => callback({
@@ -176,4 +177,58 @@ test("retention cycle health requires every cleanup operation to succeed", () =>
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), false);
+});
+
+
+test("stale storage deletion worker cannot complete a job reopened by a late upload", async () => {
+  const state: { status: string; lockedBy: string | null; attempts: number } = {
+    status: "PENDING",
+    lockedBy: null,
+    attempts: 0,
+  };
+  const prisma = {
+    storageDeletionJob: {
+      findMany: async () => [{
+        id: "job-1",
+        storageKey: "audio-object-1",
+        status: "PENDING" as const,
+        leaseUntil: null,
+        attempts: 0,
+      }],
+      updateMany: async (args: {
+        where: { id: string; lockedBy?: string };
+        data: Record<string, unknown>;
+      }) => {
+        if (args.data.status === "PROCESSING") {
+          state.status = "PROCESSING";
+          state.lockedBy = String(args.data.lockedBy);
+          state.attempts += 1;
+          return { count: 1 };
+        }
+        if (state.status !== "PROCESSING" || state.lockedBy !== args.where.lockedBy) {
+          return { count: 0 };
+        }
+        state.status = String(args.data.status);
+        state.lockedBy = args.data.lockedBy === null ? null : state.lockedBy;
+        return { count: 1 };
+      },
+    },
+  };
+  const storageWithLateUpload = {
+    ...storage(),
+    remove: async () => {
+      // Model account deletion/upload finalization reopening the outbox row
+      // after this worker removed the old object but before it records completion.
+      state.status = "PENDING";
+      state.lockedBy = null;
+    },
+  };
+
+  const result = await processStorageDeletionJobs(prisma as never, storageWithLateUpload, {
+    workerId: "retention-test",
+  });
+
+  assert.deepEqual(result, { completed: 0, retried: 0 });
+  assert.equal(state.status, "PENDING");
+  assert.equal(state.lockedBy, null);
 });

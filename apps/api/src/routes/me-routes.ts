@@ -46,12 +46,16 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
         return reply.code(404).send({ error: "User not found." });
       }
 
-      const ownAssets = await prisma.audioAsset.findMany({
-        where: { uploaderId: userId },
-        select: { id: true, storageKey: true },
-      });
-
-      await prisma.$transaction(async (tx) => {
+      const deleted = await prisma.$transaction(async (tx) => {
+        // Upload reservation/finalization locks this same row. Read storage keys
+        // only after acquiring it so no in-flight upload can be missed.
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+        const currentUser = await tx.user.findUnique({ where: { id: userId }, select: { status: true } });
+        if (currentUser?.status !== "ACTIVE") return false;
+        const ownAssets = await tx.audioAsset.findMany({
+          where: { uploaderId: userId },
+          select: { id: true, storageKey: true },
+        });
         const now = new Date();
         // Lock all relationships, including already-ended ones. Student score
         // edits remain allowed after a relationship ends, but account deletion
@@ -99,6 +103,12 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
             data: storageKeys.map((storageKey: string) => ({ storageKey })),
             skipDuplicates: true,
           });
+          // A key can already have a retry/completed job from an interrupted
+          // upload. Account deletion must make it due again.
+          await tx.storageDeletionJob.updateMany({
+            where: { storageKey: { in: storageKeys } },
+            data: { status: "PENDING", nextAttemptAt: now, lockedBy: null, leaseUntil: null, completedAt: null },
+          });
         }
         await tx.audioAsset.deleteMany({ where: { uploaderId: userId } });
         await tx.practiceSession.deleteMany({ where: { studentId: userId } });
@@ -129,7 +139,9 @@ export function registerMeRoutes(app: FastifyInstance, deps: { prisma: PrismaCli
         await tx.auditEvent.create({
           data: { actorId: userId, action: "user.deleted", resource: "User", resourceId: userId },
         });
+        return true;
       });
+      if (!deleted) return reply.code(404).send({ error: "User not found." });
 
       reply.clearCookie(SESSION_COOKIE, { path: "/" });
       return reply.code(200).send({ status: "DELETED" });

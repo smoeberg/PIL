@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { PrismaClient } from "@pil/database";
 import type { SourceStorage } from "../source-storage.js";
@@ -829,22 +830,99 @@ export function registerAudioRoutes(
       if (!bytes || bytes.byteLength === 0) {
         return reply.code(400).send({ error: "An audio file body is required." });
       }
-      if (asset.storageKey) {
-        const existing = await audioStorage.get(asset.storageKey).catch(() => null);
+      const reservation = await prisma.$transaction(async (tx) => {
+        // Upload reservation and account deletion serialize on the same user row.
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${request.user.sub}::uuid FOR UPDATE`;
+        const currentUser = await tx.user.findUnique({ where: { id: request.user.sub }, select: { status: true } });
+        if (currentUser?.status !== "ACTIVE") return { kind: "inactive" as const };
+        const currentAsset = await tx.audioAsset.findUnique({ where: { id: asset.id } });
+        if (!currentAsset || currentAsset.uploaderId !== request.user.sub) return { kind: "missing" as const };
+        if (currentAsset.status === "UPLOADED" && currentAsset.storageKey) {
+          return { kind: "uploaded" as const, storageKey: currentAsset.storageKey, checksum: currentAsset.checksum };
+        }
+
+        // Persist the key before touching object storage. If this process crashes
+        // after PUT, account deletion can still enqueue the exact object for removal.
+        const storageKey = randomUUID();
+        if (currentAsset.storageKey) {
+          await tx.storageDeletionJob.upsert({
+            where: { storageKey: currentAsset.storageKey },
+            create: { storageKey: currentAsset.storageKey },
+            update: { status: "PENDING", nextAttemptAt: new Date(), lockedBy: null, leaseUntil: null, completedAt: null },
+          });
+        }
+        await tx.audioAsset.update({
+          where: { id: currentAsset.id },
+          data: { storageKey, checksum: null, status: "DRAFT" },
+        });
+        return { kind: "reserved" as const, storageKey };
+      });
+
+      if (reservation.kind === "inactive") {
+        return reply.code(404).send({ error: "User not found." });
+      }
+      if (reservation.kind === "missing") {
+        return reply.code(404).send({ error: "Audio asset not found." });
+      }
+      if (reservation.kind === "uploaded") {
+        const existing = await audioStorage.get(reservation.storageKey).catch(() => null);
         if (existing?.equals(bytes)) {
-          return { id: asset.id, checksum: asset.checksum, byteSize: bytes.byteLength };
+          return { id: asset.id, checksum: reservation.checksum, byteSize: bytes.byteLength };
         }
         return reply.code(409).send({ error: "This audio asset already has a different file." });
       }
-      const stored = await audioStorage.put(bytes);
-      const updated = await prisma.audioAsset.update({
-        where: { id: asset.id },
-        data: { storageKey: stored.key, checksum: stored.checksum, status: "UPLOADED" },
+
+      let stored: Awaited<ReturnType<SourceStorage["put"]>>;
+      try {
+        stored = await audioStorage.put(bytes, reservation.storageKey);
+      } catch (error) {
+        await prisma.storageDeletionJob.upsert({
+          where: { storageKey: reservation.storageKey },
+          create: { storageKey: reservation.storageKey },
+          update: { status: "PENDING", nextAttemptAt: new Date(), lockedBy: null, leaseUntil: null, completedAt: null },
+        });
+        await prisma.audioAsset.updateMany({
+          where: { id: asset.id, uploaderId: request.user.sub, storageKey: reservation.storageKey, status: "DRAFT" },
+          data: { storageKey: null, checksum: null },
+        });
+        throw error;
+      }
+
+      const finalized = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "User" WHERE "id" = ${request.user.sub}::uuid FOR UPDATE`;
+        const [currentUser, currentAsset] = await Promise.all([
+          tx.user.findUnique({ where: { id: request.user.sub }, select: { status: true } }),
+          tx.audioAsset.findUnique({ where: { id: asset.id } }),
+        ]);
+        if (
+          currentUser?.status === "ACTIVE" &&
+          currentAsset?.uploaderId === request.user.sub &&
+          currentAsset.storageKey === reservation.storageKey
+        ) {
+          const updated = await tx.audioAsset.updateMany({
+            where: { id: asset.id, uploaderId: request.user.sub, storageKey: reservation.storageKey, status: "DRAFT" },
+            data: { checksum: stored.checksum, status: "UPLOADED" },
+          });
+          if (updated.count === 1) {
+            await tx.auditEvent.create({
+              data: { actorId: request.user.sub, action: "audio_asset.uploaded", resource: "AudioAsset", resourceId: asset.id },
+            });
+            return true;
+          }
+        }
+        // Account deletion may have won after reservation but before PUT completed.
+        // Re-open even a completed deletion job: a late PUT must be deleted again.
+        await tx.storageDeletionJob.upsert({
+          where: { storageKey: reservation.storageKey },
+          create: { storageKey: reservation.storageKey },
+          update: { status: "PENDING", nextAttemptAt: new Date(), lockedBy: null, leaseUntil: null, completedAt: null },
+        });
+        return false;
       });
-      await prisma.auditEvent.create({
-        data: { actorId: request.user.sub, action: "audio_asset.uploaded", resource: "AudioAsset", resourceId: asset.id },
-      });
-      return { id: updated.id, checksum: updated.checksum, byteSize: stored.byteSize };
+      if (!finalized) {
+        return reply.code(409).send({ error: "The account or audio asset changed during upload. The uploaded file has been queued for deletion." });
+      }
+      return { id: asset.id, checksum: stored.checksum, byteSize: stored.byteSize };
     },
   );
 

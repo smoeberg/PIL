@@ -12,9 +12,9 @@ function memoryStorage() {
   const files = new Map<string, Buffer>();
   let counter = 0;
   const storage: SourceStorage = {
-    async put(bytes) {
+    async put(bytes, requestedKey) {
       counter += 1;
-      const key = `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`;
+      const key = requestedKey ?? `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`;
       files.set(key, bytes);
       return { key, checksum: `sha256-${counter}`, byteSize: bytes.byteLength };
     },

@@ -200,8 +200,9 @@ export function createS3SourceStorage(
   };
 
   return {
-    async put(bytes: Buffer): Promise<StoredSource> {
-      const key = randomUUID();
+    async put(bytes: Buffer, requestedKey?: string): Promise<StoredSource> {
+      const key = requestedKey ?? randomUUID();
+      fileFor(key);
       const response = await signedFetch("PUT", key, bytes);
       if (!response.ok) throw new Error(`S3-upload fejlede (${response.status}).`);
       return { key, checksum: sha256Hex(bytes), byteSize: bytes.byteLength };
