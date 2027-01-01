@@ -1455,3 +1455,18 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 
 - Kildegennemgang: `loadAccessGrants` håndterer loading/success/error separat; retry kalder samme API-funktion. Fejlstatus vises kun ved fejlet kald, og statusmeddelelse vises først efter et vellykket svar.
 - Browseraccept er udvidet, men er endnu ikke kørt. Ingen testresultater eller grøn CI påstås i denne branch.
+
+
+## 85. Aktuel status – genforsøg direkte i undervisningsjournalen (TCH-03, P2)
+
+**Baseline:** `main` ved seneste kildegennemgang 2027-01-01. Dette slice ændrer kun lærerens journalvisning og dens browseraccept.
+
+- Når indlæsning af journalposter eller gennemførte undervisningstider fejler, vises den eksisterende fejlbesked fortsat, og fejltilstanden forveksles ikke med en tom journal.
+- Læreren kan nu vælge **Prøv igen** direkte i elevprofilen. Genindlæsningen henter journal og undervisningstider igen uden at lukke eller genindlæse elevprofilen; knappen er deaktiveret, mens kaldet kører.
+- Browseraccepten er ændret fra fuld sidegenindlæsning til at verificere fejltilstand og genopretning via den synlige retry-handling.
+- Ingen API-ruter, adgangsregler, datamodeller eller lagrede data ændres.
+
+### Verifikation
+
+- Kildegennemgang: retry genbruger den eksisterende indlæsningssekvens, og fejl-/tomtilstandene bevares.
+- Browseraccept er opdateret, men er endnu ikke kørt. Ingen testresultater eller grøn CI påstås.
