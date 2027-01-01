@@ -7,17 +7,23 @@ import { processStorageDeletionJobs, purgeExpiredAudioAssets, purgeExpiredStuden
 type RetentionPrisma =
   Parameters<typeof purgeExpiredAudioAssets>[0] &
   Parameters<typeof purgeExpiredStudentScoreLayers>[0] &
-  Parameters<typeof purgeExpiredTeacherLessonRecords>[0];
+  Parameters<typeof purgeExpiredTeacherLessonRecords>[0] & {
+    storageDeletionJob: { count(args: { where: { status: "FAILED" } }): Promise<number> };
+  };
 
 export type RetentionCycleResult = {
   purgedAudioAssets: number | null;
   deletedStorageObjects: number | null;
+  retriedStorageDeletions: number | null;
+  failedStorageDeletions: number | null;
   purgedStudentScoreLayers: number | null;
   purgedTeacherJournalEntries: number | null;
 };
 
 export function isRetentionCycleSuccessful(result: RetentionCycleResult): boolean {
   return result.purgedAudioAssets !== null &&
+    result.retriedStorageDeletions === 0 &&
+    result.failedStorageDeletions === 0 &&
     result.purgedStudentScoreLayers !== null &&
     result.purgedTeacherJournalEntries !== null;
 }
@@ -48,6 +54,8 @@ export async function runRetentionLoop(options: {
     const result: RetentionCycleResult = {
       purgedAudioAssets: null,
       deletedStorageObjects: null,
+      retriedStorageDeletions: null,
+      failedStorageDeletions: null,
       purgedStudentScoreLayers: null,
       purgedTeacherJournalEntries: null,
     };
@@ -63,6 +71,13 @@ export async function runRetentionLoop(options: {
         workerId: `retention-${process.pid}`,
       });
       result.deletedStorageObjects = deletionResult.completed;
+      result.retriedStorageDeletions = deletionResult.retried;
+    } catch (error) {
+      options.onError?.("storage-deletions", error);
+    }
+
+    try {
+      result.failedStorageDeletions = await options.prisma.storageDeletionJob.count({ where: { status: "FAILED" } });
     } catch (error) {
       options.onError?.("storage-deletions", error);
     }

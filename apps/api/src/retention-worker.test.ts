@@ -40,7 +40,7 @@ test("retention loop runs all cleanup operations immediately", async () => {
   const calls: string[] = [];
   const controller = new AbortController();
   const prisma = {
-    storageDeletionJob: { findMany: async () => [], updateMany: async () => ({ count: 0 }), update: async () => undefined },
+    storageDeletionJob: { findMany: async () => [], updateMany: async () => ({ count: 0 }), update: async () => undefined, count: async () => 0 },
     audioAsset: {
       findMany: async () => { calls.push("audio.findMany"); return []; },
       deleteMany: async () => { calls.push("audio.deleteMany"); return { count: 2 }; },
@@ -62,6 +62,8 @@ test("retention loop runs all cleanup operations immediately", async () => {
       assert.deepEqual(result, {
         purgedAudioAssets: 2,
         deletedStorageObjects: 0,
+        retriedStorageDeletions: 0,
+        failedStorageDeletions: 0,
         purgedStudentScoreLayers: 3,
         purgedTeacherJournalEntries: 1,
       });
@@ -80,7 +82,7 @@ test("audio cleanup failure does not prevent other retention operations", async 
   const calls: string[] = [];
   const controller = new AbortController();
   const prisma = {
-    storageDeletionJob: { findMany: async () => [], updateMany: async () => ({ count: 0 }), update: async () => undefined },
+    storageDeletionJob: { findMany: async () => [], updateMany: async () => ({ count: 0 }), update: async () => undefined, count: async () => 0 },
     audioAsset: {
       findMany: async () => { throw new Error("storage/database failure"); },
       deleteMany: async () => ({ count: 0 }),
@@ -102,6 +104,8 @@ test("audio cleanup failure does not prevent other retention operations", async 
       assert.deepEqual(result, {
         purgedAudioAssets: null,
         deletedStorageObjects: 0,
+        retriedStorageDeletions: 0,
+        failedStorageDeletions: 0,
         purgedStudentScoreLayers: 4,
         purgedTeacherJournalEntries: 0,
       });
@@ -116,7 +120,7 @@ test("audio cleanup failure does not prevent other retention operations", async 
 test("retention loop rejects invalid polling intervals and journal retention periods", async () => {
   const controller = new AbortController();
   const prisma = {
-    storageDeletionJob: { findMany: async () => [], updateMany: async () => ({ count: 0 }), update: async () => undefined },
+    storageDeletionJob: { findMany: async () => [], updateMany: async () => ({ count: 0 }), update: async () => undefined, count: async () => 0 },
     audioAsset: { findMany: async () => [], deleteMany: async () => ({ count: 0 }) },
     scoreLayer: { deleteMany: async () => ({ count: 0 }) },
     $transaction: journalTransaction([]),
@@ -135,12 +139,40 @@ test("retention cycle health requires every cleanup operation to succeed", () =>
   assert.equal(isRetentionCycleSuccessful({
     purgedAudioAssets: 0,
     deletedStorageObjects: 0,
+    retriedStorageDeletions: 0,
+    failedStorageDeletions: 0,
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), true);
   assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: 0,
+    deletedStorageObjects: 0,
+    retriedStorageDeletions: 1,
+    failedStorageDeletions: 0,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), false);
+  assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: 0,
+    deletedStorageObjects: 0,
+    retriedStorageDeletions: 0,
+    failedStorageDeletions: 1,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), false);
+  assert.equal(isRetentionCycleSuccessful({
+    purgedAudioAssets: 0,
+    deletedStorageObjects: 0,
+    retriedStorageDeletions: null,
+    failedStorageDeletions: 0,
+    purgedStudentScoreLayers: 0,
+    purgedTeacherJournalEntries: 0,
+  }), false);
+  assert.equal(isRetentionCycleSuccessful({
     purgedAudioAssets: null,
     deletedStorageObjects: 0,
+    retriedStorageDeletions: 0,
+    failedStorageDeletions: 0,
     purgedStudentScoreLayers: 0,
     purgedTeacherJournalEntries: 0,
   }), false);
