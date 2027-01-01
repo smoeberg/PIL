@@ -2168,6 +2168,10 @@ test("PostgreSQL account deletion wins over pending student score-layer proposal
       where: { layerId: layer.id }, orderBy: { createdAt: "asc" },
     });
     assert.equal(pendingProposals.length, 2);
+    const acceptProposal = pendingProposals[0];
+    const rejectProposal = pendingProposals[1];
+    assert.ok(acceptProposal);
+    assert.ok(rejectProposal);
 
     const gatedPrisma = new Proxy(appPrisma, {
       get(target, property) {
@@ -2205,13 +2209,13 @@ test("PostgreSQL account deletion wins over pending student score-layer proposal
 
     const pendingAccept = app.inject({
       method: "POST",
-      url: `/assignments/${race.assignment}/score-layers/student/proposals/${pendingProposals[0].id}/decision`,
+      url: `/assignments/${race.assignment}/score-layers/student/proposals/${acceptProposal.id}/decision`,
       headers: auth,
       payload: { decision: "accept" },
     });
     const pendingReject = app.inject({
       method: "POST",
-      url: `/assignments/${race.assignment}/score-layers/student/proposals/${pendingProposals[1].id}/decision`,
+      url: `/assignments/${race.assignment}/score-layers/student/proposals/${rejectProposal.id}/decision`,
       headers: auth,
       payload: { decision: "reject" },
     });
