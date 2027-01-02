@@ -87,6 +87,17 @@ age --decrypt --identity /secure/recovery/pil-age-identity.txt \
   --output pil-s3-objects.tar.gz pil-s3-objects.tar.gz.age
 ```
 
+Kør følgende i det samme midlertidige backup-katalog efter dekrypteringen. `restore-compose.sh` kræver et almindeligt `SHA256SUMS`-manifest for de dekrypterede payloads; det automatiske `restore-encrypted-compose.sh` opretter dette automatisk, men den manuelle fremgangsmåde her skal gøre det eksplicit:
+
+```bash
+payloads=(pil-db.dump pil-files.tar.gz)
+if [[ -s pil-s3-objects.tar.gz ]]; then
+  payloads+=(pil-s3-objects.tar.gz)
+fi
+sha256sum "${payloads[@]}" > SHA256SUMS
+chmod 600 SHA256SUMS
+```
+
 En fejl i dekryptering er en fejl i recovery-kæden. Stop, undersøg recipient-/identity-recovery og registrér resultatet. Skriv ikke private nøgler eller dekrypterede data i logs.
 
 ## 4. Forbered en isoleret destination
