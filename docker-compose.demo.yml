@@ -1,0 +1,32 @@
+# Local-only demo overlay. Never use this file for a public or production deployment.
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+
+  api:
+    environment:
+      # Explicitly relax the production guard only for this loopback-bound demo.
+      NODE_ENV: development
+      DEV_LOGIN_ENABLED: "true"
+    ports: !override
+      - "127.0.0.1:${API_HOST_PORT:-4000}:4000"
+
+  web:
+    ports: !override
+      - "127.0.0.1:${WEB_HOST_PORT:-3000}:3000"
+
+  demo-seed:
+    profiles: ["demo-seed"]
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["pnpm", "--filter", "@pil/database", "seed:demo"]
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://pil:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/pil?schema=public
+      PIL_DEMO_SEED_ENABLED: "true"
+      PIL_DEMO_SEED_DOCKER_NETWORK: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy

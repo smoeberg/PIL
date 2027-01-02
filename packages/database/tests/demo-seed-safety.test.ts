@@ -50,3 +50,35 @@ test("demo seed is allowed only after explicit opt-in against loopback", () => {
     DATABASE_URL: "postgresql://pil:local-test@localhost:5432/pil",
   }));
 });
+
+test("demo seed rejects the Compose service hostname without the Docker opt-in", () => {
+  assert.throws(
+    () => assertDemoSeedAllowed({
+      NODE_ENV: "test",
+      PIL_DEMO_SEED_ENABLED: "true",
+      DATABASE_URL: "postgresql://pil:local-test@postgres:5432/pil",
+    }),
+    /loopback-databaser/,
+  );
+});
+
+test("demo seed permits the Compose service hostname only with explicit isolated-network opt-in", () => {
+  assert.doesNotThrow(() => assertDemoSeedAllowed({
+    NODE_ENV: "test",
+    PIL_DEMO_SEED_ENABLED: "true",
+    PIL_DEMO_SEED_DOCKER_NETWORK: "true",
+    DATABASE_URL: "postgresql://pil:local-test@postgres:5432/pil",
+  }));
+});
+
+test("production blocks the Compose seed even with both demo opt-ins", () => {
+  assert.throws(
+    () => assertDemoSeedAllowed({
+      NODE_ENV: "production",
+      PIL_DEMO_SEED_ENABLED: "true",
+      PIL_DEMO_SEED_DOCKER_NETWORK: "true",
+      DATABASE_URL: "postgresql://pil:local-test@postgres:5432/pil",
+    }),
+    /NODE_ENV=production/,
+  );
+});
