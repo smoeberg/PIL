@@ -1557,3 +1557,24 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm lint`, `pnpm --filter @pil/web typecheck`, `pnpm --filter @pil/web exec vitest run` (42 filer / 177 tests) og `pnpm build` – bestået.
 - `pnpm --filter @pil/web test:browser` – bestået med loopback og route-mocks, herunder de otte nye responsive kontroller og "no uncaught browser JavaScript errors".
 - CI afventer den endelige PR-kørsel. Ingen menneskelig accept eller produktionsrestore er påstået.
+
+## 90. Samlet status efter #496 og #500 (2027-01-02)
+
+**Baseline:** `main` ved `274b30e` (merge af #500). Denne sektion er en statusopdatering; de ældre sektioner står som historik.
+
+- **Inline-style-migreringen er nu komplet på codesiden.** #496 (merged) fjernede alle inline styles i `/admin/*` og `/organization-admin/*` til fordel for `admin-ui-*`-klasser i `design-system/admin.css`. #500 (merged) fjernede de sidste to inline styles i elev- og lærerportalerne (`app/student/page.tsx`, `app/teacher/page.tsx`) ved at erstatte dynamiske progress-bredder med native `<progress value max>`-elementer stylet udelukkende via CSS. Der er nu ingen `style={{ ... }}`-attributter tilbage i admin-, organizations-admin-, student- eller teacher-portalerne.
+- **Responsive kontrol:** `browser-acceptance.mjs` kontrollerer vandret overflow ved 360/390/768/1280 px på otte admin-sider; de fundne overflows på platform profile, users og organizations ved 360 px er rettet.
+- **Retention-sprog i elevfladen:** der findes ingen automatisk-sletnings-/retentionstekst i elevens portal på aktuel main; punktet fra den ældre restliste er ikke længere gældende.
+- **Regressionstest:** `apps/web/tests/portal-design-system.test.ts` kontrollerer, at elev- og lærerportalerne ikke indeholder inline style-attributter, og at progress vises via native elementer og CSS.
+
+### Åbne acceptkrav (uændrede)
+
+- Menneskelige brugertests med børn, forældre, lærere og administratorer samt fuld WCAG-/skærmlæsergennemgang er **ikke gennemført**. Se [PIL-USABILITY-TEST-PLAN.md](PIL-USABILITY-TEST-PLAN.md).
+- Reale API-/produktionsflows, driftsaccept og accept på alle fire roller mangler stadig.
+- Issue **#57, #59, #60, #61 og #114 forbliver åbne**; de kræver faglig, juridisk, driftsmæssig og menneskelig validering, ikke yderligere CSS-arbejde.
+- Åbne PR'er **#490** (API-test af practice session races) og **#491** (lokal demo seed) er separate og uafhængige af dette register.
+
+### Verifikation
+
+- Docs-only opdatering. Kodemæssig verifikation er dokumenteret på #496 (177 web-tests, API 295 tests, build og fuld browserkæde) og #500 (lint, typecheck, 179 tests, build og fuld browserkæde med 188 PASS).
+- Ingen menneskelig accept eller produktionsrestore er påstået.
