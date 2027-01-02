@@ -38,6 +38,22 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
       dimensions.document <= dimensions.viewport + 2 && dimensions.body <= dimensions.viewport + 2,
       `${label} has horizontal overflow at ${width}px: ${JSON.stringify(dimensions)}`,
     );
+    const mobileMenu = page.getByRole("button", { name: "Menu" });
+    if (await mobileMenu.count() && await mobileMenu.isVisible()) {
+      await mobileMenu.click();
+      await page.getByRole("button", { name: "Luk menu" }).waitFor({ state: "visible" });
+      const expanded = await page.locator(".mobile-nav-toggle").getAttribute("aria-expanded");
+      assert.equal(expanded, "true", `${label} mobile navigation must expose its expanded state at ${width}px.`);
+      const expandedDimensions = await page.evaluate(() => ({
+        viewport: window.innerWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+      }));
+      assert.ok(
+        expandedDimensions.document <= expandedDimensions.viewport + 2 && expandedDimensions.body <= expandedDimensions.viewport + 2,
+        `${label} has horizontal overflow with mobile navigation open at ${width}px: ${JSON.stringify(expandedDimensions)}`,
+      );
+    }
     if (await page.locator(".side-nav").count()) {
       const visibleLabels = await page.locator(".side-nav .nav-text").evaluateAll((elements) => elements.filter((element) => {
         const style = window.getComputedStyle(element);
@@ -52,6 +68,9 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
         return rect.height < 44 || rect.width < 44;
       }).length);
       assert.equal(smallTargets, 0, `${label} has navigation targets smaller than 44px at ${width}px.`);
+    }
+    if (await page.getByRole("button", { name: "Luk menu" }).count()) {
+      await page.getByRole("button", { name: "Luk menu" }).click();
     }
     if (await page.locator(".app-shell button").count()) {
       const smallButtons = await page.locator(".app-shell button").evaluateAll((elements) => elements.filter((element) => {

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PortalShell from "../components/portal-shell";
 
@@ -30,6 +30,25 @@ describe("PortalShell", () => {
     const skipLink = screen.getByRole("link", { name: "Gå til hovedindhold" });
     expect(skipLink.getAttribute("href")).toBe("#portal-main");
     expect(document.getElementById("portal-main")?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("provides an expandable mobile menu without removing navigation links", () => {
+    render(
+      <PortalShell
+        sectionLabel="UNDERVISNING"
+        navigation={[{ href: "/teacher", label: "Overblik", icon: "⌂", active: true }]}
+      >
+        <div>Arbejdsområde</div>
+      </PortalShell>,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Menu" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("navigation", { name: "UNDERVISNING" })).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Luk menu" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("link", { name: "Overblik" }));
+    expect(screen.getByRole("button", { name: "Menu" }).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("keeps all supplied navigation items available to keyboard and assistive technology", () => {
