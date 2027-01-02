@@ -1,7 +1,6 @@
 # Consolidated PIL operations readiness report
 
 ## Purpose
-
 Use one read-only report to inspect the four existing systemd operations timers and the result of their most recent service runs. This reuses the existing monitoring and backup jobs; it does not add a daemon, database, alert channel, timer, hosting dependency or GUI.
 
 Run from the PIL repository root:
@@ -19,9 +18,18 @@ The report checks:
 | `pil-backup-health.timer` | `pil-backup-health.service` | Latest off-site backup freshness and encrypted-artifact checksums |
 | `pil-backup-retention.timer` | `pil-backup-retention.service` | Approved off-site recovery-point retention |
 
-For each pair, the report verifies that the timer is both enabled and active, that the service has completed at least once, and that its last recorded systemd result is `success`. A timer that has not run yet is reported as `PENDING`, not healthy. Any inactive/disabled timer, missing run or unsuccessful last result makes the report exit non-zero.
+For each pair, the report verifies that the timer is both enabled and active, that the service has completed at least once, that its last recorded systemd result is `success`, and that the last successful run is recent enough. The current maximum ages are:
 
-The report is a snapshot, not a replacement for the individual checks. It does not execute backup, restore, retention, mail or monitoring jobs. It does not validate the age of the last successful run; inspect the timer schedule and last/next trigger with `systemctl list-timers --all`. Individual job output remains in the systemd journal.
+| Service | Maximum age |
+|---|---:|
+| `pil-operations-health.service` | 15 minutes |
+| `pil-backup.service` | 36 hours |
+| `pil-backup-health.service` | 8 hours |
+| `pil-backup-retention.service` | 36 hours |
+
+A timer that has not run yet is reported as `PENDING`, not healthy. Any inactive/disabled timer, missing run, unsuccessful last result, unparseable timestamp or stale run makes the report exit non-zero.
+
+The report is a read-only snapshot, not a replacement for the individual checks. It does not execute backup, restore, retention, mail or monitoring jobs, and it does not verify that a successful job delivered an external alert. Individual job output remains in the systemd journal.
 
 ## Manual acceptance remains mandatory
 
