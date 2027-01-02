@@ -1,6 +1,6 @@
 # Retention af krypterede off-site-backups
 
-## Godkendt politik
+## Teknisk retention-standard — afventer organisatorisk godkendelse
 
 PIL beholder:
 
