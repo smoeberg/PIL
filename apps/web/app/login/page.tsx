@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { apiFetch, destinationForMe, devLogin, registerTeacher, requestMagicLink, type Me } from "../../lib/auth";
 
 const quickUsers = [
-  { label: "Lærer · Maria", email: "maria@example.test" },
-  { label: "Elev · Alma", email: "alma@example.test" },
+  { label: "Demo · Lærer", email: "demo.laerer@example.test" },
+  { label: "Demo · Elev", email: "demo.elev@example.test" },
 ];
 
 export default function LoginPage() {
