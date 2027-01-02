@@ -446,7 +446,7 @@ export default function TeacherPage() {
           return <div className="student-row" key={link.student.id}>
             <div className="student-info"><div className="student-avatar">{initials}</div><div><div className="student-name">{name}</div><div className="student-meta">{progression?`${achieved} af ${total} godkendte mål`:"Ingen progression startet"}</div></div></div>
             <div><span className="level-tag">{progression?`Niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:"Niveau –"}</span></div>
-            <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><div className="progress-track"><div className="progress-fill" style={{width:pct+"%"}}/></div></div>
+            <div className="progress-cell"><div className="progress-caption"><span>{progression?.areaProgress[0]?.area.title??"–"}</span><span>{pct}%</span></div><progress className="progress-track" value={pct} max={100} aria-label={`Progression for ${name}`}>{pct}%</progress></div>
             <div className="status-text"><span className="status-dot"/>{progression?"Progression i gang":"Venter på opstart"}</div>
             <span className="head-actions">
               <button className="text-link" type="button" aria-label={`Opret lektie for ${name}`} onClick={()=>startAssignmentForStudent(link.relationshipId)}>Opret lektie</button>

@@ -507,7 +507,8 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .portal-task-step { box-shadow: none; padding: 8px 12px; }
 .portal-coach-task { box-shadow: none; padding: 9px 12px; }
 .portal-progress { height: 8px; margin-bottom: 16px; }
-.portal-progress-fill { background: #527b58; }
+progress.portal-progress::-webkit-progress-value { background: #527b58; }
+progress.portal-progress::-moz-progress-bar { background: #527b58; }
 .portal-score-actions { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
 .portal-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .portal-note-edit { display: flex; gap: 8px; flex: 1; }
