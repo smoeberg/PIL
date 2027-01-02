@@ -23,9 +23,13 @@ export function assertDemoSeedAllowed(environment: DemoSeedEnvironment): void {
     throw new Error("Demo-seed kunne ikke fortolke DATABASE_URL.");
   }
 
-  if (!["localhost", "127.0.0.1", "::1"].includes(hostname)) {
+  const loopbackHosts = ["localhost", "127.0.0.1", "::1"];
+  const isolatedComposeHost =
+    hostname === "postgres" && environment.PIL_DEMO_SEED_DOCKER_NETWORK === "true";
+
+  if (!loopbackHosts.includes(hostname) && !isolatedComposeHost) {
     throw new Error(
-      `Demo-seed er kun tilladt mod loopback-databaser; DATABASE_URL peger på "${hostname}".`,
+      `Demo-seed er kun tilladt mod loopback-databaser eller den eksplicit isolerede Docker Compose-demo; DATABASE_URL peger på "${hostname}".`,
     );
   }
 }
