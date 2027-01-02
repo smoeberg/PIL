@@ -16,7 +16,8 @@
     "typecheck": "pnpm db:generate && pnpm db:build && pnpm -r typecheck",
     "test": "pnpm -r test",
     "build": "pnpm db:generate && pnpm -r build",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "db:seed:demo": "pnpm --filter @pil/database seed:demo"
   },
   "pnpm": {
     "overrides": {
