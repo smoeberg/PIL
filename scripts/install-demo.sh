@@ -31,14 +31,26 @@ required_secrets=(
   ORGANIZATION_INVITATION_TOKEN_ENCRYPTION_KEY
 )
 for key in "${required_secrets[@]}"; do
-  grep -qE "^\${key}=.+" .env || fail "$key is missing or empty in .env."
-  grep -qE "^\${key}=GENERER_" .env && fail "$key still contains the example placeholder; run the Ubuntu installer or configure a unique secret."
+  grep -qE "^${key}=.+" .env || fail "$key is missing or empty in .env."
+  grep -qE "^${key}=GENERER_" .env && fail "$key still contains the example placeholder; run the Ubuntu installer or configure a unique secret."
 done
 
 # The overlay hard-binds all published demo ports to loopback and enables
 # dev-login only in this explicitly selected, local-only Compose configuration.
 export COMPOSE_FILE="$ROOT_DIR/docker-compose.yml:$ROOT_DIR/docker-compose.demo.yml"
 docker compose config --quiet
+docker compose config --format json | python3 -c '
+import json, sys
+config = json.load(sys.stdin)
+for service in ("postgres", "api", "web"):
+    ports = config["services"][service].get("ports", [])
+    if not ports or any(port.get("host_ip") != "127.0.0.1" for port in ports):
+        raise SystemExit(f"{service} must publish every port on 127.0.0.1 only")
+api_env = config["services"]["api"].get("environment", {})
+if api_env.get("NODE_ENV") != "development" or api_env.get("DEV_LOGIN_ENABLED") != "true":
+    raise SystemExit("Demo API must explicitly use development-mode dev-login")
+print("Compose safety check passed: published ports are loopback-only.")
+'
 
 echo "Building and starting the isolated, loopback-only PIL demo stack."
 docker compose up -d --build --wait --wait-timeout 900
