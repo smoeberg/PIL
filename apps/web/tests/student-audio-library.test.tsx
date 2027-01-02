@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe("StudentAudioLibrary", () => {
-  it("filtrerer og sorterer egne optagelser og viser retention", () => {
+  it("filtrerer og sorterer egne optagelser med almindeligt dansk metadata", () => {
     const older = asset({ id: "asset-old", createdAt: "2026-01-01T00:00:00.000Z", durationSec: 30, retentionUntil: null });
     const newer = asset({ id: "asset-new", createdAt: "2026-12-01T00:00:00.000Z", durationSec: 120, assignment: { id: "assignment-2", title: "Etude" }, assignmentId: "assignment-2" });
     const reference = asset({ id: "reference", kind: "REFERENCE", uploaderId: "teacher-1" });
@@ -59,8 +59,10 @@ describe("StudentAudioLibrary", () => {
 
     expect(screen.queryByText("Reference fra læreren")).toBeNull();
     expect(screen.getAllByText(/Min optagelse/)).toHaveLength(2);
-    expect(screen.getByText("Ingen slette dato er aftalt endnu")).toBeTruthy();
-    expect(screen.getByText(/Slettes automatisk/)).toBeTruthy();
+    expect(screen.getAllByText("2:00")).toHaveLength(1);
+    expect(screen.getAllByText("0:30")).toHaveLength(1);
+    expect(screen.queryByText(/retention|slettes automatisk|slette dato/i)).toBeNull();
+    expect(screen.queryByText(/audio\/webm/i)).toBeNull();
 
     const list = screen.getAllByRole("article");
     expect(list[0].getAttribute("data-asset-id")).toBe("asset-new");

@@ -50,7 +50,7 @@ export default function PracticeCoach({
   const reflection = reflectionDrafts[assignment.id] ?? "";
 
   return (
-    <section className="panel practice-coach" id="ovecoach" aria-labelledby="ovecoach-title" style={{ marginTop: 16 }}>
+    <section className="panel practice-coach portal-mt-16" id="ovecoach" aria-labelledby="ovecoach-title">
       <div className="panel-head">
         <div>
           <span className="section-kicker">DIT ØVEPAS</span>
@@ -61,35 +61,35 @@ export default function PracticeCoach({
       </div>
 
       {assignments.length > 1 && (
-        <label style={{ display: "grid", gap: 6, maxWidth: 420, marginBottom: 16, fontSize: 16, fontWeight: 700 }}>
+        <label className="portal-select-field">
           Vælg lektie
           <select
             aria-label="Vælg lektie til øvecoach"
             value={assignment.id}
             onChange={(event) => setSelectedId(event.target.value)}
-            style={{ width: "100%", border: "1px solid var(--line)", borderRadius: 6, padding: 10, background: "#fff", color: "var(--ink)" }}
+            className="portal-select"
           >
             {assignments.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>
         </label>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div className="portal-row-between portal-align-start">
         <div>
-          <h3 style={{ fontSize: 18, margin: "0 0 5px" }}>{assignment.title}</h3>
-          {assignment.instructions && <p className="task-desc" style={{ margin: 0 }}>{assignment.instructions}</p>}
-          {assignment.levelGoal && <p className="task-desc" style={{ margin: "5px 0 0" }}>Mål: {assignment.levelGoal.title}</p>}
+          <h3 className="portal-heading-18">{assignment.title}</h3>
+          {assignment.instructions && <p className="task-desc portal-no-margin">{assignment.instructions}</p>}
+          {assignment.levelGoal && <p className="task-desc portal-mt-5">Mål: {assignment.levelGoal.title}</p>}
         </div>
         <span className="mini-tag">{session ? `Øvepas i gang · ${completedCount}/${assignment.steps.length} trin` : "Klar til et nyt øvepas"}</span>
       </div>
 
-      <ol style={{ listStyle: "none", padding: 0, margin: "20px 0 0", display: "grid", gap: 14 }}>
-        <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+      <ol className="portal-coach-steps">
+        <li className="portal-row-start">
           <span className="mini-tag">1</span>
-          <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 18 }}>Lyt til en eksempeloptagelse</strong>
+          <div className="portal-grow">
+            <strong className="portal-text-18">Lyt til en eksempeloptagelse</strong>
             {references.length > 0 ? (
-              <div className="task-meta" style={{ marginTop: 7 }}>
+              <div className="task-meta portal-mt-7">
                 {references.map((asset, index) => (
                   <button
                     type="button"
@@ -107,12 +107,12 @@ export default function PracticeCoach({
           </div>
         </li>
 
-        <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <li className="portal-row-start">
           <span className="mini-tag">2</span>
-          <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 18 }}>Se noderne og tastaturet</strong>
+          <div className="portal-grow">
+            <strong className="portal-text-18">Se noderne og tastaturet</strong>
             {assignment.pieceVersion ? (
-              <div style={{ marginTop: 7 }}>
+              <div className="portal-mt-7">
                 <button type="button" className="text-link" onClick={() => onShowScore(assignment.id)}>
                   Åbn noder og tastatur ↗
                 </button>
@@ -123,33 +123,33 @@ export default function PracticeCoach({
           </div>
         </li>
 
-        <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <li className="portal-row-start">
           <span className="mini-tag">3</span>
-          <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 18 }}>Øv i dit eget tempo</strong>
-            <div style={{ marginTop: 8 }}><Metronome label="Metronom til øvepasset" /></div>
+          <div className="portal-grow">
+            <strong className="portal-text-18">Øv i dit eget tempo</strong>
+            <div className="portal-mt-8"><Metronome label="Metronom til øvepasset" /></div>
             {!session ? (
-              <button type="button" className="primary-small" style={{ marginTop: 10 }} onClick={() => onStartSession(assignment.id)}>
+              <button type="button" className="primary-small portal-mt-10" onClick={() => onStartSession(assignment.id)}>
                 Start øvepas
               </button>
             ) : assignment.steps.length > 0 ? (
-              <p className="task-desc" style={{ marginTop: 10 }}>
+              <p className="task-desc portal-mt-10">
                 {nextStep ? `Næste trin: ${nextStep.position}. ${nextStep.title}` : "Alle trin er markeret. Du kan optage dit spil og skrive, hvad der gik godt."}
               </p>
             ) : null}
           </div>
         </li>
 
-        <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <li className="portal-row-start">
           <span className="mini-tag">4</span>
-          <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 18 }}>Markér dine øvetrin</strong>
+          <div className="portal-grow">
+            <strong className="portal-text-18">Markér dine øvetrin</strong>
             {assignment.steps.length > 0 ? (
-              <div className="task-list" style={{ marginTop: 8 }}>
+              <div className="task-list portal-mt-8">
                 {assignment.steps.map((step) => {
                   const checked = completedStepIds.has(step.id);
                   return (
-                    <label className="task-card" key={step.id} style={{ boxShadow: "none", padding: "9px 12px" }}>
+                    <label className="task-card portal-coach-task" key={step.id}>
                       <input
                         className="task-check"
                         type="checkbox"
@@ -158,29 +158,29 @@ export default function PracticeCoach({
                         onChange={(event) => onToggleStep(assignment.id, step.id, event.target.checked)}
                       />
                       <span className="task-content">
-                        <span className="task-title" style={{ display: "block", fontSize: 18 }}>{step.position}. {step.title}</span>
-                        {step.instruction && <span className="task-desc" style={{ display: "block" }}>{step.instruction}</span>}
+                        <span className="task-title portal-block portal-text-18">{step.position}. {step.title}</span>
+                        {step.instruction && <span className="task-desc portal-block">{step.instruction}</span>}
                       </span>
                     </label>
                   );
                 })}
               </div>
             ) : (
-              <p className="task-desc" style={{ marginTop: 6 }}>Denne lektie har ingen øvetrin endnu.</p>
+              <p className="task-desc portal-mt-6">Denne lektie har ingen øvetrin endnu.</p>
             )}
             {!session && assignment.steps.length > 0 && <p className="task-desc">Start øvepasset for at markere trinene.</p>}
           </div>
         </li>
 
-        <li style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <li className="portal-row-start">
           <span className="mini-tag">5</span>
-          <div style={{ flex: 1 }}>
-            <strong style={{ fontSize: 18 }}>Optag og fortæl</strong>
-            <div className="task-meta" style={{ marginTop: 7 }}>
+          <div className="portal-grow">
+            <strong className="portal-text-18">Optag og fortæl</strong>
+            <div className="task-meta portal-mt-7">
               <button type="button" className="text-link" onClick={() => onRecord(assignment.id)}>Optag mit spil ↗</button>
             </div>
             {session ? (
-              <div style={{ marginTop: 10 }}>
+              <div className="portal-mt-10">
                 <textarea
                   className="reflection"
                   aria-label="Din tekst til øvepasset"
@@ -188,7 +188,7 @@ export default function PracticeCoach({
                   onChange={(event) => onReflectionChange(assignment.id, event.target.value)}
                   placeholder="Hvad gik godt? Hvad vil du øve næste gang?"
                 />
-                <div className="head-actions" style={{ marginTop: 8 }}>
+                <div className="head-actions portal-mt-8">
                   <button type="button" className="primary-small" disabled={!reflection.trim()} onClick={() => onSaveReflection(assignment.id)}>
                     Gem din tekst
                   </button>
@@ -198,7 +198,7 @@ export default function PracticeCoach({
                 </div>
               </div>
             ) : (
-              <p className="task-desc" style={{ marginTop: 7 }}>Start et øvepas for at skrive, hvad der gik godt.</p>
+              <p className="task-desc portal-mt-7">Start et øvepas for at skrive, hvad der gik godt.</p>
             )}
           </div>
         </li>

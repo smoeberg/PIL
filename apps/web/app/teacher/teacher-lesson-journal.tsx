@@ -91,7 +91,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
   }
 
   return (
-    <section aria-labelledby="teacher-lesson-journal-title" style={{ marginTop: 20 }}>
+    <section aria-labelledby="teacher-lesson-journal-title" className="portal-mt-20">
       <div className="panel-head">
         <div>
           <h3 className="panel-title" id="teacher-lesson-journal-title">Undervisningsjournal</h3>
@@ -101,11 +101,11 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
         <span className="mini-tag">Privat</span>
       </div>
 
-      <div className="goal-list" style={{ gap: 12 }}>
+      <div className="goal-list portal-gap-12">
         <label className="task-desc">
           Gennemført undervisningstid <span aria-hidden="true">*</span>
           <select required value={scheduledLessonId} onChange={(event) => setScheduledLessonId(event.target.value)}
-            style={{ display: "block", width: "100%", marginTop: 6 }}>
+            className="portal-field-control">
             <option value="">Vælg gennemført lektion…</option>
             {completedLessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{new Date(lesson.startsAt).toLocaleString("da-DK", { dateStyle: "medium", timeStyle: "short", timeZone: lesson.timeZone })} · {lesson.title || "Undervisning"}</option>)}
           </select>
@@ -114,25 +114,25 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
           Opsummering <span aria-hidden="true">*</span>
           <textarea value={summary} onChange={(event) => setSummary(event.target.value)} maxLength={4000}
             rows={3} required placeholder="Hvad arbejdede I med i undervisningen?"
-            style={{ display: "block", width: "100%", marginTop: 6 }} />
+            className="portal-field-control" />
         </label>
         <label className="task-desc">
           Faglige observationer
           <textarea value={observations} onChange={(event) => setObservations(event.target.value)} maxLength={4000}
             rows={2} placeholder="Hvad observerede du?"
-            style={{ display: "block", width: "100%", marginTop: 6 }} />
+            className="portal-field-control" />
         </label>
         <label className="task-desc">
           Aftaler
           <textarea value={agreements} onChange={(event) => setAgreements(event.target.value)} maxLength={4000}
             rows={2} placeholder="Hvad aftalte I?"
-            style={{ display: "block", width: "100%", marginTop: 6 }} />
+            className="portal-field-control" />
         </label>
         <label className="task-desc">
           Næste skridt
           <textarea value={nextSteps} onChange={(event) => setNextSteps(event.target.value)} maxLength={4000}
             rows={2} placeholder="Hvad skal følges op på næste gang?"
-            style={{ display: "block", width: "100%", marginTop: 6 }} />
+            className="portal-field-control" />
         </label>
         <div>
           <button className="primary-small" type="button" disabled={!summary.trim() || !scheduledLessonId || saving}
@@ -152,7 +152,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
       )}
       {success && <p className="task-desc" role="status">{success}</p>}
       {journalLoaded && !lessonsError && completedLessons.length === 0 && <p className="task-desc">Ingen gennemførte undervisningstider venter på journalføring.</p>}
-      <div className="panel-head" style={{ marginTop: 16 }}>
+      <div className="panel-head portal-mt-16">
         <h4 className="panel-title">Tidligere registreringer</h4>
         <span className="mini-tag">{entries.length}</span>
       </div>
@@ -164,7 +164,7 @@ export default function TeacherLessonJournal({ studentId, onEntriesChange }: Pro
               <div className="activity-mark" aria-hidden="true">▤</div>
               <div className="activity-copy">
                 <strong>{new Date(entry.lessonDate).toLocaleDateString("da-DK", { dateStyle: "long", timeZone: "UTC" })}</strong>
-                <p style={{ whiteSpace: "pre-wrap", margin: "4px 0" }}>{entry.summary}</p>
+                <p className="portal-prewrap">{entry.summary}</p>
                 {entry.observations && <small><strong>Observationer:</strong> {entry.observations}</small>}
                 {entry.agreements && <small><strong>Aftaler:</strong> {entry.agreements}</small>}
                 {entry.nextSteps && <small><strong>Næste skridt:</strong> {entry.nextSteps}</small>}

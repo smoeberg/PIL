@@ -36,7 +36,7 @@ export default function AssignmentEditForm({ assignment, goalOptions, onSaved, o
   }
 
   return (
-    <div className="composer-form" style={{ display: "grid", gap: 10, flex: 1 }}>
+    <div className="composer-form portal-edit-form">
       <label className="task-desc">Titel
         <input aria-label="Lektietitel" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} required />
       </label>
@@ -52,7 +52,7 @@ export default function AssignmentEditForm({ assignment, goalOptions, onSaved, o
           {goalOptions.map((goal) => <option key={goal.id} value={goal.id}>{goal.areaTitle} · {goal.title}</option>)}
         </select>
       </label>
-      <div style={{ display: "flex", gap: 8 }}>
+      <div className="portal-row-compact">
         <button className="text-link" type="button" disabled={!draft.title.trim() || saving} onClick={() => void save()}>{saving ? "Gemmer…" : "Gem"}</button>
         <button className="text-link" type="button" onClick={onCancel}>Annuller</button>
       </div>

@@ -8,8 +8,9 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node scripts/browser-acceptance.mjs && node scripts/browser-learning-journey.mjs && node scripts/browser-p2.mjs && node scripts/browser-child-picture-login.mjs",
+    "test:browser": "node scripts/browser-acceptance.mjs && node scripts/browser-learning-journey.mjs && node scripts/browser-p2.mjs && node scripts/browser-child-picture-login.mjs && node scripts/browser-inbox.mjs",
     "test:browser:child-picture": "node scripts/browser-child-picture-login.mjs",
+    "test:browser:inbox": "node scripts/browser-inbox.mjs",
     "test:browser:real": "node scripts/browser-reflection-sharing.mjs",
     "test:browser:real:analysis": "node scripts/browser-analysis-upload.mjs"
   },

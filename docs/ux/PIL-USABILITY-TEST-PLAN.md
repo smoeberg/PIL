@@ -50,7 +50,15 @@ Disse tærskler skal godkendes af produkt- og tilgængelighedsansvarlig før tes
 
 ## Automatiseret verifikation – ikke menneskelig accept
 
-Den 2027-01-01 er der kørt automatiserede browserchecks på elev- og lærerportalen ved 360, 390, 768 og 1280 px. Checks dækker tilgængelige navne, kontrast, mindst 16 px brødtekst, 18 px instruktioner og 44 × 44 px trykområder på de kontrollerede knapper og links. Billedlogin-flowet er dækket af en browser-test med route-mocks. Disse resultater erstatter ikke testen med rigtige børn, voksne eller skærmlæsere.
+Den 2027-01-02 er der kørt automatiserede browserchecks på elev- og lærerportalen ved 360, 390, 768 og 1280 px. Checks dækker tilgængelige navne, kontrast på de konfigurerede portalflader, mindst 16 px tekst, 18 px børneinstruktioner og 44 × 44 px trykområder for knapper, links og formularfelter på elev- og lærersiderne.
+
+Browserkæden dækker desuden:
+
+- Elevens næste handling og start af et øvepas i to klik.
+- Voksen aktivering, magic link, elevens egne seks billeder, ventestatus og senere billedlogin med route-mocks.
+- Indbakke med beskeder, feedback og godkendt analyse, ulæst/læst-status, svar og en mocked oplæsningskontrol.
+
+Disse resultater bruger syntetiske data og mocks. De erstatter ikke test med rigtige børn, voksne eller skærmlæsere, fuld WCAG-gennemgang, rigtige API-/PostgreSQL-forløb eller produktionsaccept. Menneskelig test og issue #114 forbliver åbne.
 
 ## Resultat- og fejlskabelon
 

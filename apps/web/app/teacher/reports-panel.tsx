@@ -44,7 +44,7 @@ export default function TeacherReportsPanel() {
   }
 
   return (
-    <section className="panel" style={{ marginTop: 16 }}>
+    <section className="panel portal-mt-16">
       <div className="panel-head">
         <div>
           <h2 className="panel-title">Rapporter og eksport</h2>
@@ -62,11 +62,11 @@ export default function TeacherReportsPanel() {
             <div className="goal-item" role="row" key={row.student.id}>
               <span>
                 <strong>{row.student.displayName ?? row.student.email ?? "Elev"}</strong>
-                <small style={{ display: "block", opacity: 0.7 }}>
+                <small className="portal-block portal-muted">
                   Niveau {row.currentLevel?.number ?? "–"} → {row.targetLevel?.number ?? "–"} · {row.assignmentCount} lektier · {row.practiceSessionCount} øvesessioner
                 </small>
               </span>
-              <span style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <span className="portal-report-actions">
                 <span className="mini-tag">{row.completedPracticeSessionCount} afsluttet</span>
                 <span className="mini-tag">{row.feedbackCount} feedback</span>
                 {row.lastPracticeAt && (

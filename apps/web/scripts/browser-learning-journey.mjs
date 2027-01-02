@@ -309,7 +309,15 @@ try {
   assert.equal(await studentNavigation.getByRole("link", { name: "Konto og profil" }).count(), 0);
   assert.equal(await page.locator("a[href='/account']").count(), 0);
   assert.equal(await page.locator("#student-extra-panels").count(), 0);
-  await page.locator(".student-next-action").getByRole("link", { name: "Øv nu", exact: true }).waitFor();
+  const nextAction = page.locator(".student-next-action").getByRole("link", { name: "Øv nu", exact: true });
+  await nextAction.waitFor();
+  await nextAction.click();
+  const practiceCoach = page.locator("#ovecoach");
+  await practiceCoach.waitFor();
+  await practiceCoach.getByRole("button", { name: "Start øvepas", exact: true }).click();
+  await page.locator("#mine-lektier").getByText(/Øvepasset er startet/).waitFor();
+  assert.ok(session, "The two-click flow must create a practice session.");
+  console.log("PASS student starts a guided practice in two clicks from the next action");
   await openStudentExtras(page);
   await page.getByRole("link", { name: "Åbn kontoindstillinger" }).waitFor();
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
@@ -324,7 +332,7 @@ try {
   await page.getByRole("heading", { name: "Min lærer", exact: true }).waitFor();
   await page.getByText("Prøv at holde pulsen jævnt gennem hele takten.", { exact: true }).waitFor();
   await page.locator("#mine-lektier").getByText("Øv G-dur skala", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Start øvesession" }).click();
+  assert.ok(session, "The guided practice session must remain active.");
   await page.locator("#mine-lektier").getByText(/Øvepasset er startet/).waitFor();
   const stepCheckbox = page.locator('#mine-lektier input.task-check').first();
   const progressResponsePromise = page.waitForResponse(response =>

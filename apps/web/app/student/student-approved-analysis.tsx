@@ -42,7 +42,7 @@ export default function StudentApprovedAnalysis() {
   };
 
   return (
-    <section className="panel" aria-labelledby="student-approved-analysis-title" style={{ marginTop: 16 }}>
+    <section className="panel portal-mt-16" aria-labelledby="student-approved-analysis-title">
       <div className="panel-head">
         <div>
           <p className="section-kicker">FEEDBACK FRA DIN LÆRER</p>
@@ -61,7 +61,7 @@ export default function StudentApprovedAnalysis() {
             <article className="goal-item" key={interpretation.id}>
               <div>
                 <strong>{job.audioAsset.assignment?.title ?? "Din øveoptagelse"}</strong>
-                <p className="task-desc" style={{ margin: "4px 0 8px" }}>
+                <p className="task-desc portal-analysis-copy">
                   Optaget {formatDate(job.audioAsset.createdAt)} · {formatDuration(job.audioAsset.durationSec)}
                 </p>
                 <p className="task-desc">{interpretation.content}</p>
