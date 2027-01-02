@@ -269,8 +269,8 @@ try {
   }
 
   for (const testCase of [
-    { role: "TEACHER", button: "Lærer · Maria", expected: "/teacher" },
-    { role: "STUDENT", button: "Elev · Alma", expected: "/student" },
+    { role: "TEACHER", button: "Demo · Lærer", expected: "/teacher" },
+    { role: "STUDENT", button: "Demo · Elev", expected: "/student" },
   ]) {
     roleLandingMe = makeRoleLandingMe(testCase.role);
     await roleLandingPage.goto(`${baseUrl}/login`, { waitUntil: "networkidle" });
