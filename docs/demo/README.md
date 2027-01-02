@@ -1,0 +1,54 @@
+# PIL – lokal demo
+
+Demoen bruger almindelige PIL-brugerrejser og syntetiske testkonti. Den er ikke en produktionsopsætning og indeholder ingen rigtige elevoplysninger eller lydoptagelser.
+
+## Sikkerhedsgrænser
+
+- Demo-seed er separat fra det almindelige `db:seed`; den ændrer ikke `prisma/seed.ts`.
+- Scriptet bruger egne faste UUID'er og `@example.test`-adresser.
+- Det opretter kun sine egne poster. Alle upserts har tom `update`, og eksisterende konti kontrolleres før første skrivning.
+- Scriptet sletter aldrig data.
+- Det kræver eksplicit `PIL_DEMO_SEED_ENABLED=true` og afviser altid `NODE_ENV=production`.
+- Kør det kun mod en lokal, isoleret demo-/udviklingsdatabase. Brug aldrig en kundedatabase.
+- Der oprettes ingen optagelse, analyseobservation eller AI-fortolkning. Muse fortsætter med at afstå fra ikke-valideret musikalsk feedback.
+
+## Klargøring
+
+1. Start en lokal PostgreSQL-instans og sæt `DATABASE_URL` i repoets `.env`.
+2. Kør migrationerne:
+
+   ```bash
+   pnpm db:generate
+   pnpm db:migrate:deploy
+   ```
+
+3. Slå demo-seed til eksplicit i den lokale `.env`:
+
+   ```dotenv
+   PIL_DEMO_SEED_ENABLED=true
+   ```
+
+4. Opret demo-data:
+
+   ```bash
+   pnpm db:seed:demo
+   ```
+
+Kommandoen kan køres igen. Den genbruger de samme demo-ID'er uden at overskrive eksisterende felter. Hvis en demo-e-mail eller et demo-ID allerede tilhører en anden konto, stopper scriptet før første skrivning.
+
+## Demo-konti
+
+| Rolle | E-mail |
+|---|---|
+| Lærer | `demo.laerer@example.test` |
+| Elev | `demo.elev@example.test` |
+
+Login via dev-login kræver separat `DEV_LOGIN_ENABLED=true` i et ikke-produktionsmiljø. API-koden afviser dev-login, når `NODE_ENV=production`; denne sikkerhed må ikke omgås. I Docker-image er `NODE_ENV=production`, så brug ikke dev-login i den almindelige produktionscontainer. Brug i stedet en lokal udviklings-API til denne demo.
+
+## Indhold
+
+Seedet opretter en demoorganisation, lærer/elev-medlemskaber, én aktiv undervisningsrelation, en planlagt lektion, et nodeværk med MusicXML-version, en lektie og tre øvetrin. Eleven skal selv gennemføre øveforløbet i GUI'en; der forfalskes ikke sessioner eller optagelser.
+
+## Nulstilling
+
+Der findes bevidst ingen automatisk reset- eller delete-kommando. Sletning af demo-data skal ske i en separat, eksplicit lokal testdatabase – aldrig ved at rydde generelle brugertabeller.
