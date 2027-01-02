@@ -182,6 +182,7 @@ pnpm --filter @pil/api test:browser:real:account
 - [ADR 0003 – Musikalske passageankre](docs/ADR/0003-format-for-musikalske-passageankre.md)
 - [ADR 0004 – Muse, Mistral og empiri](docs/ADR/0004-muse-mistral-og-empiri.md)
 - [GDPR: aftaler og vurderinger](docs/gdpr/README.md) (databehandleraftale, underdatabehandlere, risikovurdering, DPIA-input)
+- [Lokal demoopsætning](docs/demo/README.md)
 - [Vedligeholdelse af dokumentation](docs/DOCUMENTATION.md)
 
 ## Domænemodellen i databasen
