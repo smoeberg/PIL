@@ -54,7 +54,7 @@ function json(route, status, body) {
 }
 
 async function assertResponsiveAndKeyboard(page, label) {
-  for (const width of [390, 768, 1280]) {
+  for (const width of [360, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const dimensions = await page.evaluate(() => ({
       viewport: window.innerWidth,
@@ -301,7 +301,17 @@ try {
   // Student receives the same assignment, starts a session, completes a step and saves a reflection.
   role = "STUDENT";
   await page.goto(`${baseUrl}/student`, { waitUntil: "networkidle" });
+  const studentNavigation = page.getByRole("navigation", { name: "MIT KLAVER" });
+  assert.equal(await studentNavigation.getByRole("link").count(), 4);
+  for (const label of ["I dag", "Min lærer", "Øv nu", "Mere"]) {
+    assert.equal(await studentNavigation.getByRole("link", { name: label, exact: true }).count(), 1);
+  }
+  assert.equal(await studentNavigation.getByRole("link", { name: "Konto og profil" }).count(), 0);
+  assert.equal(await page.locator("a[href='/account']").count(), 0);
+  assert.equal(await page.locator("#student-extra-panels").count(), 0);
+  await page.locator(".student-next-action").getByRole("link", { name: "Øv nu", exact: true }).waitFor();
   await openStudentExtras(page);
+  await page.getByRole("link", { name: "Åbn kontoindstillinger" }).waitFor();
   await page.getByRole("heading", { name: "Lektier fra din lærer" }).waitFor();
   await page.locator("#undervisning").getByText("Klaverlektion · Test Lærer", { exact: true }).waitFor();
   await page.locator("#undervisning").getByText("Lektier til denne gang", { exact: true }).waitFor();

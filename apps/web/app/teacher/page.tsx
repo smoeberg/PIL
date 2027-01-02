@@ -422,7 +422,7 @@ export default function TeacherPage() {
     { href: "#lektier-api", label: "Lektier", icon: "▤" },
     { href: "#niveauer", label: "Niveauer", icon: "↗" },
   ]}>
-    <div className="main-area">
+    <div className="main-area teacher-page">
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
       {me && <details className="teacher-secondary-tools">
         <summary>Analyse og faglig vurdering</summary>

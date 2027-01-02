@@ -34,6 +34,8 @@ describe("ChildPictureSetupControl", () => {
     render(<ChildPictureSetupControl />);
 
     expect(await screen.findByRole("list", { name: "Sådan vælger du dine billeder" })).toBeTruthy();
+    expect(screen.getByText("Venter på elev")).toBeTruthy();
+    expect(screen.getByText(/Du er logget ind\. Vælg nu selv/)).toBeTruthy();
     expect(screen.getByText("Vælg mindst 6 billeder.")).toBeTruthy();
     expect(screen.getByText("Gem dem. Kun du kender rækkefølgen.")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Træ|Bil|Hus|Kat|Blomst|Stjerne|Fisk|Guitar|Sol/ })).toHaveLength(9);

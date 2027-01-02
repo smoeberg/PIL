@@ -419,15 +419,18 @@ export default function StudentPage(){
  const progressionSummary=useMemo(()=>progression?buildStudentProgressionSummary(progression,myAssignments):null,[progression,myAssignments]);
  const studentHistory=useMemo(()=>buildStudentHistory({sessions,progressionEvents:progression?.history??[],feedback:feedbackList,notes,assignments:myAssignments??[]}),[sessions,progression,feedbackList,notes,myAssignments]);
  const previousTeacherHistory=useMemo(()=>buildPreviousTeacherHistory({relationships,assignments:myAssignments}),[relationships,myAssignments]);
- return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} onboardingRole="student" navigation={[
-    { href: "/student", label: "Mit øverum", icon: "⌂", active: true },
-    { href: "#ovecoach", label: "Øv nu", icon: "♫" },
+ return <PortalShell sectionLabel="MIT KLAVER" userLabel={me?.user.email ?? "Elevprofil"} onboardingRole="student" showAccountLink={false} navigation={[
+    { href: "#opgaver", label: "I dag", icon: "⌂", active: true },
     { href: "#beskeder", label: "Min lærer", icon: "✉" },
-    { href: "#opgaver", label: "I dag", icon: "⌂" },
+    { href: "#ovecoach", label: "Øv nu", icon: "♫" },
     { href: "#mere", label: showMore ? "Skjul mere" : "Mere", icon: "⚙" },
   ]}>
   <div className="main-area student-page">
    <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"elev"}`:"Mit øverum"}</h1><p className="page-sub">Små, fokuserede øvepas gør dig stærkere – ét trin ad gangen.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
+   <section className="student-next-action" aria-labelledby="student-next-action-title">
+    <div><span className="section-kicker">DIT NÆSTE SKRIDT</span><h2 id="student-next-action-title">Øv ét lille stykke nu</h2><p>Start med din guidede øvelse. Du kan tage det i dit eget tempo.</p></div>
+    <Link className="primary-small" href="#ovecoach">Øv nu</Link>
+   </section>
    {pendingInvite&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Invitation til undervisning</h2></div></div>
     <p className="task-desc">{pendingInvite.teacher.displayName??pendingInvite.teacher.email} har inviteret dig som elev. Accepter for at starte jeres undervisningsrelation.</p>
@@ -439,6 +442,7 @@ export default function StudentPage(){
      </>:<button className="text-link" onClick={()=>setConfirmDeclineInvite(true)}>Afvis invitation</button>}
     </div>
    </section>}
+   {showMore&&<>
    {activeTeacherRel&&<section className="panel" style={{marginTop:16}}>
     <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
     {confirmEndRelId===activeTeacherRel.id?<><button className="text-link" onClick={()=>void finishRelationship()}>Ja, afslut</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(activeTeacherRel.id)}>Afslut relation</button>}</div>
@@ -467,6 +471,7 @@ export default function StudentPage(){
      </div>;
     })}</div>
    </section>}
+   </>}
    {me&&myAssignments&&<PracticeCoach
     assignments={myAssignments}
     sessions={sessions}
@@ -487,9 +492,6 @@ export default function StudentPage(){
     <div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
     <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%",background:"#527b58"}}/></div>
     {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title">{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start et øvepas ovenfor, så vises trinene her.</p>}
-   </section>
-   <section className="panel student-more-toggle" id="mere">
-    <button className="primary-small" type="button" aria-expanded={showMore} aria-controls="student-extra-panels" onClick={()=>setShowMore((current)=>!current)}>{showMore?"Skjul mine mål, optagelser og historik":"Mere: mine mål, optagelser og historik"}</button>
    </section>
    <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra din lærer.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
@@ -525,6 +527,9 @@ export default function StudentPage(){
      </div></div>;
     })}</div>:myAssignments&&<p className="task-desc">Ingen lektier endnu – din lærer opretter dem.</p>}
     {apiNote&&<p className="task-desc">{apiNote}</p>}
+   </section>
+   <section className="panel student-more-toggle" id="mere">
+    <button className="primary-small" type="button" aria-expanded={showMore} aria-controls="student-extra-panels" onClick={()=>setShowMore((current)=>!current)}>{showMore?"Skjul mine mål, optagelser og historik":"Mere: mine mål, optagelser og historik"}</button>
    </section>
    {showMore&&<div id="student-extra-panels">
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>

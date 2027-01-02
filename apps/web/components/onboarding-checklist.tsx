@@ -13,8 +13,8 @@ const stepsByRole: Record<OnboardingRole, OnboardingStep[]> = {
   student: [
     { title: "Find din næste lektie", description: "Din lærer samler øveopgaverne ét sted.", href: "#mine-lektier", label: "Se mine lektier" },
     { title: "Start et lille øvepas", description: "Vælg en lektie og følg trinene i dit eget tempo.", href: "#ovecoach", label: "Øv nu" },
-    { title: "Bestem deling selv", description: "Du vælger, om din lærer må se din refleksion.", href: "#refleksionsdeling", label: "Mine refleksioner" },
-    { title: "Gør kontoen klar", description: "En voksen kan aktivere billedlogin for dig.", href: "/account", label: "Konto og billedlogin" },
+    { title: "Bestem deling selv", description: "Du vælger, om din lærer må se din refleksion.", href: "#mere", label: "Mine refleksioner under Mere" },
+    { title: "Gør kontoen klar", description: "En voksen kan aktivere billedlogin for dig.", href: "#mere", label: "Konto og billedlogin under Mere" },
   ],
   teacher: [
     { title: "Invitér din første elev", description: "Eleven accepterer invitationen fra sin egen konto.", href: "#elever", label: "Mine elever" },

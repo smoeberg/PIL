@@ -8,6 +8,7 @@ Dokumentationen skal beskrive den kode, der faktisk findes på `main`, ikke kun 
 - [Lærerens arbejdsplads](ux/teacher-experience.md) og [elevens øverum](ux/student-experience.md) beskriver brugerflows og skelner mellem implementerede funktioner og åbne krav.
 - [GUI-dækningsregisteret](ux/GUI-DAEKNINGSREGISTER.md) er kilden til den konkrete GUI-status pr. rolle og funktion.
 - [Brugbarhedsplanen](ux/PIL-USABILITY-TEST-PLAN.md) beskriver planlagte tests; en plan er ikke dokumentation for, at testene er udført.
+- [Billedlogin-guiden](ux/BILLEDLOGIN-GUIDE.md) beskriver voksenaktivering, barnets eget billedvalg og tilbagevej til almindeligt login.
 - [Muse-integration](architecture/muse-integration.md) beskriver pipeline, runtime-komponenter, kontrakter og evidenskrav.
 - [ADR'er](ADR/) registrerer arkitekturbeslutninger og deres status.
 

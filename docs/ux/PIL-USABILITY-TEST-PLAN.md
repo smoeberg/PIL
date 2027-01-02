@@ -31,7 +31,7 @@ Verificere at elever, forældre, lærere og administratorer kan gennemføre dere
 
 1. Gennemfør opgaverne uden hjælp fra testlederen, hvor det er muligt; noter spørgsmål og fejl.
 2. Test tastatur alene: Tab, Shift+Tab, Enter, Space, Escape og synligt fokus. Skip-linket skal føre til hovedindholdet.
-3. Test mobil ved 390 px, tablet ved 768 px og desktop ved 1280 px. Der må ikke være horisontalt overflow eller skjulte nødvendige handlinger.
+3. Test mobil ved 360 og 390 px, tablet ved 768 px og desktop ved 1280 px. Der må ikke være horisontalt overflow eller skjulte nødvendige handlinger.
 4. Test 200 % zoom og tekststørrelsesindstillinger. Indhold og handlinger skal forblive brugbare.
 5. Kontrollér kontrast mindst 4,5:1 for normal tekst og 3:1 for stor tekst samt interaktionsmål mindst 44 × 44 px.
 6. Gennemfør skærmlæser-test med korrekte navne, labels, landmarks, heading-struktur, live-status og fejlmeddelelser.
@@ -47,6 +47,10 @@ Disse tærskler skal godkendes af produkt- og tilgængelighedsansvarlig før tes
 - Ingen deltager må være blokeret af tastatur-, zoom- eller skærmlæserproblemer i et kritisk flow.
 - Notér opgavens fuldførelse, tid, fejl, hjælp og deltagernes egne kommentarer. Brug en aldersegnet tilfredshedsskala for børn og SUS for voksne, hvor det er relevant.
 - Alle kritiske fejl skal have ejer, status og gentest før release. Issue #114 kan først lukkes, når alle releasekriterier er dokumenteret.
+
+## Automatiseret verifikation – ikke menneskelig accept
+
+Den 2027-01-01 er der kørt automatiserede browserchecks på elev- og lærerportalen ved 360, 390, 768 og 1280 px. Checks dækker tilgængelige navne, kontrast, mindst 16 px brødtekst, 18 px instruktioner og 44 × 44 px trykområder på de kontrollerede knapper og links. Billedlogin-flowet er dækket af en browser-test med route-mocks. Disse resultater erstatter ikke testen med rigtige børn, voksne eller skærmlæsere.
 
 ## Resultat- og fejlskabelon
 

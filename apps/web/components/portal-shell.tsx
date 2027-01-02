@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import NotificationCenter from "./notification-center";
 import OnboardingChecklist, { type OnboardingRole } from "./onboarding-checklist";
@@ -15,6 +18,7 @@ type PortalShellProps = {
   userLabel?: string | null;
   navigation: PortalNavigationItem[];
   onboardingRole?: OnboardingRole;
+  showAccountLink?: boolean;
   children: ReactNode;
 };
 
@@ -23,17 +27,20 @@ export default function PortalShell({
   userLabel,
   navigation,
   onboardingRole,
+  showAccountLink = true,
   children,
 }: PortalShellProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   return (
     <div className="app-shell">
       <a className="portal-skip-link" href="#portal-main">Gå til hovedindhold</a>
-      <aside className="sidebar">
+      <aside className={`sidebar${mobileMenuOpen ? " mobile-nav-open" : ""}`}>
         <Link className="side-brand" href="/" aria-label="PIL – forsiden">
           pil<span>.</span>
         </Link>
+        <button className="mobile-nav-toggle" type="button" aria-expanded={mobileMenuOpen} aria-controls="portal-primary-navigation" onClick={() => setMobileMenuOpen((open) => !open)}><span aria-hidden="true">{mobileMenuOpen ? "×" : "☰"}</span><span>{mobileMenuOpen ? "Luk menu" : "Menu"}</span></button>
         <div className="side-label">{sectionLabel}</div>
-        <nav className="side-nav" aria-label={sectionLabel}>
+        <nav id="portal-primary-navigation" className="side-nav" aria-label={sectionLabel}>
           {navigation.map((item) => (
             <Link
               key={item.href}
@@ -41,15 +48,16 @@ export default function PortalShell({
               href={item.href}
               aria-label={item.label}
               aria-current={item.active ? "page" : undefined}
+              onClick={() => setMobileMenuOpen(false)}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>
               <span className="nav-text">{item.label}</span>
             </Link>
           ))}
-          <Link href="/account" aria-label="Konto og profil">
+          {showAccountLink && <Link href="/account" aria-label="Konto og profil" onClick={() => setMobileMenuOpen(false)}>
             <span className="nav-icon" aria-hidden="true">◎</span>
             <span className="nav-text">Konto og profil</span>
-          </Link>
+          </Link>}
         </nav>
         <div className="side-notifications"><NotificationCenter /></div>
         <div className="side-bottom">
