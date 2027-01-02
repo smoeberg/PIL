@@ -102,7 +102,7 @@ pnpm dev:web
 | Lærer | `demo.laerer@example.test` |
 | Elev | `demo.elev@example.test` |
 
-Login via dev-login kræver separat `DEV_LOGIN_ENABLED=true` i et ikke-produktionsmiljø. API-koden afviser dev-login, når `NODE_ENV=production`; denne sikkerhed må ikke omgås. I Docker-image er `NODE_ENV=production`, så brug ikke dev-login i den almindelige produktionscontainer. Brug i stedet en lokal udviklings-API til denne demo.
+Login via dev-login kræver separat `DEV_LOGIN_ENABLED=true` i et ikke-produktionsmiljø. API-koden afviser dev-login, når `NODE_ENV=production`; denne sikkerhed må ikke omgås. Det almindelige Docker-image starter i production-mode og har dev-login slået fra. Kun det eksplicitte `docker-compose.demo.yml`-overlay ændrer API'et til development-mode, og overlayet håndhæver loopback-bindinger. Brug aldrig overlayet til offentlig drift.
 
 ## Indhold
 
