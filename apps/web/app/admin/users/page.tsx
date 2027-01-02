@@ -14,9 +14,6 @@ type ManagedUser = {
 };
 type UserResult = { users: ManagedUser[]; total: number; page: number; pageSize: number };
 
-const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 18 };
-const control = { border: "1px solid #dfe5dc", borderRadius: 7, padding: "10px 12px", font: "inherit", background: "#fff", color: "#17231e" };
-const primaryButton = { border: 0, borderRadius: 7, padding: "9px 13px", background: "#315f4c", color: "#fff", fontWeight: 650, cursor: "pointer" as const };
 const roleLabels: Record<ManagedUser["role"], string> = {
   TEACHER: "Underviser",
   STUDENT: "Elev",
@@ -110,7 +107,7 @@ export default function AdminUsersPage() {
   if (loading) return <div className="main-area"><p>Henter brugere…</p></div>;
 
   return (
-    <div className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area admin-ui-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -120,18 +117,18 @@ export default function AdminUsersPage() {
         <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
-      {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
-      {notice && <p role="status" style={{ padding: 12, borderRadius: 7, background: "#e7f0e7", color: "#315f4c" }}>{notice}</p>}
+      {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{error}</p>}
+      {notice && <p role="status" className="admin-ui-alert admin-ui-alert-success">{notice}</p>}
 
-      <section style={{ ...panel, marginBottom: 14 }}>
-        <form onSubmit={submitSearch} style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1fr) repeat(2, minmax(150px, 190px)) auto", gap: 10, alignItems: "end" }}>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600 }}>
+      <section className="admin-ui-panel admin-ui-panel-compact admin-ui-mb-14">
+        <form onSubmit={submitSearch} className="admin-ui-grid admin-ui-grid-user-filters">
+          <label className="admin-ui-label">
             Søg navn eller e-mail
-            <input style={control} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Navn eller e-mailadresse" />
+            <input className="admin-ui-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Navn eller e-mailadresse" />
           </label>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600 }}>
+          <label className="admin-ui-label">
             Rolle
-            <select style={control} value={role} onChange={(event) => { setRole(event.target.value); setPage(1); }}>
+            <select className="admin-ui-field" value={role} onChange={(event) => { setRole(event.target.value); setPage(1); }}>
               <option value="ALL">Alle roller</option>
               <option value="STUDENT">Elev</option>
               <option value="TEACHER">Underviser</option>
@@ -139,39 +136,39 @@ export default function AdminUsersPage() {
               <option value="PIL_ADMIN">PIL-administrator</option>
             </select>
           </label>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600 }}>
+          <label className="admin-ui-label">
             Kontostatus
-            <select style={control} value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+            <select className="admin-ui-field" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
               <option value="ALL">Alle</option>
               <option value="ACTIVE">Aktive</option>
               <option value="DISABLED">Deaktiverede</option>
             </select>
           </label>
-          <button type="submit" style={primaryButton}>Søg</button>
+          <button type="submit" className="admin-ui-button">Søg</button>
         </form>
       </section>
 
-      <section style={panel}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 17, color: "#20382c" }}>Brugere <span style={{ color: "#718075", fontWeight: 500 }}>({total})</span></h2>
-          <button type="button" onClick={() => void load()} style={{ ...primaryButton, background: "#e8eee8", color: "#315f4c" }}>Opdatér</button>
+      <section className="admin-ui-panel admin-ui-panel-compact">
+        <div className="admin-ui-row-between admin-ui-mb-14">
+          <h2 className="admin-ui-section-title admin-ui-m-0">Brugere <span className="admin-ui-muted admin-ui-weight-500">({total})</span></h2>
+          <button type="button" onClick={() => void load()} className="admin-ui-button admin-ui-button-secondary">Opdatér</button>
         </div>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
-            <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
-              <th style={{ padding: "10px 8px" }}>Bruger</th><th style={{ padding: "10px 8px" }}>Global rolle</th><th style={{ padding: "10px 8px" }}>Organisationsmedlemskaber</th><th style={{ padding: "10px 8px" }}>Status</th><th style={{ padding: "10px 8px", textAlign: "right" }}>Handling</th>
+        <div className="admin-ui-table-wrap">
+          <table className="admin-ui-table">
+            <thead><tr className="admin-ui-table-head">
+              <th className="admin-ui-table-cell">Bruger</th><th className="admin-ui-table-cell">Global rolle</th><th className="admin-ui-table-cell">Organisationsmedlemskaber</th><th className="admin-ui-table-cell">Status</th><th className="admin-ui-table-cell admin-ui-right">Handling</th>
             </tr></thead>
             <tbody>
               {users.map((user) => (
-                <tr key={user.id} style={{ borderBottom: "1px solid #edf0eb" }}>
-                  <td style={{ padding: "13px 8px", minWidth: 220 }}>
-                    <strong style={{ display: "block", color: "#20382c" }}>{user.displayName || "Uden navn"}</strong>
-                    <span style={{ color: "#718075" }}>{user.email || "Ingen e-mail"}</span>
+                <tr key={user.id} className="admin-ui-table-row">
+                  <td className="admin-ui-table-cell-lg admin-ui-min-220">
+                    <strong className="admin-ui-block admin-ui-heading">{user.displayName || "Uden navn"}</strong>
+                    <span className="admin-ui-muted">{user.email || "Ingen e-mail"}</span>
                   </td>
-                  <td style={{ padding: "13px 8px", color: "#34463b", whiteSpace: "nowrap" }}>
+                  <td className="admin-ui-table-cell-lg admin-ui-text admin-ui-nowrap">
                     <select
                       aria-label={`Skift global rolle for ${user.displayName || user.email || "bruger"}`}
-                      style={control}
+                      className="admin-ui-field"
                       value={user.role}
                       disabled={savingId === user.id}
                       onChange={(event) => {
@@ -187,14 +184,14 @@ export default function AdminUsersPage() {
                       {(Object.keys(roleLabels) as ManagedUser["role"][]).map((role) => <option key={role} value={role}>{roleLabels[role]}</option>)}
                     </select>
                   </td>
-                  <td style={{ padding: "13px 8px", minWidth: 250 }}>
-                    {user.memberships.length === 0 ? <span style={{ color: "#89948b" }}>Ingen medlemskaber</span> : (
-                      <div style={{ display: "grid", gap: 6 }}>
+                  <td className="admin-ui-table-cell-lg admin-ui-min-250">
+                    {user.memberships.length === 0 ? <span className="admin-ui-muted">Ingen medlemskaber</span> : (
+                      <div className="admin-ui-stack admin-ui-gap-6">
                         {user.memberships.map((membership) => (
-                          <div key={membership.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                            <strong style={{ color: "#34463b", fontWeight: 600 }}>{membership.organization?.name ?? "Ukendt organisation"}</strong>
-                            <span style={{ color: "#718075" }}>· {roleLabels[membership.role as ManagedUser["role"]] ?? membership.role}</span>
-                            <span style={{ color: membership.active ? "#315f4c" : "#9b452e", fontSize: 11, fontWeight: 650 }}>
+                          <div key={membership.id} className="admin-ui-row admin-ui-gap-6">
+                            <strong className="admin-ui-text admin-ui-weight-600">{membership.organization?.name ?? "Ukendt organisation"}</strong>
+                            <span className="admin-ui-muted">· {roleLabels[membership.role as ManagedUser["role"]] ?? membership.role}</span>
+                            <span className={membership.active ? "admin-ui-tiny admin-ui-status-ok admin-ui-weight-600" : "admin-ui-tiny admin-ui-status-error admin-ui-weight-600"}>
                               {membership.active ? "Aktivt" : "Inaktivt"}
                             </span>
                           </div>
@@ -202,33 +199,29 @@ export default function AdminUsersPage() {
                       </div>
                     )}
                   </td>
-                  <td style={{ padding: "13px 8px" }}>
-                    <span style={{ color: user.status === "ACTIVE" ? "#315f4c" : "#9b452e", fontWeight: 650 }}>
+                  <td className="admin-ui-table-cell-lg">
+                    <span className={user.status === "ACTIVE" ? "admin-ui-status-ok admin-ui-weight-600" : "admin-ui-status-error admin-ui-weight-600"}>
                       {user.status === "ACTIVE" ? "Aktiv" : "Deaktiveret"}
                     </span>
                   </td>
-                  <td style={{ padding: "13px 8px", textAlign: "right" }}>
-                    <button type="button" disabled={savingId === user.id} onClick={() => void changeStatus(user)} style={{
-                      ...primaryButton, background: user.status === "ACTIVE" ? "#f5e9e5" : "#e8eee8",
-                      color: user.status === "ACTIVE" ? "#8d3e2d" : "#315f4c",
-                      opacity: savingId === user.id ? 0.6 : 1,
-                    }}>{savingId === user.id ? "Gemmer…" : user.status === "ACTIVE" ? "Deaktivér" : "Genaktivér"}</button>
+                  <td className="admin-ui-table-cell-lg admin-ui-right">
+                    <button type="button" disabled={savingId === user.id} onClick={() => void changeStatus(user)} className={user.status === "ACTIVE" ? "admin-ui-button admin-ui-button-danger" : "admin-ui-button admin-ui-button-secondary"}>{savingId === user.id ? "Gemmer…" : user.status === "ACTIVE" ? "Deaktivér" : "Genaktivér"}</button>
                   </td>
                 </tr>
               ))}
-              {users.length === 0 && <tr><td colSpan={5} style={{ padding: 24, textAlign: "center", color: "#718075" }}>Ingen brugere matcher søgningen.</td></tr>}
+              {users.length === 0 && <tr><td colSpan={5} className="admin-ui-empty">Ingen brugere matcher søgningen.</td></tr>}
             </tbody>
           </table>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, color: "#718075", fontSize: 12 }}>
+        <div className="admin-ui-row-between admin-ui-mt-16 admin-ui-muted admin-ui-small">
           <span>Side {page} af {pageCount}</span>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} style={{ ...control, cursor: page <= 1 ? "not-allowed" : "pointer" }}>Forrige</button>
-            <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)} style={{ ...control, cursor: page >= pageCount ? "not-allowed" : "pointer" }}>Næste</button>
+          <div className="admin-ui-row admin-ui-gap-8">
+            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="admin-ui-field">Forrige</button>
+            <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)} className="admin-ui-field">Næste</button>
           </div>
         </div>
       </section>
-      <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
+      <p className="admin-ui-muted admin-ui-small admin-ui-mt-14">
         Global rolle styrer kontoens portaladgang og kan ændres separat med bekræftelse. Organisationsmedlemskaber ændres ikke. Deaktivering blokerer login; den sidste aktive PIL-administrator kan ikke deaktiveres eller nedgraderes, og aktive undervisningsrelationer blokerer rolleændring.
       </p>
     </div>

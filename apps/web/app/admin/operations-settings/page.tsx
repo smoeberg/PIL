@@ -63,14 +63,6 @@ const recoveryFields: { key: keyof OperationsForm; label: string; min: number }[
   { key: "retentionDays", label: "Retention (dage)", min: 1 },
 ];
 
-const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 20 };
-const control = {
-  width: "100%", boxSizing: "border-box" as const, minHeight: 44,
-  border: "1px solid #dfe5dc", borderRadius: 7, padding: "10px 12px",
-  font: "inherit", fontSize: 16, background: "#fff", color: "#17231e",
-};
-const labelStyle = { display: "grid", gap: 6, color: "#34463b", fontSize: 16, fontWeight: 600 as const };
-const legendStyle = { color: "#20382c", fontSize: 18, fontWeight: 700, marginBottom: 14, padding: 0 };
 
 function formFromConfig(config: OperationsConfig | null): OperationsForm {
   if (!config) return EMPTY_FORM;
@@ -169,10 +161,10 @@ export default function AdminOperationsSettingsPage() {
 
   const hasValues = Object.values(form).some((value) => value.trim() !== "");
   const renderField = (field: { key: keyof OperationsForm; label: string; min?: number }) => (
-    <label key={field.key} style={labelStyle}>
+    <label key={field.key} className="admin-ui-label-large">
       {field.label}
       <input
-        style={control}
+        className="admin-ui-field"
         type={field.min === undefined ? "text" : "number"}
         min={field.min}
         maxLength={field.min === undefined ? 200 : undefined}
@@ -184,7 +176,7 @@ export default function AdminOperationsSettingsPage() {
   );
 
   return (
-    <div className="main-area" style={{ maxWidth: 1100 }}>
+    <div className="main-area admin-ui-page-medium">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -194,41 +186,41 @@ export default function AdminOperationsSettingsPage() {
         <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
-      <section style={{ ...panel, marginBottom: 16 }}>
+      <section className="admin-ui-panel admin-ui-mb-16">
         <div className="panel-head">
           <div>
-            <h2 className="panel-title" style={{ fontSize: 20 }}>Drifts- og leverandørvalg</h2>
-            <p className="panel-hint" style={{ fontSize: 16 }}>Felterne starter tomme og gemmes i databasen. Der er ingen forudvalgte leverandører eller standardtal.</p>
+            <h2 className="panel-title admin-ui-title-20">Drifts- og leverandørvalg</h2>
+            <p className="panel-hint admin-ui-body">Felterne starter tomme og gemmes i databasen. Der er ingen forudvalgte leverandører eller standardtal.</p>
           </div>
           <span className="mini-tag">{hasValues ? "Udfyldt" : "Ikke konfigureret"}</span>
         </div>
         <form onSubmit={save}>
-          <fieldset style={{ border: 0, padding: 0, margin: "0 0 22px" }}>
-            <legend style={legendStyle}>Leverandører og dataplacering</legend>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+          <fieldset className="admin-ui-fieldset">
+            <legend className="admin-ui-legend">Leverandører og dataplacering</legend>
+            <div className="admin-ui-grid admin-ui-grid-form">
               {providerFields.map(renderField)}
             </div>
           </fieldset>
-          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend style={legendStyle}>Genopretning og retention</legend>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
+          <fieldset className="admin-ui-fieldset-flat">
+            <legend className="admin-ui-legend">Genopretning og retention</legend>
+            <div className="admin-ui-grid admin-ui-grid-form-sm">
               {recoveryFields.map(renderField)}
             </div>
           </fieldset>
-          {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d", fontSize: 16 }}>{error}</p>}
-          {notice && <p role="status" style={{ color: "#315f4c", fontSize: 16 }}>{notice}</p>}
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 20 }}>
-            <p style={{ margin: 0, color: "#34463b", fontSize: 16 }}>
+          {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error admin-ui-body">{error}</p>}
+          {notice && <p role="status" className="admin-ui-notice admin-ui-body">{notice}</p>}
+          <div className="admin-ui-row-between admin-ui-mt-20">
+            <p className="admin-ui-text admin-ui-body admin-ui-m-0">
               {updatedAt ? `Sidst gemt ${new Date(updatedAt).toLocaleString("da-DK")}.` : "Der er endnu ikke gemt driftsindstillinger."}
             </p>
-            <button type="submit" disabled={saving} style={{ minHeight: 44, border: 0, borderRadius: 7, padding: "10px 16px", background: "#315f4c", color: "#fff", fontWeight: 700, fontSize: 16, cursor: saving ? "not-allowed" : "pointer" }}>
+            <button type="submit" disabled={saving} className="admin-ui-button admin-ui-body">
               {saving ? "Gemmer…" : "Gem driftsindstillinger"}
             </button>
           </div>
         </form>
       </section>
 
-      <p style={{ color: "#34463b", fontSize: 16 }}>
+      <p className="admin-ui-text admin-ui-body">
         Formularen gemmer kun ikke-følsomme driftsmetadata. Den ændrer ikke miljøvariabler, aktiverer ikke en leverandør og er ikke en juridisk eller driftsmæssig godkendelse. Indtast ikke passwords, API-nøgler eller personoplysninger.
       </p>
     </div>

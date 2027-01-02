@@ -40,7 +40,7 @@ export default function AdminChildPictureLoginPage() {
   const selected = students.find((student) => student.id === selectedId);
 
   return (
-    <div className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area admin-ui-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>

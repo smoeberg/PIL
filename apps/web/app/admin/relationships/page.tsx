@@ -22,8 +22,6 @@ type Relationship = {
 };
 type RelationshipResult = { total: number; relationships: Relationship[] };
 
-const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 18 };
-const control = { border: "1px solid #dfe5dc", borderRadius: 7, padding: "10px 12px", font: "inherit", background: "#fff", color: "#17231e" };
 const statusLabels: Record<RelationshipStatus, string> = {
   PENDING: "Afventer",
   ACTIVE: "Aktiv",
@@ -85,7 +83,7 @@ export default function AdminRelationshipsPage() {
   if (loading) return <div className="main-area"><p>Henter undervisningsrelationer…</p></div>;
 
   return (
-    <div className="main-area" style={{ maxWidth: 1180 }}>
+    <div className="main-area admin-ui-page-wide">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -95,17 +93,17 @@ export default function AdminRelationshipsPage() {
         <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
-      {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
+      {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{error}</p>}
 
-      <section style={{ ...panel, marginBottom: 14 }}>
-        <form onSubmit={(event) => event.preventDefault()} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600, flex: "1 1 280px" }}>
+      <section className="admin-ui-panel admin-ui-panel-compact admin-ui-mb-14">
+        <form onSubmit={(event) => event.preventDefault()} className="admin-ui-row-end">
+          <label className="admin-ui-label admin-ui-flex-2">
             Søg relation
-            <input style={control} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ID, navn eller organisation" />
+            <input className="admin-ui-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="ID, navn eller organisation" />
           </label>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600 }}>
+          <label className="admin-ui-label">
             Status
-            <select aria-label="Filtrér relationer efter status" style={control} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "ALL" | RelationshipStatus)}>
+            <select aria-label="Filtrér relationer efter status" className="admin-ui-field" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "ALL" | RelationshipStatus)}>
               <option value="ALL">Alle</option>
               <option value="PENDING">Afventer</option>
               <option value="ACTIVE">Aktiv</option>
@@ -117,39 +115,39 @@ export default function AdminRelationshipsPage() {
         </form>
       </section>
 
-      <section style={panel} aria-labelledby="relationships-heading">
+      <section className="admin-ui-panel admin-ui-panel-compact" aria-labelledby="relationships-heading">
         <div className="panel-head">
           <div><h2 className="panel-title" id="relationships-heading">Relationer</h2><p className="panel-hint">{total} relationer i alt · seneste 100 vises</p></div>
         </div>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
-            <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
-              <th style={{ padding: "10px 8px" }}>Relation</th>
-              <th style={{ padding: "10px 8px" }}>Lærer</th>
-              <th style={{ padding: "10px 8px" }}>Elev</th>
-              <th style={{ padding: "10px 8px" }}>Status</th>
-              <th style={{ padding: "10px 8px" }}>Organisation</th>
-              <th style={{ padding: "10px 8px" }}>Invitation</th>
-              <th style={{ padding: "10px 8px" }}>Oprettet</th>
+        <div className="admin-ui-table-wrap">
+          <table className="admin-ui-table">
+            <thead><tr className="admin-ui-table-head">
+              <th className="admin-ui-table-cell">Relation</th>
+              <th className="admin-ui-table-cell">Lærer</th>
+              <th className="admin-ui-table-cell">Elev</th>
+              <th className="admin-ui-table-cell">Status</th>
+              <th className="admin-ui-table-cell">Organisation</th>
+              <th className="admin-ui-table-cell">Invitation</th>
+              <th className="admin-ui-table-cell">Oprettet</th>
             </tr></thead>
             <tbody>
               {visibleRelationships.map((relationship) => (
-                <tr key={relationship.id} data-relationship-id={relationship.id} style={{ borderBottom: "1px solid #edf0eb" }}>
-                  <td style={{ padding: "13px 8px", fontFamily: "monospace" }}>{relationship.id.slice(0, 8)}</td>
-                  <td style={{ padding: "13px 8px" }}>{relationship.teacher?.displayName ?? relationship.teacherId}</td>
-                  <td style={{ padding: "13px 8px" }}>{relationship.student?.displayName ?? relationship.studentId}</td>
-                  <td style={{ padding: "13px 8px" }}>{statusLabels[relationship.status]}</td>
-                  <td style={{ padding: "13px 8px" }}>{relationship.organizationId ?? "Ingen"}</td>
-                  <td style={{ padding: "13px 8px" }}>{relationship.invitationEmailStatus} · {relationship.invitationEmailAttempts} forsøg</td>
-                  <td style={{ padding: "13px 8px", whiteSpace: "nowrap" }}>{new Date(relationship.createdAt).toLocaleString("da-DK")}</td>
+                <tr key={relationship.id} data-relationship-id={relationship.id} className="admin-ui-table-row">
+                  <td className="admin-ui-table-cell-lg admin-ui-mono">{relationship.id.slice(0, 8)}</td>
+                  <td className="admin-ui-table-cell-lg">{relationship.teacher?.displayName ?? relationship.teacherId}</td>
+                  <td className="admin-ui-table-cell-lg">{relationship.student?.displayName ?? relationship.studentId}</td>
+                  <td className="admin-ui-table-cell-lg">{statusLabels[relationship.status]}</td>
+                  <td className="admin-ui-table-cell-lg">{relationship.organizationId ?? "Ingen"}</td>
+                  <td className="admin-ui-table-cell-lg">{relationship.invitationEmailStatus} · {relationship.invitationEmailAttempts} forsøg</td>
+                  <td className="admin-ui-table-cell-lg admin-ui-nowrap">{new Date(relationship.createdAt).toLocaleString("da-DK")}</td>
                 </tr>
               ))}
-              {visibleRelationships.length === 0 && <tr><td colSpan={7} style={{ padding: 24, textAlign: "center", color: "#718075" }}>Ingen relationer matcher søgningen og filteret.</td></tr>}
+              {visibleRelationships.length === 0 && <tr><td colSpan={7} className="admin-ui-empty">Ingen relationer matcher søgningen og filteret.</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
-      <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
+      <p className="admin-ui-muted admin-ui-small admin-ui-mt-14">
         Oversigten viser kun relationsmetadata. Den viser ikke e-mailadresser, private noter, optagelser, feedback eller analysedata og giver ikke adgang til elevens private indhold.
       </p>
     </div>

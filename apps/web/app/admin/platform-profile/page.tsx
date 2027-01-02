@@ -25,9 +25,6 @@ const EMPTY_FORM: ProfileForm = {
   city: "", region: "", country: "", contactName: "", contactEmail: "", contactPhone: "", website: "",
 };
 
-const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 20 };
-const control = { width: "100%", boxSizing: "border-box" as const, border: "1px solid #dfe5dc", borderRadius: 7, padding: "10px 12px", font: "inherit", background: "#fff", color: "#17231e" };
-const labelStyle = { display: "grid", gap: 6, color: "#647268", fontSize: 12, fontWeight: 650 as const };
 
 export default function AdminPlatformProfilePage() {
   const router = useRouter();
@@ -113,7 +110,7 @@ export default function AdminPlatformProfilePage() {
   const hasIdentity = Boolean(form.displayName.trim() || form.legalName.trim());
 
   return (
-    <div className="main-area" style={{ maxWidth: 960 }}>
+    <div className="main-area admin-ui-page-narrow">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -123,7 +120,7 @@ export default function AdminPlatformProfilePage() {
         <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
-      <section style={{ ...panel, marginBottom: 16 }}>
+      <section className="admin-ui-panel admin-ui-mb-16">
         <div className="panel-head">
           <div>
             <h2 className="panel-title">Registrerede oplysninger</h2>
@@ -132,12 +129,12 @@ export default function AdminPlatformProfilePage() {
           <span className="mini-tag">{hasIdentity ? "Oplysninger indtastet" : "Ikke konfigureret"}</span>
         </div>
         <form onSubmit={save}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+          <div className="admin-ui-grid admin-ui-grid-form">
             {fields.map((field) => (
-              <label key={field.key} style={labelStyle}>
+              <label key={field.key} className="admin-ui-label">
                 {field.label}
                 <input
-                  style={control}
+                  className="admin-ui-field"
                   type={field.type ?? "text"}
                   maxLength={field.maxLength}
                   value={form[field.key]}
@@ -147,20 +144,20 @@ export default function AdminPlatformProfilePage() {
               </label>
             ))}
           </div>
-          {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
-          {notice && <p role="status" style={{ color: "#315f4c" }}>{notice}</p>}
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 20 }}>
-            <p style={{ margin: 0, color: "#718075", fontSize: 12 }}>
+          {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{error}</p>}
+          {notice && <p role="status" className="admin-ui-notice">{notice}</p>}
+          <div className="admin-ui-row-between admin-ui-mt-20">
+            <p className="admin-ui-muted admin-ui-small admin-ui-m-0">
               {updatedAt ? `Sidst gemt ${new Date(updatedAt).toLocaleString("da-DK")}.` : "Der er endnu ikke gemt en virksomhedsprofil."}
             </p>
-            <button type="submit" disabled={saving} style={{ border: 0, borderRadius: 7, padding: "10px 16px", background: "#315f4c", color: "#fff", fontWeight: 650, cursor: saving ? "not-allowed" : "pointer" }}>
+            <button type="submit" disabled={saving} className="admin-ui-button">
               {saving ? "Gemmer…" : "Gem virksomhedsoplysninger"}
             </button>
           </div>
         </form>
       </section>
 
-      <p style={{ color: "#718075", fontSize: 12 }}>
+      <p className="admin-ui-muted admin-ui-small">
         Profilen er konfiguration og fastslår ikke i sig selv, hvem der er dataansvarlig, databehandler eller kontraktpart. Disse juridiske roller skal afklares og godkendes særskilt.
       </p>
     </div>

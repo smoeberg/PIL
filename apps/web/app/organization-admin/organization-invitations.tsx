@@ -86,19 +86,19 @@ export default function OrganizationInvitations({ organizationId, onChanged }: {
   }
 
   return (
-    <section aria-labelledby={`invitation-heading-${organizationId}`} style={{ marginTop: 28 }}>
+    <section aria-labelledby={`invitation-heading-${organizationId}`} className="admin-ui-mt-28">
       <div className="panel-head">
         <div>
           <h3 className="panel-title" id={`invitation-heading-${organizationId}`}>Invitér medlemmer</h3>
           <p className="panel-hint">Invitationen opretter først en ny konto, når modtageren accepterer.</p>
         </div>
       </div>
-      <form onSubmit={createInvitation} style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", marginBottom: 18 }}>
-        <label style={{ display: "grid", gap: 6, flex: "2 1 240px" }}>
+      <form onSubmit={createInvitation} className="admin-ui-row-end admin-ui-gap-12 admin-ui-mb-18">
+        <label className="admin-ui-label admin-ui-flex-2">
           <span className="stat-label">E-mailadresse</span>
           <input type="email" required maxLength={200} value={email} onChange={(event) => setEmail(event.target.value)} />
         </label>
-        <label style={{ display: "grid", gap: 6, flex: "1 1 200px" }}>
+        <label className="admin-ui-label admin-ui-flex-1">
           <span className="stat-label">Rolle</span>
           <select value={role} onChange={(event) => setRole(event.target.value as InvitationRole)}>
             <option value="TEACHER">Underviser</option>
@@ -130,7 +130,7 @@ export default function OrganizationInvitations({ organizationId, onChanged }: {
           ))}
         </div>
       ) : <div className="empty-state">Ingen organisationsinvitationer endnu.</div>}
-      <p className="task-desc" style={{ marginTop: 12 }}>
+      <p className="task-desc admin-ui-mt-12">
         En invitation giver kun medlemskab. En eventuel lærer-elev-relation skal stadig oprettes særskilt.
       </p>
     </section>

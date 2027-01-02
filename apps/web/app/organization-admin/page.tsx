@@ -253,9 +253,9 @@ export default function OrganizationAdminPage() {
               <p className="panel-hint">{organization.kind}</p>
               <form
                 onSubmit={(event) => { event.preventDefault(); void saveOrganizationName(organization.id); }}
-                style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 12 }}
+                className="admin-ui-row admin-ui-mt-12"
               >
-                <label style={{ display: "grid", gap: 4 }}>
+                <label className="admin-ui-field-label">
                   <span className="stat-label">Organisationsnavn</span>
                   <input
                     aria-label={"Organisationsnavn for " + organization.name}
@@ -272,9 +272,9 @@ export default function OrganizationAdminPage() {
               </form>
               <form
                 onSubmit={(event) => { event.preventDefault(); void saveOrganizationContact(organization.id); }}
-                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))", gap: 8, marginTop: 12, maxWidth: 760, minWidth: 0 }}
+                className="admin-ui-grid admin-ui-grid-contact admin-ui-mt-12"
               >
-                <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
+                <label className="admin-ui-field-label admin-ui-min-0">
                   <span className="stat-label">Kontaktperson</span>
                   <input aria-label={"Kontaktperson for " + organization.name} maxLength={120}
                     value={contactDrafts[organization.id]?.contactPerson ?? organization.contactPerson ?? ""}
@@ -284,7 +284,7 @@ export default function OrganizationAdminPage() {
                       contactPhone: current[organization.id]?.contactPhone ?? organization.contactPhone ?? "",
                     } }))} />
                 </label>
-                <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
+                <label className="admin-ui-field-label admin-ui-min-0">
                   <span className="stat-label">Kontakt-e-mail</span>
                   <input type="email" aria-label={"Kontakt-e-mail for " + organization.name} maxLength={254}
                     value={contactDrafts[organization.id]?.contactEmail ?? organization.contactEmail ?? ""}
@@ -294,7 +294,7 @@ export default function OrganizationAdminPage() {
                       contactPhone: current[organization.id]?.contactPhone ?? organization.contactPhone ?? "",
                     } }))} />
                 </label>
-                <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
+                <label className="admin-ui-field-label admin-ui-min-0">
                   <span className="stat-label">Telefon</span>
                   <input type="tel" aria-label={"Telefon for " + organization.name} maxLength={40}
                     value={contactDrafts[organization.id]?.contactPhone ?? organization.contactPhone ?? ""}
@@ -304,7 +304,7 @@ export default function OrganizationAdminPage() {
                       contactPhone: event.target.value,
                     } }))} />
                 </label>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <div className="admin-ui-row admin-ui-gap-8">
                   <button type="submit" disabled={savingContactOrganizationId === organization.id}>
                     {savingContactOrganizationId === organization.id ? "Gemmer…" : "Gem kontaktoplysninger"}
                   </button>
@@ -315,7 +315,7 @@ export default function OrganizationAdminPage() {
             <span className="mini-tag">{organization.counts.members} medlemmer</span>
           </div>
 
-          <div className="grid-4" style={{ marginBottom: 22 }}>
+          <div className="grid-4 admin-ui-mb-22">
             <div className="stat-card"><span className="stat-label">Undervisere</span><div className="stat-value">{organization.counts.teachers}</div></div>
             <div className="stat-card"><span className="stat-label">Elever</span><div className="stat-value">{organization.counts.students}</div></div>
             <div className="stat-card"><span className="stat-label">Aktive relationer</span><div className="stat-value">{organization.counts.activeTeachingRelationships}</div></div>
@@ -327,8 +327,8 @@ export default function OrganizationAdminPage() {
           <div className="panel-head">
             <div><h3 className="panel-title">Medlemmer</h3><p className="panel-hint">Kun aktive medlemskaber i denne organisation.</p></div>
           </div>
-          <div className="member-filters" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", margin: "12px 0 16px" }}>
-            <label style={{ display: "grid", gap: 4 }}>
+          <div className="member-filters admin-ui-row-end admin-ui-gap-12 admin-ui-mt-12 admin-ui-mb-16">
+            <label className="admin-ui-field-label">
               <span className="stat-label">Søg medlemmer</span>
               <input
                 type="search"
@@ -338,7 +338,7 @@ export default function OrganizationAdminPage() {
                 onChange={(event) => setMemberSearch(event.target.value)}
               />
             </label>
-            <label style={{ display: "grid", gap: 4 }}>
+            <label className="admin-ui-field-label">
               <span className="stat-label">Filtrér efter rolle</span>
               <select aria-label="Filtrér medlemmer efter rolle" value={memberRoleFilter} onChange={(event) => setMemberRoleFilter(event.target.value as typeof memberRoleFilter)}>
                 <option value="ALL">Alle roller</option>
@@ -348,7 +348,7 @@ export default function OrganizationAdminPage() {
                 <option value="PIL_ADMIN">PIL-administrator</option>
               </select>
             </label>
-            <label style={{ display: "grid", gap: 4 }}>
+            <label className="admin-ui-field-label">
               <span className="stat-label">Filtrér efter kontostatus</span>
               <select aria-label="Filtrér medlemmer efter kontostatus" value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value as typeof memberStatusFilter)}>
                 <option value="ALL">Alle konti</option>
@@ -374,7 +374,7 @@ export default function OrganizationAdminPage() {
             </div>
           ) : <div className="empty-state">{organization.members.length ? "Ingen medlemmer matcher søgningen og filtrene." : "Ingen aktive medlemmer."}</div>}
           <OrganizationInvitations organizationId={organization.id} onChanged={() => refreshOrganizationAudit(organization.id)} />
-          <div className="panel-head" style={{ marginTop: 26 }}>
+          <div className="panel-head admin-ui-mt-26">
             <div><h3 className="panel-title">Seneste administrative hændelser</h3><p className="panel-hint">Medlemsroller, invitationer og ændringer i undervisningsrelationer. Maks. 50 hændelser.</p></div>
           </div>
           {(auditByOrganization[organization.id] ?? []).length ? (
@@ -391,7 +391,7 @@ export default function OrganizationAdminPage() {
               ))}
             </div>
           ) : <div className="empty-state">Ingen registrerede hændelser endnu.</div>}
-          <p className="task-desc" style={{ marginTop: 16 }}>
+          <p className="task-desc admin-ui-mt-16">
             Denne oversigt viser ikke elevoptagelser, private noter, individuelle feedbacktekster eller lærerens fortrolige indhold.
           </p>
         </section>
