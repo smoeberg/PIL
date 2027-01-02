@@ -24,8 +24,6 @@ type OrganizationResult = {
   pageSize: number;
 };
 
-const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 18 };
-const control = { border: "1px solid #dfe5dc", borderRadius: 7, padding: "10px 12px", font: "inherit", background: "#fff", color: "#17231e" };
 
 export default function AdminOrganizationsPage() {
   const router = useRouter();
@@ -102,7 +100,7 @@ export default function AdminOrganizationsPage() {
   if (loading) return <div className="main-area"><p>Henter organisationer…</p></div>;
 
   return (
-    <div className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area admin-ui-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
@@ -112,78 +110,78 @@ export default function AdminOrganizationsPage() {
         <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
       </header>
 
-      {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
+      {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{error}</p>}
 
-      <section style={{ ...panel, marginBottom: 14 }} aria-labelledby="create-organization-heading">
+      <section className="admin-ui-panel admin-ui-panel-compact admin-ui-mb-14" aria-labelledby="create-organization-heading">
         <div className="panel-head">
           <div><h2 className="panel-title" id="create-organization-heading">Ny organisation</h2><p className="panel-hint">Opret en musikskole i det globale organisationsregister.</p></div>
         </div>
-        <form aria-label="Opret organisation" onSubmit={createOrganization} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600, flex: "1 1 260px" }}>
+        <form aria-label="Opret organisation" onSubmit={createOrganization} className="admin-ui-row-end">
+          <label className="admin-ui-label admin-ui-flex-2">
             Organisationsnavn
-            <input style={control} required maxLength={200} value={createName} onChange={(event) => setCreateName(event.target.value)} placeholder="Fx Musikskolen Ny" />
+            <input className="admin-ui-field" required maxLength={200} value={createName} onChange={(event) => setCreateName(event.target.value)} placeholder="Fx Musikskolen Ny" />
           </label>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600 }}>
+          <label className="admin-ui-label">
             Type
-            <select style={control} value={createKind} onChange={(event) => setCreateKind(event.target.value)}>
+            <select className="admin-ui-field" value={createKind} onChange={(event) => setCreateKind(event.target.value)}>
               <option value="MUSIC_SCHOOL">Musikskole</option>
             </select>
           </label>
-          <button type="submit" disabled={creating || !createName.trim()} style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 650, cursor: creating || !createName.trim() ? "not-allowed" : "pointer" }}>{creating ? "Opretter…" : "Opret organisation"}</button>
+          <button type="submit" disabled={creating || !createName.trim()} className="admin-ui-button">{creating ? "Opretter…" : "Opret organisation"}</button>
         </form>
-        {createError && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{createError}</p>}
-        {createNotice && <p role="status" style={{ color: "#315f4c" }}>{createNotice}</p>}
+        {createError && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{createError}</p>}
+        {createNotice && <p role="status" className="admin-ui-notice">{createNotice}</p>}
       </section>
 
-      <section style={{ ...panel, marginBottom: 14 }}>
-        <form onSubmit={submitSearch} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "end" }}>
-          <label style={{ display: "grid", gap: 5, color: "#647268", fontSize: 12, fontWeight: 600, flex: "1 1 260px" }}>
+      <section className="admin-ui-panel admin-ui-panel-compact admin-ui-mb-14">
+        <form onSubmit={submitSearch} className="admin-ui-row-end">
+          <label className="admin-ui-label admin-ui-flex-2">
             Søg organisation
-            <input style={control} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organisationsnavn" />
+            <input className="admin-ui-field" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Organisationsnavn" />
           </label>
-          <button type="submit" style={{ border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c", color: "#fff", fontWeight: 650, cursor: "pointer" }}>Søg</button>
+          <button type="submit" className="admin-ui-button">Søg</button>
         </form>
       </section>
 
-      <section style={panel} aria-labelledby="organizations-heading">
+      <section className="admin-ui-panel admin-ui-panel-compact" aria-labelledby="organizations-heading">
         <div className="panel-head">
           <div><h2 className="panel-title" id="organizations-heading">Organisationer</h2><p className="panel-hint">{total} organisationer i alt · side {page} af {pageCount}</p></div>
         </div>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
-            <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
-              <th style={{ padding: "10px 8px" }}>Organisation</th>
-              <th style={{ padding: "10px 8px" }}>Medlemmer</th>
-              <th style={{ padding: "10px 8px" }}>Undervisere / elever</th>
-              <th style={{ padding: "10px 8px" }}>Aktive relationer</th>
-              <th style={{ padding: "10px 8px" }}>Ventende invitationer</th>
+        <div className="admin-ui-table-wrap">
+          <table className="admin-ui-table">
+            <thead><tr className="admin-ui-table-head">
+              <th className="admin-ui-table-cell">Organisation</th>
+              <th className="admin-ui-table-cell">Medlemmer</th>
+              <th className="admin-ui-table-cell">Undervisere / elever</th>
+              <th className="admin-ui-table-cell">Aktive relationer</th>
+              <th className="admin-ui-table-cell">Ventende invitationer</th>
             </tr></thead>
             <tbody>
               {organizations.map((organization) => (
-                <tr key={organization.id} style={{ borderBottom: "1px solid #edf0eb" }}>
-                  <td style={{ padding: "13px 8px", minWidth: 190 }}>
-                    <strong style={{ display: "block", color: "#20382c" }}>{organization.name}</strong>
-                    <span style={{ color: "#718075" }}>{organization.kind} · Oprettet {new Date(organization.createdAt).toLocaleDateString("da-DK")}</span>
+                <tr key={organization.id} className="admin-ui-table-row">
+                  <td className="admin-ui-table-cell-lg admin-ui-min-190">
+                    <strong className="admin-ui-block admin-ui-heading">{organization.name}</strong>
+                    <span className="admin-ui-muted">{organization.kind} · Oprettet {new Date(organization.createdAt).toLocaleDateString("da-DK")}</span>
                   </td>
-                  <td style={{ padding: "13px 8px" }}>{organization.counts.members}</td>
-                  <td style={{ padding: "13px 8px" }}>{organization.counts.teachers} / {organization.counts.students}</td>
-                  <td style={{ padding: "13px 8px" }}>{organization.counts.activeRelationships}</td>
-                  <td style={{ padding: "13px 8px" }}>{organization.counts.pendingInvitations}</td>
+                  <td className="admin-ui-table-cell-lg">{organization.counts.members}</td>
+                  <td className="admin-ui-table-cell-lg">{organization.counts.teachers} / {organization.counts.students}</td>
+                  <td className="admin-ui-table-cell-lg">{organization.counts.activeRelationships}</td>
+                  <td className="admin-ui-table-cell-lg">{organization.counts.pendingInvitations}</td>
                 </tr>
               ))}
-              {organizations.length === 0 && <tr><td colSpan={5} style={{ padding: 24, textAlign: "center", color: "#718075" }}>Ingen organisationer matcher søgningen.</td></tr>}
+              {organizations.length === 0 && <tr><td colSpan={5} className="admin-ui-empty">Ingen organisationer matcher søgningen.</td></tr>}
             </tbody>
           </table>
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, color: "#718075", fontSize: 12 }}>
+        <div className="admin-ui-row-between admin-ui-mt-16 admin-ui-muted admin-ui-small">
           <span>Viser {organizations.length} af {total}</span>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} style={{ ...control, cursor: page <= 1 ? "not-allowed" : "pointer" }}>Forrige</button>
-            <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)} style={{ ...control, cursor: page >= pageCount ? "not-allowed" : "pointer" }}>Næste</button>
+          <div className="admin-ui-row admin-ui-gap-8">
+            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} className="admin-ui-field">Forrige</button>
+            <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)} className="admin-ui-field">Næste</button>
           </div>
         </div>
       </section>
-      <p style={{ color: "#718075", fontSize: 12, marginTop: 14 }}>
+      <p className="admin-ui-muted admin-ui-small admin-ui-mt-14">
         Dette er et driftsmæssigt overblik. Det viser ikke elevoptagelser, private noter, feedbackindhold eller analysepayloads og giver ikke i sig selv adgang til organisationernes undervisningsdata.
       </p>
     </div>

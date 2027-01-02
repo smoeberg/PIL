@@ -128,6 +128,23 @@ async function assertResponsiveAndKeyboard(page, label, pageErrors) {
   console.log(`PASS ${label} is responsive at mobile/tablet/desktop widths and keyboard-focusable`);
 }
 
+async function assertNoHorizontalOverflow(page, label) {
+  for (const width of [360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+    }));
+    assert.ok(
+      dimensions.document <= dimensions.viewport + 2 && dimensions.body <= dimensions.viewport + 2,
+      `${label} has horizontal overflow at ${width}px: ${JSON.stringify(dimensions)}`,
+    );
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  console.log(`PASS ${label} has no horizontal overflow at mobile/tablet/desktop widths`);
+}
+
 let browser;
 try {
   let ready = false;
@@ -2796,6 +2813,7 @@ try {
 
   await adminPage.getByRole("link", { name: "Auditlog", exact: true }).first().click();
   await adminPage.getByRole("heading", { name: "Platformens auditlog" }).waitFor();
+  await assertNoHorizontalOverflow(adminPage, "Admin audit log");
   await adminPage.getByRole("cell", { name: "Undervisning registreret", exact: true }).waitFor();
   await adminPage.getByRole("row").filter({ hasText: "Test Lærer" }).waitFor();
   await adminPage.getByText("TeacherLessonRecord", { exact: true }).waitFor();
@@ -2890,6 +2908,7 @@ try {
   });
   await retentionPage.goto(`${baseUrl}/admin/retention`, { waitUntil: "networkidle" });
   await retentionPage.getByRole("heading", { name: "Retention og sletning" }).waitFor();
+  await assertNoHorizontalOverflow(retentionPage, "Admin retention");
   await retentionPage.locator("tbody tr").filter({ hasText: "Planlagt" }).waitFor();
   await retentionPage.locator("tbody tr").filter({ hasText: "Gennemført" }).waitFor();
   assert.equal(await retentionPage.getByText("private-storage-key", { exact: true }).count(), 0);
@@ -2966,6 +2985,7 @@ try {
   });
   await operationsPage.goto(`${baseUrl}/admin/operations`, { waitUntil: "networkidle" });
   await operationsPage.getByRole("heading", { name: "Driftsstatus" }).waitFor();
+  await assertNoHorizontalOverflow(operationsPage, "Admin operations");
   assert.equal(await operationsPage.getByText("Sund", { exact: true }).count(), 2);
   assert.equal(await operationsPage.getByText("Ikke tilgængelig", { exact: true }).count(), 1);
   assert.equal(await operationsPage.getByText("Ikke konfigureret", { exact: true }).count(), 1);
@@ -3087,6 +3107,7 @@ try {
   });
   await mailPage.goto(`${baseUrl}/admin/mail`, { waitUntil: "networkidle" });
   await mailPage.getByRole("heading", { name: "Mailadministration" }).waitFor();
+  await assertNoHorizontalOverflow(mailPage, "Admin mail");
   assert.equal(await mailPage.getByLabel("SMTP-vært", { exact: true }).inputValue(), "smtp.example.com");
   assert.equal(await mailPage.getByLabel("Port", { exact: true }).inputValue(), "587");
   assert.equal(await mailPage.getByLabel("SMTP-brugernavn", { exact: true }).inputValue(), "pil-mailer");
@@ -3165,6 +3186,7 @@ try {
   });
   await platformProfilePage.goto(`${baseUrl}/admin/platform-profile`, { waitUntil: "networkidle" });
   await platformProfilePage.getByRole("heading", { name: "Virksomhedsprofil" }).waitFor();
+  await assertNoHorizontalOverflow(platformProfilePage, "Admin platform profile");
   await platformProfilePage.getByText("Ikke konfigureret", { exact: true }).waitFor();
   await platformProfilePage.getByText("Der er endnu ikke gemt en virksomhedsprofil.", { exact: true }).waitFor();
   assert.equal(await platformProfilePage.getByLabel("Virksomhedsnavn / navn udadtil", { exact: true }).inputValue(), "");
@@ -3263,6 +3285,7 @@ try {
   });
   await adminUsersPage.goto(`${baseUrl}/admin/users`, { waitUntil: "networkidle" });
   await adminUsersPage.getByRole("heading", { name: "Brugeradministration" }).waitFor();
+  await assertNoHorizontalOverflow(adminUsersPage, "Admin users");
   const userRows = adminUsersPage.locator("tbody tr");
   const waitForUserRows = (count) => adminUsersPage.waitForFunction(
     (expected) => document.querySelectorAll("tbody tr").length === expected,
@@ -3348,6 +3371,7 @@ try {
   });
   await adminOrganizationsPage.goto(`${baseUrl}/admin/organizations`, { waitUntil: "networkidle" });
   await adminOrganizationsPage.getByRole("heading", { name: "Organisationsadministration" }).waitFor();
+  await assertNoHorizontalOverflow(adminOrganizationsPage, "Admin organizations");
   const createOrganizationForm = adminOrganizationsPage.locator('form[aria-label="Opret organisation"]');
   await createOrganizationForm.getByLabel("Organisationsnavn").fill("  Musikskolen Ny  ");
   await createOrganizationForm.getByRole("button", { name: "Opret organisation" }).click();
@@ -3398,6 +3422,7 @@ try {
   });
   await adminRelationshipsPage.goto(`${baseUrl}/admin/relationships`, { waitUntil: "networkidle" });
   await adminRelationshipsPage.getByRole("heading", { name: "Undervisningsrelationer" }).waitFor();
+  await assertNoHorizontalOverflow(adminRelationshipsPage, "Admin relationships");
   const relationshipRowLocator = adminRelationshipsPage.locator("tbody tr[data-relationship-id]");
   assert.equal(await relationshipRowLocator.count(), 2);
   await adminRelationshipsPage.getByLabel("Søg relation").fill("Kaj");

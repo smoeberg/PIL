@@ -16,12 +16,6 @@ type RetentionJob = {
 };
 type RetentionResult = { generatedAt: string; jobs: RetentionJob[] };
 
-const panelStyle = {
-  border: "1px solid #e2e8e1",
-  borderRadius: 12,
-  background: "#fff",
-  padding: 20,
-};
 
 const statusLabels: Record<RetentionJob["status"], string> = {
   PENDING: "Planlagt",
@@ -74,28 +68,25 @@ export default function AdminRetentionPage() {
   if (loading) return <div className="main-area"><p>Henter retentionstatus…</p></div>;
 
   return (
-    <div className="main-area" style={{ maxWidth: 1100 }}>
+    <div className="main-area admin-ui-page-medium">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
           <h1>Retention og sletning</h1>
           <p className="page-sub">Planlagte og gennemførte sletningsjob for fillager.</p>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <div className="admin-ui-row admin-ui-gap-10">
           <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
-          <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{
-            border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c",
-            color: "#fff", fontWeight: 600, cursor: "pointer",
-          }}>{refreshing ? "Opdaterer…" : "Opdatér retention"}</button>
+          <button type="button" onClick={() => void refresh()} disabled={refreshing} className="admin-ui-button">{refreshing ? "Opdaterer…" : "Opdatér retention"}</button>
         </div>
       </header>
 
-      {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
+      {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{error}</p>}
       {snapshot && <>
-        <p style={{ color: "#718075", fontSize: 12, margin: "0 0 16px" }}>
+        <p className="admin-ui-muted admin-ui-small admin-ui-mb-16">
           Senest opdateret {new Date(snapshot.generatedAt).toLocaleString("da-DK")}
         </p>
-        <section style={panelStyle} aria-labelledby="retention-jobs-heading">
+        <section className="admin-ui-panel" aria-labelledby="retention-jobs-heading">
           <div className="panel-head">
             <div>
               <h2 id="retention-jobs-heading" className="panel-title">Sletningsjob</h2>
@@ -103,33 +94,33 @@ export default function AdminRetentionPage() {
             </div>
             <span className="mini-tag">{snapshot.jobs.length} job</span>
           </div>
-          {snapshot.jobs.length === 0 ? <p className="task-desc">Der er endnu ingen sletningsjob.</p> : <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, textAlign: "left" }}>
-              <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
-                <th style={{ padding: "9px 7px" }}>Job</th>
-                <th style={{ padding: "9px 7px" }}>Status</th>
-                <th style={{ padding: "9px 7px" }}>Forsøg</th>
-                <th style={{ padding: "9px 7px" }}>Næste forsøg</th>
-                <th style={{ padding: "9px 7px" }}>Lease</th>
-                <th style={{ padding: "9px 7px" }}>Gennemført</th>
-                <th style={{ padding: "9px 7px" }}>Oprettet</th>
+          {snapshot.jobs.length === 0 ? <p className="task-desc">Der er endnu ingen sletningsjob.</p> : <div className="admin-ui-table-wrap">
+            <table className="admin-ui-table admin-ui-table-sm">
+              <thead><tr className="admin-ui-table-head">
+                <th className="admin-ui-table-cell-sm">Job</th>
+                <th className="admin-ui-table-cell-sm">Status</th>
+                <th className="admin-ui-table-cell-sm">Forsøg</th>
+                <th className="admin-ui-table-cell-sm">Næste forsøg</th>
+                <th className="admin-ui-table-cell-sm">Lease</th>
+                <th className="admin-ui-table-cell-sm">Gennemført</th>
+                <th className="admin-ui-table-cell-sm">Oprettet</th>
               </tr></thead>
               <tbody>
-                {snapshot.jobs.map((job) => <tr key={job.id} style={{ borderBottom: "1px solid #edf0eb" }}>
-                  <td style={{ padding: "11px 7px", fontFamily: "monospace", whiteSpace: "nowrap" }}>{job.id.slice(0, 8)}</td>
-                  <td style={{ padding: "11px 7px", color: job.status === "FAILED" ? "#9b452e" : "#34463b", fontWeight: 650 }}>{statusLabels[job.status] ?? job.status}</td>
-                  <td style={{ padding: "11px 7px" }}>{job.attempts}</td>
-                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>{dateLabel(job.nextAttemptAt)}</td>
-                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>{job.leaseUntil ? dateLabel(job.leaseUntil) : "Ingen aktiv lease"}</td>
-                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>{dateLabel(job.completedAt)}</td>
-                  <td style={{ padding: "11px 7px", whiteSpace: "nowrap" }}>{dateLabel(job.createdAt)}</td>
+                {snapshot.jobs.map((job) => <tr key={job.id} className="admin-ui-table-row">
+                  <td className="admin-ui-table-cell-xs admin-ui-mono admin-ui-nowrap">{job.id.slice(0, 8)}</td>
+                  <td className={job.status === "FAILED" ? "admin-ui-table-cell-xs admin-ui-status-error admin-ui-weight-600" : "admin-ui-table-cell-xs admin-ui-text admin-ui-weight-600"}>{statusLabels[job.status] ?? job.status}</td>
+                  <td className="admin-ui-table-cell-xs">{job.attempts}</td>
+                  <td className="admin-ui-table-cell-xs admin-ui-nowrap">{dateLabel(job.nextAttemptAt)}</td>
+                  <td className="admin-ui-table-cell-xs admin-ui-nowrap">{job.leaseUntil ? dateLabel(job.leaseUntil) : "Ingen aktiv lease"}</td>
+                  <td className="admin-ui-table-cell-xs admin-ui-nowrap">{dateLabel(job.completedAt)}</td>
+                  <td className="admin-ui-table-cell-xs admin-ui-nowrap">{dateLabel(job.createdAt)}</td>
                 </tr>)}
               </tbody>
             </table>
           </div>}
         </section>
       </>}
-      <p style={{ color: "#718075", fontSize: 12, marginTop: 18 }}>
+      <p className="admin-ui-muted admin-ui-small admin-ui-mt-18">
         Oversigten viser ikke fillager-nøgler, elevidentitet eller fejlbeskeder. Retention-workerens sundhedstatus findes under Driftsstatus.
       </p>
     </div>

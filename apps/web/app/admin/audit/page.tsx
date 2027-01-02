@@ -14,7 +14,6 @@ type AuditEvent = {
 };
 type AuditResult = { generatedAt: string; events: AuditEvent[] };
 
-const panel = { border: "1px solid #e2e8e1", borderRadius: 12, background: "#fff", padding: 18 };
 const actionLabels: Record<string, string> = {
   "admin.user.disabled": "Brugerkonto deaktiveret",
   "admin.user.enabled": "Brugerkonto genaktiveret",
@@ -99,24 +98,21 @@ export default function AdminAuditPage() {
   if (loading) return <div className="main-area"><p>Henter platformens auditlog…</p></div>;
 
   return (
-    <div className="main-area" style={{ maxWidth: 1120 }}>
+    <div className="main-area admin-ui-page">
       <header className="page-head">
         <div>
           <p className="eyebrow">PIL PLATFORM</p>
           <h1>Platformens auditlog</h1>
           <p className="page-sub">Seneste administrative og brugerrelaterede hændelser på tværs af PIL.</p>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <div className="admin-ui-row admin-ui-gap-10">
           <a className="text-link" href="/admin">Tilbage til PIL-admin</a>
-          <button type="button" onClick={() => void refresh()} disabled={refreshing} style={{
-            border: 0, borderRadius: 7, padding: "10px 15px", background: "#315f4c",
-            color: "#fff", fontWeight: 600, cursor: "pointer",
-          }}>{refreshing ? "Opdaterer…" : "Opdatér log"}</button>
+          <button type="button" onClick={() => void refresh()} disabled={refreshing} className="admin-ui-button">{refreshing ? "Opdaterer…" : "Opdatér log"}</button>
         </div>
       </header>
 
-      {error && <p role="alert" style={{ padding: 12, borderRadius: 7, background: "#f8e9e4", color: "#8d3e2d" }}>{error}</p>}
-      <section style={panel} aria-labelledby="audit-events-heading">
+      {error && <p role="alert" className="admin-ui-alert admin-ui-alert-error">{error}</p>}
+      <section className="admin-ui-panel admin-ui-panel-compact" aria-labelledby="audit-events-heading">
         <div className="panel-head">
           <div>
             <h2 id="audit-events-heading" className="panel-title">Hændelser</h2>
@@ -124,20 +120,20 @@ export default function AdminAuditPage() {
           </div>
           <span className="mini-tag">{filteredEvents.length} af {events.length} hændelser</span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end", marginBottom: 16 }}>
-          <label style={{ display: "grid", gap: 6, flex: "2 1 240px" }}>
+        <div className="admin-ui-row-end admin-ui-gap-12 admin-ui-mb-16">
+          <label className="admin-ui-label admin-ui-flex-2">
             <span className="stat-label">Søg i auditloggen</span>
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Aktør, hændelse eller ressource"
-              style={{ width: "100%", padding: 10, border: "1px solid #dfe5dc", borderRadius: 7, font: "inherit" }}
+              className="admin-ui-field"
             />
           </label>
-          <label style={{ display: "grid", gap: 6, flex: "1 1 200px" }}>
+          <label className="admin-ui-label admin-ui-flex-1">
             <span className="stat-label">Filtrér efter hændelse</span>
-            <select value={actionFilter} onChange={(event) => setActionFilter(event.target.value)} style={{ width: "100%", padding: 10, border: "1px solid #dfe5dc", borderRadius: 7, font: "inherit" }}>
+            <select value={actionFilter} onChange={(event) => setActionFilter(event.target.value)} className="admin-ui-field">
               <option value="ALL">Alle hændelser</option>
               {actionOptions.map((action) => <option key={action} value={action}>{actionLabels[action] ?? action}</option>)}
             </select>
@@ -145,30 +141,30 @@ export default function AdminAuditPage() {
         </div>
         {generatedAt && <p className="panel-hint">Opdateret {new Date(generatedAt).toLocaleString("da-DK")}.</p>}
         {events.length === 0 && !error ? <p className="task-desc">Der er endnu ingen registrerede audit-hændelser.</p> : filteredEvents.length === 0 && events.length > 0 ? <p className="task-desc">Ingen hændelser matcher søgningen og filtrene.</p> : (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
-              <thead><tr style={{ color: "#718075", borderBottom: "1px solid #e5eae3" }}>
-                <th scope="col" style={{ padding: "10px 8px" }}>Tidspunkt</th>
-                <th scope="col" style={{ padding: "10px 8px" }}>Hændelse</th>
-                <th scope="col" style={{ padding: "10px 8px" }}>Aktør</th>
-                <th scope="col" style={{ padding: "10px 8px" }}>Ressource</th>
+          <div className="admin-ui-table-wrap">
+            <table className="admin-ui-table">
+              <thead><tr className="admin-ui-table-head">
+                <th scope="col" className="admin-ui-table-cell">Tidspunkt</th>
+                <th scope="col" className="admin-ui-table-cell">Hændelse</th>
+                <th scope="col" className="admin-ui-table-cell">Aktør</th>
+                <th scope="col" className="admin-ui-table-cell">Ressource</th>
               </tr></thead>
               <tbody>
                 {filteredEvents.map((event) => (
-                  <tr key={event.id} style={{ borderBottom: "1px solid #edf0eb" }}>
-                    <td style={{ padding: "12px 8px", whiteSpace: "nowrap", color: "#526258" }}>
+                  <tr key={event.id} className="admin-ui-table-row">
+                    <td className="admin-ui-table-cell-md admin-ui-nowrap admin-ui-subtle">
                       <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString("da-DK")}</time>
                     </td>
-                    <td style={{ padding: "12px 8px", color: "#20382c", fontWeight: 600 }}>
+                    <td className="admin-ui-table-cell-md admin-ui-heading admin-ui-weight-600">
                       {actionLabels[event.action] ?? event.action}
                     </td>
-                    <td style={{ padding: "12px 8px", color: "#34463b" }}>
+                    <td className="admin-ui-table-cell-md admin-ui-text">
                       {event.actor?.displayName || event.actor?.email || "System"}
-                      {event.actor?.displayName && event.actor.email && <small style={{ display: "block", color: "#718075" }}>{event.actor.email}</small>}
+                      {event.actor?.displayName && event.actor.email && <small className="admin-ui-block admin-ui-muted">{event.actor.email}</small>}
                     </td>
-                    <td style={{ padding: "12px 8px", color: "#526258" }}>
+                    <td className="admin-ui-table-cell-md admin-ui-subtle">
                       <span>{event.resource}</span>
-                      {event.resourceId && <small style={{ display: "block", color: "#718075", fontFamily: "monospace" }}>{event.resourceId}</small>}
+                      {event.resourceId && <small className="admin-ui-block admin-ui-muted admin-ui-mono">{event.resourceId}</small>}
                     </td>
                   </tr>
                 ))}
@@ -177,7 +173,7 @@ export default function AdminAuditPage() {
           </div>
         )}
       </section>
-      <p className="panel-hint" style={{ marginTop: 14 }}>Auditloggen er skrivebeskyttet. Den giver ikke adgang til private noter, elevrefleksioner, optagelser eller journalindhold.</p>
+      <p className="panel-hint admin-ui-mt-14">Auditloggen er skrivebeskyttet. Den giver ikke adgang til private noter, elevrefleksioner, optagelser eller journalindhold.</p>
     </div>
   );
 }

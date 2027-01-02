@@ -96,8 +96,8 @@ export default function OrganizationMemberRoleControl({
   }
 
   return (
-    <div style={{ display: "grid", gap: 5, justifyItems: "start" }}>
-      <label style={{ display: "grid", gap: 4 }}>
+    <div className="admin-ui-stack admin-ui-gap-6 admin-ui-items-start">
+      <label className="admin-ui-field-label">
         <span className="stat-label">Organisationsrolle</span>
         <select
           aria-label={`Rolle for ${memberName}`}

@@ -1537,3 +1537,23 @@ PR #228 er merged efter en kontraktmæssig revision. Den beholder null-sikkerhed
 - `pnpm --filter @pil/web test` – 173 tests bestået i 41 filer.
 - `pnpm --filter @pil/worker test` – 33 tests bestået.
 - `pnpm lint`, `pnpm typecheck` og `pnpm build` – bestået, herunder build af `/admin/operations-settings`.
+
+## 89. Aktuel status – admin- og organisationsdesignsystem (2027-01-02)
+
+**Baseline:** `main` ved `89fb37b` (merge af #492). Dette slice migrerer kun administrationsfladernes visuelle stilregler; issue #114 forbliver åben.
+
+- Alle inline `style={{ ... }}`-attributter i `/admin/*` og `/organization-admin/*` er fjernet (287 forekomster gennemgået). Statiske styles er erstattet med delte `admin-ui-*`-klasser i det nye `apps/web/app/design-system/admin.css`, importeret globalt efter `portal-shell.css`.
+- Dynamiske tilstande (f.eks. aktive faner, statuser, disabled buttons) bruger betingede klasser i stedet for inline styles. CSS'en følger reglerne i `PIL-DESIGN-SYSTEM.md`: designtokens, `admin-ui-*`-præfix, højere specificitet for tabelceller og eksplicitte `input./select./textarea.admin-ui-field`- samt `label.admin-ui-*`-selectorer.
+- Responsive rettelser: `.admin-ui-row-between` kan wrappe, mobilgrids går til én kolonne ved `max-width: 700px`, og admin-sidehoveder wrappes med `overflow-wrap: anywhere` for lange overskrifter. Det lukkede reelle vandrette overflows fundet ved 360 px på platform profile, users og organizations.
+- `browser-acceptance.mjs` har nu `assertNoHorizontalOverflow`, som kontrollerer både `documentElement.scrollWidth` og `body.scrollWidth` ved 360/390/768/1280 px på otte admin-sider (audit log, retention, operations, mail, platform profile, users, organizations, relationships). Viewport nulstilles til 1280×900 efter hver kontrol.
+
+### Åbne acceptkrav (uændrede)
+
+- Menneskelige brugertests, fuld WCAG-/skærmlæsergennemgang, reale API-/produktionsflows og accept på alle fire roller er **ikke** en del af dette slice. `PIL-USABILITY-TEST-PLAN.md` står fortsat som "Ikke gennemført".
+- Issue #57, #59, #60, #61 og #114 forbliver åbne; dette CSS-/test-slice lukker dem ikke.
+
+### Verifikation (lokal, denne branch)
+
+- `pnpm lint`, `pnpm --filter @pil/web typecheck`, `pnpm --filter @pil/web exec vitest run` (42 filer / 177 tests) og `pnpm build` – bestået.
+- `pnpm --filter @pil/web test:browser` – bestået med loopback og route-mocks, herunder de otte nye responsive kontroller og "no uncaught browser JavaScript errors".
+- CI afventer den endelige PR-kørsel. Ingen menneskelig accept eller produktionsrestore er påstået.
