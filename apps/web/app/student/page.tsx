@@ -490,7 +490,7 @@ export default function StudentPage(){
    {me&&<StudentTeacherInbox me={me} />}
    <section className="panel" id="opgaver">
     <div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
-    <div className="progress-track portal-progress"><div className="progress-fill portal-progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%"}}/></div>
+    <progress className="progress-track portal-progress" value={planDone} max={planSteps.length||1} aria-label="Fremdrift for dagens øveplan">{planDone}/{planSteps.length}</progress>
     {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title">{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start et øvepas ovenfor, så vises trinene her.</p>}
    </section>
    <section className="panel portal-mt-16" id="mine-lektier"><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra din lærer.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
