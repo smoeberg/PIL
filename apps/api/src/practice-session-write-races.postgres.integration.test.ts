@@ -120,7 +120,7 @@ test("PostgreSQL session PATCH rejects writes when relationship ends after prefl
     const pending = app.inject({
       method: "PATCH", url: `/practice-sessions/${ids.session}`,
       headers: { authorization: `Bearer ${token}` },
-      payload: { reflection: "Must not be saved", endedAt: new Date(Date.now() - 1000).toISOString() },
+      payload: { reflection: "Must not be saved" },
     });
     await gate.reached;
     await prisma.teachingRelationship.update({ where: { id: ids.relationship }, data: { status: "ENDED" } });
