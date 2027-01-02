@@ -51,7 +51,7 @@ pnpm dev:api
 pnpm dev:web
 ```
 
-Åbn derefter `http://localhost:3000/login`. Vælg dev-login og brug en af demo-e-mailadresserne nedenfor. Hold tjenesterne bundet til loopback; eksponér ikke dev-login offentligt.
+Åbn derefter `http://localhost:3000/login`. Brug knapperne **Demo · Lærer** og **Demo · Elev**. Dev-login er kun aktivt, når `DEV_LOGIN_ENABLED=true`, og API'et kører uden `NODE_ENV=production`. Hold tjenesterne bundet til loopback; eksponér ikke dev-login offentligt.
 
 ## Demo-konti
 
