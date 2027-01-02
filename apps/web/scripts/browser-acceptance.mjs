@@ -1203,7 +1203,7 @@ try {
   const changeNotesPanel = teacherChangePage.locator("section[aria-labelledby='private-teaching-notes-title']");
   await changeNotesPanel.locator("article").getByText("Nuværende lærers note", { exact: true }).waitFor();
   assert.equal(await teacherChangePage.getByText("Tidligere lærers private note", { exact: true }).count(), 0);
-  await teacherChangePage.getByText(/afsluttede\/tilbagekaldte relationer i historikken/).waitFor();
+  await teacherChangePage.getByText(/tidligere undervisningsforløb i historikken/).waitFor();
   await teacherChangePage.getByText("Adgang til elevens tidligere historik afventer elevens godkendelse. Du kan se data fra den aktive undervisningsrelation.", { exact: true }).waitFor();
   console.log("PASS new teacher sees current profile data and no previous teacher notes");
   console.log("PASS new teacher sees pending history access status");
@@ -1865,6 +1865,7 @@ try {
   assert.equal(new URL(teacherJournalPage.url()).pathname, "/teacher");
   await teacherJournalPage.getByRole("button", { name: "Vis profil" }).waitFor({ state: "visible" });
   await assertResponsiveAndKeyboard(teacherJournalPage, "Teacher portal", pageErrors);
+  await teacherJournalPage.locator("details.teacher-secondary-tools").first().locator("summary").click();
   const analysisPanel = teacherJournalPage.locator("#ai-analyse");
   await analysisPanel.getByRole("heading", { name: "Elevoptagelser og AI-analyser" }).waitFor();
   const acceptJob = analysisPanel.locator(".analysis-job").filter({ hasText: "Godkend dette forslag." });
@@ -2026,7 +2027,7 @@ try {
   await audioPanel.getByRole("heading", { name: "Lyd og optagelser" }).waitFor();
   await audioPanel.getByText("Ingen lyd registreret endnu.", { exact: true }).waitFor();
   await audioPanel.locator("select").first().selectOption("assignment-reference");
-  await audioPanel.getByLabel("Kilde (proveniens)", { exact: true }).fill("Egen indspilning");
+  await audioPanel.getByLabel("Kilde", { exact: true }).fill("Egen indspilning");
   const rightsSelect = referenceAudioPage.getByLabel("Rettighedsstatus for reference-lyd", { exact: true });
   assert.equal(await rightsSelect.inputValue(), "UNKNOWN");
   await rightsSelect.selectOption("LICENSED");
@@ -2119,7 +2120,7 @@ try {
   const uploadAudioPanel = referenceUploadPage.locator("#lyd");
   await uploadAudioPanel.getByRole("heading", { name: "Lyd og optagelser" }).waitFor();
   await uploadAudioPanel.locator("select").first().selectOption("assignment-reference");
-  await uploadAudioPanel.getByLabel("Kilde (proveniens)", { exact: true }).fill("Upload-test");
+  await uploadAudioPanel.getByLabel("Kilde", { exact: true }).fill("Upload-test");
   await referenceUploadPage.getByLabel("Rettighedsstatus for reference-lyd", { exact: true }).selectOption("LICENSED");
   await referenceUploadPage.locator("#reference-fil").setInputFiles({ name: "reference.wav", mimeType: "audio/wav", buffer: wav });
   await uploadAudioPanel.getByRole("button", { name: "Tilknyt reference-lyd" }).click();
@@ -2260,7 +2261,7 @@ try {
     composer: "Dansk komponist",
     versions: [{ id: "piece-version-1", version: 2 }],
   }];
-  let homeworkCreatePayload = null;
+  const homeworkCreatePayloads = [];
   let homeworkLinkPayload = null;
   await homeworkPage.route(`${apiUrl}/**`, async (route) => {
     const request = route.request();
@@ -2279,7 +2280,7 @@ try {
     if (path === "/pieces" && method === "GET") return fulfillJson(route, 200, homeworkPieces);
     if (path === "/assignments" && method === "POST") {
       const body = request.postDataJSON();
-      homeworkCreatePayload = body;
+      homeworkCreatePayloads.push(body);
       const assignment = {
         id: "assignment-new",
         title: body.title,
@@ -2312,6 +2313,17 @@ try {
     return fulfillJson(route, 404, { error: `Unmocked calendar homework request: ${method} ${path}` });
   });
   await homeworkPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
+  const teacherOverview = homeworkPage.locator("#elever");
+  const teacherInbox = homeworkPage.locator("#beskeder");
+  await teacherOverview.waitFor();
+  await teacherInbox.waitFor();
+  const overviewPosition = await teacherOverview.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  const inboxPosition = await teacherInbox.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  assert.ok(overviewPosition < inboxPosition, "The student overview must appear before the message inbox.");
+  const secondaryTools = homeworkPage.locator(".teacher-secondary-tools");
+  assert.equal(await secondaryTools.count(), 2);
+  assert.equal(await secondaryTools.nth(0).evaluate((element) => element.open), false, "AI review must be collapsed by default.");
+  assert.equal(await secondaryTools.nth(1).evaluate((element) => element.open), false, "Reports must be collapsed by default.");
   const homeworkPanel = homeworkPage.locator("#kalender");
   await homeworkPanel.getByRole("heading", { name: "Undervisningskalender" }).waitFor();
   const homeworkLessonPanel = homeworkPanel.locator(".activity-item").filter({ hasText: "Lektieundervisning" });
@@ -2323,7 +2335,7 @@ try {
   await homeworkTextareas.nth(1).fill("Højre hånd\nBegge hænder");
   await homeworkLessonPanel.getByRole("button", { name: /Opret lektie til lektionen/ }).click();
   await homeworkPage.getByText("Lektien er oprettet og knyttet til undervisningstiden.", { exact: true }).waitFor();
-  assert.deepEqual(homeworkCreatePayload, {
+  assert.deepEqual(homeworkCreatePayloads[0], {
     relationshipId: "relationship-1",
     lessonId: "lesson-homework",
     pieceVersionId: "piece-version-1",
@@ -2333,6 +2345,28 @@ try {
   });
   await homeworkLessonPanel.getByText("Lektier: Øv takt 1–8", { exact: true }).waitFor();
   console.log("PASS teacher creates homework directly on a scheduled lesson through the calendar GUI");
+
+  const assignmentWizard = homeworkPage.locator("#lektier-api");
+  await assignmentWizard.getByRole("heading", { name: "Lektier og repertoire" }).waitFor();
+  await assignmentWizard.getByLabel("Elev").selectOption("relationship-1");
+  await assignmentWizard.getByLabel("Stykke").selectOption("piece-version-1");
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("1. Elev og stykke").waitFor();
+  await assignmentWizard.getByRole("button", { name: "Næste" }).click();
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("2. Titel og mål").waitFor();
+  await assignmentWizard.getByLabel("Opgavetitel").fill("Lille vals – tre trin");
+  await assignmentWizard.getByRole("button", { name: "Næste" }).click();
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("3. Øvetrin").waitFor();
+  await assignmentWizard.getByLabel("Øvetrin (valgfrit)").fill("Spil langsomt\nGentag det svære sted");
+  await assignmentWizard.getByRole("button", { name: "Opret lektie" }).click();
+  await homeworkPage.getByText("Lektien er gemt.", { exact: true }).waitFor();
+  assert.deepEqual(homeworkCreatePayloads[1], {
+    relationshipId: "relationship-1",
+    pieceVersionId: "piece-version-1",
+    title: "Lille vals – tre trin",
+    steps: [{ title: "Spil langsomt" }, { title: "Gentag det svære sted" }],
+  });
+  await assignmentWizard.locator('li[aria-current="step"]').getByText("1. Elev og stykke").waitFor();
+  console.log("PASS teacher creates an ordinary homework assignment in three guided steps");
 
   await homeworkLessonPanel.getByLabel("Vælg lektie til Test Elev").selectOption("assignment-existing");
   await homeworkLessonPanel.getByRole("button", { name: "Knyt lektie", exact: true }).click();
@@ -2584,6 +2618,7 @@ try {
   });
   await reportsPage.goto(`${baseUrl}/teacher`, { waitUntil: "networkidle" });
   const reportsPanel = reportsPage.locator("#rapporter");
+  await reportsPanel.locator("summary").click();
   await reportsPanel.getByRole("heading", { name: "Rapporter og eksport" }).waitFor();
   await reportsPanel.getByRole("table", { name: "Elevrapport" }).waitFor();
   await reportsPanel.getByText("Alma Jensen", { exact: true }).waitFor();
@@ -2602,11 +2637,13 @@ try {
   reportRows = [];
   reportExportFailed = false;
   await reportsPage.reload({ waitUntil: "networkidle" });
+  await reportsPanel.locator("summary").click();
   await reportsPage.getByText("Ingen aktive elever at rapportere på.", { exact: true }).waitFor();
   console.log("PASS teacher report shows its empty state");
 
   reportLoadFailed = true;
   await reportsPage.reload({ waitUntil: "networkidle" });
+  await reportsPanel.locator("summary").click();
   await reportsPage.getByText("Kunne ikke hente rapporten.", { exact: true }).waitFor();
   assert.equal(await reportsPage.getByText("Ingen aktive elever at rapportere på.", { exact: true }).count(), 0);
   console.log("PASS teacher report load error does not show a false empty state");

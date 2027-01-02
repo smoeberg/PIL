@@ -44,7 +44,7 @@ export default function TeacherReportsPanel() {
   }
 
   return (
-    <section className="panel" id="rapporter" style={{ marginTop: 16 }}>
+    <section className="panel" style={{ marginTop: 16 }}>
       <div className="panel-head">
         <div>
           <h2 className="panel-title">Rapporter og eksport</h2>

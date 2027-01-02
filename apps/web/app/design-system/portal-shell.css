@@ -305,6 +305,78 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 }
 
  
+/* P1-03: keep advanced teacher tools available without pushing the student overview down. */
+.teacher-secondary-tools {
+  margin: 12px 0;
+  border: 1px solid var(--pil-color-border);
+  border-radius: var(--pil-radius-lg);
+  background: var(--pil-color-surface);
+}
+.teacher-secondary-tools > summary {
+  display: flex;
+  min-height: var(--pil-target-size);
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  color: var(--pil-color-brand-800);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.teacher-secondary-tools > summary:focus-visible {
+  outline: 3px solid var(--pil-color-focus);
+  outline-offset: 3px;
+}
+.teacher-secondary-tools[open] > summary { border-bottom: 1px solid var(--pil-color-border); }
+.assignment-wizard { display: grid; gap: 16px; }
+.assignment-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assignment-wizard-steps li {
+  padding: 10px 8px;
+  border: 1px solid var(--pil-color-border);
+  border-radius: var(--pil-radius-md);
+  color: var(--pil-color-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.assignment-wizard-steps li[aria-current="step"] {
+  border-color: var(--pil-color-brand-800);
+  color: var(--pil-color-brand-950);
+  background: var(--pil-color-brand-100);
+  font-weight: 700;
+}
+.assignment-wizard-step { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.assignment-wizard-step label { font-size: 16px; }
+.assignment-wizard-step input,
+.assignment-wizard-step select,
+.assignment-wizard-step textarea { font-size: 16px; }
+.assignment-wizard-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.assignment-wizard-actions button { min-height: var(--pil-target-size); font-size: 16px; }
+.assignment-wizard-summary {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--pil-radius-md);
+  background: var(--pil-color-brand-100);
+  color: var(--pil-color-ink);
+  font-size: 16px;
+}
+@media (max-width: 580px) {
+  .assignment-wizard-steps { grid-template-columns: 1fr; gap: 6px; }
+  .assignment-wizard-step { grid-template-columns: minmax(0, 1fr); }
+}
 /* P1-01: use an expandable vertical menu on compact screens; never require horizontal scrolling. */
 .mobile-nav-toggle {
   display: none;

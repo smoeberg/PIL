@@ -75,6 +75,7 @@ export default function TeacherPage() {
   const [relationshipId,setRelationshipId]=useState("");
   const [pieceVersionId,setPieceVersionId]=useState("");
   const [title,setTitle]=useState("");
+  const [assignmentStep,setAssignmentStep]=useState(1);
   const [pieceTitle,setPieceTitle]=useState("");
   const [pieceComposer,setPieceComposer]=useState("");
   const [pieceFile,setPieceFile]=useState<File|null>(null);
@@ -145,7 +146,7 @@ export default function TeacherPage() {
     const data=gate.me;
     setMe(data);
     void refresh(data);
-    apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Kunne ikke hente lektier fra API'et."));
+    apiFetch<Assignment[]>("/assignments").then(setApiAssignments).catch(()=>setApiNote("Dine lektier kunne ikke hentes. Prøv igen."));
     apiFetch<PracticeSession[]>("/practice-sessions").then(setSessions).catch(()=>{});
     fetchAudioAssets().then(setAudioAssets).catch(()=>{});
     apiFetch<Piece[]>("/pieces").then(setPieces).catch(()=>{});
@@ -178,8 +179,8 @@ export default function TeacherPage() {
     try{
       await postTeacherDecision(studentId,input);
       if(me)await refresh(me);
-      setApiNote("Beslutningen er gemt i databasen.");
-    }catch{setApiNote("Beslutningen blev ikke godkendt af API'et.");}
+      setApiNote("Din vurdering er gemt.");
+    }catch{setApiNote("Din vurdering kunne ikke gemmes. Prøv igen.");}
   }
   async function inviteStudent(){
     const email=inviteEmail.trim().toLowerCase();
@@ -347,13 +348,14 @@ export default function TeacherPage() {
       }catch(error){
         setApiNote(`Stykket er gemt, men noderne kunne ikke importeres: ${error instanceof Error?error.message:"ukendt fejl"}.`);
       }
-    }catch{setApiNote("Kunne ikke oprette stykket i API'et.");}
+    }catch{setApiNote("Stykket kunne ikke gemmes. Prøv igen.");}
     finally{setPieceUploading(false);}
   }
 
   function startAssignmentForStudent(id:string){
     setRelationshipId(id);
     setGoalId("");
+    setAssignmentStep(2);
     if(!pieceVersionId&&pieces[0]?.versions[0])setPieceVersionId(pieces[0].versions[0].id);
     document.getElementById("lektier-api")?.scrollIntoView({behavior:"smooth",block:"start"});
     window.setTimeout(()=>document.getElementById("assignment-title")?.focus(),0);
@@ -369,8 +371,8 @@ export default function TeacherPage() {
         steps:stepsText.split("\n").map(step=>step.trim()).filter(Boolean).map(step=>({title:step})),
       })});
       setApiAssignments(current=>[created,...(current??[])]);
-      setTitle("");setStepsText("");setGoalId("");setApiNote("Lektien er gemt i databasen.");
-    }catch{setApiNote("Kunne ikke oprette lektien i API'et.");}
+      setTitle("");setStepsText("");setGoalId("");setAssignmentStep(1);setApiNote("Lektien er gemt.");
+    }catch{setApiNote("Lektien kunne ikke gemmes. Prøv igen.");}
   }
   const stats=useMemo(()=>{
     if(!me)return null;
@@ -422,9 +424,10 @@ export default function TeacherPage() {
   ]}>
     <div className="main-area teacher-page">
       <header className="page-head"><div><h1>{me?`Hej, ${me.user.displayName?.split(" ")[0]??"lærer"}`:"Lærerarbejdsplads"}</h1><p className="page-sub">Her er overblikket over dine elever og deres næste skridt.</p></div><div className="head-actions">{me?<><div className="avatar">{initialsOf(me.user.displayName)}</div><button className="text-link" onClick={logout}>Log ud</button></>:<Link className="text-link" href="/login">Log ind ↗</Link>}</div></header>
-      {me && <TeacherAnalysisReview />}
-      {me && <MessagesPanel me={me} />}
-      {me && <TeacherReportsPanel />}
+      {me && <details className="teacher-secondary-tools">
+        <summary>Analyse og faglig vurdering</summary>
+        <TeacherAnalysisReview />
+      </details>}
       <section className="grid-4">
         <div className="stat-card"><div className="stat-label">Aktive elever</div><div className="stat-value">{stats?stats.students:"–"}</div><div className="stat-foot">Aktive undervisningsrelationer</div></div>
         <div className="stat-card"><div className="stat-label">Aktive lektier</div><div className="stat-value">{stats?stats.assignments:"–"}</div><div className="stat-foot">For dine aktive elever</div></div>
@@ -452,6 +455,7 @@ export default function TeacherPage() {
           </div>;
         })}{me.teacherOf.length===0&&<div className="empty-state">Ingen aktive elever på din konto endnu – invitér din første elev nedenfor.</div>}</div>:<div className="student-list"><div className="empty-state">Log ind for at se dine elever. <Link className="text-link" href="/login">Log ind ↗</Link></div></div>}
       </section>
+      {me && <MessagesPanel me={me} />}
       {me&&selectedStudentId&&(()=>{
         const link=me.teacherOf.find(item=>item.student.id===selectedStudentId);
         if(!link)return null;
@@ -466,7 +470,7 @@ export default function TeacherPage() {
         />;
       })()}
       {me&&<section className="panel" id="relationer" style={{marginTop:16}}>
-        <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail – accepterer eleven, oprettes progressionsprofilen automatisk (ADR 0007: én aktiv lærer pr. elev).</p></div></div>
+        <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail. Når eleven accepterer, kan I begynde undervisningen. Der kan kun være én aktiv lærer ad gangen.</p></div></div>
         <form onSubmit={e=>{e.preventDefault();void inviteStudent();}} style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
           <label style={{flex:"1 1 220px"}}>Elevens e-mail<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="elev@eksempel.dk"/></label>
           <label style={{flex:"1 1 180px"}}>Navn (valgfri)<input value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Fx Alma Lorenzen"/></label>
@@ -485,11 +489,15 @@ export default function TeacherPage() {
             </div>;
           })}
         </div>}
-        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} afsluttede/tilbagekaldte relationer i historikken – dokumentation bevares jf. ADR 0007.</p>}
+        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} tidligere undervisningsforløb i historikken.</p>}
       </section>}
+      {me&&<details className="teacher-secondary-tools" id="rapporter">
+        <summary>Rapporter og eksport</summary>
+        <TeacherReportsPanel />
+      </details>}
       {me&&<TeacherLessonCalendar teacherOf={me.teacherOf}/>}
       <section className="panel" id="lektier-api">
-        <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire, gemt via Pils API.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+        <div className="panel-head"><div><h2 className="panel-title">Lektier og repertoire</h2><p className="panel-hint">{me?"Dine lektier og dit repertoire.":"Log ind for at se og oprette rigtige lektier."}</p></div>{!me&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
           {editingAssignmentId===a.id
             ?<AssignmentEditForm assignment={a} goalOptions={goalsFromProgression(progressions[me?.teacherOf.find(link=>link.relationshipId===a.relationship.id)?.student.id ?? ""])} onSaved={(updated)=>{setApiAssignments(current=>current?.map(item=>item.id===updated.id?updated:item)??current);setEditingAssignmentId(null);setApiNote("Lektien er opdateret.");}} onCancel={()=>setEditingAssignmentId(null)}/>
@@ -513,14 +521,28 @@ export default function TeacherPage() {
          {me&&<ScoreLayersPanel assignmentId={sa.id} pieceVersionId={sa.pieceVersion.id} pieceTitle={sa.pieceVersion.piece.title} role="teacher" userId={me.user.id}/>}
         </div>;})()}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
-        {me&&<form className="composer-form" onSubmit={e=>{e.preventDefault();void createAssignment()}}>
-          <label>Elev<select required value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
-          <label>Stykke<select required value={pieceVersionId} onChange={e=>setPieceVersionId(e.target.value)}><option value="" disabled>Vælg stykke</option>{pieces.flatMap(p=>p.versions.map(v=><option key={v.id} value={v.id}>{p.title} · v{v.version}</option>))}</select></label>
-          <label>Læringsmål<select value={goalId} onChange={e=>setGoalId(e.target.value)}><option value="">Ingen</option>{goalOptions.map(goal=><option key={goal.id} value={goal.id}>{goal.areaTitle} · {goal.title}</option>)}</select></label>
-          <label>Opgavetitel<input id="assignment-title" required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
-          <label>Øvetrin (ét pr. linje)<textarea value={stepsText} onChange={e=>setStepsText(e.target.value)} placeholder={"Skala opad\nSkala nedad"}/></label>
-          <button className="primary-small" type="submit">Opret lektie</button>
-        </form>}
+        {me&&<div className="assignment-wizard" aria-label="Opret lektie">
+          <ol className="assignment-wizard-steps" aria-label="Trin i lektieoprettelsen">
+            <li aria-current={assignmentStep===1?"step":undefined}>1. Elev og stykke</li>
+            <li aria-current={assignmentStep===2?"step":undefined}>2. Titel og mål</li>
+            <li aria-current={assignmentStep===3?"step":undefined}>3. Øvetrin</li>
+          </ol>
+          {assignmentStep===1&&<div className="composer-form assignment-wizard-step">
+            <label>Elev<select required aria-label="Elev" value={relationshipId} onChange={e=>{setRelationshipId(e.target.value);setGoalId("");}}><option value="" disabled>Vælg elev</option>{me.teacherOf.map(r=><option key={r.relationshipId} value={r.relationshipId}>{r.student.displayName??"Elev"}</option>)}</select></label>
+            <label>Stykke<select required aria-label="Stykke" value={pieceVersionId} onChange={e=>setPieceVersionId(e.target.value)}><option value="" disabled>Vælg stykke</option>{pieces.flatMap(p=>p.versions.map(v=><option key={v.id} value={v.id}>{p.title} · v{v.version}</option>))}</select></label>
+            <div className="assignment-wizard-actions"><button className="primary-small" type="button" disabled={!relationshipId||!pieceVersionId} onClick={()=>setAssignmentStep(2)}>Næste</button></div>
+          </div>}
+          {assignmentStep===2&&<div className="composer-form assignment-wizard-step">
+            <label>Opgavetitel<input id="assignment-title" required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Fx G-dur skala og lille etude"/></label>
+            <label>Læringsmål (valgfrit)<select aria-label="Læringsmål" value={goalId} onChange={e=>setGoalId(e.target.value)}><option value="">Intet særligt mål</option>{goalOptions.map(goal=><option key={goal.id} value={goal.id}>{goal.areaTitle} · {goal.title}</option>)}</select></label>
+            <div className="assignment-wizard-actions"><button className="secondary-small" type="button" onClick={()=>setAssignmentStep(1)}>Tilbage</button><button className="primary-small" type="button" disabled={!title.trim()} onClick={()=>setAssignmentStep(3)}>Næste</button></div>
+          </div>}
+          {assignmentStep===3&&<div className="composer-form assignment-wizard-step">
+            <label>Øvetrin (valgfrit, ét pr. linje)<textarea aria-label="Øvetrin (valgfrit)" value={stepsText} onChange={e=>setStepsText(e.target.value)} placeholder={"Spil langsomt\nGentag det svære sted"}/></label>
+            <p className="assignment-wizard-summary">Lektie til {me.teacherOf.find(r=>r.relationshipId===relationshipId)?.student.displayName??"eleven"}: <strong>{title}</strong></p>
+            <div className="assignment-wizard-actions"><button className="secondary-small" type="button" onClick={()=>setAssignmentStep(2)}>Tilbage</button><button className="primary-small" type="button" disabled={!title.trim()} onClick={()=>void createAssignment()}>Opret lektie</button></div>
+          </div>}
+        </div>}
         {me&&<form className="composer-form" style={{marginTop:8,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}} onSubmit={e=>{e.preventDefault();void createPiece()}}>
           <label>Titel<input required value={pieceTitle} onChange={e=>setPieceTitle(e.target.value)} placeholder="Fx Lille etude i C-dur"/></label>
           <label>Komponist<input value={pieceComposer} onChange={e=>setPieceComposer(e.target.value)} placeholder="Fx egen komposition"/></label>
@@ -530,7 +552,7 @@ export default function TeacherPage() {
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
       {me&&<section className="panel" id="lyd" style={{marginTop:16}}>
-        <div className="panel-head"><div><h2 className="panel-title">Lyd og optagelser</h2><p className="panel-hint">Tilknyt reference-lyd til lektier og følg elevens optagelser – gemt i databasen.</p></div></div>
+        <div className="panel-head"><div><h2 className="panel-title">Lyd og optagelser</h2><p className="panel-hint">Tilknyt lyd til lektier, og følg elevens optagelser.</p></div></div>
         {audioAssets.length>0?<div className="goal-list" style={{marginBottom:12}}>{audioAssets.map(asset=>
           <div className="goal-item" key={asset.id}>
             <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
@@ -551,7 +573,7 @@ export default function TeacherPage() {
           <label>Lydfil (valgfri)
             <input id="reference-fil" type="file" accept="audio/*" onChange={e=>pickReferenceFile(e.target.files?.[0]??null)}/>
           </label>
-          <label>Kilde (proveniens)
+          <label>Kilde
             <input value={referenceProvenance} onChange={e=>setReferenceProvenance(e.target.value)} placeholder="Fx egen indspilning eller udgiver"/>
           </label>
           <label>Rettighedsstatus
@@ -572,7 +594,7 @@ export default function TeacherPage() {
         </form>
       </section>}
       {me&&<section className="panel" id="progression">
-        <div className="panel-head"><div><h2 className="panel-title">Progression og feedback</h2><p className="panel-hint">Godkend mål, flyt elever op og del feedback – alt sammen gemt i databasen.</p></div></div>
+        <div className="panel-head"><div><h2 className="panel-title">Progression og feedback</h2><p className="panel-hint">Godkend mål, hjælp eleverne videre, og del feedback.</p></div></div>
         {me.teacherOf.map(link=>{
           const progression=progressions[link.student.id];
           const name=link.student.displayName??"Elev";

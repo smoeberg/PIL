@@ -46,17 +46,19 @@ Læreren skal kunne åbne målniveauet, se fagområder og læringsmål og vælge
 Pil må gerne foreslå relevante mål ud fra elevens profil, men læreren vælger og godkender altid indholdet. Der skal være mulighed for at oprette egne mål og materialer.
 
 ### 4. Lektieoprettelse
-Et sammenhængende flow:
-1. Vælg stykke/øvelse eller importér MusicXML/MXL/PDF.
-2. Vælg nodeversion og markér passager.
-3. Knyt materialet til et eller flere læringsmål.
-4. Angiv hånd, tempo, fokus, instruktion og øvetrin.
-5. Tilknyt reference-lyd, hvis relevant.
-6. Tildel lektien til eleven.
+En almindelig lektie skal kunne oprettes i tre enkle trin:
+1. Vælg elev og stykke.
+2. Giv lektien en titel, og vælg eventuelt et læringsmål.
+3. Tilføj eventuelt øvetrin, og opret lektien.
+
+De almindelige felter er korte og forståelige. Læreren kan gå frem og tilbage mellem trinene uden at miste sine valg. Avancerede muligheder – nodeversioner, passager, hånd, tempo, instruktion og reference-lyd – skal være tilgængelige som et særskilt udvidet flow, når der er behov for dem.
 
 Målet er, at en almindelig lektie kan oprettes på under 2–3 minutter, uden at læreren skal udfylde unødvendige felter.
 
-### 5. Progressionsvurdering – AI-forslag og lærerens afgørelse
+### 5. Overblik før specialværktøjer
+Elevoversigten skal være det første store arbejdsområde efter sidens overskrift og nøgletal. Beskeder følger efter elevoversigten. Rapporter og AI-analyse er sekundære værktøjer, som kan åbnes efter behov, men ikke skal skubbe lærerens daglige elevarbejde ned ad siden.
+
+### 6. Progressionsvurdering – AI-forslag og lærerens afgørelse
 Lærerens visning er stedet, hvor AI'ens foreløbige progression gennemgås. Den skal samle:
 - AI'ens vurdering pr. læringsmål og fagområde baseret på elevens optagelser, Muse-observationer, øvehistorik og svar på relevante faglige/refleksive spørgsmål.
 - Konkrete evidensreferencer: hvilke optagelser, passager, observationer og elevsvar forslaget bygger på.
