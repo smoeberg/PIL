@@ -95,12 +95,10 @@ async function setup(prisma: PrismaClient) {
 }
 
 async function login(app: Awaited<ReturnType<typeof buildServer>>) {
-  const response = await app.inject({
-    method: "POST", url: "/auth/dev-login",
-    payload: { email: "practice-write-race-student@integration.test" },
-  });
-  assert.equal(response.statusCode, 200, response.body);
-  return response.json().token as string;
+  // Issue a test JWT for the seeded student directly. The API's authenticate
+  // hook still verifies the token and checks the active user in PostgreSQL;
+  // the dev-login route is unrelated to the write-race contract under test.
+  return app.jwt.sign({ sub: ids.student, displayName: "Practice race student" }, { expiresIn: "12h" });
 }
 
 test("PostgreSQL session PATCH rejects writes when relationship ends after preflight", async (t) => {
