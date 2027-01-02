@@ -65,7 +65,7 @@ try {
     response.url().endsWith("/progress") &&
     response.request().method() === "PUT",
   );
-  await firstStep.check();
+  await firstStep.click();
   const progressResponse = await progressResponsePromise;
   assert.equal(progressResponse.status(), 200, "The student's step completion must persist.");
 
