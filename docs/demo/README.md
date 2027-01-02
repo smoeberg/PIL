@@ -36,6 +36,48 @@ Demoen bruger almindelige PIL-brugerrejser og syntetiske testkonti. Den er ikke 
 
 Kommandoen kan køres igen. Den genbruger de samme demo-ID'er uden at overskrive eksisterende felter. Hvis en demo-e-mail eller et demo-ID allerede tilhører en anden konto, stopper scriptet før første skrivning.
 
+## Docker-demo på Ubuntu Server
+
+Den komplette Docker-demo er en separat, eksplicit lokal opsætning. Den bruger den almindelige PIL-stack, men tilføjer et overlay, som:
+
+- binder web, API og PostgreSQL udelukkende til `127.0.0.1`, også hvis de almindelige portvariabler ændres
+- aktiverer dev-login kun for denne lokale demo ved at starte API'et i development-mode
+- kører demo-seed som en engangskommando efter API'ets migrations-/healthcheck
+- opretter ikke sessioner, lydoptagelser eller AI-resultater
+
+På en ren Ubuntu Server 22.04/24.04 amd64-installation:
+
+1. Hent repoet og gå til repoets rodmappe.
+2. Installer Docker Engine, Compose og generér serverens unikke secrets:
+
+   ```bash
+   sudo bash scripts/install-ubuntu.sh
+   ```
+
+3. Skift den lokale stack til demo-konfigurationen, seed demo-kontiene og verificér alle tjenester:
+
+   ```bash
+   sudo bash scripts/install-demo.sh
+   ```
+
+4. Åbn `http://localhost:3000/login` fra serveren selv. Hvis du vil åbne demoen fra en anden computer, skal du bruge en SSH-tunnel; demoens porte er med vilje ikke netværkseksponerede:
+
+   ```bash
+   ssh -L 3000:127.0.0.1:3000 -L 4000:127.0.0.1:4000 bruger@server
+   ```
+
+Demo-login-knapperne **Demo · Lærer** og **Demo · Elev** bruger de seedede testkonti. Dev-login er med vilje slået fra i den almindelige produktionsopsætning. Demo-overlayet ændrer API-containerens `NODE_ENV` til `development`; brug derfor aldrig `docker-compose.demo.yml` på en offentlig server eller sammen med rigtige elev-/kundedata.
+
+For at kontrollere eller stoppe demoen:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.demo.yml sudo -E docker compose ps
+COMPOSE_FILE=docker-compose.yml:docker-compose.demo.yml sudo -E docker compose logs --tail=100
+COMPOSE_FILE=docker-compose.yml:docker-compose.demo.yml sudo -E docker compose down
+```
+
+`down` bevarer de navngivne datavolumes. Der findes ingen demo-reset eller automatisk sletning. Den almindelige `docker compose down -v` må ikke bruges på en database med data, du vil bevare.
+
 ## Start portalerne lokalt
 
 I repoets `.env` skal dev-login aktiveres særskilt:
