@@ -478,3 +478,82 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .student-next-action { align-items: flex-start; flex-direction: column; }
   .student-next-action .primary-small { width: 100%; }
 }
+.portal-mt-4 { margin-top: 4px; }
+.portal-mt-5 { margin-top: 5px; }
+.portal-mt-6 { margin-top: 6px; }
+.portal-mt-7 { margin-top: 7px; }
+.portal-mt-8 { margin-top: 8px; }
+.portal-mt-10 { margin-top: 10px; }
+.portal-mt-12 { margin-top: 12px; }
+.portal-mt-16 { margin-top: 16px; }
+.portal-mt-18 { margin-top: 18px; }
+.portal-mb-8 { margin-bottom: 8px; }
+.portal-mb-12 { margin-bottom: 12px; }
+.portal-mb-24 { margin-bottom: 24px; }
+.portal-ml-6 { margin-left: 6px; }
+.portal-ml-8 { margin-left: 8px; }
+.portal-mr-6 { margin-right: 6px; }
+.portal-mr-8 { margin-right: 8px; }
+.portal-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.portal-row-compact { display: flex; align-items: center; gap: 8px; }
+.portal-row-start { display: flex; align-items: flex-start; gap: 12px; }
+.portal-row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.portal-align-start { align-items: flex-start; }
+.portal-grow { flex: 1; min-width: 0; }
+.portal-muted { color: var(--pil-color-muted); }
+.portal-block { display: block; }
+.portal-no-margin { margin: 0; }
+.portal-fit-content { width: fit-content; }
+.portal-task-step { box-shadow: none; padding: 8px 12px; }
+.portal-coach-task { box-shadow: none; padding: 9px 12px; }
+.portal-progress { height: 8px; margin-bottom: 16px; }
+.portal-progress-fill { background: #527b58; }
+.portal-score-actions { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.portal-actions { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.portal-note-edit { display: flex; gap: 8px; flex: 1; }
+.portal-feedback-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.portal-teacher-value { font-size: 19px; margin-top: 13px; }
+.portal-invite-form { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.portal-field-wide { flex: 1 1 220px; }
+.portal-field-medium { flex: 1 1 180px; }
+.portal-form-divider { margin-top: 8px; border-top: 1px solid rgba(0, 0, 0, 0.08); padding-top: 16px; }
+.portal-form-divider-large { margin-top: 16px; border-top: 1px solid rgba(0, 0, 0, 0.08); padding-top: 16px; }
+.portal-student-heading { margin: 8px 0 4px; }
+.portal-inline-meta { color: var(--pil-color-muted); margin-left: 6px; }
+.portal-select-field { display: grid; gap: 6px; max-width: 420px; margin-bottom: 16px; font-size: 16px; font-weight: 700; }
+.portal-select { width: 100%; border: 1px solid var(--pil-color-border); border-radius: 6px; padding: 10px; background: #fff; color: var(--pil-color-ink); }
+.portal-heading-18 { font-size: 18px; margin: 0 0 5px; }
+.portal-coach-steps { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 14px; }
+.portal-text-18 { font-size: 18px; }
+.student-audio-meta { display: block; color: var(--pil-color-muted); font-size: 16px; }
+.student-confirmation { margin-top: 8px; }
+.portal-mt-20 { margin-top: 20px; }
+.portal-mb-16 { margin-bottom: 16px; }
+.portal-mb-18 { margin-bottom: 18px; }
+.portal-lesson-heading { color: #20382c; font-size: 18px; margin: 0 0 10px; }
+.portal-activity-item { border-top: 1px solid #edf0eb; padding-top: 14px; }
+.portal-assignment-list { margin: 6px 0 0; padding-left: 20px; }
+.portal-analysis-copy { margin: 4px 0 8px; }
+.portal-field-control { display: block; width: 100%; margin-top: 6px; }
+.portal-grid-full { grid-column: 1 / -1; }
+.portal-prewrap { white-space: pre-wrap; margin: 4px 0; }
+.portal-note-actions { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.portal-align-center { align-self: center; }
+.portal-lesson-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 9px; }
+.portal-form-full { flex-basis: 100%; margin-top: 8px; }
+.portal-edit-form { display: grid; gap: 10px; flex: 1; }
+.portal-report-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.portal-gap-12 { gap: 12px; }
+.portal-task-title { font-size: 18px; }
+.portal-task-title-checked { color: #52635a; text-decoration: line-through; }
+.student-page.student-page :is(div,p,span,small,label,li,time,strong,button,a,input,select,textarea),
+.teacher-page.teacher-page :is(div,p,span,small,label,li,time,strong,button,a,input,select,textarea) { font-size: 16px; }
+.student-page.student-page :is(.task-desc,.task-title,.student-next-action p,.portal-text-18),
+.teacher-page.teacher-page :is(.task-desc,.task-title,.student-next-action p,.portal-text-18) { font-size: 18px; }
+.student-page.student-page :is(.level-badge strong) { font-size: 30px; }
+.teacher-page.teacher-page :is(.level-badge strong) { font-size: 30px; }
+.student-page.student-page :is(.stat-value) { font-size: 29px; }
+.student-page.student-page :is(.practice-count) { font-size: 22px; }
+.teacher-page.teacher-page :is(.stat-value) { font-size: 29px; }
+.teacher-page.teacher-page :is(.practice-count) { font-size: 22px; }
+.teacher-page .analysis-job-heading h3 { font-size: 16px; }

@@ -116,17 +116,33 @@ export async function assertAutomatedAccessibility(page, label) {
     const touchFailures = [];
     const readabilityRoots = Array.from(browserDocument.querySelectorAll(".student-page,.teacher-page"));
     for (const root of readabilityRoots) {
-      const textElements = root.querySelectorAll(".task-desc,.task-title,.panel-hint,.page-sub,.inbox-item-copy p,.inbox-message p,.feedback-card p,.student-next-action p");
+      const textElements = new Set();
+      for (const element of root.querySelectorAll("*")) {
+        const text = Array.from(element.childNodes)
+          .filter((node) => node.nodeType === 3)
+          .map((node) => node.textContent ?? "")
+          .join(" ")
+          .trim();
+        if (text && visible(element)) textElements.add(element);
+      }
       for (const element of textElements) {
-        if (!visible(element)) continue;
         const fontSize = Number.parseFloat(browserWindow.getComputedStyle(element).fontSize) || 0;
         const requiredSize = element.matches(".task-desc,.task-title,.student-next-action p") ? 18 : 16;
         if (fontSize + 0.01 < requiredSize) {
-          readabilityFailures.push({ element: `${element.tagName.toLowerCase()}.${element.className || "no-class"}`, fontSize, requiredSize });
+          readabilityFailures.push({ element: `${element.tagName.toLowerCase()}.${element.className || "no-class"}`, fontSize, requiredSize, text: element.textContent?.trim().slice(0, 60) });
         }
       }
-      for (const element of root.querySelectorAll("button,a.text-link,a.primary-small")) {
-        if (!visible(element) || element.disabled) continue;
+      const touchElements = new Set();
+      for (const element of root.querySelectorAll("button,a[href],input,select,textarea")) {
+        if (!visible(element) || element.disabled || element.type === "hidden") continue;
+        if (element.type === "checkbox" || element.type === "radio") {
+          const label = element.closest("label") ?? element.labels?.[0];
+          touchElements.add(label && visible(label) ? label : element);
+        } else {
+          touchElements.add(element);
+        }
+      }
+      for (const element of touchElements) {
         const rect = element.getBoundingClientRect();
         if (rect.width + 0.01 < 44 || rect.height + 0.01 < 44) {
           touchFailures.push({ element: `${element.tagName.toLowerCase()}.${element.className || "no-class"}`, width: Math.round(rect.width), height: Math.round(rect.height) });

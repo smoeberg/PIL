@@ -74,7 +74,7 @@ export default function StudentLessonSchedule() {
   }, [lessons]);
 
   return (
-    <section className="panel" id="undervisning" style={{ marginTop: 16 }}>
+    <section className="panel portal-mt-16" id="undervisning">
       <div className="panel-head">
         <div>
           <h2 className="panel-title">Kommende undervisning</h2>
@@ -89,20 +89,20 @@ export default function StudentLessonSchedule() {
       {!loading && !error && groups.length > 0 && (
         <div className="activity-list">
           {groups.map((group) => (
-            <div className="lesson-period-group" key={group.key} style={{ marginBottom: 18 }}>
-              <h3 style={{ fontSize: 15, margin: "0 0 10px", color: "#20382c" }}>{group.label}</h3>
+            <div className="lesson-period-group portal-mb-18" key={group.key}>
+              <h3 className="portal-lesson-heading">{group.label}</h3>
               {group.lessons.map((lesson) => (
-            <article className="activity-item" key={lesson.id} style={{ borderTop: "1px solid #edf0eb", paddingTop: 14 }}>
+            <article className="activity-item portal-activity-item" key={lesson.id}>
               <div className="activity-mark">♫</div>
-              <div className="activity-copy" style={{ flex: 1, minWidth: 0 }}>
+              <div className="activity-copy portal-grow">
                 <strong>{lesson.title || "Undervisning"} · {lesson.relationship.teacher.displayName || "Din lærer"}</strong>
                 <small>{formatLessonDate(lesson.startsAt, lesson.timeZone)}–{formatLessonTime(lesson.endsAt, lesson.timeZone)}</small>
                 {lesson.assignments.length > 0 ? (
-                  <div style={{ marginTop: 10 }}>
+                  <div className="portal-mt-10">
                     <strong>Lektier til denne gang</strong>
-                    <ul style={{ margin: "6px 0 0", paddingLeft: 20 }}>
+                    <ul className="portal-assignment-list">
                       {lesson.assignments.map((assignment) => (
-                        <li key={assignment.id} style={{ marginTop: 5 }}>
+                        <li key={assignment.id} className="portal-mt-5">
                           <span>{assignment.title}</span>
                           {assignment.instructions && <p className="task-desc">{assignment.instructions}</p>}
                           {assignment.dueAt && <small>Frist: {formatLessonDate(assignment.dueAt, lesson.timeZone)}</small>}
@@ -110,7 +110,7 @@ export default function StudentLessonSchedule() {
                       ))}
                     </ul>
                   </div>
-                ) : <p className="task-desc" style={{ marginTop: 8 }}>Der er endnu ikke knyttet lektier til denne undervisningstid.</p>}
+                ) : <p className="task-desc portal-mt-8">Der er endnu ikke knyttet lektier til denne undervisningstid.</p>}
               </div>
             </article>
               ))}

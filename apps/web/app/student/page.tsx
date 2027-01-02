@@ -431,7 +431,7 @@ export default function StudentPage(){
     <div><span className="section-kicker">DIT NÆSTE SKRIDT</span><h2 id="student-next-action-title">Øv ét lille stykke nu</h2><p>Start med din guidede øvelse. Du kan tage det i dit eget tempo.</p></div>
     <Link className="primary-small" href="#ovecoach">Øv nu</Link>
    </section>
-   {pendingInvite&&<section className="panel" style={{marginTop:16}}>
+   {pendingInvite&&<section className="panel portal-mt-16">
     <div className="panel-head"><div><h2 className="panel-title">Invitation til undervisning</h2></div></div>
     <p className="task-desc">{pendingInvite.teacher.displayName??pendingInvite.teacher.email} har inviteret dig som elev. Accepter for at starte jeres undervisningsrelation.</p>
     <div className="head-actions">
@@ -443,28 +443,28 @@ export default function StudentPage(){
     </div>
    </section>}
    {showMore&&<>
-   {activeTeacherRel&&<section className="panel" style={{marginTop:16}}>
+   {activeTeacherRel&&<section className="panel portal-mt-16">
     <div className="panel-head"><div><h2 className="panel-title">Din lærer</h2><p className="panel-hint">{activeTeacherRel.teacher.displayName??activeTeacherRel.teacher.email}</p></div>
     {confirmEndRelId===activeTeacherRel.id?<><button className="text-link" onClick={()=>void finishRelationship()}>Ja, afslut</button><button className="text-link" onClick={()=>setConfirmEndRelId(null)}>Annullér</button></>:<button className="text-link" onClick={()=>setConfirmEndRelId(activeTeacherRel.id)}>Afslut relation</button>}</div>
     <p className="task-desc">Afslut kun relationen, hvis du skifter lærer. En ny lærer kan invitere dig via din e-mail, og din historik følger dig.</p>
    </section>}
-   {previousTeacherHistory.length>0&&<section className="panel" id="tidligere-laerere" style={{marginTop:16}}>
+   {previousTeacherHistory.length>0&&<section className="panel portal-mt-16" id="tidligere-laerere">
     <div className="panel-head"><div><h2 className="panel-title">Tidligere lærere</h2><p className="panel-hint">Afsluttede undervisningsforløb og deres tilknyttede lektier.</p></div></div>
-    <div className="goal-list">{previousTeacherHistory.map(item=><div className="goal-item" key={item.relationshipId} style={{alignItems:"flex-start"}}>
-     <div style={{flex:1}}>
+    <div className="goal-list">{previousTeacherHistory.map(item=><div className="goal-item portal-align-start" key={item.relationshipId}>
+     <div className="portal-grow">
       <strong>{item.teacherName}</strong>
-      <small style={{display:"block",opacity:0.7}}>{item.startsAt?new Date(item.startsAt).toLocaleDateString("da-DK"):"Ukendt start"} – {item.endsAt?new Date(item.endsAt).toLocaleDateString("da-DK"):"Afsluttet"}</small>
-      {item.assignments.length>0?<div style={{marginTop:5}}>{item.assignments.map(assignment=><span className="mini-tag" key={assignment.id} style={{marginRight:6,marginTop:4}}>{assignment.title}</span>)}</div>:<p className="task-desc">Ingen tilknyttede lektier registreret.</p>}
+      <small className="portal-block portal-muted">{item.startsAt?new Date(item.startsAt).toLocaleDateString("da-DK"):"Ukendt start"} – {item.endsAt?new Date(item.endsAt).toLocaleDateString("da-DK"):"Afsluttet"}</small>
+      {item.assignments.length>0?<div className="portal-mt-5">{item.assignments.map(assignment=><span className="mini-tag portal-mr-6 portal-mt-4" key={assignment.id}>{assignment.title}</span>)}</div>:<p className="task-desc">Ingen tilknyttede lektier registreret.</p>}
      </div>
     </div>)}</div>
    </section>}
-   {me&&accessGrants.length>0&&<section className="panel" style={{marginTop:16}}>
+   {me&&accessGrants.length>0&&<section className="panel portal-mt-16">
     <div className="panel-head"><div><h2 className="panel-title">Adgang til din historik</h2><p className="panel-hint">En ny lærer kan bede om adgang til dine tidligere lektier og optagelser. Du bestemmer selv.</p></div></div>
     <div className="goal-list">{accessGrants.map(grant=>{
      const teacherName=grant.teacher.displayName??grant.teacher.email??"ukendt lærer";
      return <div className="goal-item" key={grant.id}>
-      <span>{teacherName} <small style={{opacity:0.7}}>({grantStatusLabels[grant.status]})</small></span>
-      <span style={{display:"flex",gap:12,alignItems:"center"}}>
+      <span>{teacherName} <small className="portal-muted">({grantStatusLabels[grant.status]})</small></span>
+      <span className="portal-row">
        {grant.status==="PENDING"&&<button className="primary-small" onClick={()=>void approveGrant(grant.id)}>Godkend adgang</button>}
        {grant.status==="GRANTED"&&<button className="text-link" onClick={()=>void revokeGrant(grant.id)}>Tilbagekald</button>}
       </span>
@@ -490,38 +490,38 @@ export default function StudentPage(){
    {me&&<StudentTeacherInbox me={me} />}
    <section className="panel" id="opgaver">
     <div className="panel-head"><div><h2 className="panel-title">Dagens øveplan</h2><p className="panel-hint">Sæt flueben, når du har arbejdet med opgaven.</p></div><div className="practice-count">{planDone}/{planSteps.length}</div></div>
-    <div className="progress-track" style={{height:8,marginBottom:16}}><div className="progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%",background:"#527b58"}}/></div>
+    <div className="progress-track portal-progress"><div className="progress-fill portal-progress-fill" style={{width:(planSteps.length?planDone/planSteps.length*100:0)+"%"}}/></div>
     {planSteps.length>0?<div className="task-list">{planSteps.map(item=><label className="task-card" key={item.stepId}><input className="task-check" type="checkbox" checked={item.checked} onChange={()=>void toggleStep(item.assignmentId,item.stepId,!item.checked)}/><div className="task-content"><div className="task-title">{item.title}</div>{item.instruction&&<div className="task-desc">{item.instruction}</div>}</div></label>)}</div>:<p className="task-desc">Start et øvepas ovenfor, så vises trinene her.</p>}
    </section>
-   <section className="panel" id="mine-lektier" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra din lærer.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
+   <section className="panel portal-mt-16" id="mine-lektier"><div className="panel-head"><div><h2 className="panel-title">Lektier fra din lærer</h2><p className="panel-hint">{myAssignments?"Hentet fra din lærer.":"Log ind for at se dine rigtige lektier."}</p></div>{!myAssignments&&<Link className="text-link" href="/login">Log ind ↗</Link>}</div>
     {myAssignments&&myAssignments.length>0?<div className="task-list">{myAssignments.map(a=>{
      const session=activeSessionFor(a.id);
      const completedCount=session?session.progress.filter(p=>p.completed).length:0;
      return <div className="task-card" key={a.id}><div className="task-content">
       <div className="task-title">{a.title}</div>
       {a.instructions&&<div className="task-desc">{a.instructions}</div>}
-      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}{referenceAssetsFor(a.id).map(asset=><button key={asset.id} className="text-link" title={asset.provenance??undefined} onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop eksempeloptagelse ■":"Hør eksempeloptagelse ▶"}{asset.durationSec?` (${formatRecordedSeconds(asset.durationSec)})`:""}</button>)}</div>
-      <div className="task-list" style={{marginTop:10}}>{a.steps.map(step=>{
+      <div className="task-meta"><span className="mini-tag">{a.pieceVersion?.piece?.title??"Uden noder"}</span>{a.levelGoal&&<span className="mini-tag">Mål · {a.levelGoal.title}</span>}<span className="task-time">{a.steps.length} trin</span>{a.pieceVersion&&<button className="text-link" onClick={()=>setScoreTaskId(scoreTaskId===a.id?null:a.id)}>{scoreTaskId===a.id?"Skjul noder":"Vis noder"}</button>}{referenceAssetsFor(a.id).map(asset=><button key={asset.id} className="text-link" onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop eksempeloptagelse ■":"Hør eksempeloptagelse ▶"}{asset.durationSec?` (${formatRecordedSeconds(asset.durationSec)})`:""}</button>)}</div>
+      <div className="task-list portal-mt-10">{a.steps.map(step=>{
        const checked=session?session.progress.some(p=>p.stepId===step.id&&p.completed):false;
-       return <label className="task-card" key={step.id} style={{boxShadow:"none",padding:"8px 12px"}}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className="task-title" style={{fontSize:18,textDecoration:checked?"line-through":"none",color:checked?"#52635a":"inherit"}}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
+       return <label className="task-card portal-task-step" key={step.id}><input className="task-check" type="checkbox" checked={checked} disabled={!session} onChange={()=>void toggleStep(a.id,step.id,!checked)}/><div className="task-content"><div className={checked ? "task-title portal-task-title portal-task-title-checked" : "task-title portal-task-title"}>{step.position}. {step.title}</div>{step.instruction&&<div className="task-desc">{step.instruction}</div>}</div></label>;
       })}</div>
-      {scoreTaskId===a.id&&a.pieceVersion&&<div style={{marginTop:10}}>
-       <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
+      {scoreTaskId===a.id&&a.pieceVersion&&<div className="portal-mt-10">
+       <div className="portal-score-actions">
         <button className="text-link" onClick={toggleTastatur} aria-pressed={visTastatur}>{visTastatur?"Skjul tastatur":"Vis tastatur"}</button>
        </div>
        <ScoreViewer pieceVersionId={a.pieceVersion.id} title={`Noder: ${a.pieceVersion.piece.title}`} anchors={feedbackAnchor&&feedbackAnchor.taskId===a.id?[feedbackAnchor.anchor]:[...a.passages.map(p=>p.anchor),...a.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
        {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
-       <div style={{marginTop:10}}><Metronome/></div>
+       <div className="portal-mt-10"><Metronome/></div>
        {me&&<ScoreLayersPanel assignmentId={a.id} pieceVersionId={a.pieceVersion.id} pieceTitle={a.pieceVersion.piece.title} role="student" userId={me.user.id}/>}
       </div>}
-      <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}>
+      <div className="portal-actions">
        {!session&&<button className="primary-small" onClick={()=>void beginSession(a.id)}>Start øvesession</button>}
        {session&&<span className="mini-tag">Session i gang · {completedCount}/{a.steps.length} trin</span>}
        {session&&<button className="primary-small" onClick={()=>void finishSession(a.id)}>Afslut øvesession</button>}
       </div>
-      {session&&<div style={{marginTop:10}}>
+      {session&&<div className="portal-mt-10">
        <textarea className="reflection" aria-label="Din refleksion til øveopgaven" value={reflectionDrafts[a.id]??""} onChange={e=>setReflectionDrafts(current=>({...current,[a.id]:e.target.value}))} placeholder="Hvordan gik det? Skriv en refleksion til din øvesession..."/>
-       <div style={{marginTop:8}}><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem din tekst</button></div>
+       <div className="portal-mt-8"><button className="primary-small" disabled={!(reflectionDrafts[a.id]??"").trim()} onClick={()=>void saveReflection(a.id)}>Gem din tekst</button></div>
       </div>}
 
      </div></div>;
@@ -533,7 +533,7 @@ export default function StudentPage(){
    </section>
    {showMore&&<div id="student-extra-panels">
    <section className="student-hero"><div><span className="section-kicker">DIN KLAVERREJSE</span><h2>{progression?`Du arbejder mod niveau ${progression.targetLevel.number}.`:"Du arbejder mod dit næste niveau."}</h2><p>{progression?`Du er på niveau ${progression.currentLevel.number} – ${progression.currentLevel.title}. Fortsæt med dine mål – du er godt på vej.`:"Din lærer har ikke startet din progression endnu."}</p></div><div className="level-badge"><strong>{progression?`${progression.currentLevel.number} → ${progression.targetLevel.number}`:"–"}</strong><span>DIT NÆSTE MÅL</span></div></section>
-   <section className="panel" id="progression" style={{marginTop:16}}>
+   <section className="panel portal-mt-16" id="progression">
     {progression&&progression.areaProgress.length>0 ? <><div className="panel-head"><div><h2 className="panel-title">Dine mål</h2><p className="panel-hint">Mål, som din lærer har godkendt for dig – ikke automatiske AI-vurderinger.</p></div><span className="mini-tag">{progressionSummary?.achievedCount??0} af {progressionSummary?.totalCount??0} mål opnået</span></div>
      {progressionSummary&&<div className="student-focus-grid">
       <div className="student-focus-card"><span className="student-focus-kicker">DET ARBEJDER DU MED NU</span>
@@ -543,13 +543,13 @@ export default function StudentPage(){
        {progressionSummary.nextGoals.length>0?progressionSummary.nextGoals.map(item=><div className="student-focus-goal" key={item.id}><strong>{item.goal.title}</strong><span>{item.area.title}</span>{item.goal.description&&<p>{item.goal.description}</p>}</div>):<p className="task-desc">Der er ikke registreret et næste mål endnu. Tal med din lærer om, hvad I skal arbejde videre med.</p>}
       </div>
      </div>}
-     <div className="goal-list" style={{marginTop:18}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
+     <div className="goal-list portal-mt-18">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small className="portal-muted">({item.area.title})</small></span><span className="mini-tag">{statusLabels[item.status]}</span></div>)}</div>
     </> : <div className="empty-state">Der er endnu ikke godkendte mål at vise.</div>}
    </section>
-   {me&&<section className="panel" id="mine-optagelser" style={{marginTop:16}}><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Optag dit spil og send det til gennemgang, når du vil have feedback.</p></div></div>
+   {me&&<section className="panel portal-mt-16" id="mine-optagelser"><div className="panel-head"><div><h2 className="panel-title">Dine optagelser</h2><p className="panel-hint">Optag dit spil og send det til gennemgang, når du vil have feedback.</p></div></div>
     <form className="composer-form" onSubmit={e=>{e.preventDefault();void saveRecording()}}>
      <label>Lektie<select required value={recordingAssignmentId} onChange={e=>setRecordingAssignmentId(e.target.value)}><option value="" disabled>Vælg lektie</option>{(myAssignments??[]).map(a=><option key={a.id} value={a.id}>{a.title}</option>)}</select></label>
-     <div>Mikrofon{micRecorder?<button type="button" className="primary-small" style={{marginLeft:8}} onClick={stopMicRecording}>Stop optagelse ■</button>:<button type="button" className="text-link" style={{marginLeft:8}} onClick={()=>void startMicRecording()}>Start optagelse ●</button>}{micRecorder&&<span className="mini-tag" style={{marginLeft:8}}>{formatRecordedSeconds(micSeconds)}</span>}{micBlob&&!micRecorder&&<span className="mini-tag" style={{marginLeft:8}}>Optagelse klar · {formatRecordedSeconds(micSeconds)}<button type="button" className="text-link" style={{marginLeft:6}} onClick={discardMicRecording}>Kassér</button></span>}</div>
+     <div>Mikrofon{micRecorder?<button type="button" className="primary-small portal-ml-8" onClick={stopMicRecording}>Stop optagelse ■</button>:<button type="button" className="text-link portal-ml-8" onClick={()=>void startMicRecording()}>Start optagelse ●</button>}{micRecorder&&<span className="mini-tag portal-ml-8">{formatRecordedSeconds(micSeconds)}</span>}{micBlob&&!micRecorder&&<span className="mini-tag portal-ml-8">Optagelse klar · {formatRecordedSeconds(micSeconds)}<button type="button" className="text-link portal-ml-6" onClick={discardMicRecording}>Kassér</button></span>}</div>
      {micError&&<p className="task-desc">{micError}</p>}
      <label>Eller upload en lydfil<input id="optagelse-fil" type="file" accept="audio/*" onChange={e=>pickRecordingFile(e.target.files?.[0]??null)}/></label>
      <label>Varighed i sekunder<input inputMode="numeric" value={recordingDuration} onChange={e=>setRecordingDuration(e.target.value.replace(/[^0-9]/g,""))} placeholder="Udfyldes automatisk"/></label>
@@ -569,37 +569,37 @@ export default function StudentPage(){
      onUpdateSharing={updateAudioSharing}
      onDelete={removeAudio}
     />
-    <p className="task-desc" style={{marginTop:10}}>Optagelserne er private. Kun du og din lærer, når du deler, kan høre dem.</p>
+    <p className="task-desc portal-mt-10">Optagelserne er private. Kun du og din lærer, når du deler, kan høre dem.</p>
    </section>}
    {me&&<StudentLessonSchedule />}
    {me&&<StudentAccount displayName={me.user.displayName} email={me.user.email} />}
-   <section className="grid-4" style={{marginTop:16}}>
+   <section className="grid-4 portal-mt-16">
     <div className="stat-card"><div className="stat-label">Øvesessioner i gang</div><div className="stat-value">{sessions.filter(s=>!s.endedAt).length}</div><div className="stat-foot">Startet af dig</div></div>
     <div className="stat-card"><div className="stat-label">Mine lektier</div><div className="stat-value">{myAssignments?myAssignments.length:"–"}</div><div className="stat-foot">Fra din lærer</div></div>
     <div className="stat-card"><div className="stat-label">Gennemførte sessioner</div><div className="stat-value">{sessions.filter(s=>s.endedAt).length}</div><div className="stat-foot">øvesessioner, du har afsluttet</div></div>
-    <div className="stat-card"><div className="stat-label">Din lærer</div><div className="stat-value" style={{fontSize:19,marginTop:13}}>{me?.studentOf[0]?.teacher.displayName??"–"}</div><div className="stat-foot">Din underviser i Pil</div></div>
+    <div className="stat-card"><div className="stat-label">Din lærer</div><div className="stat-value portal-teacher-value">{me?.studentOf[0]?.teacher.displayName??"–"}</div><div className="stat-foot">Din underviser i Pil</div></div>
    </section>
-   <section className="panel" id="historik" style={{marginTop:16}}>
+   <section className="panel portal-mt-16" id="historik">
     <div className="panel-head"><div><h2 className="panel-title">Din samlede historik</h2><p className="panel-hint">Øvesessioner, lærerens delte feedback, dine private noter og godkendte fremskridt – samlet efter dato.</p></div><span className="mini-tag">{studentHistory.length} hændelser</span></div>
     {studentHistory.length>0?<ol className="student-history-list">{studentHistory.slice(0,40).map(event=><li className="student-history-item" key={event.id}>
      <span className="student-history-dot" aria-hidden="true"/>
      <div><strong>{event.title}</strong><span>{event.description}</span>
       <time dateTime={event.occurredAt}>{new Date(event.occurredAt).toLocaleString("da-DK",{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}</time>
-      {event.kind==="feedback"&&event.feedback&&<div className="head-actions" style={{marginTop:4}}>
+      {event.kind==="feedback"&&event.feedback&&<div className="head-actions portal-mt-4">
        {event.feedback.audioAsset&&event.feedback.positionSec!=null&&(()=>{const asset=audioAssets.find(item=>item.id===event.feedback!.audioAsset!.id);return asset?<button className="text-link" onClick={()=>void playAsset(asset,event.feedback!.positionSec??0)}>Afspil feedback ▶</button>:null;})()}
        {event.feedback.anchor&&event.feedback.assignment&&myAssignments?.some(a=>a.id===event.feedback!.assignment!.id&&a.pieceVersion)&&<button className="text-link" onClick={()=>{setScoreTaskId(event.feedback!.assignment!.id);setFeedbackAnchor({taskId:event.feedback!.assignment!.id,anchor:event.feedback!.anchor as AnchorLike});window.setTimeout(()=>document.getElementById("mine-lektier")?.scrollIntoView({behavior:"smooth",block:"start"}),0);}}>Vis i noderne ↗</button>}
       </div>}
-      {event.kind==="note"&&<span className="mini-tag" style={{width:"fit-content"}}>Kun synlig for dig</span>}
+      {event.kind==="note"&&<span className="mini-tag portal-fit-content">Kun synlig for dig</span>}
      </div>
     </li>)}</ol>:<p className="task-desc">Din historik bliver samlet her, efterhånden som du øver, får feedback og når dine læringsmål.</p>}
     {studentHistory.length>40&&<p className="task-desc">Viser de 40 seneste hændelser.</p>}
    </section>
-   <section className="panel" id="refleksionsdeling" style={{marginTop:16}}>
+   <section className="panel portal-mt-16" id="refleksionsdeling">
     <div className="panel-head"><div><h2 className="panel-title">Mine øverefleksioner</h2><p className="panel-hint">Dine refleksioner er private som standard. Du vælger, om din aktuelle lærer må se hver enkelt refleksion – også fra tidligere undervisningsforløb.</p></div></div>
     {sessions.some(item=>item.reflection?.trim())?<div className="goal-list">{sessions.filter(item=>item.reflection?.trim()).map(item=>{
      const title=myAssignments?.find(assignment=>assignment.id===item.assignmentId)?.title??"Tidligere øvesession";
-     return <div className="goal-item" key={item.id} style={{alignItems:"flex-start"}}>
-      <span style={{flex:1}}><strong>{title}</strong><small style={{display:"block",opacity:0.7}}>{new Date(item.startedAt).toLocaleDateString("da-DK")}</small><span style={{display:"block",marginTop:5}}>{item.reflection}</span><small style={{display:"block",marginTop:5}}>{item.reflectionShared?"Delt med din nuværende lærer":"Privat – kun synlig for dig"}</small></span>
+     return <div className="goal-item portal-align-start" key={item.id}>
+      <span className="portal-grow"><strong>{title}</strong><small className="portal-block portal-muted">{new Date(item.startedAt).toLocaleDateString("da-DK")}</small><span className="portal-block portal-mt-5">{item.reflection}</span><small className="portal-block portal-mt-5">{item.reflectionShared?"Delt med din nuværende lærer":"Privat – kun synlig for dig"}</small></span>
       <button className="text-link" disabled={!activeTeacherRel} onClick={()=>void toggleReflectionSharing(item.id,!item.reflectionShared)}>
        {item.reflectionShared?"Tilbagekald deling":"Del med min lærer"}
       </button>
@@ -609,18 +609,18 @@ export default function StudentPage(){
    </section>
    <section className="panel"><div className="panel-head"><div><h2 className="panel-title">Tænk over din øvning</h2><p className="panel-hint">{me?"Dine private noter kan kun ses af dig.":"Hvad gik godt? Hvad vil du prøve næste gang?"}</p></div></div>
     <textarea className="reflection" aria-label="Privat note til dig selv" value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Skriv en lille note til dig selv..."/>
-    <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10}}><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{noteStatus&&<span className="status-text">{noteStatus}</span>}</div>
-    {notes.length>0&&<div className="goal-list" style={{marginTop:12}}>{notes.map(n=><div className="goal-item" key={n.id}>
+    <div className="portal-actions"><button className="primary-small" onClick={()=>void saveNote()} disabled={!noteText.trim()}>Gem note</button>{noteStatus&&<span className="status-text">{noteStatus}</span>}</div>
+    {notes.length>0&&<div className="goal-list portal-mt-12">{notes.map(n=><div className="goal-item" key={n.id}>
      {editingNoteId===n.id
-      ?<span style={{display:"flex",gap:8,flex:1}}><input value={noteDraft} onChange={e=>setNoteDraft(e.target.value)} style={{flex:1}}/><button className="text-link" onClick={()=>void saveNoteEdit(n.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingNoteId(null);setNoteDraft("");}}>Annuller</button></span>
+      ?<span className="portal-note-edit"><input value={noteDraft} onChange={e=>setNoteDraft(e.target.value)} className="portal-grow"/><button className="text-link" onClick={()=>void saveNoteEdit(n.id)}>Gem</button><button className="text-link" onClick={()=>{setEditingNoteId(null);setNoteDraft("");}}>Annuller</button></span>
       :<span>{n.content}</span>}
      <span>{n.assignment?.title??"Fri note"} · {new Date(n.createdAt).toLocaleDateString("da-DK")}
-      {editingNoteId!==n.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>{setEditingNoteId(n.id);setNoteDraft(n.content);}}>Rediger</button>}
-      <button className="text-link" style={{marginLeft:8}} onClick={()=>void removeNote(n.id)}>Slet</button>
+      {editingNoteId!==n.id&&<button className="text-link portal-ml-8" onClick={()=>{setEditingNoteId(n.id);setNoteDraft(n.content);}}>Rediger</button>}
+      <button className="text-link portal-ml-8" onClick={()=>void removeNote(n.id)}>Slet</button>
      </span>
     </div>)}</div>}
    </section>
-   <section className="feedback-card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
+   <section className="feedback-card"><div className="portal-feedback-header"><strong>Et tip fra Pil</strong><button className="text-link" onClick={()=>setShowFeedback(v=>!v)}>{showFeedback?"Skjul":"Læs tip"} ↗</button></div><p>{showFeedback?"Prøv at spille de første to takter langsomt tre gange. Hold en lille pause, og prøv derefter at sætte takterne sammen. Det er bedre at spille roligt og sikkert end hurtigt og usikkert.":"Når en passage driller, så gør den mindre. To gode takter er et fint sted at begynde."}</p></section>
    </div>}
   </div>
  </PortalShell>;

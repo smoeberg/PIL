@@ -133,7 +133,7 @@ export default function TeacherStudentProfile(props: Props) {
   }
 
   return (
-    <section className="panel" aria-label={`Elevprofil: ${name}`} style={{ marginTop: 16 }}>
+    <section className="panel portal-mt-16" aria-label={`Elevprofil: ${name}`}>
       <div className="panel-head">
         <div>
           <p className="section-kicker">INDIVIDUEL ELEVPROFIL</p>
@@ -143,7 +143,7 @@ export default function TeacherStudentProfile(props: Props) {
         <button className="text-link" type="button" onClick={onClose}>Luk profil</button>
       </div>
 
-      <div className="goal-list" style={{ marginBottom: 16 }}>
+      <div className="goal-list portal-mb-16">
         <div className="goal-item">
           <span>Aktuelt niveau</span>
           <strong>{progression ? `${progression.currentLevel.number} · ${progression.currentLevel.title}` : "Ikke startet"}</strong>
@@ -175,21 +175,21 @@ export default function TeacherStudentProfile(props: Props) {
             </div>)}</div>
         : <p className="task-desc">Der er endnu ingen godkendte læringsmål.</p>}
 
-      <div className="panel-head" style={{ marginTop: 20 }}>
+      <div className="panel-head portal-mt-20">
         <div>
           <h3 className="panel-title">Samlet undervisningshistorik</h3>
           <p className="panel-hint">Øvesessioner, elevens delte refleksioner, feedback og godkendte progressionsbeslutninger – sorteret efter dato.</p>
         </div>
         <span className="mini-tag">{filteredHistory.length} {filteredHistory.length === 1 ? "hændelse" : "hændelser"}</span>
       </div>
-      {accessGrantsLoading && <p className="task-desc" role="status" style={{ marginTop: 8 }}>Henter status for adgang til tidligere historik…</p>}
+      {accessGrantsLoading && <p className="task-desc portal-mt-8" role="status">Henter status for adgang til tidligere historik…</p>}
       {accessGrantsError && (
-        <p className="task-desc" role="alert" style={{ marginTop: 8 }}>
+        <p className="task-desc portal-mt-8" role="alert">
           Status for adgang til tidligere historik kunne ikke hentes. <button className="text-link" type="button" disabled={accessGrantsLoading} onClick={() => void loadAccessGrants()}>Prøv igen</button>
         </p>
       )}
       {!accessGrantsLoading && !accessGrantsError && historyGrant && (
-        <p className="task-desc" role="status" style={{ marginTop: 8 }}>
+        <p className="task-desc portal-mt-8" role="status">
           {historyGrant.status === "PENDING" && "Adgang til elevens tidligere historik afventer elevens godkendelse. Du kan se data fra den aktive undervisningsrelation."}
           {historyGrant.status === "GRANTED" && "Eleven har givet dig adgang til elevens tidligere historik."}
           {historyGrant.status === "REVOKED" && "Eleven har tilbagekaldt adgangen til elevens tidligere historik."}
@@ -223,7 +223,7 @@ export default function TeacherStudentProfile(props: Props) {
 
       <TeacherLessonJournal studentId={student.id} onEntriesChange={onJournalEntriesChange} />
 
-      <section aria-labelledby="private-teaching-notes-title" style={{ marginTop: 20 }}>
+      <section aria-labelledby="private-teaching-notes-title" className="portal-mt-20">
         <div className="panel-head">
           <div>
             <h3 className="panel-title" id="private-teaching-notes-title">Mine private undervisningsnoter</h3>
@@ -235,8 +235,8 @@ export default function TeacherStudentProfile(props: Props) {
         <textarea id="teacher-private-note" value={noteDraft}
           onChange={(event) => setNoteDraft(event.target.value)} maxLength={8000} rows={4}
           placeholder="Skriv egne observationer, aftaler eller forberedelse til næste undervisning…"
-          style={{ width: "100%", marginTop: 6 }} />
-        <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
+          className="portal-field-control" />
+        <div className="portal-note-actions">
           <button className="primary-small" type="button" disabled={!noteDraft.trim() || savingNote} onClick={() => void savePrivateNote()}>
             {savingNote ? "Gemmer…" : editingNoteId ? "Gem ændring" : "Gem privat note"}
           </button>
@@ -245,13 +245,13 @@ export default function TeacherStudentProfile(props: Props) {
         {notesError && <p className="task-desc" role="alert">{notesError}</p>}
         {notesLoading ? <p className="task-desc">Henter private noter…</p>
           : privateNotes.length === 0 ? <p className="task-desc">Du har endnu ikke skrevet private noter til denne elev.</p>
-          : <div className="activity-list" style={{ marginTop: 12 }}>
+          : <div className="activity-list portal-mt-12">
               {privateNotes.map((note) => <article className="activity-item" key={note.id}>
                 <div className="activity-mark" aria-hidden="true">✎</div>
                 <div className="activity-copy">
                   <small>{new Date(note.updatedAt).toLocaleString("da-DK")}</small>
-                  <p style={{ whiteSpace: "pre-wrap", margin: "4px 0" }}>{note.content}</p>
-                  <div style={{ display: "flex", gap: 12 }}>
+                  <p className="portal-prewrap">{note.content}</p>
+                  <div className="portal-row">
                     <button className="text-link" type="button" onClick={() => { setEditingNoteId(note.id); setNoteDraft(note.content); }}>Rediger</button>
                     <button className="text-link" type="button" onClick={() => void deletePrivateNote(note.id)}>Slet</button>
                   </div>
@@ -260,7 +260,7 @@ export default function TeacherStudentProfile(props: Props) {
             </div>}
       </section>
 
-      <div className="panel-head" style={{ marginTop: 20 }}>
+      <div className="panel-head portal-mt-20">
         <div><h3 className="panel-title">Lektier</h3><p className="panel-hint">Opgaver knyttet til denne undervisningsrelation.</p></div>
       </div>
       {data.assignments.length

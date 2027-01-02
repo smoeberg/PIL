@@ -469,15 +469,15 @@ export default function TeacherPage() {
           onClose={()=>setSelectedStudentId(null)}
         />;
       })()}
-      {me&&<section className="panel" id="relationer" style={{marginTop:16}}>
+      {me&&<section className="panel portal-mt-16" id="relationer">
         <div className="panel-head"><div><h2 className="panel-title">Invitationer og relationer</h2><p className="panel-hint">Invitér en elev via e-mail. Når eleven accepterer, kan I begynde undervisningen. Der kan kun være én aktiv lærer ad gangen.</p></div></div>
-        <form onSubmit={e=>{e.preventDefault();void inviteStudent();}} style={{display:"flex",gap:12,flexWrap:"wrap",alignItems:"flex-end"}}>
-          <label style={{flex:"1 1 220px"}}>Elevens e-mail<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="elev@eksempel.dk"/></label>
-          <label style={{flex:"1 1 180px"}}>Navn (valgfri)<input value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Fx Alma Lorenzen"/></label>
+        <form onSubmit={e=>{e.preventDefault();void inviteStudent();}} className="portal-invite-form">
+          <label className="portal-field-wide">Elevens e-mail<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="elev@eksempel.dk"/></label>
+          <label className="portal-field-medium">Navn (valgfri)<input value={inviteName} onChange={e=>setInviteName(e.target.value)} placeholder="Fx Alma Lorenzen"/></label>
           <button className="primary-small" type="submit">Send invitation</button>
         </form>
-        {inviteNote&&<p className="task-desc" style={{marginTop:8}}>{inviteNote}</p>}
-        {relationships.filter(r=>r.status==="PENDING"||r.status==="ACTIVE").length>0&&<div className="activity-list" style={{marginTop:12}}>
+        {inviteNote&&<p className="task-desc portal-mt-8">{inviteNote}</p>}
+        {relationships.filter(r=>r.status==="PENDING"||r.status==="ACTIVE").length>0&&<div className="activity-list portal-mt-12">
           {relationships.filter(r=>r.status==="PENDING"||r.status==="ACTIVE").map(r=>{
             const pending=r.status==="PENDING";
             const studentName=r.student.displayName??r.student.email??"Elev";
@@ -489,7 +489,7 @@ export default function TeacherPage() {
             </div>;
           })}
         </div>}
-        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc" style={{marginTop:10}}>{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} tidligere undervisningsforløb i historikken.</p>}
+        {relationships.some(r=>r.status==="ENDED"||r.status==="REVOKED")&&<p className="task-desc portal-mt-10">{relationships.filter(r=>r.status==="ENDED"||r.status==="REVOKED").length} tidligere undervisningsforløb i historikken.</p>}
       </section>}
       {me&&<details className="teacher-secondary-tools" id="rapporter">
         <summary>Rapporter og eksport</summary>
@@ -501,23 +501,23 @@ export default function TeacherPage() {
         {apiAssignments&&apiAssignments.length>0&&<div className="goal-list">{apiAssignments.map(a=><div className="goal-item" key={a.id}>
           {editingAssignmentId===a.id
             ?<AssignmentEditForm assignment={a} goalOptions={goalsFromProgression(progressions[me?.teacherOf.find(link=>link.relationshipId===a.relationship.id)?.student.id ?? ""])} onSaved={(updated)=>{setApiAssignments(current=>current?.map(item=>item.id===updated.id?updated:item)??current);setEditingAssignmentId(null);setApiNote("Lektien er opdateret.");}} onCancel={()=>setEditingAssignmentId(null)}/>
-            :<span>{a.title}{a.levelGoal&&<span className="mini-tag" style={{marginLeft:8}}>{a.levelGoal.area.title} · {a.levelGoal.title}</span>}</span>}
+            :<span>{a.title}{a.levelGoal&&<span className="mini-tag portal-ml-8">{a.levelGoal.area.title} · {a.levelGoal.title}</span>}</span>}
           <span>
             {a.pieceVersion?.piece?.title??"—"} · {a.steps.length} trin
-            {editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>setEditingAssignmentId(a.id)}>Rediger</button>}
-            {a.pieceVersion&&editingAssignmentId!==a.id&&<button className="text-link" style={{marginLeft:8}} onClick={()=>setScoreAssignmentId(scoreAssignmentId===a.id?null:a.id)}>Vis noder</button>}
+            {editingAssignmentId!==a.id&&<button className="text-link portal-ml-8" onClick={()=>setEditingAssignmentId(a.id)}>Rediger</button>}
+            {a.pieceVersion&&editingAssignmentId!==a.id&&<button className="text-link portal-ml-8" onClick={()=>setScoreAssignmentId(scoreAssignmentId===a.id?null:a.id)}>Vis noder</button>}
             {confirmDeleteId===a.id
-              ?<button className="text-link" style={{marginLeft:8}} onClick={()=>void removeAssignment(a.id)}>Bekræft sletning?</button>
-              :<button className="text-link" style={{marginLeft:8}} onClick={()=>setConfirmDeleteId(a.id)}>Slet</button>}
+              ?<button className="text-link portal-ml-8" onClick={()=>void removeAssignment(a.id)}>Bekræft sletning?</button>
+              :<button className="text-link portal-ml-8" onClick={()=>setConfirmDeleteId(a.id)}>Slet</button>}
           </span>
         </div>)}</div>}
-        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&(()=>{const sa=apiAssignments.find(x=>x.id===scoreAssignmentId)!;return <div style={{marginTop:12}}>
-         <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:6}}>
+        {scoreAssignmentId&&apiAssignments&&(apiAssignments.find(a=>a.id===scoreAssignmentId)?.pieceVersion)&&(()=>{const sa=apiAssignments.find(x=>x.id===scoreAssignmentId)!;return <div className="portal-mt-12">
+         <div className="portal-score-actions">
           <button className="text-link" onClick={toggleTastatur} aria-pressed={visTastatur}>{visTastatur?"Skjul tastatur":"Vis tastatur"}</button>
          </div>
          <ScoreViewer pieceVersionId={sa.pieceVersion.id} title={`Noder: ${sa.pieceVersion.piece.title}`} anchors={[...sa.passages.map(p=>p.anchor),...sa.steps.map(s=>s.anchor)].filter(x=>x!=null)} onAnchoredNotes={setScoreNotes}/>
          {visTastatur&&<PianoKeyboard notes={scoreNotes} title="Taster i de fremhævede passager"/>}
-         <div style={{marginTop:10}}><Metronome/></div>
+         <div className="portal-mt-10"><Metronome/></div>
          {me&&<ScoreLayersPanel assignmentId={sa.id} pieceVersionId={sa.pieceVersion.id} pieceTitle={sa.pieceVersion.piece.title} role="teacher" userId={me.user.id}/>}
         </div>;})()}
         {apiAssignments&&apiAssignments.length===0&&<p className="task-desc">Ingen lektier endnu.</p>}
@@ -543,7 +543,7 @@ export default function TeacherPage() {
             <div className="assignment-wizard-actions"><button className="secondary-small" type="button" onClick={()=>setAssignmentStep(2)}>Tilbage</button><button className="primary-small" type="button" disabled={!title.trim()} onClick={()=>void createAssignment()}>Opret lektie</button></div>
           </div>}
         </div>}
-        {me&&<form className="composer-form" style={{marginTop:8,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}} onSubmit={e=>{e.preventDefault();void createPiece()}}>
+        {me&&<form className="composer-form portal-form-divider" onSubmit={e=>{e.preventDefault();void createPiece()}}>
           <label>Titel<input required value={pieceTitle} onChange={e=>setPieceTitle(e.target.value)} placeholder="Fx Lille etude i C-dur"/></label>
           <label>Komponist<input value={pieceComposer} onChange={e=>setPieceComposer(e.target.value)} placeholder="Fx egen komposition"/></label>
           <label>Nodefil (MusicXML eller MXL, valgfri)<input id="stykke-nodefil" type="file" accept=".xml,.musicxml,.mxl" onChange={e=>setPieceFile(e.target.files?.[0]??null)}/></label>
@@ -551,14 +551,14 @@ export default function TeacherPage() {
         </form>}
         {apiNote&&<p className="task-desc">{apiNote}</p>}
       </section>
-      {me&&<section className="panel" id="lyd" style={{marginTop:16}}>
+      {me&&<section className="panel portal-mt-16" id="lyd">
         <div className="panel-head"><div><h2 className="panel-title">Lyd og optagelser</h2><p className="panel-hint">Tilknyt lyd til lektier, og følg elevens optagelser.</p></div></div>
-        {audioAssets.length>0?<div className="goal-list" style={{marginBottom:12}}>{audioAssets.map(asset=>
+        {audioAssets.length>0?<div className="goal-list portal-mb-12">{audioAssets.map(asset=>
           <div className="goal-item" key={asset.id}>
-            <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small style={{opacity:0.7,marginLeft:6}}>{asset.format}{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
+            <span>{audioKindLabels[asset.kind]??asset.kind}{asset.assignment?` · ${asset.assignment.title}`:""}<small className="portal-inline-meta">{asset.durationSec?` · ${asset.durationSec} sek`:""}{asset.provenance?` · ${asset.provenance}`:""}</small></span>
             <span>
-              <span className="mini-tag" style={{marginRight:8}}>{audioRightsLabels[asset.rightsStatus]??asset.rightsStatus}</span>
-              <span className="mini-tag" style={{marginRight:8}}>{asset.sharingScope==="PRIVATE"?"Privat":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
+              <span className="mini-tag portal-mr-8">{audioRightsLabels[asset.rightsStatus]??asset.rightsStatus}</span>
+              <span className="mini-tag portal-mr-8">{asset.sharingScope==="PRIVATE"?"Privat":asset.sharingScope==="TEACHER"?"Delt med lærer":"Delt på lektien"}</span>
               {asset.checksum&&<button className="text-link" onClick={()=>void playAsset(asset)}>{playingId===asset.id?"Stop ■":"Afspil ▶"}</button>}
             </span>
           </div>)}
@@ -601,10 +601,10 @@ export default function TeacherPage() {
           const levels=progression?[progression.currentLevel,...(progression.targetLevel.number!==progression.currentLevel.number?[progression.targetLevel]:[])]:[];
           const goals=levels.flatMap(level=>level.areas.flatMap(area=>area.goals.map(goal=>({goal,area,levelNumber:level.number}))));
           const pick=goalPick[link.student.id];
-          return <div key={link.student.id} style={{marginBottom:24}}>
-            <h3 style={{margin:"8px 0 4px"}}>{name}{progression?` · niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:""}</h3>
-            {progression&&progression.areaProgress.length>0&&<div className="goal-list" style={{marginBottom:8}}>{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small style={{opacity:0.7}}>({item.area.title})</small></span><span className="mini-tag">{item.status==="ACHIEVED"?"Gennemført":item.status==="IN_PROGRESS"?"I gang":"Ikke påbegyndt"}</span></div>)}</div>}
-            {progression&&goals.length>0&&<div className="composer-form" style={{marginTop:8}}>
+          return <div key={link.student.id} className="portal-mb-24">
+            <h3 className="portal-student-heading">{name}{progression?` · niveau ${progression.currentLevel.number} → ${progression.targetLevel.number}`:""}</h3>
+            {progression&&progression.areaProgress.length>0&&<div className="goal-list portal-mb-8">{progression.areaProgress.map(item=><div className="goal-item" key={item.id}><span>{item.goal.title} <small className="portal-muted">({item.area.title})</small></span><span className="mini-tag">{item.status==="ACHIEVED"?"Gennemført":item.status==="IN_PROGRESS"?"I gang":"Ikke påbegyndt"}</span></div>)}</div>}
+            {progression&&goals.length>0&&<div className="composer-form portal-mt-8">
               <label>Mål
                 <select value={pick?.goalId??""} onChange={e=>setGoalPick(current=>({...current,[link.student.id]:{goalId:e.target.value,status:current[link.student.id]?.status??"ACHIEVED"}}))}>
                   <option value="" disabled>Vælg mål</option>
@@ -620,11 +620,11 @@ export default function TeacherPage() {
               </label>
               <button className="primary-small" type="button" disabled={!pick?.goalId} onClick={()=>{if(pick?.goalId)void decide(link.student.id,{decision:"APPROVE_GOAL",goalId:pick.goalId,approvedStatus:pick.status});}}>Godkend mål</button>
             </div>}
-            {progression&&<button className="text-link" style={{marginTop:4}} onClick={()=>void decide(link.student.id,{decision:"ADVANCE_LEVEL",targetLevelId:progression.targetLevelId,reason:"Flyttet op fra lærerportalen."})}>Flyt eleven op til niveau {progression.targetLevel.number} ↑</button>}
+            {progression&&<button className="text-link portal-mt-4" onClick={()=>void decide(link.student.id,{decision:"ADVANCE_LEVEL",targetLevelId:progression.targetLevelId,reason:"Flyttet op fra lærerportalen."})}>Flyt eleven op til niveau {progression.targetLevel.number} ↑</button>}
             {!progression&&<p className="task-desc">Elevens progression er ikke startet endnu.</p>}
           </div>;
         })}
-        <div className="composer-form" style={{marginTop:16,borderTop:"1px solid rgba(0,0,0,0.08)",paddingTop:16}}>
+        <div className="composer-form portal-form-divider-large">
           <label>Lektie
             <select value={feedbackAssignmentId} onChange={e=>{setFeedbackAssignmentId(e.target.value);setFeedbackAudioId("");setFeedbackStamp("");setFeedbackAnchorKey("");}}>
               <option value="" disabled>Vælg lektie</option>
@@ -641,7 +641,7 @@ export default function TeacherPage() {
             </select>
           </label>
           {feedbackAudioId&&<label>Sted (mm:ss)
-            <span style={{display:"flex",gap:8,alignItems:"center"}}>
+            <span className="portal-row-compact">
               <input value={feedbackStamp} onChange={e=>setFeedbackStamp(e.target.value)} placeholder="Fx 1:23"/>
               <button className="text-link" type="button" onClick={()=>{const sec=audioRef.current?.currentTime;if(sec!=null)setFeedbackStamp(`${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,"0")}`);else setFeedbackNote("Afspil en optagelse først – så sætter knappen stedet fra afspilleren.");}}>Sæt fra afspilleren</button>
             </span>
@@ -654,7 +654,7 @@ export default function TeacherPage() {
           </label>}
           <button className="primary-small" type="button" disabled={!feedbackAssignmentId||!feedbackText.trim()} onClick={()=>void giveFeedback()}>Del feedback</button>
         </div>
-        {feedbackList.length>0&&<div className="goal-list" style={{marginTop:12}}>{feedbackList.map(f=>{const fAsset=f.audioAsset?audioAssets.find(a=>a.id===f.audioAsset!.id):undefined;return <div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small style={{opacity:0.7,marginLeft:6}}>kl. {formatRecordedSeconds(f.positionSec)}</small>}{anchorLabel(f.anchor)&&<small style={{opacity:0.7,marginLeft:6}}>📍 {anchorLabel(f.anchor)}</small>}</span><span>{fAsset&&f.positionSec!=null&&<button className="text-link" style={{marginRight:8}} onClick={()=>void playAsset(fAsset,f.positionSec??0)}>Afspil fra {formatRecordedSeconds(f.positionSec)} ▶</button>}{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link" style={{marginLeft:8}} onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>;})}</div>}
+        {feedbackList.length>0&&<div className="goal-list portal-mt-12">{feedbackList.map(f=>{const fAsset=f.audioAsset?audioAssets.find(a=>a.id===f.audioAsset!.id):undefined;return <div className="goal-item" key={f.id}><span>{f.content}{f.positionSec!=null&&<small className="portal-inline-meta">kl. {formatRecordedSeconds(f.positionSec)}</small>}{anchorLabel(f.anchor)&&<small className="portal-inline-meta">📍 {anchorLabel(f.anchor)}</small>}</span><span>{fAsset&&f.positionSec!=null&&<button className="text-link portal-mr-8" onClick={()=>void playAsset(fAsset,f.positionSec??0)}>Afspil fra {formatRecordedSeconds(f.positionSec)} ▶</button>}{f.assignment?.title??"Generel"} · {f.status==="DRAFT"?"Kladde":"Delt"}{f.status==="DRAFT"&&<button className="text-link portal-ml-8" onClick={()=>void publishFeedback(f.id)}>Udgiv</button>}</span></div>;})}</div>}
         {feedbackNote&&<p className="task-desc">{feedbackNote}</p>}
       </section>}
 

@@ -230,14 +230,14 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
         <label>Slut
           <input required type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} />
         </label>
-        <label style={{ gridColumn: "1 / -1" }}>Titel / fokus (valgfri)
+        <label className="portal-grid-full">Titel / fokus (valgfri)
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} placeholder="Fx klaverlektion – rytme og frasering" />
         </label>
         <button className="primary-small" type="submit" disabled={busy || !teacherOf.length}>＋ Planlæg undervisning</button>
-        <span className="task-desc" style={{ alignSelf: "center" }}>Tider vises i {timeZone}.</span>
+        <span className="task-desc portal-align-center">Tider vises i {timeZone}.</span>
       </form>
-      {note && <p className="task-desc" role="status" style={{ marginTop: 12 }}>{note}</p>}
-      <div className="activity-list" style={{ marginTop: 20 }}>
+      {note && <p className="task-desc portal-mt-12" role="status">{note}</p>}
+      <div className="activity-list portal-mt-20">
         {sortedLessons.map((lesson) => {
           const available = assignments.filter((assignment) =>
             assignment.relationship.id === lesson.relationshipId &&
@@ -246,14 +246,14 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
           );
           const studentName = studentNames.get(lesson.relationshipId) ?? lesson.relationship.student.displayName ?? "Elev";
           return (
-            <article className="activity-item" key={lesson.id} style={{ borderTop: "1px solid #edf0eb", paddingTop: 14 }}>
+            <article className="activity-item portal-activity-item" key={lesson.id}>
               <div className="activity-mark">♪</div>
-              <div className="activity-copy" style={{ flex: 1, minWidth: 0 }}>
+              <div className="activity-copy portal-grow">
                 <strong>{studentName} · {lesson.title || "Undervisning"}</strong>
                 <small>{formatDate(lesson.startsAt, lesson.timeZone)}–{formatTime(lesson.endsAt, lesson.timeZone)} · {lesson.status === "SCHEDULED" ? "Planlagt" : lesson.status === "COMPLETED" ? "Gennemført" : "Aflyst"}</small>
-                {lesson.assignments.length > 0 && <div style={{ marginTop: 7 }}>Lektier: {lesson.assignments.map((assignment) => assignment.title).join(", ")}</div>}
+                {lesson.assignments.length > 0 && <div className="portal-mt-7">Lektier: {lesson.assignments.map((assignment) => assignment.title).join(", ")}</div>}
                 {lesson.status === "SCHEDULED" && (
-                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 9 }}>
+                  <div className="portal-lesson-actions">
                     {available.length > 0 && <>
                       <select aria-label={`Vælg lektie til ${studentName}`} value={linkChoices[lesson.id] ?? ""} onChange={(event) => setLinkChoices((current) => ({ ...current, [lesson.id]: event.target.value }))}>
                         <option value="">Knyt eksisterende lektie…</option>
@@ -261,7 +261,7 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
                       </select>
                       <button type="button" className="text-link" disabled={busy || !linkChoices[lesson.id]} onClick={() => void linkAssignment(lesson)}>Knyt lektie</button>
                     </>}
-                    <form className="composer-form" onSubmit={(event) => void createHomework(event, lesson)} style={{ flexBasis: "100%", marginTop: 8 }}>
+                    <form className="composer-form portal-form-full" onSubmit={(event) => void createHomework(event, lesson)}>
                       <strong>Opret lektie til denne undervisningstid</strong>
                       <label>Stykke
                         <select required aria-label={`Stykke til lektie for ${studentName}`} value={homeworkDrafts[lesson.id]?.pieceVersionId ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { pieceVersionId: event.target.value })}>
@@ -274,10 +274,10 @@ export default function TeacherLessonCalendar({ teacherOf }: { teacherOf: Teache
                       <label>Lektietitel
                         <input required maxLength={200} value={homeworkDrafts[lesson.id]?.title ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { title: event.target.value })} placeholder="Fx Øv takt 1–8" />
                       </label>
-                      <label style={{ gridColumn: "1 / -1" }}>Instruktioner (valgfri)
+                      <label className="portal-grid-full">Instruktioner (valgfri)
                         <textarea maxLength={2000} value={homeworkDrafts[lesson.id]?.instructions ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { instructions: event.target.value })} placeholder="Hvad skal eleven arbejde med inden næste undervisning?" />
                       </label>
-                      <label style={{ gridColumn: "1 / -1" }}>Øvetrin (ét pr. linje, valgfrit)
+                      <label className="portal-grid-full">Øvetrin (ét pr. linje, valgfrit)
                         <textarea value={homeworkDrafts[lesson.id]?.steps ?? ""} onChange={(event) => updateHomeworkDraft(lesson.id, { steps: event.target.value })} placeholder={"Fx\nSpil langsomt med højre hånd\nSæt hænderne sammen"} />
                       </label>
                       <button className="primary-small" type="submit" disabled={busy || !pieces.some((piece) => piece.versions.some((version) => version.id === homeworkDrafts[lesson.id]?.pieceVersionId))}>＋ Opret lektie til lektionen</button>

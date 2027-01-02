@@ -43,11 +43,6 @@ const analysisPhaseLabels: Record<AnalysisJobStatus["phase"], string> = {
   FAILED: "Fejlet",
 };
 
-function formatRetention(value: string | null) {
-  if (!value) return "Ingen slette dato er aftalt endnu";
-  return `Slettes automatisk ${new Date(value).toLocaleDateString("da-DK")}`;
-}
-
 function assetTitle(asset: AudioAsset) {
   return asset.assignment?.title ?? "Uden lektie";
 }
@@ -126,7 +121,7 @@ export default function StudentAudioLibrary({
   }
 
   return <div>
-    <div className="head-actions student-audio-filters" style={{ marginTop: 12, marginBottom: 12 }}>
+    <div className="head-actions student-audio-filters">
       <label>Sortering
         <select aria-label="Sortere optagelser" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
           <option value="newest">Nyeste først</option>
@@ -159,10 +154,9 @@ export default function StudentAudioLibrary({
       return <article className="goal-item student-audio-item" key={asset.id} data-asset-id={asset.id}>
         <div>
           <strong>Min optagelse{asset.assignment ? ` · ${asset.assignment.title}` : ""}</strong>
-          <small style={{ display: "block", opacity: 0.7 }}>
-            {asset.format}{asset.durationSec ? ` · ${formatRecordedSeconds(asset.durationSec)}` : ""}
+          <small className="student-audio-meta">
+            {asset.durationSec ? formatRecordedSeconds(asset.durationSec) : "Lydoptagelse"}
           </small>
-          <small style={{ display: "block", marginTop: 5 }}>{formatRetention(asset.retentionUntil)}</small>
         </div>
         <div className="student-audio-actions">
           {job && <span className="mini-tag">{analysisPhaseLabels[job.phase] ?? analysisStatusLabels[job.status] ?? job.status}</span>}
@@ -186,7 +180,7 @@ export default function StudentAudioLibrary({
           </label>
           <button type="button" className="text-link" disabled={busyId === asset.id} onClick={() => { setDeleteCandidate(asset); setSharingDraft(null); setError(null); }}>Slet optagelse</button>
         </div>
-        {draftScope && <div role="group" aria-label={`Bekræft delingsændring for ${assetTitle(asset)}`} style={{ marginTop: 8 }}>
+        {draftScope && <div role="group" aria-label={`Bekræft delingsændring for ${assetTitle(asset)}`} className="student-confirmation">
           <p className="task-desc" role="alert">
             {draftScope === "PRIVATE" ? "Vil du tilbagekalde delingen? Læreren mister adgangen til denne optagelse." : `Vil du ændre delingen til “${sharingLabels[draftScope]}”?`}
           </p>
@@ -195,7 +189,7 @@ export default function StudentAudioLibrary({
             <button type="button" className="text-link" disabled={busyId === asset.id} onClick={() => setSharingDraft(null)}>Annullér</button>
           </div>
         </div>}
-        {deleteCandidate?.id === asset.id && <div role="group" aria-label={`Bekræft sletning af ${assetTitle(asset)}`} style={{ marginTop: 8 }}>
+        {deleteCandidate?.id === asset.id && <div role="group" aria-label={`Bekræft sletning af ${assetTitle(asset)}`} className="student-confirmation">
           <p className="task-desc" role="alert">Vil du slette optagelsen? Optagelsen og gennemgangen slettes. Din lærer beholder feedbacken uden optagelsen.</p>
           <div className="head-actions">
             <button type="button" className="primary-small" disabled={busyId === asset.id} onClick={() => void confirmDelete(asset)}>{busyId === asset.id ? "Sletter…" : "Ja, slet optagelse"}</button>

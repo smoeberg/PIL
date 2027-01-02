@@ -31,7 +31,7 @@ export default function StudentAccount({ displayName, email }: Props) {
   }
 
   return (
-    <section className="panel" id="konto" aria-labelledby="student-account-title" style={{ marginTop: 16 }}>
+    <section className="panel portal-mt-16" id="konto" aria-labelledby="student-account-title">
       <div className="panel-head">
         <div>
           <p className="section-kicker">DIN KONTO</p>
