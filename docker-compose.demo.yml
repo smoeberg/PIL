@@ -1,7 +1,7 @@
 # Local-only demo overlay. Never use this file for a public or production deployment.
 services:
   postgres:
-    ports:
+    ports: !override
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
 
   api:
@@ -9,11 +9,11 @@ services:
       # Explicitly relax the production guard only for this loopback-bound demo.
       NODE_ENV: development
       DEV_LOGIN_ENABLED: "true"
-    ports:
+    ports: !override
       - "127.0.0.1:${API_HOST_PORT:-4000}:4000"
 
   web:
-    ports:
+    ports: !override
       - "127.0.0.1:${WEB_HOST_PORT:-3000}:3000"
 
   demo-seed:
