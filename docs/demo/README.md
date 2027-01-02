@@ -36,6 +36,23 @@ Demoen bruger almindelige PIL-brugerrejser og syntetiske testkonti. Den er ikke 
 
 Kommandoen kan køres igen. Den genbruger de samme demo-ID'er uden at overskrive eksisterende felter. Hvis en demo-e-mail eller et demo-ID allerede tilhører en anden konto, stopper scriptet før første skrivning.
 
+## Start portalerne lokalt
+
+I repoets `.env` skal dev-login aktiveres særskilt:
+
+```dotenv
+DEV_LOGIN_ENABLED=true
+```
+
+Start API og web i hver sin terminal:
+
+```bash
+pnpm dev:api
+pnpm dev:web
+```
+
+Åbn derefter `http://localhost:3000/login`. Vælg dev-login og brug en af demo-e-mailadresserne nedenfor. Hold tjenesterne bundet til loopback; eksponér ikke dev-login offentligt.
+
 ## Demo-konti
 
 | Rolle | E-mail |
